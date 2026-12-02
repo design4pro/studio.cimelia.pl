@@ -275,18 +275,26 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     "low_stock_report",
     {
       title: "Low stock report",
-      description: "Items at or below their alert level, with how much to buy to get back above it. Useful as a shopping list.",
+      description:
+        "Items at or below their alert level, with how much to buy to get back above it (up to twice the alert level). Useful as a shopping list. " +
+        "Per item: toBuy is in the item's unit; packs is the number of packages to buy, null without a usable package size; " +
+        "restockCost is packs x package price (amount in whole currency units, with its currency), null if it cannot be costed (price or package size missing, or the values are unusable). " +
+        "totals has one entry per currency (never added together); skippedCount is the number of items without a restockCost.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
     () =>
       guard(async () => {
-        const { items } = await inv.items.search({ lowStock: true, sort: "quantity", limit: 200, offset: 0 });
+        const { items, totals, skippedCount } = await inv.items.lowStockReport();
         return {
-          items: items.map((i) => ({
+          items: items.map(({ toBuy, packs, restockCost, ...i }) => ({
             ...serializeItem(i, baseUrl),
-            toBuy: Math.max(0, (i.minQuantity ?? 0) * 2 - i.quantity),
+            toBuy,
+            packs,
+            restockCost,
           })),
+          totals,
+          skippedCount,
         };
       }),
   );

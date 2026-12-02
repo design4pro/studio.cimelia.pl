@@ -152,6 +152,11 @@ export default {
     emptyTitle: "All stocked up",
     emptyDescription: "No item is at or below its alert level.",
     toBuy: "To buy",
+    cost: "Est. cost",
+    total: "Estimated restock cost",
+    costMissing: "Can't estimate: no price or package size",
+    skipped_one: "{{count}} item not in the total: no price or package size",
+    skipped_other: "{{count}} items not in the total: no price or package size",
   },
   categories: {
     title: "Categories",

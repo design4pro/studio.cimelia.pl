@@ -3,6 +3,7 @@ import type { AdjustStockInput, ItemFilter, ItemInput, ItemUpdate } from "~/lib/
 import type { Db } from "../db/client";
 import { category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
+import { restockReport, type RestockReport } from "./restock";
 
 export class InventoryError extends Error {
   constructor(
@@ -46,8 +47,28 @@ export function itemService(db: Db, userId: string) {
     return row ?? null;
   }
 
+  /** Active items at or below their alert level. */
+  const lowStock = and(active, isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))!;
+
+  /** Items joined with their category and location names. Callers add where, order and paging. */
+  function selectWithNames() {
+    return db
+      .select({
+        item,
+        categoryName: category.name,
+        locationName: location.name,
+      })
+      .from(item)
+      .leftJoin(category, eq(category.id, item.categoryId))
+      .leftJoin(location, eq(location.id, item.locationId));
+  }
+
+  function withNames(r: { item: Item; categoryName: string | null; locationName: string | null }): ItemWithNames {
+    return { ...r.item, categoryName: r.categoryName, locationName: r.locationName };
+  }
+
   async function search(filter: ItemFilter) {
-    const conds: SQL[] = [own, filter.lowStock ? and(active, isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))! : active];
+    const conds: SQL[] = [own, filter.lowStock ? lowStock : active];
     if (filter.q) {
       const q = `%${escapeLike(filter.q)}%`;
       conds.push(
@@ -79,15 +100,7 @@ export function itemService(db: Db, userId: string) {
 
     const where = and(...conds);
     const [rows, [{ total }]] = await Promise.all([
-      db
-        .select({
-          item,
-          categoryName: category.name,
-          locationName: location.name,
-        })
-        .from(item)
-        .leftJoin(category, eq(category.id, item.categoryId))
-        .leftJoin(location, eq(location.id, item.locationId))
+      selectWithNames()
         .where(where)
         .orderBy(...order)
         .limit(filter.limit)
@@ -96,8 +109,16 @@ export function itemService(db: Db, userId: string) {
     ]);
     return {
       total,
-      items: rows.map((r) => ({ ...r.item, categoryName: r.categoryName, locationName: r.locationName })),
+      items: rows.map(withNames),
     };
+  }
+
+  /** Every low-stock item (no limit, so totals are complete) with to-buy, packs, cost, per-currency totals and skipped count. */
+  async function lowStockReport(): Promise<RestockReport<ItemWithNames>> {
+    const rows = await selectWithNames()
+      .where(and(own, lowStock))
+      .orderBy(asc(item.quantity), asc(item.name));
+    return restockReport(rows.map(withNames));
   }
 
   async function create(input: ItemInput, opts: { reason?: "purchase" | "adjustment" } = {}) {
@@ -226,7 +247,7 @@ export function itemService(db: Db, userId: string) {
     };
   }
 
-  return { get, findByCode, search, create, update, adjustStock, setArchived, movements, summary };
+  return { get, findByCode, search, lowStockReport, create, update, adjustStock, setArchived, movements, summary };
 }
 
 export type ItemWithNames = Item & { categoryName: string | null; locationName: string | null };

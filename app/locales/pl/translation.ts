@@ -157,6 +157,13 @@ const pl = {
     emptyTitle: "Wszystko na stanie",
     emptyDescription: "Żaden produkt nie spadł do poziomu alertu.",
     toBuy: "Do kupienia",
+    cost: "Szac. koszt",
+    total: "Szacowany koszt zakupów",
+    costMissing: "Nie można oszacować: brak ceny lub wielkości opakowania",
+    skipped_one: "{{count}} produkt poza sumą: brak ceny lub wielkości opakowania",
+    skipped_few: "{{count}} produkty poza sumą: brak ceny lub wielkości opakowania",
+    skipped_many: "{{count}} produktów poza sumą: brak ceny lub wielkości opakowania",
+    skipped_other: "{{count}} produktu poza sumą: brak ceny lub wielkości opakowania",
   },
   categories: {
     title: "Kategorie",
