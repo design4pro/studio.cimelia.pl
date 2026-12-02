@@ -1,39 +1,63 @@
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import {
+  data,
   isRouteErrorResponse,
+  Link,
   Links,
   Meta,
   Outlet,
   Scripts,
   ScrollRestoration,
+  useRouteLoaderData,
 } from "react-router";
 
 import type { Route } from "./+types/root";
 import "./app.css";
+import { Button } from "./components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./components/ui/empty";
+import { Toaster } from "./components/ui/sonner";
+import { TooltipProvider } from "./components/ui/tooltip";
+import { isTheme, themeCookie, themeScript, type Theme } from "./lib/theme";
+import { getLocale, i18nextMiddleware, localeCookie } from "./middleware/i18next";
+import { sessionMiddleware } from "./server/session";
 
-export const links: Route.LinksFunction = () => [
-  { rel: "preconnect", href: "https://fonts.googleapis.com" },
-  {
-    rel: "preconnect",
-    href: "https://fonts.gstatic.com",
-    crossOrigin: "anonymous",
-  },
-  {
-    rel: "stylesheet",
-    href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
-  },
-];
+export const middleware: Route.MiddlewareFunction[] = [sessionMiddleware, i18nextMiddleware];
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const locale = getLocale(context);
+  const cookieHeader = request.headers.get("Cookie");
+  const storedTheme = await themeCookie.parse(cookieHeader);
+  const theme: Theme = isTheme(storedTheme) ? storedTheme : "system";
+  const headers = new Headers();
+  // Remember the detected language for the login pages too.
+  if ((await localeCookie.parse(cookieHeader)) !== locale) {
+    headers.append("Set-Cookie", await localeCookie.serialize(locale));
+  }
+  return data({ locale, theme }, { headers });
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const loaderData = useRouteLoaderData<typeof loader>("root");
+  const { i18n } = useTranslation();
+  const theme = loaderData?.theme ?? "system";
   return (
-    <html lang="en">
+    <html
+      lang={loaderData?.locale ?? i18n.language}
+      data-theme={theme}
+      className={theme === "dark" ? "dark" : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Meta />
         <Links />
       </head>
-      <body>
-        {children}
+      <body className="min-h-svh bg-background text-foreground antialiased">
+        <TooltipProvider>{children}</TooltipProvider>
+        <Toaster theme={theme} position="bottom-right" />
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -41,35 +65,32 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function App() {
+export default function App({ loaderData: { locale } }: Route.ComponentProps) {
+  const { i18n } = useTranslation();
+  useEffect(() => {
+    if (i18n.language !== locale) i18n.changeLanguage(locale);
+  }, [locale, i18n]);
   return <Outlet />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
-  }
-
+  const { t } = useTranslation();
+  const notFound = isRouteErrorResponse(error) && error.status === 404;
+  const details = import.meta.env.DEV && error instanceof Error ? error.stack : undefined;
   return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
+    <main className="flex min-h-svh items-center justify-center p-6">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{notFound ? t("errors.notFoundTitle") : t("errors.genericTitle")}</EmptyTitle>
+          <EmptyDescription>{notFound ? t("errors.notFound") : t("errors.generic")}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button asChild>
+            <Link to="/">{t("errors.backHome")}</Link>
+          </Button>
+          {details && <pre className="max-w-2xl overflow-x-auto text-left text-xs">{details}</pre>}
+        </EmptyContent>
+      </Empty>
     </main>
   );
 }

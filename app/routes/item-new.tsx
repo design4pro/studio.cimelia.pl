@@ -1,0 +1,194 @@
+import { DownloadIcon, LinkIcon } from "lucide-react";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { data, Form, Link, redirect, useNavigation } from "react-router";
+import { toast } from "sonner";
+import { ItemForm } from "~/components/item-form";
+import { PageHeader } from "~/components/page-header";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Button } from "~/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Input } from "~/components/ui/input";
+import { Spinner } from "~/components/ui/spinner";
+import { formObject } from "~/lib/format";
+import { itemInputSchema } from "~/lib/schemas";
+import { getDb } from "~/server/db/client";
+import { ImageError, storeRemoteImage } from "~/server/images";
+import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
+import { inventory, InventoryError } from "~/server/inventory";
+import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
+import { requireUser } from "~/server/session";
+import type { Route } from "./+types/item-new";
+
+export const meta: Route.MetaFunction = () => [{ title: "New item · Cimelia" }];
+
+export async function loader({ context }: Route.LoaderArgs) {
+  const user = requireUser(context);
+  const inv = inventory(getDb(), user.id);
+  const [categories, locations] = await Promise.all([inv.categories.list(), inv.locations.list()]);
+  return { categories, locations };
+}
+
+type ActionResult =
+  | { intent: "import"; ok: true; values: Record<string, unknown>; imageUrl: string | null; existing: { id: string; name: string; quantity: number; unit: string } | null; packageSize: number | null; unit: string }
+  | { intent: "import"; ok: false }
+  | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const user = requireUser(context);
+  const inv = inventory(getDb(), user.id);
+  const form = await request.formData();
+  const intent = form.get("intent");
+
+  if (intent === "import" || intent === "addToExisting") {
+    let product: ImportedProduct;
+    try {
+      product = await importFromUrl(String(form.get("url") ?? ""));
+    } catch (e) {
+      if (e instanceof ImportError) return data<ActionResult>({ intent: "import", ok: false }, { status: 422 });
+      throw e;
+    }
+    if (intent === "addToExisting") {
+      const { item } = await saveImported(inv, user.id, product, { packages: 1 });
+      throw redirect(`/items/${item.id}?added=1`);
+    }
+    const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
+    return data<ActionResult>({
+      intent: "import",
+      ok: true,
+      values: {
+        ...importedToItemInput(product),
+        quantity: product.packageSize,
+        categoryId: await suggestCategoryId(inv, product),
+      },
+      imageUrl: product.imageUrl,
+      existing: existing ? { id: existing.id, name: existing.name, quantity: existing.quantity, unit: existing.unit } : null,
+      packageSize: product.packageSize,
+      unit: product.unit ?? "g",
+    });
+  }
+
+  const values = formObject(form);
+  const parsed = itemInputSchema.safeParse(values);
+  if (!parsed.success) {
+    return data<ActionResult>({ intent: "create", values, errors: parsed.error.flatten().fieldErrors }, { status: 400 });
+  }
+  let imageKey = parsed.data.imageKey ?? null;
+  if (!imageKey && values.importImageUrl) {
+    try {
+      imageKey = await storeRemoteImage(user.id, values.importImageUrl);
+    } catch (e) {
+      if (!(e instanceof ImageError)) throw e;
+    }
+  }
+  try {
+    const item = await inv.items.create({ ...parsed.data, imageKey });
+    throw redirect(`/items/${item.id}?created=1`);
+  } catch (e) {
+    if (e instanceof InventoryError && e.code === "duplicate") {
+      const existing = parsed.data.manufacturerCode ? await inv.items.findByCode(parsed.data.manufacturerCode, parsed.data.brand) : null;
+      return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: 409 });
+    }
+    throw e;
+  }
+}
+
+export default function NewItem({ loaderData, actionData }: Route.ComponentProps) {
+  const { t } = useTranslation();
+  const nav = useNavigation();
+  const importing = nav.state === "submitting" && nav.formData?.get("intent") === "import";
+  const imported = actionData?.intent === "import" && actionData.ok ? actionData : null;
+
+  useEffect(() => {
+    if (actionData?.intent !== "import") return;
+    if (actionData.ok) toast.success(t("import.success"));
+    else toast.error(t("import.failed"));
+  }, [actionData, t]);
+
+  const values =
+    actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
+  const formKey = imported ? JSON.stringify(imported.values) : "manual";
+
+  return (
+    <>
+      <PageHeader title={t("item.new")} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <LinkIcon className="size-4" />
+            {t("import.title")}
+          </CardTitle>
+          <CardDescription>{t("import.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form method="post" className="flex flex-col gap-4">
+            <input type="hidden" name="intent" value="import" />
+            <FieldGroup>
+              <Field orientation="responsive">
+                <FieldLabel htmlFor="url" className="sr-only">
+                  {t("import.url")}
+                </FieldLabel>
+                <Input id="url" name="url" type="url" required placeholder="https://royal-stone.pl/pl/products/…" />
+                <Button type="submit" disabled={importing}>
+                  {importing ? <Spinner data-icon="inline-start" /> : <DownloadIcon data-icon="inline-start" />}
+                  {importing ? t("import.importing") : t("import.submit")}
+                </Button>
+              </Field>
+            </FieldGroup>
+          </Form>
+          {imported?.existing && (
+            <Alert className="mt-4">
+              <AlertTitle>{imported.existing.name}</AlertTitle>
+              <AlertDescription>
+                {t("import.existing", { quantity: imported.existing.quantity, unit: imported.existing.unit })}
+              </AlertDescription>
+              <AlertAction className="flex gap-2">
+                <Button size="sm" variant="outline" asChild>
+                  <Link to={`/items/${imported.existing.id}`}>{t("item.goToExisting")}</Link>
+                </Button>
+                <Form method="post">
+                  <input type="hidden" name="intent" value="addToExisting" />
+                  <input type="hidden" name="url" value={String(imported.values.sourceUrl ?? "")} />
+                  <Button size="sm" type="submit">
+                    {t("import.addToExisting", { size: imported.packageSize ?? 1, unit: imported.unit })}
+                  </Button>
+                </Form>
+              </AlertAction>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {actionData?.intent === "create" && actionData.duplicateId !== undefined && (
+        <Alert variant="destructive">
+          <AlertTitle>{t("item.duplicate")}</AlertTitle>
+          {actionData.duplicateId && (
+            <AlertAction>
+              <Button size="sm" variant="outline" asChild>
+                <Link to={`/items/${actionData.duplicateId}`}>{t("item.goToExisting")}</Link>
+              </Button>
+            </AlertAction>
+          )}
+        </Alert>
+      )}
+
+      {imported?.imageUrl && (
+        <div className="flex items-center gap-4">
+          <img src={imported.imageUrl} alt="" className="size-24 rounded-md border object-cover" referrerPolicy="no-referrer" />
+        </div>
+      )}
+      <ItemForm
+        key={formKey}
+        values={values}
+        errors={actionData?.intent === "create" ? actionData.errors : undefined}
+        categories={loaderData.categories}
+        locations={loaderData.locations}
+        showQuantity
+        cancelHref="/"
+        intent="create"
+        hidden={imported?.imageUrl ? { importImageUrl: imported.imageUrl } : undefined}
+      />
+    </>
+  );
+}

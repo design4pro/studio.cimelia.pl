@@ -1,0 +1,16 @@
+import type { Db } from "../db/client";
+import { categoryService } from "./categories";
+import { itemService } from "./items";
+import { locationService } from "./locations";
+
+export { InventoryError } from "./items";
+
+/** All inventory operations for one user. Used by route loaders/actions and MCP tools. */
+export function inventory(db: Db, userId: string) {
+  return {
+    items: itemService(db, userId),
+    categories: categoryService(db, userId),
+    locations: locationService(db, userId),
+  };
+}
+export type Inventory = ReturnType<typeof inventory>;

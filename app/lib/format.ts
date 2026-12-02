@@ -1,0 +1,33 @@
+import type { Unit } from "./domain";
+
+const intlLocale = (locale: string) => (locale === "pl" ? "pl-PL" : "en-GB");
+
+export function formatNumber(value: number | null | undefined, locale: string, maxFractionDigits = 2) {
+  if (value == null) return "";
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: maxFractionDigits }).format(value);
+}
+
+export function formatQuantity(value: number, unit: Unit, unitLabel: string, locale: string) {
+  return `${formatNumber(value, locale)} ${unit === "g" || unit === "m" ? unit : unitLabel}`;
+}
+
+export function formatPrice(value: number | null | undefined, currency: string | null | undefined, locale: string) {
+  if (value == null) return "";
+  return new Intl.NumberFormat(intlLocale(locale), { style: "currency", currency: currency ?? "PLN" }).format(value);
+}
+
+export function formatDate(value: Date | string | number, locale: string, withTime = true) {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    dateStyle: "medium",
+    ...(withTime ? { timeStyle: "short" } : {}),
+  }).format(new Date(value));
+}
+
+/** Converts a submitted form into a plain object; "__none" from selects means "not set". */
+export function formObject(form: FormData) {
+  const out: Record<string, string> = {};
+  for (const [k, v] of form.entries()) {
+    if (typeof v === "string") out[k] = v === "__none" ? "" : v;
+  }
+  return out;
+}

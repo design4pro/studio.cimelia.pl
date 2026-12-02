@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.cloudflare.json",
+  "compilerOptions": {
+    "composite": false,
+    "types": ["@cloudflare/vitest-plugin/types", "vite/client"]
+  },
+  "include": ["./**/*.ts", "../app/**/*", "../worker-configuration.d.ts"]
+}

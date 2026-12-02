@@ -1,12 +1,40 @@
 import { createRequestHandler } from "react-router";
+import { getAuth } from "~/server/auth";
+import { MCP_PATH } from "~/server/auth-options";
+import { handleMcp } from "~/server/mcp/handler";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
   import.meta.env.MODE,
 );
 
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id, DPoP",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
+};
+
+function withCors(res: Response) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
+  return out;
+}
+
 export default {
   async fetch(request) {
+    const { pathname } = new URL(request.url);
+    const isMcp = pathname === MCP_PATH;
+    const isWellKnown = pathname.startsWith("/.well-known/");
+
+    // Browser-based MCP clients (e.g. MCP Inspector) call discovery and /mcp cross-origin.
+    if ((isMcp || isWellKnown) && request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS });
+    }
+    if (isMcp) return withCors(await handleMcp(request));
+    if (isWellKnown) return withCors(await getAuth().handler(request));
+    if (pathname.startsWith("/api/auth/")) return getAuth().handler(request);
+
     return requestHandler(request);
   },
 } satisfies ExportedHandler<Env>;
