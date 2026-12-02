@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { assertImportableUrl } from "./import";
+import { ImportError, readCapped, safeFetch } from "./import";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const EXT: Record<string, string> = {
@@ -12,39 +12,90 @@ const EXT: Record<string, string> = {
 
 export class ImageError extends Error {}
 
-function keyFor(userId: string, contentType: string) {
-  return `users/${userId}/${crypto.randomUUID()}.${EXT[contentType] ?? "bin"}`;
+const ascii = (bytes: Uint8Array, start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+
+/** Detects the image type from its first bytes, or null when the bytes are not a supported image. */
+function sniffImageType(bytes: Uint8Array): string | null {
+  const b = bytes;
+  if (b.length >= 8 && b[0] === 0x89 && ascii(b, 1, 4) === "PNG" && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
+    return "image/png";
+  }
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 6 && (ascii(b, 0, 6) === "GIF87a" || ascii(b, 0, 6) === "GIF89a")) return "image/gif";
+  if (b.length >= 12 && ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP") return "image/webp";
+  if (b.length >= 12 && ascii(b, 4, 8) === "ftyp" && ["avif", "avis"].includes(ascii(b, 8, 12))) return "image/avif";
+  return null;
 }
 
-/** Stores an uploaded image in R2 and returns its key. */
-export async function storeImage(userId: string, body: ArrayBuffer | ReadableStream, contentType: string) {
-  if (!EXT[contentType]) throw new ImageError("Unsupported image type");
+function keyFor(userId: string, contentType: string) {
+  return `users/${userId}/${crypto.randomUUID()}.${EXT[contentType]}`;
+}
+
+/**
+ * Stores an image in R2 and returns its key. The type is taken from the bytes, not from
+ * what the client or shop claims; anything that is not a PNG, JPEG, GIF, WebP or AVIF is refused.
+ */
+export async function storeImage(userId: string, body: ArrayBuffer | Uint8Array) {
+  const bytes = body instanceof Uint8Array ? body : new Uint8Array(body);
+  if (bytes.byteLength > MAX_IMAGE_BYTES) throw new ImageError("Image is too large");
+  const contentType = sniffImageType(bytes);
+  if (!contentType) throw new ImageError("Unsupported image type");
   const key = keyFor(userId, contentType);
-  await env.IMAGES.put(key, body, { httpMetadata: { contentType, cacheControl: "private, max-age=31536000, immutable" } });
+  await env.IMAGES.put(key, bytes, { httpMetadata: { contentType, cacheControl: "private, max-age=31536000, immutable" } });
   return key;
 }
 
-/** Copies an image from a shop into R2 so the inventory doesn't depend on the shop. */
+/** Copies an image from a shop into R2 so the inventory doesn't depend on the shop. Any failure is an ImageError. */
 export async function storeRemoteImage(userId: string, url: string) {
+  let bytes: Uint8Array;
+  // One deadline for the whole download: redirects, headers and the body read.
+  const signal = AbortSignal.timeout(10_000);
   try {
-    assertImportableUrl(url);
-  } catch {
-    throw new ImageError("Image URL not allowed");
+    const { response: res } = await safeFetch(url, { signal, headers: { Accept: "image/*" } });
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new ImageError(`Image download failed (HTTP ${res.status})`);
+    }
+    bytes = await readCapped(res, MAX_IMAGE_BYTES, signal);
+  } catch (e) {
+    if (e instanceof ImageError) throw e;
+    if (signal.aborted) throw new ImageError("Image download failed");
+    if (e instanceof ImportError) {
+      throw new ImageError(/too large/i.test(e.message) ? "Image is too large" : "Image URL not allowed");
+    }
+    throw new ImageError("Image download failed");
   }
-  const res = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { Accept: "image/*" } });
-  if (!res.ok) throw new ImageError(`Image download failed (HTTP ${res.status})`);
-  const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength > MAX_IMAGE_BYTES) throw new ImageError("Image is too large");
-  return storeImage(userId, buf, contentType);
+  return storeImage(userId, bytes);
 }
 
-export async function deleteImage(key: string | null | undefined) {
-  if (key) await env.IMAGES.delete(key);
+/** Deletes an image, but only one under the user's own prefix. Other keys and a null key are a no-op. */
+export async function deleteImage(userId: string, key: string | null | undefined) {
+  if (key && ownsImage(userId, key)) await env.IMAGES.delete(key);
 }
 
 export function ownsImage(userId: string, key: string) {
   return key.startsWith(`users/${userId}/`) && !key.includes("..");
+}
+
+/** The whole image route: ownership check, R2 read, headers. 404 for no session, a foreign key or a missing object. */
+export async function serveImage(userId: string | null, key: string): Promise<Response> {
+  const notFound = () => new Response("Not found", { status: 404, headers: imageResponseHeaders() });
+  if (!userId || !ownsImage(userId, key)) return notFound();
+  const object = await env.IMAGES.get(key);
+  if (!object) return notFound();
+  const headers = new Headers(imageResponseHeaders());
+  object.writeHttpMetadata(headers);
+  headers.set("ETag", object.httpEtag);
+  headers.set("Cache-Control", "private, max-age=31536000, immutable");
+  return new Response(object.body, { headers });
+}
+
+/** Headers for serving a stored image: never sniffed or rendered as a document. */
+export function imageResponseHeaders(): HeadersInit {
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+  };
 }
 
 export const imageUrl = (key: string | null | undefined) => (key ? `/images/${key}` : null);

@@ -13,6 +13,7 @@ export function OptionSelect({
   placeholder,
   noneLabel,
   className,
+  invalid,
 }: {
   name?: string;
   id?: string;
@@ -23,6 +24,8 @@ export function OptionSelect({
   placeholder?: string;
   noneLabel?: string;
   className?: string;
+  /** Marks the trigger as invalid (red border, aria-invalid). */
+  invalid?: boolean;
 }) {
   return (
     <Select
@@ -31,7 +34,7 @@ export function OptionSelect({
       value={value}
       onValueChange={onValueChange}
     >
-      <SelectTrigger id={id} className={className ?? "w-full"}>
+      <SelectTrigger id={id} aria-invalid={invalid || undefined} className={className ?? "w-full"}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

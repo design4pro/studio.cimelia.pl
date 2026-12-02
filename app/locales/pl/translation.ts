@@ -238,6 +238,11 @@ const pl = {
     backHome: "Wróć do magazynu",
     required: "To pole jest wymagane.",
     invalid: "Nieprawidłowa wartość.",
+    categoryNotFound: "Ta kategoria już nie istnieje. Wybierz inną.",
+    locationNotFound: "To miejsce już nie istnieje. Wybierz inne.",
+    imageNotFound: "Nie udało się dołączyć zdjęcia. Zapisz ponownie, a produkt zostanie dodany bez niego.",
+    imageNotFoundEdit: "Nie można użyć tego zdjęcia. Usuń je i zapisz ponownie.",
+    saveFailed: "Nie udało się zapisać produktu. Sprawdź formularz i spróbuj ponownie.",
   },
 };
 

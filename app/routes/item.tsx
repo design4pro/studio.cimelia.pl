@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { data, Form, useFetcher, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AdjustStockDialog } from "~/components/adjust-stock-dialog";
-import { ItemForm } from "~/components/item-form";
+import { ItemForm, refErrors } from "~/components/item-form";
 import { ItemThumb } from "~/components/item-thumb";
 import { StockBadge } from "~/components/stock-badge";
 import {
@@ -71,7 +71,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         const values = formObject(form);
         const parsed = itemUpdateSchema.safeParse(values);
         if (!parsed.success) return data({ errors: parsed.error.flatten().fieldErrors, values }, { status: 400 });
-        await inv.items.update(params.id, parsed.data);
+        try {
+          await inv.items.update(params.id, parsed.data);
+        } catch (e) {
+          if (e instanceof InventoryError && e.code === "invalid") {
+            // Drop a rejected photo key so the form doesn't send it again.
+            const { imageKey: _rejected, ...rest } = values;
+            return data({ errors: refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
+          }
+          throw e;
+        }
         return { ok: true, toast: "saved" };
       }
       case "archive":
@@ -83,16 +92,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         if (!(file instanceof File) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return data({ error: "invalid" }, { status: 400 });
         const existing = await inv.items.get(params.id);
         if (!existing) throw new InventoryError("not_found", "Item not found");
-        const key = await storeImage(user.id, await file.arrayBuffer(), file.type);
+        const key = await storeImage(user.id, await file.arrayBuffer());
         await inv.items.update(params.id, { imageKey: key });
-        await deleteImage(existing.imageKey);
+        await deleteImage(user.id, existing.imageKey);
         return { ok: true, toast: "saved" };
       }
       case "removeImage": {
         const existing = await inv.items.get(params.id);
         if (!existing) throw new InventoryError("not_found", "Item not found");
         await inv.items.update(params.id, { imageKey: null });
-        await deleteImage(existing.imageKey);
+        await deleteImage(user.id, existing.imageKey);
         return { ok: true, toast: "saved" };
       }
       default:

@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Form, Link, useNavigation } from "react-router";
+import { AlertCircleIcon } from "lucide-react";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
@@ -10,6 +12,23 @@ import { COLOR_FAMILIES, CURRENCIES, FINISHES, SHAPES, UNITS } from "~/lib/domai
 import { categoryOptions, OptionSelect } from "./option-select";
 
 type Values = Record<string, unknown>;
+
+/** Error code an action puts in `errors[field]` when a referenced record (category, location, photo) is gone. */
+export const NOT_FOUND = "notFound";
+
+/**
+ * The `errors` object for a missing reference reported by the service layer (`InventoryError.field`).
+ * Without a field the error goes under `form` and shows as a form-level alert.
+ */
+export function refErrors(field: string | undefined): Record<string, string[]> {
+  return { [field ?? "form"]: [NOT_FOUND] };
+}
+
+const notFoundMessage = {
+  categoryId: "errors.categoryNotFound",
+  locationId: "errors.locationNotFound",
+  imageKey: "errors.imageNotFound",
+} as const;
 type Ref = { id: string; name: string; parentId?: string | null };
 
 export function ItemForm({
@@ -37,8 +56,18 @@ export function ItemForm({
     const x = values[k];
     return x == null ? "" : Array.isArray(x) ? x.join(", ") : String(x);
   };
-  const err = (k: string) =>
-    errors?.[k]?.length ? <FieldError>{t("errors.invalid")}</FieldError> : null;
+  const err = (k: string) => {
+    if (!errors?.[k]?.length) return null;
+    const missing = errors[k]?.includes(NOT_FOUND) && notFoundMessage[k as keyof typeof notFoundMessage];
+    return <FieldError>{t(missing || "errors.invalid")}</FieldError>;
+  };
+  // On the edit page the photo is already on the item, so the user has to remove it themselves.
+  const imageNotFound = intent === "update" ? "errors.imageNotFoundEdit" : "errors.imageNotFound";
+  const formError = errors?.imageKey?.length
+    ? t(errors.imageKey.includes(NOT_FOUND) ? imageNotFound : "errors.invalid")
+    : errors?.form?.length
+      ? t("errors.saveFailed")
+      : null;
   const text = (k: string, opts: { hint?: string; type?: string; inputMode?: "decimal"; required?: boolean } = {}) => (
     <Field data-invalid={!!errors?.[k]}>
       <FieldLabel htmlFor={k}>{t(`item.fields.${k}` as "item.fields.name")}</FieldLabel>
@@ -56,9 +85,17 @@ export function ItemForm({
     </Field>
   );
   const select = (k: string, options: { value: string; label: string }[], none = true) => (
-    <Field>
+    <Field data-invalid={!!errors?.[k]}>
       <FieldLabel htmlFor={k}>{t(`item.fields.${k.replace(/Id$/, "")}` as "item.fields.name")}</FieldLabel>
-      <OptionSelect id={k} name={k} defaultValue={v(k) || (none ? null : options[0]?.value)} options={options} noneLabel={none ? t("item.none") : undefined} />
+      <OptionSelect
+        id={k}
+        name={k}
+        defaultValue={v(k) || (none ? null : options[0]?.value)}
+        options={options}
+        noneLabel={none ? t("item.none") : undefined}
+        invalid={!!errors?.[k]}
+      />
+      {err(k)}
     </Field>
   );
   const num = (k: string, hint?: string) => text(k, { inputMode: "decimal", hint });
@@ -70,6 +107,12 @@ export function ItemForm({
         <input key={k} type="hidden" name={k} value={val} />
       ))}
       {values.imageKey ? <input type="hidden" name="imageKey" value={String(values.imageKey)} /> : null}
+      {formError && (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

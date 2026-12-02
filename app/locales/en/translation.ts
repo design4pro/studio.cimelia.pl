@@ -229,5 +229,10 @@ export default {
     backHome: "Back to inventory",
     required: "This field is required.",
     invalid: "Invalid value.",
+    categoryNotFound: "This category no longer exists. Choose another one.",
+    locationNotFound: "This location no longer exists. Choose another one.",
+    imageNotFound: "Couldn't attach the photo. Save again to add the item without it.",
+    imageNotFoundEdit: "This photo can't be used. Remove it and save again.",
+    saveFailed: "Couldn't save the item. Check the form and try again.",
   },
 };

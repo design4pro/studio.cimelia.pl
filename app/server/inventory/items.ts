@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AdjustStockInput, ItemFilter, ItemInput, ItemUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
+import { ownsImage } from "../images";
 import { category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { restockReport, type RestockReport } from "./restock";
@@ -9,6 +10,8 @@ export class InventoryError extends Error {
   constructor(
     public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock",
     message: string,
+    /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
+    public field?: string,
   ) {
     super(message);
   }
@@ -22,16 +25,17 @@ export function itemService(db: Db, userId: string) {
   const own = eq(item.userId, userId);
   const active = isNull(item.archivedAt);
 
-  async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId">) {
+  async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId" | "imageKey">) {
+    if (input.imageKey && !ownsImage(userId, input.imageKey)) throw new InventoryError("invalid", "Image not found", "imageKey");
     if (input.categoryId) {
       const [c] = await db.select({ id: category.id }).from(category)
         .where(and(eq(category.userId, userId), eq(category.id, input.categoryId)));
-      if (!c) throw new InventoryError("invalid", "Category not found");
+      if (!c) throw new InventoryError("invalid", "Category not found", "categoryId");
     }
     if (input.locationId) {
       const [l] = await db.select({ id: location.id }).from(location)
         .where(and(eq(location.userId, userId), eq(location.id, input.locationId)));
-      if (!l) throw new InventoryError("invalid", "Location not found");
+      if (!l) throw new InventoryError("invalid", "Location not found", "locationId");
     }
   }
 

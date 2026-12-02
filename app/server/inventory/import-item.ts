@@ -1,5 +1,5 @@
 import type { ImportedProduct } from "../import";
-import { ImageError, storeRemoteImage } from "../images";
+import { deleteImage, ImageError, storeRemoteImage } from "../images";
 import type { Inventory } from "./index";
 
 /** Picks the user's category that best matches the shop breadcrumb or brand + series. */
@@ -72,12 +72,18 @@ export async function saveImported(
       if (!(e instanceof ImageError)) throw e;
     }
   }
-  const item = await inv.items.create({
-    ...importedToItemInput(product),
-    categoryId: opts.categoryId ?? (await suggestCategoryId(inv, product)),
-    locationId: opts.locationId ?? null,
-    imageKey,
-    quantity,
-  });
-  return { created: true, item };
+  try {
+    const item = await inv.items.create({
+      ...importedToItemInput(product),
+      categoryId: opts.categoryId ?? (await suggestCategoryId(inv, product)),
+      locationId: opts.locationId ?? null,
+      imageKey,
+      quantity,
+    });
+    return { created: true, item };
+  } catch (e) {
+    // Don't leave the copied photo behind in R2 when the item isn't created.
+    if (imageKey) await deleteImage(userId, imageKey);
+    throw e;
+  }
 }
