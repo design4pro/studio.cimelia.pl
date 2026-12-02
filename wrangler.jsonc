@@ -10,7 +10,7 @@
 	"observability": { "enabled": true },
 	"upload_source_maps": true,
 	"vars": {
-		"BETTER_AUTH_URL": "https://cimelia-inventory.design4pro.workers.dev"
+		"BETTER_AUTH_URL": "https://inventory.cimelia.pl"
 	},
 	"d1_databases": [
 		{
@@ -25,7 +25,6 @@
 		{ "binding": "IMAGES", "bucket_name": "cimelia-inventory-images" }
 	],
 	// The apex cimelia.pl stays with Shopify; only this subdomain points at the Worker.
-	// Enable once the cimelia.pl zone is on Cloudflare:
-	// "routes": [{ "pattern": "inventory.cimelia.pl", "custom_domain": true }]
+	"routes": [{ "pattern": "inventory.cimelia.pl", "custom_domain": true }],
 	"workers_dev": true
 }

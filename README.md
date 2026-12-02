@@ -1,6 +1,6 @@
 # Cimelia Inventory
 
-An inventory of jewelry-making supplies: Toho and Miyuki seed beads, threads, cords, findings and tools. It runs on Cloudflare Workers at `https://cimelia-inventory.design4pro.workers.dev` (planned address: `https://inventory.cimelia.pl`). AI agents can search and update the inventory over MCP.
+An inventory of jewelry-making supplies: Toho and Miyuki seed beads, threads, cords, findings and tools. It runs on Cloudflare Workers at `https://inventory.cimelia.pl` (also reachable at `https://cimelia-inventory.design4pro.workers.dev`, but sign-in and MCP use the main address). AI agents can search and update the inventory over MCP.
 
 - **Stack:** React Router 8 (framework mode) on Cloudflare Workers, D1 (Drizzle ORM), R2 for photos, Better Auth, shadcn/ui with Tailwind v4.
 - **Languages:** English (default) and Polish. The language is taken from the user's saved setting, then the `lng` cookie, then the browser.
@@ -75,10 +75,6 @@ pnpm run deploy
 
 The D1 database, R2 bucket and secret already exist; later deploys only need `pnpm db:migrate:remote` (when there are new migrations) and `pnpm run deploy`.
 
-### Moving to inventory.cimelia.pl
+### Domain
 
-DNS for `cimelia.pl` is currently at OVH, and a Worker Custom Domain needs the zone on Cloudflare. Once it is there (with the Shopify apex and `www` records copied over unchanged):
-
-1. In `wrangler.jsonc`, uncomment `routes` and set `BETTER_AUTH_URL` to `https://inventory.cimelia.pl`.
-2. `pnpm run deploy`.
-3. Reconnect MCP clients with the new URL (tokens are tied to the old address).
+DNS for `cimelia.pl` is on Cloudflare (moved from OVH on 2026-12-02, all records DNS only). The Worker is attached as a Custom Domain through `routes` in `wrangler.jsonc`, and `BETTER_AUTH_URL` is `https://inventory.cimelia.pl`. The apex and `www` are separate records. When the Shopify store is connected, change them in Cloudflare DNS and leave `inventory` alone.
