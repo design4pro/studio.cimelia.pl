@@ -1,5 +1,5 @@
 export default {
-  app: { name: "Cimelia Inventory", tagline: "Your jewelry-making supplies in one place" },
+  app: { name: "Cimelia Studio", tagline: "Your jewelry-making supplies in one place" },
   nav: {
     inventory: "Inventory",
     addItem: "Add item",

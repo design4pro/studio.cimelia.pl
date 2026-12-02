@@ -4,7 +4,7 @@ import { AuthShell } from "~/components/auth-shell";
 import { authPageAction, authPageLoader } from "~/server/auth-actions";
 import type { Route } from "./+types/signup";
 
-export const meta: Route.MetaFunction = () => [{ title: "Create account · Cimelia Inventory" }];
+export const meta: Route.MetaFunction = () => [{ title: "Create account · Cimelia Studio" }];
 
 export const loader = ({ request, context }: Route.LoaderArgs) => authPageLoader(request, context);
 export const action = ({ request, context }: Route.ActionArgs) => authPageAction(request, context, "signup");

@@ -2,7 +2,7 @@ import type en from "../en/translation";
 import type { TranslationShape } from "../types";
 
 const pl = {
-  app: { name: "Cimelia Magazyn", tagline: "Twoje materiały do biżuterii w jednym miejscu" },
+  app: { name: "Cimelia Studio", tagline: "Twoje materiały do biżuterii w jednym miejscu" },
   nav: {
     inventory: "Magazyn",
     addItem: "Dodaj produkt",

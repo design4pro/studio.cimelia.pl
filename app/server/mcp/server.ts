@@ -71,7 +71,7 @@ async function guard<T>(fn: () => Promise<T>) {
 export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
   const inv = inventory(db, userId);
   const server = new McpServer(
-    { name: "cimelia-inventory", version: "1.0.0" },
+    { name: "cimelia-studio", version: "1.0.0" },
     {
       instructions:
         "Inventory of jewelry-making supplies (Toho/Miyuki seed beads, threads, cords, findings, tools) for the signed-in user. " +

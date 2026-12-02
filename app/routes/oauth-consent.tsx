@@ -9,7 +9,7 @@ import { callAuth, redirectTarget } from "~/server/auth-call";
 import { sessionContext } from "~/server/session";
 import type { Route } from "./+types/oauth-consent";
 
-export const meta: Route.MetaFunction = () => [{ title: "Allow access · Cimelia Inventory" }];
+export const meta: Route.MetaFunction = () => [{ title: "Allow access · Cimelia Studio" }];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const url = new URL(request.url);

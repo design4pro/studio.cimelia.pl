@@ -26,7 +26,7 @@ export interface AuthConfig {
 export function buildAuthOptions({ database, baseURL, secret, databaseHooks }: AuthConfig) {
   const base = baseURL.replace(/\/$/, "");
   return {
-    appName: "Cimelia Inventory",
+    appName: "Cimelia Studio",
     baseURL: base,
     secret,
     database,
@@ -41,7 +41,7 @@ export function buildAuthOptions({ database, baseURL, secret, databaseHooks }: A
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     advanced: {
-      // Cookies stay on inventory.cimelia.pl only; never shared with the Shopify apex.
+      // Cookies stay on the app host only (inventory.cimelia.pl, later studio.cimelia.pl); never shared with the Shopify apex.
       crossSubDomainCookies: { enabled: false },
     },
     databaseHooks,
