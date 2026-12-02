@@ -14,6 +14,9 @@ export default [
     route("low-stock", "routes/low-stock.tsx"),
     route("categories", "routes/categories.tsx"),
     route("locations", "routes/locations.tsx"),
+    route("catalog", "routes/catalog.tsx"),
+    route("catalog/new", "routes/catalog-new.tsx"),
+    route("catalog/:id", "routes/catalog-bead.tsx"),
     route("settings", "routes/settings.tsx"),
   ]),
 ] satisfies RouteConfig;

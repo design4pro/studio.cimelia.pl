@@ -53,6 +53,7 @@ body {
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-swatch-edge: var(--swatch-edge);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -95,6 +96,8 @@ body {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Hairline drawn inside every bead swatch so white and black beads keep an edge on both themes. */
+  --swatch-edge: oklch(0 0 0 / 14%);
 }
 
 .dark {
@@ -129,6 +132,7 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --swatch-edge: oklch(1 0 0 / 22%);
 }
 
 @layer base {
@@ -140,5 +144,12 @@ body {
   }
   html {
     @apply font-sans;
+  }
+}
+/* 44 px minimum hit area on touch screens (phone at the workbench). Desktop keeps the compact 32 px controls. */
+@utility tap-target {
+  @media (pointer: coarse) {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
