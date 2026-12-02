@@ -26,7 +26,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { MOVEMENT_REASONS } from "~/lib/domain";
 import { formatDate, formatNumber, formObject, formatPrice } from "~/lib/format";
+import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
+import { ITEM_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -51,6 +53,11 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 export async function action({ request, params, context }: Route.ActionArgs) {
   const user = requireUser(context);
   const inv = inventory(getDb(), user.id);
+  // Backstop: workers/app.ts already answers 413 before React Router runs (~/server/body-limit).
+  // If a request reaches the action anyway, refuse before buffering (400, pinned by test/images.test.ts).
+  if (Number(request.headers.get("content-length")) > ITEM_BODY_LIMIT) {
+    return data({ error: "invalid" }, { status: 400 });
+  }
   const form = await request.formData();
   const intent = form.get("intent");
   try {
@@ -137,6 +144,11 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
     if (actionData && "error" in actionData && actionData.error)
       toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
   }, [actionData, t]);
+  // Photo upload and removal go through imageFetcher, whose result actionData never sees.
+  const imageResult = imageFetcher.data as { error?: string } | undefined;
+  useEffect(() => {
+    if (imageResult?.error) toast.error(t(`item.errors.${imageResult.error}` as "item.errors.invalid"));
+  }, [imageResult, t]);
 
   const facts = [
     [t("item.fields.manufacturerCode"), item.manufacturerCode],
@@ -166,7 +178,18 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
               name="image"
               accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               className="hidden"
-              onChange={(e) => e.currentTarget.files?.length && imageFetcher.submit(e.currentTarget.form)}
+              onChange={(e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                if (!file) return;
+                // The Worker refuses an oversize body outright, so stop it here with a message instead.
+                if (isImageTooLarge(file)) {
+                  toast.error(t("item.errors.imageTooLarge", { mb: MAX_IMAGE_MB }));
+                  input.value = "";
+                  return;
+                }
+                imageFetcher.submit(input.form);
+              }}
             />
             <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => fileRef.current?.click()}>
               <ImageUpIcon data-icon="inline-start" />

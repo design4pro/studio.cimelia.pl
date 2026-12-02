@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
+import { MAX_IMAGE_BYTES } from "~/lib/images";
 import { ImportError, readCapped, safeFetch } from "./import";
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",

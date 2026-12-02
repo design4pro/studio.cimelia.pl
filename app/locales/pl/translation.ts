@@ -137,6 +137,7 @@ const pl = {
       duplicate: "Produkt z tym kodem już istnieje.",
       not_found: "Nie znaleziono produktu.",
       invalid: "Sprawdź zaznaczone pola.",
+      imageTooLarge: "To zdjęcie jest za duże (maks. {{mb}} MB).",
     },
   },
   import: {

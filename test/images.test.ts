@@ -459,6 +459,84 @@ async function runAction(fn: () => Promise<unknown>): Promise<ActionOut> {
   return { data: out as ActionOut["data"], init: null };
 }
 
+describe("item.tsx image upload refuses an oversize Content-Length before reading", () => {
+  const CHUNK = 64 * 1024;
+  const enc = new TextEncoder();
+
+  /**
+   * A real multipart body (intent=image plus a file of `fileBytes` zeros) that counts how
+   * much of it is pulled. Content-Length is exact, so reading the body would succeed.
+   */
+  function meteredMultipart(fileBytes: number) {
+    const boundary = `----cimelia${crypto.randomUUID().replaceAll("-", "")}`;
+    const head = enc.encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="intent"\r\n\r\nimage\r\n` +
+        `--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="big.png"\r\nContent-Type: image/png\r\n\r\n`,
+    );
+    const tail = enc.encode(`\r\n--${boundary}--\r\n`);
+    const length = head.byteLength + fileBytes + tail.byteLength;
+    const meter = { pulled: 0 };
+    let sentHead = false;
+    let sentFile = 0;
+    let sentTail = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          let chunk: Uint8Array;
+          if (!sentHead) {
+            sentHead = true;
+            chunk = head;
+          } else if (sentFile < fileBytes) {
+            const n = Math.min(CHUNK, fileBytes - sentFile);
+            sentFile += n;
+            chunk = new Uint8Array(n);
+          } else if (!sentTail) {
+            sentTail = true;
+            chunk = tail;
+          } else {
+            return controller.close();
+          }
+          meter.pulled += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { stream, meter, length, contentType: `multipart/form-data; boundary=${boundary}` };
+  }
+
+  it("answers 400 and pulls nothing from the body", async () => {
+    const id = `upl-${crypto.randomUUID()}`;
+    const inv = await makeUser(id);
+    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const { stream, meter, length, contentType } = meteredMultipart(4 * MAX_IMAGE_BYTES);
+    const request = new Request(`http://localhost/items/${item.id}`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": contentType, "content-length": String(length) },
+    });
+    expect(request.headers.get("content-length")).toBe(String(length)); // runtime kept the header
+    const res = await runAction(() => itemAction({ request, params: { id: item.id }, context: sessionFor(id) } as never));
+    expect(res.init?.status).toBe(400);
+    expect(meter.pulled).toBe(0);
+    expect(await objectsUnder(id)).toHaveLength(0);
+  });
+
+  it("control: a small real PNG upload is still stored and attached", async () => {
+    const id = `upl-${crypto.randomUUID()}`;
+    const inv = await makeUser(id);
+    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const body = new FormData();
+    body.set("intent", "image");
+    body.set("image", new File([PNG], "bead.png", { type: "image/png" }));
+    const request = new Request(`http://localhost/items/${item.id}`, { method: "POST", body });
+    const res = await runAction(() => itemAction({ request, params: { id: item.id }, context: sessionFor(id) } as never));
+    expect(res.init?.status ?? 200).toBe(200);
+    const after = await inv.items.get(item.id);
+    expect(after?.imageKey).toMatch(new RegExp(`^users/${id}/[^/]+\\.png$`));
+  });
+});
+
 describe("/items/new removes the copied shop photo when the item is not created", () => {
   it("bad categoryId with importImageUrl: 400 and nothing left in R2 under the user", async () => {
     const id = `new-${crypto.randomUUID()}`;

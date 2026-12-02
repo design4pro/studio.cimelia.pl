@@ -132,6 +132,7 @@ export default {
       duplicate: "An item with this code already exists.",
       not_found: "Item not found.",
       invalid: "Check the highlighted fields.",
+      imageTooLarge: "This photo is too large (max {{mb}} MB).",
     },
   },
   import: {
