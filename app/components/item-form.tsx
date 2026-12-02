@@ -57,7 +57,7 @@ export function ItemForm({
   );
   const select = (k: string, options: { value: string; label: string }[], none = true) => (
     <Field>
-      <FieldLabel htmlFor={k}>{t(`item.fields.${k}` as "item.fields.name")}</FieldLabel>
+      <FieldLabel htmlFor={k}>{t(`item.fields.${k.replace(/Id$/, "")}` as "item.fields.name")}</FieldLabel>
       <OptionSelect id={k} name={k} defaultValue={v(k) || (none ? null : options[0]?.value)} options={options} noneLabel={none ? t("item.none") : undefined} />
     </Field>
   );

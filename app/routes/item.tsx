@@ -115,8 +115,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   const locale = i18n.language;
   const unitLabel = t(`enums.unit.${item.unit}`);
 
+  const announced = useRef(false);
   useEffect(() => {
-    if (params.get("created") || params.get("added")) {
+    if ((params.get("created") || params.get("added")) && !announced.current) {
+      announced.current = true;
       toast.success(t("item.saved"));
       setParams({}, { replace: true });
     }
