@@ -1,4 +1,4 @@
-import { formatNumber } from "~/lib/format";
+import { formatNumber, numberFormat } from "~/lib/format";
 import type { BeadGeometryView, GeometryField } from "./types";
 
 /** R2 photo URL, same as ItemThumb. Sampling only accepts these same-origin URLs. */
@@ -34,7 +34,7 @@ export function dimensionsText(g: BeadGeometryView, locale: string) {
  */
 export function formatDecimalInput(value: number | null | undefined, lang: string) {
   if (value == null || !Number.isFinite(value)) return "";
-  const text = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6, useGrouping: false }).format(value);
+  const text = numberFormat("en-GB", { maximumFractionDigits: 6, useGrouping: false }).format(value);
   return lang.startsWith("pl") ? text.replace(".", ",") : text;
 }
 

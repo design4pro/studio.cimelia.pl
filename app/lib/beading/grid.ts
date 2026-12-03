@@ -67,27 +67,71 @@ export function decodeGrid(text: string, cols: number, rows: number, paletteSize
   return { cols, rows, cells };
 }
 
-/** "0"/"1" per cell; null for no mask or an all-zero mask. */
-export function encodeMask(mask: Uint8Array | null): string | null {
-  if (!mask || !mask.some((v) => v !== 0)) return null;
-  let out = "";
-  for (let i = 0; i < mask.length; i++) out += mask[i] ? "1" : "0";
-  return out;
+// Mask (plan §3.15.1): 6 cells per character. Cell i is bit i % 6 (bit 0 lowest) of character floor(i / 6),
+// in the base64url alphabet (RFC 4648 §5), no padding. Length = ceil(cells / 6). Bits after the last cell
+// must be 0, so each mask has exactly one encoding.
+
+export const MASK_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/** Char code → 6-bit value, -1 for anything outside the alphabet. */
+const MASK_DECODE = (() => {
+  const table = new Int8Array(128).fill(-1);
+  for (let i = 0; i < MASK_ALPHABET.length; i++) table[MASK_ALPHABET.charCodeAt(i)] = i;
+  return table;
+})();
+const MASK_ENCODE = Uint8Array.from(MASK_ALPHABET, (c) => c.charCodeAt(0));
+
+/** Characters a mask of `cells` cells takes. */
+export function maskLength(cells: number): number {
+  return Math.ceil(cells / 6);
 }
 
-/** Null for no mask, an all-zero mask, or a string that is not `cells` characters of "0"/"1". */
-export function decodeMask(text: string | null, cells: number): Uint8Array | null {
-  if (text == null || text.length !== cells) return null;
+/** 6 cells per character; null for no mask or a mask with nothing locked. Any non-zero byte counts as locked. */
+export function encodeMask(mask: Uint8Array | null): string | null {
+  if (!mask || !mask.some((v) => v !== 0)) return null;
+  const bytes = new Uint8Array(maskLength(mask.length));
+  for (let k = 0; k < bytes.length; k++) {
+    let v = 0;
+    const base = k * 6;
+    const end = Math.min(6, mask.length - base);
+    for (let b = 0; b < end; b++) if (mask[base + b]) v |= 1 << b;
+    bytes[k] = MASK_ENCODE[v];
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Reads a mask string. Null when it is not well formed: `cells` not a whole number ≥ 0, the wrong length,
+ * a character outside the alphabet, or a bit set after the last cell. An all-zero mask is well formed.
+ */
+function readMask(text: string, cells: number): { mask: Uint8Array; any: boolean } | null {
+  if (!Number.isInteger(cells) || cells < 0 || text.length !== maskLength(cells)) return null;
   const mask = new Uint8Array(cells);
   let any = false;
-  for (let i = 0; i < cells; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 49) {
-      mask[i] = 1;
-      any = true;
-    } else if (c !== 48) return null;
+  for (let k = 0; k < text.length; k++) {
+    const code = text.charCodeAt(k);
+    const v = code < 128 ? MASK_DECODE[code] : -1;
+    if (v < 0) return null;
+    if (v === 0) continue;
+    const base = k * 6;
+    const end = Math.min(6, cells - base);
+    if (v >> end !== 0) return null; // a bit after the last cell
+    any = true;
+    for (let b = 0; b < end; b++) if (v & (1 << b)) mask[base + b] = 1;
   }
-  return any ? mask : null;
+  return { mask, any };
+}
+
+/** Null for null, an all-zero mask, or a string that is not a well-formed mask of `cells` cells (see readMask). */
+export function decodeMask(text: string | null, cells: number): Uint8Array | null {
+  if (text == null) return null;
+  const read = readMask(text, cells);
+  return read && read.any ? read.mask : null;
+}
+
+/** True for any well-formed mask of `cells` cells, all-zero included. The save schema uses it. */
+export function isMaskText(text: string, cells: number): boolean {
+  return typeof text === "string" && readMask(text, cells) !== null;
 }
 
 /** After removing palette entry k: cells with k become empty, cells above k move down by one. Returns a new grid. */
@@ -109,4 +153,61 @@ export function countColors(grid: Grid, paletteSize: number): number[] {
     if (v >= 0 && v < paletteSize) counts[v]++;
   }
   return counts;
+}
+
+/** Rows or columns to add (positive) or remove (negative) at each edge. */
+export type Edges = { top: number; bottom: number; left: number; right: number };
+
+/** New size after `edges`, or a RangeError when an edge is not a whole number or the size is outside the limits. */
+function resizedSize(cols: number, rows: number, edges: Edges): { cols: number; rows: number } {
+  const { top, bottom, left, right } = edges;
+  if (![top, bottom, left, right].every(Number.isInteger)) throw new RangeError("Resize edges must be whole numbers");
+  const next = { cols: cols + left + right, rows: rows + top + bottom };
+  if (!isValidSize(next.cols, next.rows))
+    throw new RangeError(`Grid size ${next.cols} × ${next.rows} is outside the limits`);
+  return next;
+}
+
+/** Copies the kept part of a cols × rows array into a new one of the resized size; new cells get `fill`. */
+function moveCells<T extends Int8Array | Uint8Array>(
+  from: T,
+  cols: number,
+  rows: number,
+  edges: Edges,
+  make: (n: number) => T,
+  fill: number,
+): { cols: number; rows: number; cells: T } {
+  const next = resizedSize(cols, rows, edges);
+  const out = make(next.cols * next.rows);
+  if (fill !== 0) out.fill(fill);
+  // Old cell (c, r) moves to (c + left, r + top). Copy the overlap row by row.
+  const c0 = Math.max(0, -edges.left);
+  const c1 = Math.min(cols, next.cols - edges.left); // exclusive
+  const r0 = Math.max(0, -edges.top);
+  const r1 = Math.min(rows, next.rows - edges.top);
+  if (c1 > c0)
+    for (let r = r0; r < r1; r++) {
+      const src = r * cols;
+      out.set(from.subarray(src + c0, src + c1), (r + edges.top) * next.cols + c0 + edges.left);
+    }
+  return { cols: next.cols, rows: next.rows, cells: out };
+}
+
+/** New cells are empty. Throws RangeError when the result is outside the limits. Returns a new grid. */
+export function resizeGrid(grid: Grid, edges: Edges): Grid {
+  return moveCells(grid.cells, grid.cols, grid.rows, edges, (n) => new Int8Array(n), EMPTY);
+}
+
+/**
+ * The same move for the mask; new cells are unlocked. A null mask stays null; any other mask gives a mask of
+ * the new size (all zero if every locked cell was cut off). Throws RangeError like resizeGrid, and when the
+ * mask is not cols × rows long.
+ */
+export function resizeMask(mask: Uint8Array | null, cols: number, rows: number, edges: Edges): Uint8Array | null {
+  if (mask == null) {
+    resizedSize(cols, rows, edges);
+    return null;
+  }
+  if (mask.length !== cols * rows) throw new RangeError(`Mask length ${mask.length} is not ${cols} × ${rows}`);
+  return moveCells(mask, cols, rows, edges, (n) => new Uint8Array(n), 0).cells;
 }

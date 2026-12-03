@@ -1,6 +1,7 @@
 /**
  * Canvas maths (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.13; §6 "test/designer-canvas-view.test.ts";
  * acceptance A30, A34). Pure module.
+ * Rev 4 (2b, step 2b.2): cursorStep, the keyboard cell cursor (§3.15.2, §3.15.6; B13).
  *
  * Coordinate model this file assumes (from §3.13, see the tester's report for the ambiguity):
  * - pointToCell takes CSS px from the top-left of the `[data-grid-drawing]` element. That element includes
@@ -15,6 +16,8 @@ import { designBeadGeometry } from "~/lib/beading/sizing";
 import {
   backingSize,
   cellRect,
+  cursorKeyDir,
+  cursorStep,
   FIT_BEAD_PX,
   FIT_BEAD_PX_TOUCH,
   fitZoom,
@@ -297,5 +300,128 @@ describe("stringing across a line break", () => {
     const x = FRAME_PAD + (last.x + last.w * 1.5) * z;
     const y = FRAME_PAD + (last.y + last.h / 2) * z;
     expect(pointToCell(s, view({ pxPerMm: z }), x, y)).toBe(-1);
+  });
+});
+
+describe("cursorStep (§3.15.2): the keyboard cell cursor", () => {
+  describe("loom 4 × 3", () => {
+    //  0  1  2  3
+    //  4  5  6  7
+    //  8  9 10 11
+    const loom = stitchLayout({ stitch: "loom", cols: 4, rows: 3, beadW: 1.3, beadH: 1.6 });
+
+    it("one cell in each direction from a middle cell", () => {
+      expect(cursorStep(loom, 5, "up")).toBe(1);
+      expect(cursorStep(loom, 5, "down")).toBe(9);
+      expect(cursorStep(loom, 5, "left")).toBe(4);
+      expect(cursorStep(loom, 5, "right")).toBe(6);
+      expect(cursorStep(loom, 6, "right")).toBe(7);
+    });
+
+    it("at each edge it stays put", () => {
+      expect(cursorStep(loom, 1, "up")).toBe(1);
+      expect(cursorStep(loom, 9, "down")).toBe(9);
+      expect(cursorStep(loom, 4, "left")).toBe(4);
+      expect(cursorStep(loom, 7, "right")).toBe(7);
+      // The four corners.
+      expect(cursorStep(loom, 0, "up")).toBe(0);
+      expect(cursorStep(loom, 0, "left")).toBe(0);
+      expect(cursorStep(loom, 3, "up")).toBe(3);
+      expect(cursorStep(loom, 3, "right")).toBe(3);
+      expect(cursorStep(loom, 8, "down")).toBe(8);
+      expect(cursorStep(loom, 8, "left")).toBe(8);
+      expect(cursorStep(loom, 11, "down")).toBe(11);
+      expect(cursorStep(loom, 11, "right")).toBe(11);
+    });
+
+    it("near miss: right from the last column does not go to the next row, left from the first not to the row above", () => {
+      expect(cursorStep(loom, 3, "right")).not.toBe(4);
+      expect(cursorStep(loom, 7, "right")).not.toBe(8);
+      expect(cursorStep(loom, 4, "left")).not.toBe(3);
+      expect(cursorStep(loom, 8, "left")).not.toBe(7);
+    });
+
+    it("a 150-column loom steps by 150 up and down", () => {
+      const wide = stitchLayout({ stitch: "loom", cols: 150, rows: 200, beadW: 1.3, beadH: 1.6 });
+      expect(cursorStep(wide, 150 * 5 + 7, "down")).toBe(150 * 6 + 7);
+      expect(cursorStep(wide, 150 * 5 + 7, "up")).toBe(150 * 4 + 7);
+      expect(cursorStep(wide, 150 * 199 + 149, "down")).toBe(150 * 199 + 149);
+    });
+  });
+
+  describe("stringing, 10 beads, wrap 4", () => {
+    //  0 1 2 3
+    //  4 5 6 7
+    //  8 9
+    const s = stitchLayout({ stitch: "stringing", cols: 1, rows: 10, beadW: 1.5, beadH: 2.2, wrap: 4 });
+
+    it("right from the end of a line goes to the first bead of the next line; left goes back", () => {
+      expect(cursorStep(s, 3, "right")).toBe(4);
+      expect(cursorStep(s, 7, "right")).toBe(8);
+      expect(cursorStep(s, 4, "left")).toBe(3);
+      expect(cursorStep(s, 8, "left")).toBe(7);
+      expect(cursorStep(s, 5, "right")).toBe(6);
+    });
+
+    it("up and down move by the wrap (4)", () => {
+      expect(cursorStep(s, 5, "up")).toBe(1);
+      expect(cursorStep(s, 5, "down")).toBe(9);
+      expect(cursorStep(s, 1, "down")).toBe(5);
+      expect(cursorStep(s, 4, "down")).toBe(8);
+    });
+
+    it("past the first or last bead it stays put", () => {
+      expect(cursorStep(s, 0, "left")).toBe(0);
+      expect(cursorStep(s, 9, "right")).toBe(9);
+      expect(cursorStep(s, 2, "up")).toBe(2);
+      // Bead 6 has no bead below it (10 does not exist): stays put, does not clamp to bead 9.
+      expect(cursorStep(s, 6, "down")).toBe(6);
+      expect(cursorStep(s, 9, "down")).toBe(9);
+    });
+
+    it("near miss: with the default wrap (40) on 10 beads, up and down stay put (one line)", () => {
+      const one = stitchLayout({ stitch: "stringing", cols: 1, rows: 10, beadW: 1.5, beadH: 2.2 });
+      expect(cursorStep(one, 5, "down")).toBe(5);
+      expect(cursorStep(one, 5, "up")).toBe(5);
+      expect(cursorStep(one, 5, "right")).toBe(6);
+    });
+  });
+});
+
+describe("cursorKeyDir (§3.15.6, B13): which key presses move the cell cursor", () => {
+  const key = (k: string, mods: Partial<{ shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }> = {}) => ({
+    key: k,
+    shiftKey: false,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...mods,
+  });
+
+  it("each arrow key moves one way", () => {
+    expect(cursorKeyDir(key("ArrowUp"))).toBe("up");
+    expect(cursorKeyDir(key("ArrowDown"))).toBe("down");
+    expect(cursorKeyDir(key("ArrowLeft"))).toBe("left");
+    expect(cursorKeyDir(key("ArrowRight"))).toBe("right");
+  });
+
+  it("Shift + arrow moves the cursor the same way as a plain arrow", () => {
+    expect(cursorKeyDir(key("ArrowUp", { shiftKey: true }))).toBe("up");
+    expect(cursorKeyDir(key("ArrowDown", { shiftKey: true }))).toBe("down");
+    expect(cursorKeyDir(key("ArrowLeft", { shiftKey: true }))).toBe("left");
+    expect(cursorKeyDir(key("ArrowRight", { shiftKey: true }))).toBe("right");
+  });
+
+  it("Alt, Ctrl or Cmd + arrow is left to the browser and the system", () => {
+    expect(cursorKeyDir(key("ArrowUp", { altKey: true }))).toBeNull();
+    expect(cursorKeyDir(key("ArrowDown", { ctrlKey: true }))).toBeNull();
+    expect(cursorKeyDir(key("ArrowLeft", { metaKey: true }))).toBeNull();
+    expect(cursorKeyDir(key("ArrowRight", { shiftKey: true, metaKey: true }))).toBeNull();
+  });
+
+  it("other keys are not cursor moves", () => {
+    expect(cursorKeyDir(key(" "))).toBeNull();
+    expect(cursorKeyDir(key("PageDown"))).toBeNull();
+    expect(cursorKeyDir(key("Up"))).toBeNull();
   });
 });

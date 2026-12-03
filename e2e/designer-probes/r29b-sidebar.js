@@ -11,6 +11,8 @@ async (page) => {
   const EVIDENCE_DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<') || EVIDENCE_DIR.includes('<')) throw new Error('r29b-sidebar.js: set BASE and EVIDENCE_DIR at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   const { width: W } = page.viewportSize();
   const errors = [];
   const onCons = (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); };

@@ -18,8 +18,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const parsed = designFilterSchema.safeParse(params);
   const filter = parsed.success ? parsed.data : designFilterSchema.parse({});
-  const { designs, total } = await inventory(getDb(), user.id).designs.list(filter);
-  return { designs, total, limit: filter.limit };
+  const service = inventory(getDb(), user.id).designs;
+  // The collection match is exact and case-sensitive (probe R21); the menu lists the collections that exist.
+  const [{ designs, total }, collections] = await Promise.all([service.list(filter), service.collections()]);
+  return { designs, total, limit: filter.limit, collections, collection: filter.collection ?? null };
 }
 
 /** Intents: `duplicate` (`id`, `name`) and `delete` (`id`). Anything else is 400. */

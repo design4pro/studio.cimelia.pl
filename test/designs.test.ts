@@ -402,10 +402,12 @@ describe("save", () => {
       await expectUnchanged(d);
     });
 
-    it("2a: changed cols/rows", async () => {
+    // Replaces the 2a test "changed cols/rows": plan rev 4 §3.15.4 allows a resize on save. What stays refused is a
+    // new size whose grid or mask does not match it (2b resize tests are in "2b save: resize").
+    it("2b: a new size whose grid has the old length", async () => {
       const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 2 }));
-      await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 4, rows: 1, grid: "...." })));
-      await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 1, rows: 4, grid: "...." })));
+      await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 3, rows: 2, grid: "...." })));
+      await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 2, rows: 3, grid: "...." })));
       await expectUnchanged(d);
     });
 
@@ -678,5 +680,230 @@ describe("design limit per user", () => {
     expect(d.userId).toBe(alice.id);
     expect(await totalOf(alice)).toBe(500);
     expect(await totalOf(bob)).toBe(500);
+  });
+});
+
+// =============================================================================================
+// Phase 2b (plan rev 4, §3.15.1, §3.15.4; §6 2b "test/designs.test.ts"; acceptance B6, B11, B14, B16, A35).
+// =============================================================================================
+
+describe("2b save: resize", () => {
+  it("a new size within the limits stores cols, rows, the grid and the mask", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 2 }));
+    // 4 × 3 = 12 cells; cells 0 and 7 locked -> "BC" (cell i is bit i % 6 of character floor(i / 6)).
+    await alice.inv.designs.save(d.id, body(d, { cols: 4, rows: 3, grid: gridStr("0", 12), palette: [custom("A")], mask: "BC" }));
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc).toMatchObject({ cols: 4, rows: 3, grid: gridStr("0", 12), mask: "BC" });
+    const [s] = (await alice.inv.designs.list(designFilterSchema.parse({}))).designs;
+    expect(s).toMatchObject({ cols: 4, rows: 3 });
+    expect(s.preview).toMatchObject({ cols: 4, rows: 3 });
+  });
+
+  it("exactly at the limits (150 × 200 = 30 000 cells) is accepted", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 10, rows: 10 }));
+    await alice.inv.designs.save(d.id, body(d, { cols: 150, rows: 200 }));
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ cols: 150, rows: 200 });
+  });
+
+  it("near misses over the limits are refused and change nothing: 151 columns, 1 001 rows, 150 × 201 cells", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 2 }));
+    await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 151, rows: 1 })));
+    await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 1, rows: 1001 })));
+    await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 150, rows: 201 })));
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ cols: 2, rows: 2, revision: d.revision });
+  });
+
+  it("resize length bug: after adding 10 rows the finished length is the new size's, not the old one (A35)", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 10, rows: 50, claspMm: "10" }));
+    await alice.inv.designs.save(d.id, body(d, { cols: 10, rows: 60 }));
+    const fresh = await alice.inv.designs.create(loomInput({ cols: 10, rows: 60, claspMm: "10" }));
+    const all = (await alice.inv.designs.list(designFilterSchema.parse({}))).designs;
+    const resized = all.find((s) => s.id === d.id)!.finishedLengthMm;
+    expect(resized).toBeCloseTo(all.find((s) => s.id === fresh.id)!.finishedLengthMm, 6);
+    expect(resized).toBeCloseTo(60 * D11 + 10, 6);
+    // Near miss: not the old 50-row length.
+    expect(resized).not.toBeCloseTo(50 * D11 + 10, 3);
+  });
+
+  it("stringing: a save with cols 2 -> invalid (field cols), nothing changes", async () => {
+    const d = await alice.inv.designs.create(stringInput());
+    await expectCode(alice.inv.designs.save(d.id, body(d, { cols: 2, rows: 10 })), "invalid", "cols");
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ cols: 1, rows: 20, revision: d.revision });
+  });
+
+  it("near miss: stringing with more beads and cols 1 is accepted", async () => {
+    const d = await alice.inv.designs.create(stringInput());
+    await alice.inv.designs.save(d.id, body(d, { cols: 1, rows: 25 }));
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "stringing", cols: 1, rows: 25 });
+  });
+
+  it("stitch, bead size and bead shape never change on save, even if the body carries them", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 2 }));
+    await alice.inv.designs.save(d.id, { ...(body(d, { cols: 3, rows: 2 }) as object), stitch: "stringing", beadSize: "8/0", beadShape: "cylinder" } as never);
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "loom", beadSize: "11/0", beadShape: "round", cols: 3 });
+  });
+});
+
+describe("2b save: mask (F1, B14)", () => {
+  it("a full mask of 30 000 cells (5 000 characters) is stored as sent", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 150, rows: 200 }));
+    const mask = "_".repeat(5000);
+    await alice.inv.designs.save(d.id, body(d, { mask }));
+    expect((await alice.inv.designs.get(d.id))!.mask).toBe(mask);
+  });
+
+  it("an all-zero mask is stored as null", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 3, rows: 4 }));
+    await alice.inv.designs.save(d.id, body(d, { mask: "AA" }));
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc.mask).toBeNull();
+    expect(doc.revision).not.toBe(d.revision);
+  });
+
+  it("a saved mask is replaced by the next save (and cleared by null)", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 3, rows: 4 }));
+    const r1 = await alice.inv.designs.save(d.id, body(d, { mask: "BA" }));
+    expect((await alice.inv.designs.get(d.id))!.mask).toBe("BA");
+    await alice.inv.designs.save(d.id, body({ ...d, revision: r1.revision }, { mask: null }));
+    expect((await alice.inv.designs.get(d.id))!.mask).toBeNull();
+  });
+
+  describe("refused, and nothing changes", () => {
+    // 7 cells (7 × 1): 2 characters; the second character may only use bit 0 (cell 6).
+    const seven = () => alice.inv.designs.create(loomInput({ cols: 7, rows: 1 }));
+    const cases: [string, string][] = [
+      ["one character short", "B"],
+      ["one character long", "BAA"],
+      ["'+' (standard base64, outside base64url)", "B+"],
+      ["'/' (standard base64)", "/A"],
+      ["'=' padding", "B="],
+      ["a space", "B "],
+      ["a bit set after the last cell", "AC"],
+      ["the 2a format, one '0'/'1' per cell", "1000000"],
+    ];
+    for (const [name, mask] of cases) {
+      it(name, async () => {
+        const d = await seven();
+        await expectRefused(alice.inv.designs.save(d.id, body(d, { mask })));
+        const doc = (await alice.inv.designs.get(d.id))!;
+        expect(doc.revision).toBe(d.revision);
+        expect(doc.mask).toBeNull();
+      });
+    }
+
+    it("near miss: the same 7 cells with only cell 6 locked ('AB') is accepted", async () => {
+      const d = await seven();
+      await alice.inv.designs.save(d.id, body(d, { mask: "AB" }));
+      expect((await alice.inv.designs.get(d.id))!.mask).toBe("AB");
+    });
+
+    it("a mask whose length fits the old size but not the new one is refused", async () => {
+      const d = await alice.inv.designs.create(loomInput({ cols: 6, rows: 1 })); // 1 character
+      await expectRefused(alice.inv.designs.save(d.id, body(d, { cols: 7, rows: 1, mask: "B" }))); // 7 cells need 2
+      expect((await alice.inv.designs.get(d.id))!.cols).toBe(6);
+    });
+  });
+});
+
+/** Writes a palette straight into the design row, as if a bead had gone missing behind the service's back. */
+async function forcePalette(designId: string, palette: unknown[]) {
+  await env.DB.prepare("update design set palette = ?1 where id = ?2").bind(JSON.stringify(palette), designId).run();
+}
+/** Every bead id named by any of the user's designs that has no bead row of that user. */
+async function danglingBeads(u: U) {
+  const { designs } = await u.inv.designs.list(designFilterSchema.parse({ limit: 100 }));
+  const out: string[] = [];
+  for (const s of designs) {
+    const doc = (await u.inv.designs.get(s.id))!;
+    for (const p of doc.palette) if (p.kind === "bead" && !(await u.inv.beads.get(p.beadId))) out.push(`${s.id}:${p.beadId}`);
+  }
+  return out;
+}
+
+describe("2b duplicate (F4, B16)", () => {
+  it("a copy has the source's grid, mask, palette and size", async () => {
+    const b = await newBead(alice);
+    const d = await alice.inv.designs.create(loomInput({ cols: 4, rows: 3 }));
+    await alice.inv.designs.save(d.id, body(d, { cols: 5, rows: 3, grid: gridStr("01", 15), palette: [custom("A"), beadRef(b.id, "B")], mask: "BCA" }));
+    const src = (await alice.inv.designs.get(d.id))!;
+    const copy = await alice.inv.designs.duplicate(d.id, "Copy");
+    expect(copy).toMatchObject({ name: "Copy", cols: 5, rows: 3, grid: src.grid, mask: "BCA", userId: alice.id });
+    expect(copy.id).not.toBe(d.id);
+    expect(copy.revision).not.toBe(src.revision);
+    const copyDoc = (await alice.inv.designs.get(copy.id))!;
+    expect(copyDoc.palette.map(({ bead: _b, ...p }) => p)).toEqual(src.palette.map(({ bead: _b, ...p }) => p));
+    expect(copyDoc.beadworkLengthMm).toBeCloseTo(src.beadworkLengthMm, 6);
+  });
+
+  it("a source whose palette names a deleted bead -> invalid (field palette), and no copy is written", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
+    await forcePalette(d.id, [{ kind: "bead", beadId: "ghost-bead", symbol: "A", hex: "#000000", code: null, label: "Ghost" }]);
+    const before = (await alice.inv.designs.list(designFilterSchema.parse({}))).total;
+    await expectCode(alice.inv.designs.duplicate(d.id, "Copy"), "invalid", "palette");
+    expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(before);
+  });
+
+  it("a source whose palette names another user's bead -> invalid (field palette), no copy", async () => {
+    const bobsBead = await newBead(bob);
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
+    await forcePalette(d.id, [{ kind: "bead", beadId: bobsBead.id, symbol: "A", hex: "#000000", code: null, label: "Bob's" }]);
+    await expectCode(alice.inv.designs.duplicate(d.id, "Copy"), "invalid", "palette");
+    expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(1);
+  });
+
+  it("near miss: custom colours only, and an existing own bead, duplicate fine", async () => {
+    const b = await newBead(alice);
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
+    await alice.inv.designs.save(d.id, body(d, { grid: "01", palette: [custom("A"), beadRef(b.id, "B")] }));
+    await expect(alice.inv.designs.duplicate(d.id, "Copy")).resolves.toMatchObject({ grid: "01" });
+  });
+
+  it("another user's design -> not_found, and Bob gets no row", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
+    await expectCode(bob.inv.designs.duplicate(d.id, "Stolen"), "not_found");
+    expect((await bob.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+    expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(1);
+  });
+
+  it("race: a save that drops bead X, a delete of X and a duplicate, at once (20 runs) never leave a design naming a deleted bead", async () => {
+    const outcomes = new Set<string>();
+    for (let run = 0; run < 20; run++) {
+      const x = await newBead(alice);
+      const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1, name: `Race ${run}` }));
+      const withX = await alice.inv.designs.save(d.id, body(d, { grid: "0.", palette: [beadRef(x.id, "A")] }));
+      const results = await Promise.allSettled([
+        alice.inv.designs.save(d.id, body({ ...d, revision: withX.revision }, { grid: "..", palette: [] })),
+        alice.inv.beads.remove(x.id),
+        alice.inv.designs.duplicate(d.id, `Race ${run} copy`),
+      ]);
+      outcomes.add(results.map((r) => r.status[0]).join(""));
+      expect(await danglingBeads(alice), `run ${run}`).toEqual([]);
+    }
+    // Not an assertion on timing; the set is in the failure message if a later change breaks the rule.
+    expect(outcomes.size).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+describe("2b collections and the collection filter (B11, R21)", () => {
+  it("collections(): only the user's, each name once, 'Lato' and 'lato' are two entries, no null", async () => {
+    for (const collection of ["Lato", "lato", "Lato", "Zima"]) await alice.inv.designs.create(loomInput({ collection }));
+    await alice.inv.designs.create(loomInput());
+    await bob.inv.designs.create(loomInput({ collection: "Bob only" }));
+    expect([...(await alice.inv.designs.collections())].sort()).toEqual(["Lato", "Zima", "lato"].sort());
+    expect(await bob.inv.designs.collections()).toEqual(["Bob only"]);
+  });
+
+  it("list({ collection: 'Lato' }) is exact: no 'lato' (near miss), no 'Lato 2', no 'Lat'", async () => {
+    const want = await alice.inv.designs.create(loomInput({ name: "in Lato", collection: "Lato" }));
+    for (const collection of ["lato", "Lato 2", "Lat", "LATO"]) await alice.inv.designs.create(loomInput({ name: `in ${collection}`, collection }));
+    const r = await alice.inv.designs.list(designFilterSchema.parse({ collection: "Lato" }));
+    expect(r.designs.map((d) => d.id)).toEqual([want.id]);
+    expect(r.total).toBe(1);
+  });
+
+  it("another user's collection name shows none of their designs", async () => {
+    await bob.inv.designs.create(loomInput({ collection: "Bob only" }));
+    const r = await alice.inv.designs.list(designFilterSchema.parse({ collection: "Bob only" }));
+    expect(r.total).toBe(0);
   });
 });

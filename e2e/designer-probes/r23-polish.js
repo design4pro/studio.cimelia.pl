@@ -10,8 +10,13 @@ async (page) => {
   // run_code has no __dirname or fs, and a relative path would resolve against the Playwright MCP server's cwd.
   const BASE = 'http://localhost:<PORT>';
   const EVIDENCE_DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
+  // TRUSTED_ORIGIN: an origin Better Auth trusts for this server (its BETTER_AUTH_URL, the user's dev origin).
+  // Better Auth refuses /api/auth calls from any other Origin (probe S3: :518x gets 403 "Invalid origin").
+  const TRUSTED_ORIGIN = 'http://localhost:<AUTH_PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
-  if (BASE.includes('<') || EVIDENCE_DIR.includes('<')) throw new Error('r23-polish.js: set BASE and EVIDENCE_DIR at the top first');
+  if (BASE.includes('<') || EVIDENCE_DIR.includes('<') || TRUSTED_ORIGIN.includes('<')) throw new Error('r23-polish.js: set BASE, EVIDENCE_DIR and TRUSTED_ORIGIN at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE) || !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('BASE and TRUSTED_ORIGIN must be local origins');
   const BEAD = '19776fd1-805a-40d5-8df3-04040ce8530d'; // seed `beads`: usedBySeven
   const BIG = '480e7f59-4010-46e7-b494-13ffba3f6d6c'; // seed `big`: 150 x 200
   // run_code has no fs: paste the array from e2e/.tmp/en-only.json (node e2e/designer-probes/en-only-strings.mjs) here.
@@ -22,7 +27,7 @@ async (page) => {
   const onResp = (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${new URL(r.url()).pathname}`); };
   page.on('console', onCons); page.on('response', onResp);
   // Language: the server half of the switch (user.locale), as seed mode `locale` does.
-  const lr = await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: 'http://localhost:5173' }, data: { locale: 'pl' } });
+  const lr = await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: TRUSTED_ORIGIN }, data: { locale: 'pl' } });
   const res = { viewport: W, setLocale: lr.status(), pages: {} };
   const scan = () => page.evaluate((EN) => {
     const set = new Set(EN);

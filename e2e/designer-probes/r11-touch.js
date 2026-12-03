@@ -8,6 +8,8 @@ async (page) => {
   const BASE = 'http://localhost:<PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<')) throw new Error('r11-touch.js: set BASE at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   const URL = `${BASE}/designs/probe-150x200?probe=1`;
   await page.setViewportSize({ width: 375, height: 812 });
   const cdp = await page.context().newCDPSession(page);

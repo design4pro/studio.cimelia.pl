@@ -9,8 +9,13 @@ async (page) => {
   // run_code has no __dirname or fs, and a relative path would resolve against the Playwright MCP server's cwd.
   const BASE = 'http://localhost:<PORT>';
   const EVIDENCE_DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
+  // TRUSTED_ORIGIN: an origin Better Auth trusts for this server (its BETTER_AUTH_URL, the user's dev origin).
+  // Better Auth refuses /api/auth calls from any other Origin (probe S3: :518x gets 403 "Invalid origin").
+  const TRUSTED_ORIGIN = 'http://localhost:<AUTH_PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
-  if (BASE.includes('<') || EVIDENCE_DIR.includes('<')) throw new Error('r21-phone.js: set BASE and EVIDENCE_DIR at the top first');
+  if (BASE.includes('<') || EVIDENCE_DIR.includes('<') || TRUSTED_ORIGIN.includes('<')) throw new Error('r21-phone.js: set BASE, EVIDENCE_DIR and TRUSTED_ORIGIN at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE) || !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('BASE and TRUSTED_ORIGIN must be local origins');
   const { width: W, height: H } = page.viewportSize();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -65,7 +70,7 @@ async (page) => {
   };
   const hscroll = () => page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   // The probe uses English accessible names: set the user's locale to en (as r23-polish.js sets pl).
-  await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: 'http://localhost:5173' }, data: { locale: 'en' } });
+  await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: TRUSTED_ORIGIN }, data: { locale: 'en' } });
   const res = { viewport: `${W}x${H}` };
   res.coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
   try {

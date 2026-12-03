@@ -73,15 +73,23 @@ and the A29 numbers of row 24. A regression test (or a remount row) for each fai
 | A | **Opening zoom (A34):** open a 10-column 11/0 loom design at 1280 × 800 (mouse), at 375 × 812 with touch emulation, and at 768 × 1024 with touch | 1280: about 245 % (bead cap `FIT_BEAD_PX` 28). 375 touch: the frame width is the limit (about 286 %, 10 beads fill the frame). 768 touch: the touch cap `FIT_BEAD_PX_TOUCH` 44 (about 385 %) | A34 |
 | B | **In-use dialog (A12):** on `/catalog/:id` of a bead used by 7 designs, Delete; then one used by 2 designs; then an archived bead used by a design. Check in en and pl, and at 375 px | Count of designs and at most 5 names; with more than 5, "and N more" (pl "i N inne", "i N innych" from 5 up); no Delete button; Archive and Cancel are full width at 375 px; the archived bead shows "It is already archived." and only Cancel | A10, A12 |
 | C | **Dialog buttons at 375 px:** the confirm-delete dialog (e.g. delete a category) and the item archive dialog | Buttons are full width (stacked) at 375 px, with touch emulation at least 44 px high | 2a.15 brief |
-| D | **Design limit:** a user with 500 designs (seed with `node e2e/designer-2a-seed.mjs fill500 <label>`, do not click 500 times) submits `/designs/new` with a name, in en and pl | POST `/designs/new.data` answers 409 and the `designs.errors.limit` toast shows in the page language; the form keeps its values; nothing is created | 2a.15 brief |
+| D | **Design limit:** a user with 500 designs (seed with `e2e/designer-login.js`, `MODES = ['fill500']`; do not click 500 times) submits `/designs/new` with a name, in en and pl | POST `/designs/new.data` answers 409 and the `designs.errors.limit` toast shows in the page language; the form keeps its values; nothing is created | 2a.15 brief |
 | E | **Card previews:** `/designs` in light and dark; cards of designs that use black (#111) and white (#fafafa) beads | Every colour the downsampled preview holds is drawn; white beads have a visible outline on the light tile, black beads on the dark tile (`--swatch-edge`); empty cells use `--bead-empty` | 2a.15 brief |
 | 33 | (Optional, if the user can run it) A real phone: one-finger paint, bottom sheet, save status | As rows 21 and 29 | R11 |
 
 ## Seeding
 
-`e2e/designer-2a-seed.mjs` seeds everything these rows need through the app's own routes on a local server
-(`BASE=http://localhost:<port>`): `signup`, `locale`, `beads`, `usage`, `big`, `fill500`. It generates the
-password at runtime and keeps the session cookie only under `e2e/.tmp/`; delete that folder after the run.
+Since step 2b.0c (2026-12-03) seeding runs inside the browser, so no cookie, token or password reaches a tool call,
+its output or a file. Fill the SET ME block of `e2e/designer-login.js` (`BASE`, `TRUSTED_ORIGIN`, `LABEL`, `MODES`,
+`LOCALE`) and run it with Playwright MCP `browser_run_code_unsafe` (`filename`). It creates a browser context of
+its own (tagged `LABEL`), signs a throwaway user up with that context's `request` (`Origin: TRUSTED_ORIGIN`, the
+password is made inside the function and dropped), optionally sets the locale, then runs
+`e2e/designer-2a-seed.mjs` in the page (`beads`, `usage`, `big`, `small`, `fill500`). It returns only the user id
+and the bead and design ids. Nothing is written to disk; `e2e/.tmp/` is no longer used. Put the SET ME block back
+to its placeholders after the run.
+
+The earlier node version (`node e2e/designer-2a-seed.mjs <mode>`, used for the 2a runs logged below) wrote the
+session cookies to `e2e/.tmp/` and a `login.js` that was pasted into tool calls; it is gone.
 
 ## Row 24: A29 re-measure on the real editor
 
@@ -179,7 +187,9 @@ change that runs `probe.enable()` in a `useEffect` when `?probe=1` is set (check
 counted). The stroke and scroll numbers below, `strokeFullRedraws` included, are not affected. No row below
 uses the whole-run `fullRedraws` count. Browser: Playwright headless Chromium (HeadlessChrome 158), each probe
 in its own context. Throwaway local users only. The login helper echoes their session cookies into the tool
-output (local test sessions, no real data).
+output (local test sessions, no real data). *(Note 2026-12-03: this describes the old login helper of this run.
+The current `e2e/designer-login.js` keeps the session inside its LABEL-tagged context and returns only ids; it
+no longer echoes cookies. The probes now take the session only from that context.)*
 
 `e2e/designer-probes/r10-perf-prod.js` now keeps `BASE` and `DESIGN_ID` in one "SET ME" block at the top
 (no hard-coded port), and throws if they are left unset. New probes: `r25-sharp-hits.js` (ratios 1, 2 and 3,
@@ -284,3 +294,45 @@ repo root. Every row asked for has a record, so no rerun was needed.
 | C | PASS (mouse) | Buttons full width and stacked at 375; measured with a mouse pointer at 32 px high. The 44 px touch size was not checked here (see row 21 for touch) |
 | D | PASS | 501st design: 409 and the limit toast in en and pl |
 | E | PASS | Black and white bead colours drawn visibly on cards in light and dark |
+
+### 2026-12-03 step 2b.0a (plan rev 4): rows 14a, 21a, 29 (F6) and set-up probes S1–S3
+Dev server :5181 (`pnpm --dir studio dev --port 5181 --strictPort`), current working tree (2b.1/2b.2 in progress
+in parallel; no editor code changed by them yet). Own Playwright context (`isolatedContext: tester`, storage state
+`e2e/.tmp/tester.json`), HeadlessChrome, English locale. Throwaway user `e2e+tester-<ts>@example.test`, signed up
+with in-context `page.request` and `Origin: TRUSTED_ORIGIN` (see S3). Probe: `e2e/designer-probes/f6-rows-14a-21a-29.js`.
+Evidence: `e2e/evidence/2026-12-03/f6-*.png`. Dev build only; no preview run (2b.0a asks for the current build on
+:5181; the preview build waits for 2b.7, one builder at a time).
+
+| Row | Width | Build | Result | What the page showed | Evidence |
+|---|---|---|---|---|---|
+| 14a | 1280 | dev | **PASS** | Tab 1 POST 200 ("Saved"), tab 2 POST 409 → "Changed elsewhere", 1 banner. Sidebar "Designs" in tab 2: the leave dialog appears, URL unchanged. "Stay": still on the editor, 1 banner, status "Changed elsewhere", tab 2's grid kept (10 empty). "Designs" again → "Leave" → `/designs` → card: 0 banners, status "Saved", grid = tab 1's (10 empty both). Never two banners, never a stale "Saved" before the user chose Leave | `f6-14a-leave-dialog-1280.png`, `f6-14a-after-1280.png` |
+| 14a | 375 | dev | **PASS** | Same sequence; "Designs" reached through the phone sidebar sheet. Leave dialog shown; after Stay 1 banner and "Changed elsewhere" (text visible); after Leave and reopen 0 banners, "Saved" (icon only) | `f6-14a-leave-dialog-375.png`, `f6-14a-after-375.png` |
+| 21a | 375 | dev | **PASS** | Palette button → sheet on the Palette tab; Escape → no `[role=dialog]`; sidebar "Designs" → list with 0 dialogs; card → editor with 0 dialogs; Materials button → sheet opens on the Materials tab with current numbers (10 × 20, ≈ 5.2 cm, beadwork ≈ 4.2 cm, width ≈ 14.3 mm) | `f6-21a-materials-375.png` |
+| 21a | 1280 | dev | n/a | The bottom bar and its sheets exist only at phone width | – |
+| 29 | 375 | dev | **PASS** | Status changes recorded by a MutationObserver (save POST delayed 1.5 s by `page.route` so "Saving…" lasts): Saved (icon) → Unsaved changes (icon) → Saving… (icon) → Saved (icon) → offline stroke: Unsaved changes (icon) → "Offline – will save when back online" (**text visible**) → back online: Saving… (icon) → Saved (icon), 109 ms. The `role=status` element keeps the text in `title` and in its (sr-only) text node for every state | `f6-29-unsaved-375.png`, `f6-29-offline-375.png` |
+| 29 | 1280 | dev | PASS (reference) | Same sequence; text visible for every state, as designed (`sm:not-sr-only`) | `f6-29-unsaved-1280.png`, `f6-29-offline-1280.png` |
+
+Console errors: only the deliberate 409 of the conflict (`Failed to load resource … 409`). Failed requests: none
+other than that 409 (the offline save did not fire a request while offline). Rows 14a, 21a and 29 now become 2b
+regression row 14 (plan §6).
+
+**Set-up probes (plan §7 S1–S3)**
+
+| # | Result | Evidence |
+|---|---|---|
+| S1 dev | **PASS** | With :5181 already served, a second `pnpm --dir studio dev --port 5181 --strictPort` exits 1: `Error: Port 5181 is already in use`. Near miss: the same command without `--strictPort` printed `Port 5181 is in use, trying another one...` and served on :5182 (stopped at once). A third case happened by accident: :5182 was taken by another project's dev server between my port check and my start, and `--strictPort` again refused (`Port 5182 is already in use`) instead of moving |
+| S1 preview | **PASS** | `pnpm --dir studio exec vite preview --port 5181 --strictPort` with :5181 taken: exit 1, `error when starting preview server: Error: Port 5181 is already in use` (no build was run; it used the existing `build/`) |
+| S2 | **PASS** (warm cache only) | Two Cimelia dev servers from `studio/` at once (:5181 and a temporary :5197, see the port note below). The same editor page loaded 3 times on each, alternating: 200, `[data-grid-drawing]` present after 1.5 s each time (1.6–1.9 s per load), no console errors, no page errors, no "optimized dependencies changed" / reload lines in either server log; `node_modules/.vite/deps/_metadata.json` mtime unchanged (13:56:44). Not covered: a dependency re-optimisation while both run (for example after a new package or a new import of an un-prebundled dep) |
+| S3 UI form | **FAIL** (as the plan feared) | Sign-up through the app's own `/signup` form on :5181: POST 400, page shows the generic error; dev log `ERROR [Better Auth]: Invalid origin: http://localhost:5181`. `POST /api/auth/update-user` from :5181: `Origin: http://localhost:5181` → 403, `Origin: http://localhost:5199` → 403 (near miss), `Origin: http://localhost:5173` → 401 (origin accepted, no session yet) |
+| S3 fallback | **PASS** | In-context `page.request.post('/api/auth/sign-up/email')` and `/sign-in/email` with `Origin: TRUSTED_ORIGIN` (`http://localhost:5173`): 200 / 200; `get-session` returns the user; `/designs` renders signed in. Also through the seed: `BASE=:5181 TRUSTED_ORIGIN=:5173` sign-up 200; `TRUSTED_ORIGIN=:5181` sign-up 403 (near miss) |
+
+**Port note (changes the plan's port table):** :5180 (designer) and :5182 (tester preview) were both taken by
+another project's dev servers (`money-tracker.online` agent worktrees) during this run. With `--strictPort` our
+servers fail instead of colliding (S1), but the browser will happily load the other app on that port, and since
+cookies are shared across localhost ports, a session cookie of the same name (`better-auth.session_token`) can be
+overwritten by the other app. Check the page title or `/api/auth/get-session` before trusting a port.
+
+**S3 consequence:** on any port other than :5173, every UI flow that calls Better Auth from the browser fails
+with 403 (sign-up and sign-in forms, sign-out, the language switch's `update-user`). Smoke rows that use those flows
+must sign in with the in-context fallback, and the language switch needs the in-context `update-user` with
+`TRUSTED_ORIGIN` (as `r21-*`, `r23-polish.js` and the seed now do).

@@ -9,6 +9,8 @@ async (page) => {
   const DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<') || DIR.includes('<')) throw new Error('screens.js: set BASE and DIR at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   const errors = [];
   const onConsole = (m) => { if (['error', 'warning'].includes(m.type())) errors.push(`${m.type()} ${new URL(page.url()).pathname}: ${m.text().slice(0, 300)}`); };
   const onPageError = (e) => errors.push(`pageerror ${new URL(page.url()).pathname}: ${String(e).slice(0, 300)}`);

@@ -2,9 +2,27 @@ import type { Unit } from "./domain";
 
 const intlLocale = (locale: string) => (locale === "pl" ? "pl-PL" : "en-GB");
 
+// Building an Intl formatter is costly (~2.5 ms at 4x CPU); reuse one per locale and options.
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+export function numberFormat(locale: string, options: Intl.NumberFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let f = numberFormats.get(key);
+  if (!f) numberFormats.set(key, (f = new Intl.NumberFormat(locale, options)));
+  return f;
+}
+
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let f = dateFormats.get(key);
+  if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(locale, options)));
+  return f;
+}
+
 export function formatNumber(value: number | null | undefined, locale: string, maxFractionDigits = 2) {
   if (value == null) return "";
-  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: maxFractionDigits }).format(value);
+  return numberFormat(intlLocale(locale), { maximumFractionDigits: maxFractionDigits }).format(value);
 }
 
 /**
@@ -21,12 +39,12 @@ export function formatQuantity(value: number, unit: Unit, unitLabel: string, loc
 
 export function formatPrice(value: number | null | undefined, currency: string | null | undefined, locale: string) {
   if (value == null) return "";
-  return new Intl.NumberFormat(intlLocale(locale), { style: "currency", currency: currency ?? "PLN" }).format(value);
+  return numberFormat(intlLocale(locale), { style: "currency", currency: currency ?? "PLN" }).format(value);
 }
 
 /** `timeZone` defaults to the runtime's own zone. In components use `useFormatDate`, which avoids a hydration mismatch. */
 export function formatDate(value: Date | string | number, locale: string, withTime = true, timeZone?: string) {
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return dateFormat(intlLocale(locale), {
     dateStyle: "medium",
     ...(withTime ? { timeStyle: "short" } : {}),
     ...(timeZone ? { timeZone } : {}),
