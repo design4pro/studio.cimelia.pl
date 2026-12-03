@@ -1,6 +1,6 @@
 # Cimelia Studio
 
-Cimelia Studio keeps an inventory of jewelry-making supplies: Toho and Miyuki seed beads, threads, cords, findings and tools. It runs on Cloudflare Workers. The target address is `https://studio.cimelia.pl`; until that domain switch is deployed, the app is live at `https://inventory.cimelia.pl` (also reachable at `https://cimelia-inventory.design4pro.workers.dev`, but sign-in and MCP use the main address). The Worker, D1 database and R2 bucket keep their `cimelia-inventory` names. AI agents can search and update the inventory over MCP.
+Cimelia Studio keeps an inventory of jewelry-making supplies: Toho and Miyuki seed beads, threads, cords, findings and tools. It runs on Cloudflare Workers. The app is live at `https://studio.cimelia.pl`. The old addresses `https://inventory.cimelia.pl` and `https://cimelia-inventory.design4pro.workers.dev` redirect (308) to the same path on studio. The Worker, D1 database and R2 bucket keep their `cimelia-inventory` names. AI agents can search and update the inventory over MCP.
 
 - **Stack:** React Router 8 (framework mode) on Cloudflare Workers, D1 (Drizzle ORM), R2 for photos, Better Auth, shadcn/ui with Tailwind v4.
 - **Languages:** English (default) and Polish. The language is taken from the user's saved setting, then the `lng` cookie, then the browser.
@@ -48,11 +48,11 @@ app/locales/{en,pl}/        translations
 
 ## Connecting an AI agent (MCP)
 
-The MCP URL is `https://inventory.cimelia.pl/mcp` (it moves to `https://studio.cimelia.pl/mcp` when the domain switch is deployed). It is also shown in **Settings**.
+The MCP URL is `https://studio.cimelia.pl/mcp`. It is also shown in **Settings**. A connector added with the old `https://inventory.cimelia.pl/mcp` URL stops working: remove it (`claude mcp remove cimelia`) and add it again with the studio URL.
 
 - **Claude Code:**
   ```bash
-  claude mcp add --transport http cimelia https://inventory.cimelia.pl/mcp
+  claude mcp add --transport http cimelia https://studio.cimelia.pl/mcp
   ```
   Then run `/mcp` in Claude Code to sign in.
 - **Claude.ai:** go to Settings → Connectors → Add custom connector and paste the URL.
@@ -77,4 +77,4 @@ The D1 database, R2 bucket and secret already exist; later deploys only need `pn
 
 ### Domain
 
-DNS for `cimelia.pl` is on Cloudflare (moved from OVH on 2026-12-02, all records DNS only). The Worker is attached as a Custom Domain through `routes` in `wrangler.jsonc`, and `BETTER_AUTH_URL` is `https://inventory.cimelia.pl` (to become `https://studio.cimelia.pl`). The apex and `www` are separate records. When the Shopify store is connected, change them in Cloudflare DNS and leave the app's subdomain (`inventory`, later `studio`) alone.
+DNS for `cimelia.pl` is on Cloudflare (moved from OVH on 2026-12-02, all records DNS only). The Worker is attached as two Custom Domains through `routes` in `wrangler.jsonc`: `studio.cimelia.pl` (the app; `BETTER_AUTH_URL` is `https://studio.cimelia.pl`) and `inventory.cimelia.pl`, which stays attached only to answer with the redirect (`REDIRECT_HOSTS`). The apex and `www` are separate records. When the Shopify store is connected, change them in Cloudflare DNS and leave the `studio` and `inventory` subdomains alone.

@@ -12,15 +12,15 @@
 	// Hosts (app/server/hosts.ts, plan docs/plans/studio-domain-switch.md §3.5/§3.6). BETTER_AUTH_URL is the main
 	// origin: auth, the OAuth issuer and the MCP resource. AUTH_EXTRA_ORIGINS: exact https origins Better Auth
 	// also trusts (comma-separated). REDIRECT_HOSTS: hostnames answered with a 308 to BETTER_AUTH_URL.
-	// A bad value makes every request fail (fail closed). These are the Deploy A values.
+	// A bad value makes every request fail (fail closed). These are the Deploy B values.
 	// Deploy A: BETTER_AUTH_URL "https://inventory.cimelia.pl", AUTH_EXTRA_ORIGINS "https://studio.cimelia.pl",
 	//   REDIRECT_HOSTS "".
 	// Deploy B: BETTER_AUTH_URL "https://studio.cimelia.pl", AUTH_EXTRA_ORIGINS "",
 	//   REDIRECT_HOSTS "inventory.cimelia.pl,cimelia-inventory.design4pro.workers.dev". Rollback from B is A.
 	"vars": {
-		"BETTER_AUTH_URL": "https://inventory.cimelia.pl",
-		"AUTH_EXTRA_ORIGINS": "https://studio.cimelia.pl",
-		"REDIRECT_HOSTS": ""
+		"BETTER_AUTH_URL": "https://studio.cimelia.pl",
+		"AUTH_EXTRA_ORIGINS": "",
+		"REDIRECT_HOSTS": "inventory.cimelia.pl,cimelia-inventory.design4pro.workers.dev"
 	},
 	// Secret names only; values come from `wrangler secret put` (prod) or .dev.vars (local).
 	// `secrets.required` is the list of names for type generation: `wrangler types` reads them from here
