@@ -48,7 +48,8 @@ const BASE = "https://revoke.example.test";
 const RESOURCE = `${BASE}${MCP_PATH}`;
 const log = (...a: unknown[]) => console.log("[revoke-probes]", ...a);
 
-const auth = makeAuth(BASE);
+// The library alone (no app hooks): these probes pin Better Auth's own behaviour for future upgrades.
+const auth = makeAuth(BASE, { hooks: false });
 const H: OAuthHost = { auth, base: BASE };
 const guard = mcpGuard(auth, BASE);
 
@@ -513,7 +514,7 @@ describe("P10 (R13): an after-hook on /oauth2/consent", () => {
 
 // ---------------------------------------------------------------------------------------------
 describe("P11 (R14): /oauth2/delete-consent in disabledPaths", () => {
-  const offAuth = makeAuth(BASE, { extraDisabledPaths: ["/oauth2/delete-consent"] });
+  const offAuth = makeAuth(BASE, { hooks: false, extraDisabledPaths: ["/oauth2/delete-consent"] });
   const OFF: OAuthHost = { auth: offAuth, base: BASE };
 
   it("P11/R14: POST /oauth2/delete-consent → recorded status (404); the consent row stays; /oauth2/get-consents still 200", async () => {
@@ -529,10 +530,11 @@ describe("P11 (R14): /oauth2/delete-consent in disabledPaths", () => {
     log("P11 delete-consent disabled", del.status, delText.slice(0, 120));
     expect(del.status).toBe(404);
     expect(await countRows("oauth_consent", g.userId, g.clientId)).toBe(1);
-    // Near miss: the same POST on the app's current options still deletes (the path is on today).
+    // Flipped by the fix (plan oauth-revoke-tokens §3.9): the app's own options now turn the path off too.
+    // Before the fix this control answered 200 and deleted the row.
     const on = await auth.handler(postJson(`${BASE}/api/auth/oauth2/delete-consent`, { id: mine.id }, headers));
-    log("P11 control on current options", on.status);
-    expect(on.status).toBe(200);
-    expect(await countRows("oauth_consent", g.userId, g.clientId)).toBe(0);
+    log("P11 control on the app's options", on.status);
+    expect(on.status).toBe(404);
+    expect(await countRows("oauth_consent", g.userId, g.clientId)).toBe(1);
   });
 });

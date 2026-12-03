@@ -1,6 +1,6 @@
 /**
  * Shared OAuth fixtures: the full flow from client registration to a token, against any Better Auth
- * instance built from the app's real options (plan docs/plans/oauth-revoke-tokens.md §6, step 4.3).
+ * instance built from the app's real options (plan docs/plans/oauth-revoke-tokens.md §6, steps 4.3, 4.5).
  *
  * Flow: register (dynamic, public native client, loopback redirect like Claude Code) → sign up →
  * authorize with PKCE (S256) → consent → token. Every step asserts what it needs, so a broken step
@@ -16,10 +16,15 @@ import { env } from "cloudflare:workers";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { RouterContextProvider } from "react-router";
 import { expect } from "vitest";
+import { action as settingsAction } from "~/routes/settings";
 import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
 import { createDb } from "~/server/db/client";
 import * as schema from "~/server/db/schema";
+import { inventory } from "~/server/inventory";
+import { grantHooks } from "~/server/oauth-grant-hooks";
+import { sessionContext } from "~/server/session";
 
 export const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 export const DEFAULT_SCOPE = "openid profile email offline_access";
@@ -35,16 +40,22 @@ export interface OAuthHost {
   base: string;
 }
 
+/** The app's own hooks (app/server/auth.ts): token answers and consents checked against connected apps. */
+export function appGrantHooks() {
+  return grantHooks((userId) => inventory(createDb(env.DB), userId).connectedApps);
+}
+
 /**
- * The app's real options (jwt + mcp + cimd, resource `${baseURL}/mcp`) on the test D1. `hooks` and
- * `extraDisabledPaths` exist only for probes (P9–P11); they are layered on top in the test, so
- * app/server/auth-options.ts is not changed.
+ * The app's real options (jwt + mcp + cimd, resource `${baseURL}/mcp`, the grant hooks) on the test D1.
+ * `hooks: false` builds the library without the app's hooks: "the old code" (plan oauth-revoke-tokens
+ * C22) and the library probes (P1–P11). Other `hooks` replace the app's (P9, P10). `extraDisabledPaths`
+ * exists only for probes.
  */
 export function makeAuth(
   baseURL: string,
   opts: {
     trustedOrigins?: string[];
-    hooks?: BetterAuthOptions["hooks"];
+    hooks?: BetterAuthOptions["hooks"] | false;
     extraDisabledPaths?: string[];
   } = {},
 ) {
@@ -53,11 +64,11 @@ export function makeAuth(
     baseURL,
     trustedOrigins: opts.trustedOrigins ?? [],
     secret: env.BETTER_AUTH_SECRET,
+    hooks: opts.hooks === false ? undefined : (opts.hooks ?? appGrantHooks()),
   });
   return betterAuth({
     ...base,
     disabledPaths: [...base.disabledPaths, ...(opts.extraDisabledPaths ?? [])],
-    ...(opts.hooks ? { hooks: opts.hooks } : {}),
   });
 }
 
@@ -341,6 +352,31 @@ export async function deleteTokenRows(userId: string, clientId: string) {
     env.DB.prepare("DELETE FROM oauth_access_token WHERE user_id = ? AND client_id = ?").bind(userId, clientId),
     env.DB.prepare("DELETE FROM oauth_refresh_token WHERE user_id = ? AND client_id = ?").bind(userId, clientId),
   ]);
+}
+
+// --- Settings action ------------------------------------------------------------------------
+
+/** A React Router context with a signed-in session for `userId`, as the app's middleware sets it. */
+export function sessionFor(userId: string) {
+  const context = new RouterContextProvider();
+  context.set(sessionContext, { user: { id: userId, name: "U", email: "u@example.test" }, session: {} } as never);
+  return context;
+}
+
+/** POST /settings through the real action; returns status and data like React Router would see them. */
+export async function postSettings(userId: string, fields: Record<string, string>, base = "http://localhost:5173") {
+  const body = new FormData();
+  for (const [k, v] of Object.entries(fields)) body.set(k, v);
+  const out: unknown = await settingsAction({
+    request: new Request(`${base}/settings`, { method: "POST", body }),
+    params: {},
+    context: sessionFor(userId),
+  } as never);
+  if (out && typeof out === "object" && "init" in out && "data" in out) {
+    const d = out as { data: unknown; init: { status?: number } | null };
+    return { status: d.init?.status ?? 200, data: d.data };
+  }
+  return { status: 200, data: out };
 }
 
 // --- DPoP proofs (RFC 9449), hand-made with WebCrypto ES256 --------------------------------

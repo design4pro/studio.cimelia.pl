@@ -339,10 +339,12 @@ describe("security audit: writes from another origin are refused (403) outside /
     expect(auth.status).not.toBe(403);
   });
 
-  it("a same-origin form action (POST /settings) still works", async () => {
+  it("a same-origin form action (POST /settings) still reaches the action", async () => {
     const { cookie } = await signedIn();
-    const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=noop", FORM));
-    expect(res.status).toBe(200);
+    // Since the OAuth revoke fix (plan oauth-revoke-tokens AC8) the action answers an unknown intent with 400,
+    // so this posts a revoke for a consent that does not exist: the action's own 404, never the 403.
+    const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM));
+    expect(res.status).toBe(404);
   });
 
   it("a same-origin POST /designs/:id/save still saves (200 with a new revision)", async () => {
