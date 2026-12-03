@@ -7,7 +7,21 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { BeadUnit, ColorFamily, ColorSource, Currency, Finish, MovementReason, Shape, Unit } from "~/lib/domain";
+import type { PaletteEntry } from "~/lib/beading/palette";
+import type { Preview } from "~/lib/beading/preview";
+import type {
+  BeadShapeForDesign,
+  BeadUnit,
+  ColorFamily,
+  ColorSource,
+  Cord,
+  Currency,
+  Finish,
+  MovementReason,
+  Shape,
+  Stitch,
+  Unit,
+} from "~/lib/domain";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -163,6 +177,40 @@ export const stockMovement = sqliteTable(
   (t) => [index("movement_item_idx").on(t.itemId, t.occurredAt)],
 );
 
+/**
+ * A bead design (plan bead-designer-phase-2 §3.1). `grid` is one character per cell (~/lib/beading/grid);
+ * `palette`, `preview`, `beadworkLengthMm` and `revision` are written only by the design service.
+ */
+export const design = sqliteTable(
+  "design",
+  {
+    id: id(),
+    userId: userId(),
+    name: text("name").notNull(),
+    stitch: text("stitch").$type<Stitch>().notNull(),
+    beadSize: text("bead_size").notNull(),
+    beadShape: text("bead_shape").$type<BeadShapeForDesign>().notNull(),
+    cols: integer("cols").notNull(),
+    rows: integer("rows").notNull(),
+    grid: text("grid").notNull(),
+    mask: text("mask"),
+    palette: text("palette", { mode: "json" }).$type<PaletteEntry[]>().notNull(),
+    preview: text("preview", { mode: "json" }).$type<Preview>().notNull(),
+    beadworkLengthMm: real("beadwork_length_mm").notNull(),
+    revision: text("revision").notNull(),
+    wristCm: real("wrist_cm"),
+    easeCm: real("ease_cm"),
+    claspMm: real("clasp_mm"),
+    cord: text("cord").$type<Cord>(),
+    collection: text("collection"),
+    ...timestamps,
+  },
+  (t) => [
+    index("design_user_updated_idx").on(t.userId, t.updatedAt),
+    index("design_user_collection_idx").on(t.userId, t.collection),
+  ],
+);
+
 export type Bead = typeof bead.$inferSelect;
 export type NewBead = typeof bead.$inferInsert;
 export type Category = typeof category.$inferSelect;
@@ -170,3 +218,5 @@ export type Location = typeof location.$inferSelect;
 export type Item = typeof item.$inferSelect;
 export type NewItem = typeof item.$inferInsert;
 export type StockMovement = typeof stockMovement.$inferSelect;
+export type Design = typeof design.$inferSelect;
+export type NewDesign = typeof design.$inferInsert;
