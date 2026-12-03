@@ -6,7 +6,9 @@ import { buildAuthOptions } from "./auth-options";
 import { getDb } from "./db/client";
 import { getHostConfig } from "./hosts";
 import * as schema from "./db/schema";
+import { inventory } from "./inventory";
 import { seedDefaultCategories } from "./inventory/categories";
+import { grantHooks } from "./oauth-grant-hooks";
 
 function createAuth() {
   const db = getDb();
@@ -27,6 +29,9 @@ function createAuth() {
           },
         },
       },
+      // Token answers and consents are checked against the user's connected apps (plan oauth-revoke-tokens §3.8).
+      // These reads go to the D1 primary: never move them to withSession unless it starts with "first-primary".
+      hooks: grantHooks((userId) => inventory(db, userId).connectedApps),
     }),
   );
 }

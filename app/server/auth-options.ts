@@ -22,10 +22,12 @@ export interface AuthConfig {
   trustedOrigins?: readonly string[];
   secret?: string;
   databaseHooks?: BetterAuthOptions["databaseHooks"];
+  /** Request hooks; the Worker passes `grantHooks` (app/server/oauth-grant-hooks.ts). The schema generator passes none. */
+  hooks?: BetterAuthOptions["hooks"];
 }
 
 /** Shared Better Auth options, used by the Worker and the schema generator. */
-export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, databaseHooks }: AuthConfig) {
+export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, databaseHooks, hooks }: AuthConfig) {
   const base = baseURL.replace(/\/$/, "");
   return {
     appName: "Cimelia Studio",
@@ -48,8 +50,11 @@ export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, da
       crossSubDomainCookies: { enabled: false },
     },
     databaseHooks,
+    hooks,
     // The OAuth provider serves its own discovery routes; /mcp is the protected resource.
-    disabledPaths: ["/token"],
+    // delete-consent deletes only the consent row and leaves the tokens working; Settings ends a grant with
+    // connectedApps.revoke instead. update-consent is unused (plan oauth-revoke-tokens §3.9).
+    disabledPaths: ["/token", "/oauth2/delete-consent", "/oauth2/update-consent"],
     plugins: [
       jwt(),
       mcp({
