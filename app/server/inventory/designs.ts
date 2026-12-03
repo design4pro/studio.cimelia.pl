@@ -1,0 +1,373 @@
+// Bead designs (plan bead-designer-phase-2 §3.9). Same closure pattern as beadService: every query is
+// scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
+// here, never taken from input.
+import { and, asc, count, desc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import type { BeadGeometry } from "~/lib/beading/geometry";
+import { createGrid, decodeGrid, type Grid } from "~/lib/beading/grid";
+import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
+import { makePreview, type Preview } from "~/lib/beading/preview";
+import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
+import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
+import type { Cord, DesignStitch, Stitch } from "~/lib/domain";
+import {
+  designCreateSchema,
+  designSaveSchema,
+  designSettingsSchema,
+  type DesignCreateInput,
+  type DesignFilter,
+  type DesignSaveInput,
+  type DesignSettingsInput,
+  type SavePaletteEntry,
+} from "~/lib/schemas";
+import type { z } from "zod";
+import type { Db } from "../db/client";
+import { bead, design, type Design } from "../db/schema";
+import { beadService, type BeadStock, type BeadWithStock } from "./beads";
+import { InventoryError } from "./items";
+import { escapeLike } from "./sql";
+
+/** A palette entry plus the current data of its bead (null for a custom colour). */
+export type PaletteView = PaletteEntry & {
+  bead: {
+    id: string;
+    name: string;
+    colorHex: string | null;
+    code: string | null;
+    sizeLabel: string | null;
+    archived: boolean;
+    geometry: BeadGeometry;
+    stock: BeadStock | null;
+  } | null;
+};
+export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
+export type DesignSummary = Pick<
+  Design,
+  "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "collection" | "updatedAt"
+> & {
+  preview: Preview;
+  /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
+  finishedLengthMm: number;
+};
+
+/** Phase 2 designs are loom or stringing; the column type also allows the Phase 3 stitches. */
+export function designStitch(stitch: Stitch): DesignStitch {
+  return stitch === "stringing" ? "stringing" : "loom";
+}
+
+/** Parses with `schema`; a failure becomes InventoryError("invalid") naming the first field. */
+function parseOrInvalid<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  const field = issue?.path[0];
+  throw new InventoryError("invalid", issue?.message ?? "Invalid input", typeof field === "string" ? field : undefined);
+}
+
+/** Bead entries get their current hex, code and label from the bead row. */
+function beadEntry(entry: { beadId: string; symbol: string }, b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">): PaletteEntry {
+  return { kind: "bead", beadId: entry.beadId, symbol: entry.symbol, hex: b.colorHex ?? NO_COLOR_HEX, code: b.manufacturerCode, label: b.name };
+}
+
+/** Stored length of the beadwork, from the same function the stats panel uses. */
+function beadworkLength(
+  d: { stitch: Stitch; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
+  grid: Grid,
+  palette: PaletteEntry[],
+  beads: Map<string, BeadWithStock>,
+): number {
+  const geometry = designBeadGeometry({ beadSize: d.beadSize, beadShape: d.beadShape });
+  const statsPalette: StatsPaletteEntry[] = palette.map((p) => {
+    const g = p.kind === "bead" ? beads.get(p.beadId)?.geometry : undefined;
+    return { beadsPerGram: g ? g.beadsPerGram : geometry.beadsPerGram, lengthMm: g?.lengthMm ?? null, stock: null };
+  });
+  return designStats({
+    stitch: designStitch(d.stitch),
+    cord: d.cord,
+    cols: d.cols,
+    rows: d.rows,
+    claspMm: null,
+    grid,
+    design: geometry,
+    palette: statsPalette,
+  }).beadworkLengthMm;
+}
+
+/** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
+export const MAX_DESIGNS_PER_USER = 500;
+
+/** The bead lookup designService uses. Tests pass their own to reach the SQL-level ownership check in `save`. */
+export type DesignDeps = {
+  getMany: (ids: string[]) => Promise<BeadWithStock[]>;
+};
+
+export function designService(db: Db, userId: string, deps: DesignDeps = { getMany: beadService(db, userId).getMany }) {
+  const own = eq(design.userId, userId);
+
+  async function getRow(id: string) {
+    const [row] = await db.select().from(design).where(and(own, eq(design.id, id)));
+    return row ?? null;
+  }
+
+  async function beadMap(palette: readonly { kind: string; beadId?: string }[]) {
+    const ids = palette.flatMap((p) => (p.kind === "bead" && p.beadId ? [p.beadId] : []));
+    const rows = ids.length ? await deps.getMany(ids) : [];
+    return new Map(rows.map((b) => [b.id, b]));
+  }
+
+  /** A soft cap: a create running at the same moment can pass the same count (accepted race). */
+  async function assertRoom() {
+    const [{ n }] = await db.select({ n: count() }).from(design).where(own);
+    if (n >= MAX_DESIGNS_PER_USER) {
+      throw new InventoryError("limit", `You can have at most ${MAX_DESIGNS_PER_USER} designs`);
+    }
+  }
+
+  /** Newest first. q matches name and collection (literally: escapeLike). collection: exact (2b filter). */
+  async function list(filter: DesignFilter): Promise<{ total: number; designs: DesignSummary[] }> {
+    const conds: SQL[] = [own];
+    if (filter.q) {
+      const q = `%${escapeLike(filter.q)}%`;
+      conds.push(or(sql`${design.name} like ${q} escape '\\'`, sql`${design.collection} like ${q} escape '\\'`)!);
+    }
+    if (filter.collection) conds.push(eq(design.collection, filter.collection));
+    const where = and(...conds);
+    const [rows, [{ total }]] = await Promise.all([
+      db
+        .select({
+          id: design.id,
+          name: design.name,
+          stitch: design.stitch,
+          beadSize: design.beadSize,
+          beadShape: design.beadShape,
+          cols: design.cols,
+          rows: design.rows,
+          collection: design.collection,
+          updatedAt: design.updatedAt,
+          preview: design.preview,
+          beadworkLengthMm: design.beadworkLengthMm,
+          claspMm: design.claspMm,
+        })
+        .from(design)
+        .where(where)
+        .orderBy(desc(design.updatedAt), asc(design.id))
+        .limit(filter.limit ?? 24)
+        .offset(filter.offset ?? 0),
+      db.select({ total: count() }).from(design).where(where),
+    ]);
+    return {
+      total,
+      designs: rows.map(({ beadworkLengthMm, claspMm, ...r }) => ({ ...r, finishedLengthMm: beadworkLengthMm + (claspMm ?? 0) })),
+    };
+  }
+
+  /** Distinct collections, for the 2b filter menu. */
+  async function collections(): Promise<string[]> {
+    const rows = await db
+      .selectDistinct({ v: design.collection })
+      .from(design)
+      .where(and(own, isNotNull(design.collection)))
+      .orderBy(asc(design.collection));
+    return rows.map((r) => r.v!);
+  }
+
+  /** Bead entries show the bead's current name, colour and code (the stored copies if the bead is missing). */
+  async function get(id: string): Promise<DesignDoc | null> {
+    const row = await getRow(id);
+    if (!row) return null;
+    const map = await beadMap(row.palette);
+    const palette: PaletteView[] = row.palette.map((entry) => {
+      if (entry.kind !== "bead") return { ...entry, bead: null };
+      const b = map.get(entry.beadId);
+      if (!b) return { ...entry, bead: null };
+      return {
+        ...beadEntry(entry, b),
+        bead: {
+          id: b.id,
+          name: b.name,
+          colorHex: b.colorHex,
+          code: b.manufacturerCode,
+          sizeLabel: b.sizeLabel,
+          archived: b.archivedAt != null,
+          geometry: b.geometry,
+          stock: b.stock,
+        },
+      } as PaletteView;
+    });
+    const { palette: _stored, preview: _preview, ...rest } = row;
+    return { ...rest, palette };
+  }
+
+  /**
+   * Empty grid, empty palette, a new revision. Sizes come from the input; the schema checks the limits.
+   * Refused with `limit` when the user already has MAX_DESIGNS_PER_USER designs.
+   */
+  async function create(input: DesignCreateInput): Promise<Design> {
+    const v = parseOrInvalid(designCreateSchema, input);
+    await assertRoom();
+    const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
+    const cord = v.stitch === "stringing" ? (v.cord ?? null) : null;
+    const defaults = defaultsFor(v.stitch, cord);
+    const grid = createGrid(v.cols, v.rows);
+    const shape = { stitch: v.stitch, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
+    const [row] = await db
+      .insert(design)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        name: v.name,
+        stitch: v.stitch,
+        beadSize,
+        beadShape,
+        cols: v.cols,
+        rows: v.rows,
+        grid: ".".repeat(v.cols * v.rows),
+        mask: null,
+        palette: [],
+        preview: makePreview(grid, []),
+        beadworkLengthMm: beadworkLength(shape, grid, [], new Map()),
+        revision: crypto.randomUUID(),
+        wristCm: v.wristCm ?? null,
+        easeCm: v.easeCm ?? defaults.easeCm,
+        claspMm: v.claspMm ?? defaults.claspMm,
+        cord,
+        collection: v.collection ?? null,
+      })
+      .returning();
+    return row;
+  }
+
+  /** Replaces grid, mask and palette if `input.revision` is still current (2a: cols/rows must not change, mask must be null). */
+  async function save(id: string, input: DesignSaveInput): Promise<{ revision: string; updatedAt: Date }> {
+    // 1. Shape, alphabet, index range, uniqueness, caps.
+    const v = parseOrInvalid(designSaveSchema, input);
+    const current = await getRow(id);
+    if (!current) throw new InventoryError("not_found", "Design not found");
+    if (v.cols !== current.cols || v.rows !== current.rows) throw new InventoryError("invalid", "The grid size cannot change", "cols");
+    if (v.mask !== null) throw new InventoryError("invalid", "Locked cells are not supported yet", "mask");
+    if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
+
+    // 2. The friendly bead check: every bead entry must be one of the user's own beads.
+    const map = await beadMap(v.palette);
+    if (v.palette.some((p) => p.kind === "bead" && !map.has(p.beadId))) {
+      throw new InventoryError("invalid", "A palette bead was not found", "palette");
+    }
+
+    // 3. Stored palette (bead copies from the bead rows), preview, beadwork length.
+    const palette: PaletteEntry[] = v.palette.map((p: SavePaletteEntry) =>
+      p.kind === "bead" ? beadEntry(p, map.get(p.beadId)!) : { kind: "custom", symbol: p.symbol, hex: p.hex, label: p.label },
+    );
+    const grid = decodeGrid(v.grid, v.cols, v.rows, palette.length);
+    if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
+    const preview = makePreview(grid, palette);
+    const beadworkLengthMm = beadworkLength(current, grid, palette, map);
+
+    // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
+    const paletteJson = JSON.stringify(palette);
+    const next = crypto.randomUUID();
+    const written = await db
+      .update(design)
+      .set({
+        grid: v.grid,
+        mask: null,
+        palette,
+        preview,
+        cols: v.cols,
+        rows: v.rows,
+        beadworkLengthMm,
+        revision: next,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          own,
+          eq(design.id, id),
+          eq(design.revision, v.revision),
+          sql`not exists (
+            select 1 from json_each(${paletteJson}) p
+            where json_extract(p.value, '$.kind') = 'bead'
+              and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+          )`,
+        ),
+      )
+      .returning({ revision: design.revision, updatedAt: design.updatedAt })
+      .get();
+    if (written) return written;
+
+    // 5. Nothing written (probe R3: undefined, not an error). Say why.
+    const after = await getRow(id);
+    if (!after) throw new InventoryError("not_found", "Design not found");
+    if (after.revision !== v.revision) throw new InventoryError("conflict", "The design changed elsewhere");
+    throw new InventoryError("invalid", "A palette bead was not found", "palette");
+  }
+
+  /** The current revision only, for "Keep mine". */
+  async function revision(id: string): Promise<string | null> {
+    const [row] = await db.select({ revision: design.revision }).from(design).where(and(own, eq(design.id, id)));
+    return row?.revision ?? null;
+  }
+
+  /** name, collection, wristCm, easeCm, claspMm, cord. Does not change `revision` or the grid. */
+  async function updateSettings(id: string, input: DesignSettingsInput): Promise<Design> {
+    const v = parseOrInvalid(designSettingsSchema, input);
+    const current = await getRow(id);
+    if (!current) throw new InventoryError("not_found", "Design not found");
+    const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord">> = {};
+    if (v.name !== undefined) values.name = v.name;
+    if (v.collection !== undefined) values.collection = v.collection;
+    if (v.wristCm !== undefined) values.wristCm = v.wristCm;
+    if (v.easeCm !== undefined) values.easeCm = v.easeCm;
+    if (v.claspMm !== undefined) values.claspMm = v.claspMm;
+    if (v.cord !== undefined) values.cord = designStitch(current.stitch) === "stringing" ? v.cord : null;
+    if (Object.keys(values).length === 0) return current;
+    const [row] = await db
+      .update(design)
+      .set({ ...values, updatedAt: new Date() })
+      .where(and(own, eq(design.id, id)))
+      .returning();
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return row;
+  }
+
+  /**
+   * A copy with the given name, a new id and a new revision. No bead check: the source references the
+   * same beads, and those cannot be deleted while it does (§3.10). Refused with `limit` like `create`.
+   */
+  async function duplicate(id: string, name: string): Promise<Design> {
+    const { name: newName } = parseOrInvalid(designSettingsSchema.required({ name: true }).pick({ name: true }), { name });
+    const src = await getRow(id);
+    if (!src) throw new InventoryError("not_found", "Design not found");
+    await assertRoom();
+    const [row] = await db
+      .insert(design)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        name: newName,
+        stitch: src.stitch,
+        beadSize: src.beadSize,
+        beadShape: src.beadShape,
+        cols: src.cols,
+        rows: src.rows,
+        grid: src.grid,
+        mask: src.mask,
+        palette: src.palette,
+        preview: src.preview,
+        beadworkLengthMm: src.beadworkLengthMm,
+        revision: crypto.randomUUID(),
+        wristCm: src.wristCm,
+        easeCm: src.easeCm,
+        claspMm: src.claspMm,
+        cord: src.cord,
+        collection: src.collection,
+      })
+      .returning();
+    return row;
+  }
+
+  async function remove(id: string): Promise<void> {
+    const [row] = await db.delete(design).where(and(own, eq(design.id, id))).returning({ id: design.id });
+    if (!row) throw new InventoryError("not_found", "Design not found");
+  }
+
+  return { list, collections, get, create, save, revision, updateSettings, duplicate, remove };
+}

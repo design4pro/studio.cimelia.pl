@@ -9,7 +9,7 @@ import { restockReport, type RestockReport } from "./restock";
 
 export class InventoryError extends Error {
   constructor(
-    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock" | "already_linked",
+    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock" | "already_linked" | "in_use" | "conflict" | "limit",
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,

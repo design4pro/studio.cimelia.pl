@@ -1,0 +1,44 @@
+import type { DesignSaveInput } from "~/lib/schemas";
+import { getDb } from "~/server/db/client";
+import { inventory, InventoryError } from "~/server/inventory";
+import { requireUser } from "~/server/session";
+import type { Route } from "./+types/design-save";
+
+/**
+ * `/designs/:id/save` (resource route, no UI; plan §3.12). The editor's autosave sends a plain `fetch`,
+ * not a fetcher, so a save never reloads the page's loaders.
+ * - POST: JSON body (designSaveSchema) → `{ revision, updatedAt }`. 415 unless `application/json` (the
+ *   cross-site guard: a JSON POST from another origin needs a CORS preflight, which this app never grants
+ *   outside /mcp and /.well-known). Broken JSON or invalid input 400, `conflict` 409, `not_found` 404.
+ * - GET: `{ revision }`, for "Keep mine".
+ */
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const user = requireUser(context);
+  const revision = await inventory(getDb(), user.id).designs.revision(params.id);
+  if (!revision) return Response.json({ error: "not_found" }, { status: 404 });
+  return Response.json({ revision });
+}
+
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const user = requireUser(context);
+  if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: { allow: "POST" } });
+  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") return Response.json({ error: "unsupported_media_type" }, { status: 415 });
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "invalid" }, { status: 400 });
+  }
+  try {
+    // Unchecked here on purpose: the service parses it with designSaveSchema first, and drops every key it does not list.
+    const { revision, updatedAt } = await inventory(getDb(), user.id).designs.save(params.id, body as DesignSaveInput);
+    return Response.json({ revision, updatedAt });
+  } catch (e) {
+    if (e instanceof InventoryError) {
+      const status = e.code === "not_found" ? 404 : e.code === "conflict" ? 409 : 400;
+      return Response.json(e.field ? { error: e.code, field: e.field } : { error: e.code }, { status });
+    }
+    throw e;
+  }
+}

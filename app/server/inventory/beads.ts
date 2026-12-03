@@ -1,10 +1,10 @@
-import { and, asc, eq, exists, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { normalizeSizeLabel, resolveGeometry, type BeadGeometry } from "~/lib/beading/geometry";
 import type { Unit } from "~/lib/domain";
 import { beadInputSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { bead, item, type Bead, type Item } from "../db/schema";
+import { bead, design, item, type Bead, type Item } from "../db/schema";
 import type { ImportedProduct } from "../import";
 import { copyImage, deleteImage, ImageError, ownsImage, storeRemoteImage } from "../images";
 import { categoryService } from "./categories";
@@ -23,6 +23,9 @@ type Deps = {
   copyImage: (userId: string, key: string) => Promise<string>;
 };
 const defaultDeps: Deps = { storeRemoteImage, copyImage };
+
+/** Bead ids per getMany query: a full palette (62) plus two user-id parameters is 64, under D1's 100 bound parameters. */
+const GET_MANY_CHUNK = 62;
 
 /** The columns a caller may write. Anything else in the input (id, userId, archivedAt, ...) is ignored. */
 const WRITABLE = Object.keys(beadInputSchema.shape) as (keyof BeadInput)[];
@@ -95,6 +98,35 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   async function get(id: string): Promise<BeadWithStock | null> {
     const [row] = await selectWithStock().where(and(own, eq(bead.id, id)));
     return row ? withStock(row) : null;
+  }
+
+  /**
+   * Beads of this user with these ids, with stock and geometry. Missing ids are left out. A palette has at
+   * most 62 entries, so a save or an editor load is one query (64 bound parameters, under D1's 100; §7 R4).
+   * Longer lists are split into queries of 62 ids.
+   */
+  async function getMany(ids: string[]): Promise<BeadWithStock[]> {
+    const unique = [...new Set(ids)];
+    const out: BeadWithStock[] = [];
+    for (let i = 0; i < unique.length; i += GET_MANY_CHUNK) {
+      const rows = await selectWithStock().where(and(own, inArray(bead.id, unique.slice(i, i + GET_MANY_CHUNK))));
+      out.push(...rows.map(withStock));
+    }
+    return out;
+  }
+
+  /** A design of this user's whose palette names `beadId` (exact match on $.beadId, never LIKE). */
+  const designUses = (beadId: SQL | string) => sql`
+    from ${design} d, json_each(d.palette) p
+    where d.user_id = ${userId} and json_extract(p.value, '$.beadId') = ${beadId}`;
+
+  /** How many of the user's designs use this bead, and up to 5 of their names, newest first (for the delete dialog). */
+  async function usage(id: string): Promise<{ count: number; names: string[] }> {
+    const [counted, named] = await Promise.all([
+      db.all<{ count: number }>(sql`select count(distinct d.id) as count ${designUses(id)}`),
+      db.all<{ name: string }>(sql`select d.name as name ${designUses(id)} group by d.id order by d.updated_at desc, d.id limit 5`),
+    ]);
+    return { count: Number(counted[0]?.count ?? 0), names: named.map((r) => r.name) };
   }
 
   async function findByCode(code: string, brand?: string | null) {
@@ -237,12 +269,22 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     return row;
   }
 
-  /** Deletes the bead and its own R2 image. A linked item stays; the foreign key sets its beadId to null. */
+  /**
+   * Deletes the bead and its own R2 image. A linked item stays; the foreign key sets its beadId to null.
+   * Refuses with `in_use` while one of the user's designs uses the bead. The design check is in the same
+   * statement as the delete, so a save that adds the bead at the same moment cannot slip past it (§3.10).
+   */
   async function remove(id: string) {
-    const current = await getRow(id);
-    if (!current) throw new InventoryError("not_found", "Bead not found");
-    await db.delete(bead).where(and(own, eq(bead.id, id)));
-    await deleteImage(userId, current.imageKey);
+    const [deleted] = await db
+      .delete(bead)
+      .where(and(own, eq(bead.id, id), sql`not exists (select 1 ${designUses(sql`"bead"."id"`)})`))
+      .returning({ imageKey: bead.imageKey });
+    if (!deleted) {
+      if (!(await getRow(id))) throw new InventoryError("not_found", "Bead not found");
+      const { count } = await usage(id);
+      throw new InventoryError("in_use", `This bead is used in ${count} design${count === 1 ? "" : "s"}. Archive it instead.`);
+    }
+    await deleteImage(userId, deleted.imageKey);
   }
 
   async function previewImport(product: ImportedProduct) {
@@ -422,6 +464,8 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     search,
     facets,
     get,
+    getMany,
+    usage,
     findByCode,
     create,
     update,
