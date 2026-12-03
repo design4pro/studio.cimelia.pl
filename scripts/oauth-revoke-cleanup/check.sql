@@ -40,6 +40,7 @@ WHERE r.user_id IS NOT NULL
 
 -- check 4 of 5: Reconnected pairs: a consent plus a token row (revoked rows included) created more than 5 s before it.
 --    End each listed pair as a whole (its tokens and its consents), the way Settings → Disconnect does.
+--    The three deletes are in sweep.sql's header (END ONE RECONNECTED PAIR). End every pair before sweep.sql delete 1 of 2.
 SELECT DISTINCT c.user_id, c.client_id
 FROM oauth_consent c
 WHERE EXISTS (
