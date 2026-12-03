@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 const probes = import.meta.glob("../e2e/designer-probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 // Domain-switch smoke probes (e2e/domain-switch.smoke.md, rows L1–L8) follow the same rules.
 const domainSwitchProbes = import.meta.glob("../e2e/domain-switch/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const entries = Object.entries({ ...probes, ...domainSwitchProbes }).map(([file, src]) => [file.split("/").slice(-2).join("/"), src] as const);
+// OAuth revoke smoke probe (e2e/oauth-revoke.smoke.md, rows S1–S6) follows the same rules.
+const oauthRevokeProbes = import.meta.glob("../e2e/oauth-revoke/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const entries = Object.entries({ ...probes, ...domainSwitchProbes, ...oauthRevokeProbes }).map(([file, src]) => [file.split("/").slice(-2).join("/"), src] as const);
 
 // The same literal designer-login.js uses.
 const LOCAL_SRC = String.raw`const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;`;
@@ -18,6 +20,7 @@ describe("e2e/designer-probes guards", () => {
   it("finds the probe scripts", () => {
     expect(Object.keys(probes).length).toBeGreaterThanOrEqual(19);
     expect(Object.keys(domainSwitchProbes).length).toBeGreaterThanOrEqual(6);
+    expect(Object.keys(oauthRevokeProbes).length).toBeGreaterThanOrEqual(1);
   });
 
   it.each(entries.filter(([name]) => name.startsWith("probes/")))("%s checks every other local origin it declares with LOCAL", (_name, src) => {

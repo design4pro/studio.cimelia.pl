@@ -20,6 +20,8 @@ import { inventory } from "~/server/inventory";
 import { getHostConfig } from "~/server/hosts";
 import { sessionContext } from "~/server/session";
 import { loader as settingsLoader } from "~/routes/settings";
+import { getAuth } from "~/server/auth";
+import { consentRows, countRows, issueToken } from "./oauth-fixtures";
 
 vi.mock("virtual:react-router/server-build", async () => {
   const root = await import("~/root");
@@ -345,6 +347,34 @@ describe("security audit: writes from another origin are refused (403) outside /
     // so this posts a revoke for a consent that does not exist: the action's own 404, never the 403.
     const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM));
     expect(res.status).toBe(404);
+    // React Router also answers 404 when no route matches, so the status alone does not prove the action ran.
+    // The body does: the action's own answer, as JSON (probed 2026-12-03: a document POST /settings answers
+    // `application/json` {"error":"not_found"}; an unmatched POST answers the document, here "document 404").
+    expect(res.headers.get("content-type")).toBe("application/json");
+    expect(await res.json()).toEqual({ error: "not_found" });
+    // Near miss: an unmatched path gives the same status with a different body.
+    const nowhere = await callWorker(sizedPost(`${CANONICAL}/settingz`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM));
+    expect(nowhere.status).toBe(404);
+    expect(await nowhere.text()).not.toContain("not_found");
+  });
+
+  it("security audit (oauth-revoke): a cross-origin POST /settings revoke → 403 and the grant is untouched; the same POST same-origin revokes it", async () => {
+    // /settings is a destructive action since the OAuth revoke fix: a real consent, so a wrong 403 would show.
+    const g = await issueToken({ auth: getAuth(), base: CANONICAL });
+    const [consent] = await consentRows(g.userId, g.clientId);
+    const body = `intent=revoke&id=${encodeURIComponent(consent!.id)}`;
+    for (const origin of [SAME_SITE, "https://evil.example.test", "http://localhost:5174"]) {
+      const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin, cookie: g.cookie }, body, FORM));
+      expect(res.status, origin).toBe(403);
+    }
+    expect(await countRows("oauth_consent", g.userId, g.clientId)).toBe(1);
+    expect(await countRows("oauth_refresh_token", g.userId, g.clientId)).toBe(1);
+    // Control: the same request from the app's own origin reaches the action and ends the grant.
+    const own = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie: g.cookie }, body, FORM));
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ ok: true });
+    expect(await countRows("oauth_consent", g.userId, g.clientId)).toBe(0);
+    expect(await countRows("oauth_refresh_token", g.userId, g.clientId)).toBe(0);
   });
 
   it("a same-origin POST /designs/:id/save still saves (200 with a new revision)", async () => {
