@@ -12,6 +12,12 @@
 	"vars": {
 		"BETTER_AUTH_URL": "https://inventory.cimelia.pl"
 	},
+	// Secret names only; values come from `wrangler secret put` (prod) or .dev.vars (local).
+	// `wrangler types` reads the names from here, so typecheck works without .dev.vars (CI).
+	// `wrangler deploy` also fails if a listed secret is not set on the Worker.
+	"secrets": {
+		"required": ["BETTER_AUTH_SECRET"]
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
