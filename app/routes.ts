@@ -16,6 +16,7 @@ export default [
     route("locations", "routes/locations.tsx"),
     route("catalog", "routes/catalog.tsx"),
     route("catalog/new", "routes/catalog-new.tsx"),
+    route("catalog/link-candidates", "routes/catalog-link-candidates.ts"),
     route("catalog/:id", "routes/catalog-bead.tsx"),
     route("settings", "routes/settings.tsx"),
   ]),

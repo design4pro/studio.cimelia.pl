@@ -637,3 +637,122 @@ describe("saveImported removes the copied photo when create fails", () => {
     expect(await objectsUnder(aliceId)).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Rev 2 of docs/plans/bead-designer-phase-1-catalog.md §3.12: the /catalog/:id action has the same
+// in-action backstop as item.tsx (content-length over IMAGE_BODY_LIMIT -> 400 before formData()),
+// and runs requireUser before reading the body (risk §7).
+// These Requests are built in JS with an explicit Content-Length: needs an after-deploy check.
+// ---------------------------------------------------------------------------
+
+describe("catalog-bead.tsx image upload refuses an oversize Content-Length before reading", () => {
+  const CHUNK = 64 * 1024;
+  const enc = new TextEncoder();
+  // Independent literal: the 5 MB photo cap plus 64 KB for the other fields.
+  const IMAGE_LIMIT = 5 * 1024 * 1024 + 64 * 1024;
+
+  async function catalogBeadAction() {
+    const mod = (await import("~/routes/catalog-bead")) as Record<string, unknown>;
+    expect(typeof mod.action, "routes/catalog-bead exports an action").toBe("function");
+    return mod.action as (args: unknown) => Promise<unknown>;
+  }
+
+  async function aliceBead(id: string) {
+    const inv = await makeUser(id);
+    const { beadInputSchema } = (await import("~/lib/schemas")) as unknown as { beadInputSchema: { parse: (v: unknown) => never } };
+    return (inv as unknown as { beads: { create: (i: unknown) => Promise<{ id: string; imageKey: string | null }> } }).beads.create(
+      beadInputSchema.parse({ name: "Miyuki Delica DB-0010" }),
+    );
+  }
+
+  function metered(fileBytes: number) {
+    const boundary = `----cimelia${crypto.randomUUID().replaceAll("-", "")}`;
+    const head = enc.encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="intent"\r\n\r\nimage\r\n` +
+        `--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="big.png"\r\nContent-Type: image/png\r\n\r\n`,
+    );
+    const tail = enc.encode(`\r\n--${boundary}--\r\n`);
+    const length = head.byteLength + fileBytes + tail.byteLength;
+    const meter = { pulled: 0 };
+    let step = 0;
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          let chunk: Uint8Array;
+          if (step === 0) {
+            step = 1;
+            chunk = head;
+          } else if (sent < fileBytes) {
+            const n = Math.min(CHUNK, fileBytes - sent);
+            sent += n;
+            chunk = new Uint8Array(n);
+          } else if (step === 1) {
+            step = 2;
+            chunk = tail;
+          } else {
+            return controller.close();
+          }
+          meter.pulled += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { stream, meter, length, contentType: `multipart/form-data; boundary=${boundary}` };
+  }
+
+  it("content-length over IMAGE_BODY_LIMIT: 400 and nothing pulled from the body", async () => {
+    const id = `cat-upl-${crypto.randomUUID()}`;
+    const bead = await aliceBead(id);
+    const action = await catalogBeadAction();
+    const { stream, meter, length, contentType } = metered(IMAGE_LIMIT + 1);
+    const request = new Request(`http://localhost/catalog/${bead.id}`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": contentType, "content-length": String(length) },
+    });
+    expect(request.headers.get("content-length")).toBe(String(length));
+    const res = await runAction(() => action({ request, params: { id: bead.id }, context: sessionFor(id) }));
+    expect(res.init?.status).toBe(400);
+    expect(meter.pulled).toBe(0);
+    expect(await objectsUnder(id)).toHaveLength(0);
+  });
+
+  it("a signed-out request is redirected to /login without reading the body", async () => {
+    const id = `cat-anon-${crypto.randomUUID()}`;
+    const bead = await aliceBead(id);
+    const action = await catalogBeadAction();
+    const { stream, meter, length, contentType } = metered(1024);
+    const request = new Request(`http://localhost/catalog/${bead.id}`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": contentType, "content-length": String(length) },
+    });
+    const context = new RouterContextProvider();
+    context.set(sessionContext, null);
+    let thrown: unknown;
+    try {
+      await action({ request, params: { id: bead.id }, context });
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(Response);
+    expect((thrown as Response).headers.get("location")).toBe("/login");
+    expect(meter.pulled).toBe(0);
+  });
+
+  it("control: a small real PNG upload is stored under the user's prefix and attached to the bead", async () => {
+    const id = `cat-upl-${crypto.randomUUID()}`;
+    const bead = await aliceBead(id);
+    const action = await catalogBeadAction();
+    const body = new FormData();
+    body.set("intent", "image");
+    body.set("image", new File([PNG], "bead.png", { type: "image/png" }));
+    const request = new Request(`http://localhost/catalog/${bead.id}`, { method: "POST", body });
+    const res = await runAction(() => action({ request, params: { id: bead.id }, context: sessionFor(id) }));
+    expect(res.init?.status ?? 200).toBe(200);
+    const inv = inventory(db, id) as unknown as { beads: { get: (id: string) => Promise<{ imageKey: string | null } | null> } };
+    expect((await inv.beads.get(bead.id))?.imageKey).toMatch(new RegExp(`^users/${id}/[^/]+\\.png$`));
+  });
+});

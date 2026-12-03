@@ -1,9 +1,19 @@
 import { MAX_IMAGE_BYTES } from "./images";
 
-/** Cap for every request body, except the item image upload. */
+/** Cap for every request body, except the photo uploads (see UPLOAD_ROUTES). */
 export const DEFAULT_BODY_LIMIT = 64 * 1024;
-/** POST /items/:id takes a photo: the image cap plus room for boundaries and the other fields. */
-export const ITEM_BODY_LIMIT = MAX_IMAGE_BYTES + DEFAULT_BODY_LIMIT;
+/** POST /items/:id and POST /catalog/:id take a photo: the image cap plus room for boundaries and the other fields. */
+export const IMAGE_BODY_LIMIT = MAX_IMAGE_BYTES + DEFAULT_BODY_LIMIT;
+
+/**
+ * Routes `/<prefix>/:id` whose POST may carry a photo. `reserved` lists the static sibling routes
+ * (`/items/new`, `/catalog/new`, ...) that keep the default cap. A new static POST route under one of
+ * these prefixes must be added to its `reserved` list, or it gets the image cap by mistake.
+ */
+const UPLOAD_ROUTES: { prefix: string; reserved: string[] }[] = [
+  { prefix: "items", reserved: ["new"] },
+  { prefix: "catalog", reserved: ["new", "link-candidates"] },
+];
 
 /**
  * Strips the React Router single-fetch suffix (`/x.data`, `/x/_.data`) and a trailing slash,
@@ -23,13 +33,15 @@ function decodeSegment(segment: string) {
   }
 }
 
-/** The body cap for a request: the image cap for POST /items/:id (not /items/new), 64 KB otherwise. */
+/** The body cap for a request: the image cap for POST /items/:id and /catalog/:id (not their static siblings), 64 KB otherwise. */
 export function bodyLimitFor(method: string, pathname: string) {
   if (method !== "POST") return DEFAULT_BODY_LIMIT;
-  const match = /^\/items\/([^/]+)$/.exec(routePath(pathname));
+  const match = /^\/([^/]+)\/([^/]+)$/.exec(routePath(pathname));
+  if (!match) return DEFAULT_BODY_LIMIT;
+  const route = UPLOAD_ROUTES.find((r) => r.prefix === match[1]);
   // React Router matches paths case-insensitively and decodes segments, so `/items/NEW` is item-new.
-  if (!match || decodeSegment(match[1]).toLowerCase() === "new") return DEFAULT_BODY_LIMIT;
-  return ITEM_BODY_LIMIT;
+  if (!route || route.reserved.includes(decodeSegment(match[2]).toLowerCase())) return DEFAULT_BODY_LIMIT;
+  return IMAGE_BODY_LIMIT;
 }
 
 const refuse = (status: number, text: string) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });

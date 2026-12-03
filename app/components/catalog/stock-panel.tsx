@@ -10,7 +10,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
 import { formatQuantity } from "~/lib/format";
-import { AddToStockButton, BeadStockBadge } from "./bead-stock";
+import { AddToStockButton, AddToStockToast, BeadStockBadge } from "./bead-stock";
 import type { BeadStockView, LinkCandidate } from "./types";
 
 export type StockPanelProps = {
@@ -38,6 +38,7 @@ export function StockPanel({ beadId, stock, packageSize, unit, linkCandidates, o
         <CardTitle>{t("catalog.stock.title")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        <AddToStockToast beadId={beadId} />
         {stock ? (
           <>
             <div className="flex flex-col gap-1.5">

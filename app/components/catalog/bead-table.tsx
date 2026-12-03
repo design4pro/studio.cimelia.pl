@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Badge } from "~/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { cn } from "~/lib/utils";
-import { AddToStockButton, BeadStockBadge } from "./bead-stock";
+import { AddToStockButton, AddToStockToast, BeadStockBadge } from "./bead-stock";
 import { BeadSwatch } from "./bead-swatch";
 import { dimensionsText, geometryValue } from "./format";
 import type { BeadListItem } from "./types";
@@ -65,6 +65,7 @@ export function BeadTable({ beads, addToStockAction }: { beads: BeadListItem[]; 
                 <TableCell className="text-right">{geometryValue(bead.geometry, "beadsPerGram", locale)}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end">
+                    <AddToStockToast beadId={bead.id} />
                     {bead.stock ? (
                       <BeadStockBadge stock={bead.stock} link />
                     ) : (

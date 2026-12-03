@@ -1,16 +1,39 @@
-import { useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { data } from "react-router";
 import { CatalogListView } from "~/components/catalog/catalog-list-view";
-import { mockCatalogList } from "~/components/catalog/mock-data";
+import { beadFilterSchema } from "~/lib/schemas";
+import { getDb } from "~/server/db/client";
+import { inventory, InventoryError } from "~/server/inventory";
+import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog";
 
 export const meta: Route.MetaFunction = () => [{ title: "Catalog · Cimelia" }];
 
-// TODO(implementer, plan §3.8): add `loader` (beadFilterSchema → beads.search + beads.facets, plus `limit`
-// and `archivedCount`) and `action` (intent addToStock → { itemId, created }), then render
-// <CatalogListView {...loaderData} /> and delete the mock.
-export default function Catalog() {
-  const [params] = useSearchParams();
-  const data = useMemo(() => mockCatalogList(params), [params]);
-  return <CatalogListView {...data} />;
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const user = requireUser(context);
+  const params = Object.fromEntries(new URL(request.url).searchParams);
+  const parsed = beadFilterSchema.safeParse(params);
+  const filter = parsed.success ? parsed.data : beadFilterSchema.parse({});
+  const inv = inventory(getDb(), user.id);
+  const [{ beads, total }, { brands, sizes, archivedCount }] = await Promise.all([inv.beads.search(filter), inv.beads.facets()]);
+  return { beads, total, facets: { brands, sizes }, archivedCount, limit: filter.limit };
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const user = requireUser(context);
+  const form = await request.formData();
+  const id = form.get("id");
+  if (form.get("intent") !== "addToStock" || typeof id !== "string" || !id) {
+    return data({ error: "invalid" }, { status: 400 });
+  }
+  try {
+    const { item, created } = await inventory(getDb(), user.id).beads.addToStock(id);
+    return { itemId: item.id, created };
+  } catch (e) {
+    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : 400 });
+    throw e;
+  }
+}
+
+export default function Catalog({ loaderData }: Route.ComponentProps) {
+  return <CatalogListView {...loaderData} />;
 }

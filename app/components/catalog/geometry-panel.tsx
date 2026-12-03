@@ -10,9 +10,8 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
-import { geometryValue, rangeText } from "./format";
+import { formatDecimalInput, geometryValue, rangeText } from "./format";
 import type { BeadGeometryView, GeometryField } from "./types";
 
 const ROWS: { field: GeometryField; label: "diameter" | "length" | "hole" | "beadsPerGram"; unit: string }[] = [
@@ -99,7 +98,7 @@ export function GeometryPanel({ geometry, heavyFinish }: GeometryPanelProps) {
                         name={field}
                         inputMode="decimal"
                         autoComplete="off"
-                        defaultValue={custom && geometry[field] != null ? formatNumber(geometry[field], locale, 3) : ""}
+                        defaultValue={custom && geometry[field] != null ? formatDecimalInput(geometry[field], locale) : ""}
                         aria-label={t("catalog.geometry.override", { field: name })}
                         className="text-right tabular-nums"
                       />

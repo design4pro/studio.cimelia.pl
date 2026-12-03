@@ -7,9 +7,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/c
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
-import { COLOR_FAMILIES, CURRENCIES, FINISHES, SHAPES } from "~/lib/domain";
-
-const BEAD_UNITS = ["g", "pcs"] as const;
+import { BEAD_UNITS, COLOR_FAMILIES, CURRENCIES, FINISHES, SHAPES } from "~/lib/domain";
+import { formatDecimalInput } from "./format";
 
 export type BeadFormProps = {
   /** Field values keyed like `beadInputSchema` (name, brand, series, manufacturerCode, shape, sizeLabel, …). */
@@ -31,11 +30,18 @@ export type BeadFormProps = {
  * Two columns when the form itself is wide enough (container query), one otherwise.
  */
 export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled }: BeadFormProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigation = useNavigation();
   const busy = navigation.state === "submitting" && navigation.formData?.get("intent") === intent;
-  const v = (k: string) => (values[k] == null ? "" : String(values[k]));
+  // Numbers from the loader show with the user's decimal separator; strings sent back by the action stay as typed.
+  const v = (k: string) => {
+    const value = values[k];
+    if (value == null) return "";
+    return typeof value === "number" ? formatDecimalInput(value, i18n.language) : String(value);
+  };
   const invalid = (k: string) => !!errors?.[k]?.length;
+  // The routes send "duplicate" for a brand + code clash; zod messages are not shown (they are English).
+  const errorText = (k: string) => (errors?.[k]?.includes("duplicate") ? t("catalog.errors.duplicate") : t("errors.invalid"));
 
   const text = (k: string, label: string, opts: { hint?: string; type?: string; decimal?: boolean; required?: boolean } = {}) => (
     <Field data-invalid={invalid(k)}>
@@ -51,7 +57,7 @@ export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled 
         className="pointer-coarse:h-11"
       />
       {opts.hint && <FieldDescription>{opts.hint}</FieldDescription>}
-      {invalid(k) && <FieldError>{t("errors.invalid")}</FieldError>}
+      {invalid(k) && <FieldError>{errorText(k)}</FieldError>}
     </Field>
   );
   const select = (k: string, label: string, options: { value: string; label: string }[], none = true) => (
@@ -83,7 +89,7 @@ export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled 
               {text("name", t("item.fields.name"), { required: true })}
               <div className="grid gap-4 @sm:grid-cols-2">
                 {text("brand", t("item.fields.brand"))}
-                {text("series", t("catalog.form.line"))}
+                {text("series", t("item.fields.series"))}
               </div>
               {text("manufacturerCode", t("item.fields.manufacturerCode"))}
             </FieldGroup>

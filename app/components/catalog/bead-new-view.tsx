@@ -9,6 +9,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import type { ImportErrorCode } from "~/server/import";
 import { BeadForm } from "./bead-form";
 
 export type ImportPreview = {
@@ -21,10 +22,13 @@ export type ImportPreview = {
   matchingItem: { id: string; name: string } | null;
 };
 
+/** Why a shop page could not be read (`ImportError.code`, plan §3.13); `status` only for `http_status`. */
+export type ImportFailure = { code: ImportErrorCode; status?: number };
+
 /** What the `/catalog/new` action returns. */
 export type NewBeadActionData =
   | { intent: "import"; ok: true; preview: ImportPreview }
-  | { intent: "import"; ok: false; url: string }
+  | { intent: "import" | "saveImport"; ok: false; url: string; error: ImportFailure }
   | {
       intent: "create" | "saveImport";
       values: Record<string, string>;
@@ -35,6 +39,17 @@ export type NewBeadActionData =
       preview?: ImportPreview;
     };
 
+/** The shop photo preview loads only from an http(s) URL (never `data:`, `javascript:` or a relative path). */
+function isHttpUrl(url: string | null): url is string {
+  if (!url) return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 const MANUAL_DEFAULTS = { unit: "g", currency: "PLN" };
 
 /** `/catalog/new`: two tabs, "From shop link" (default) and "By hand" (`?tab=manual`). */
@@ -44,11 +59,12 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
   const navigation = useNavigation();
   const fetching = navigation.state === "submitting" && navigation.formData?.get("intent") === "import";
 
-  const saveResult = actionData && actionData.intent !== "import" ? actionData : null;
+  const saveResult = actionData && "values" in actionData ? actionData : null;
+  const importError = actionData && "ok" in actionData && !actionData.ok ? actionData : null;
   const preview = actionData?.intent === "import" && actionData.ok ? actionData.preview : (saveResult?.preview ?? null);
-  const importFailed = actionData?.intent === "import" && !actionData.ok;
+  const importFailed = importError != null;
   const defaultTab = saveResult?.intent === "create" || params.get("tab") === "manual" ? "manual" : "shop";
-  const lastUrl = actionData?.intent === "import" && !actionData.ok ? actionData.url : (preview?.url ?? "");
+  const lastUrl = importError ? importError.url : (preview?.url ?? "");
 
   const duplicateAlert = saveResult?.duplicate !== undefined && (
     <Alert variant="destructive">
@@ -119,7 +135,14 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
                         {fetching ? t("catalog.new.fetching") : t("catalog.new.fetch")}
                       </Button>
                     </div>
-                    {importFailed && <FieldError id="catalog-url-error">{t("catalog.new.importFailed")}</FieldError>}
+                    {importError && (
+                      <FieldError id="catalog-url-error">
+                        {t(`catalog.new.importErrors.${importError.error.code}`, {
+                          status: importError.error.status,
+                          defaultValue: t("catalog.new.importFailed"),
+                        })}
+                      </FieldError>
+                    )}
                   </Field>
                 </FieldGroup>
               </Form>
@@ -140,7 +163,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
           ) : preview ? (
             <>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                {preview.imageUrl && (
+                {isHttpUrl(preview.imageUrl) && (
                   <img
                     src={preview.imageUrl}
                     alt=""

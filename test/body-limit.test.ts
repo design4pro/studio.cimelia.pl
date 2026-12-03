@@ -6,17 +6,19 @@
  * action ever pulls the body:
  *   - no Content-Length            -> 411
  *   - Content-Length over 64 KB    -> 413
- *   - POST /items/:id (image upload) keeps its own cap of MAX_IMAGE_BYTES + 64 KB, over it -> 413
+ *   - POST /items/:id and POST /catalog/:id (image uploads) keep their own cap of
+ *     MAX_IMAGE_BYTES + 64 KB, over it -> 413
  *
  * These tests call the real Worker default export. The React Router server build is a virtual
  * module that only the React Router Vite plugin provides, so it is mocked below with a build made
- * from the real route modules (root middleware, app layout guard, /login and /items/:id) and a
+ * from the real route modules (root middleware, app layout guard, /login, /items/:id, /catalog/new
+ * and /catalog/:id) and a
  * stub document renderer. Everything between the Worker and the route action is real.
  */
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
+import { beadInputSchema, itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
@@ -30,6 +32,12 @@ vi.mock("virtual:react-router/server-build", async () => {
   const itemNew = await import("~/routes/item-new");
   const signup = await import("~/routes/signup");
   const logout = await import("~/routes/logout");
+  const catalogNew = await import("~/routes/catalog-new");
+  const catalogBead = await import("~/routes/catalog-bead");
+  // Read loosely and keep only the handlers a module really exports, so this mock still loads
+  // while the catalog routes are being built.
+  const handlers = (mod: object) =>
+    Object.fromEntries(Object.entries(mod).filter(([k, v]) => (k === "loader" || k === "action") && typeof v === "function"));
   const routes = {
     root: { id: "root", path: "", module: { middleware: root.middleware, loader: root.loader } },
     "routes/login": { id: "routes/login", parentId: "root", path: "login", module: { loader: login.loader, action: login.action } },
@@ -38,6 +46,8 @@ vi.mock("virtual:react-router/server-build", async () => {
     "routes/app-layout": { id: "routes/app-layout", parentId: "root", module: { middleware: layout.middleware } },
     "routes/item-new": { id: "routes/item-new", parentId: "routes/app-layout", path: "items/new", module: { loader: itemNew.loader, action: itemNew.action } },
     "routes/item": { id: "routes/item", parentId: "routes/app-layout", path: "items/:id", module: { loader: item.loader, action: item.action } },
+    "routes/catalog-new": { id: "routes/catalog-new", parentId: "routes/app-layout", path: "catalog/new", module: handlers(catalogNew) },
+    "routes/catalog-bead": { id: "routes/catalog-bead", parentId: "routes/app-layout", path: "catalog/:id", module: handlers(catalogBead) },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
@@ -358,7 +368,7 @@ describe("Worker body limit: gap cases", () => {
   });
 });
 
-describe("bodyLimitFor(method, path): which requests get the item image cap", () => {
+describe("bodyLimitFor(method, path): which requests get the image cap", () => {
   // Independent literals: 64 KB, and the 5 MB photo cap plus 64 KB for the other form fields.
   const DEFAULT = 64 * 1024;
   const IMAGE = 5 * 1024 * 1024 + 64 * 1024;
@@ -368,6 +378,10 @@ describe("bodyLimitFor(method, path): which requests get the item image cap", ()
     ["POST", "/items/x.data"],
     ["POST", "/items/x/_.data"],
     ["POST", "/items/x/"],
+    ["POST", "/catalog/x"],
+    ["POST", "/catalog/x.data"],
+    ["POST", "/catalog/x/_.data"],
+    ["POST", "/catalog/x/"],
   ])("%s %s gets the image cap", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(IMAGE);
   });
@@ -385,6 +399,21 @@ describe("bodyLimitFor(method, path): which requests get the item image cap", ()
     ["POST", "/login"],
     ["POST", "/items"],
     ["POST", "/items/x/extra"],
+    ["POST", "/catalog/new"],
+    ["POST", "/catalog/new.data"],
+    ["POST", "/catalog/new/_.data"],
+    ["POST", "/catalog/NEW"],
+    ["POST", "/catalog/%6Eew"],
+    ["POST", "/catalog/new/"],
+    ["POST", "/catalog/link-candidates"],
+    ["POST", "/catalog/link-candidates.data"],
+    ["POST", "/catalog/LINK-CANDIDATES"],
+    ["POST", "/catalog"],
+    ["POST", "/catalog.data"],
+    ["POST", "/catalog/x/extra"],
+    ["PUT", "/catalog/x"],
+    ["PATCH", "/catalog/x"],
+    ["DELETE", "/catalog/x"],
   ])("%s %s gets 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(DEFAULT);
   });
@@ -401,5 +430,70 @@ describe("Worker: single-fetch image upload (what the UI's fetcher posts)", () =
     const res = await callWorker(postWithLength(`/items/${item.id}.data`, body, { cookie }));
     expect([411, 413]).not.toContain(res.status);
     expect(body.meter.pulled).toBe(body.length);
+  });
+});
+
+async function beadFor(userId: string) {
+  const inv = inventory(createDb(env.DB), userId);
+  return inv.beads.create(beadInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", manufacturerCode: "DB-0010" }));
+}
+
+/**
+ * Rev 2 (plan §3.12, acceptance 26): the bead photo upload posts to /catalog/<id>.data (the photo
+ * panel's fetcher). Needs an after-deploy check: these Requests are built in JS with an explicit
+ * Content-Length; how a real browser upload is framed over HTTP/2 or HTTP/3 is not shown here.
+ */
+describe("Worker: catalog photo upload", () => {
+  const image = (bytes: number) => ({ name: "image", filename: "big.png", type: "image/png", bytes });
+
+  it("POST /catalog/<id>.data with intent=image at exactly the cap: not 411/413, and the whole body reaches the action", async () => {
+    const { userId, cookie } = await signUp();
+    const bead = await beadFor(userId);
+    const probe = meteredMultipart({ intent: "image" }, image(0));
+    const body = meteredMultipart({ intent: "image" }, image(ITEM_ROUTE_LIMIT - probe.length));
+    expect(body.length).toBe(ITEM_ROUTE_LIMIT);
+    const res = await callWorker(postWithLength(`/catalog/${bead.id}.data`, body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    expect(body.meter.pulled).toBe(body.length);
+  });
+
+  it("POST /catalog/<id> (plain path) at exactly the cap: not 411/413, and the whole body reaches the action", async () => {
+    const { userId, cookie } = await signUp();
+    const bead = await beadFor(userId);
+    const probe = meteredMultipart({ intent: "image" }, image(0));
+    const body = meteredMultipart({ intent: "image" }, image(ITEM_ROUTE_LIMIT - probe.length));
+    const res = await callWorker(postWithLength(`/catalog/${bead.id}`, body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    expect(body.meter.pulled).toBe(body.length);
+  });
+
+  it("POST /catalog/<id>.data one byte over the cap: 413 and 0 bytes pulled", async () => {
+    const { userId, cookie } = await signUp();
+    const bead = await beadFor(userId);
+    const probe = meteredMultipart({ intent: "image" }, image(0));
+    const body = meteredMultipart({ intent: "image" }, image(ITEM_ROUTE_LIMIT + 1 - probe.length));
+    expect(body.length).toBe(ITEM_ROUTE_LIMIT + 1);
+    const res = await callWorker(postWithLength(`/catalog/${bead.id}.data`, body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+  });
+
+  it("POST /catalog/new.data with a 65 KB body: 413 and 0 bytes pulled", async () => {
+    const { cookie } = await signUp();
+    const body = paddedForm(65 * KB, { intent: "create", name: "Miyuki Delica DB-0010", unit: "g" });
+    const res = await callWorker(postWithLength("/catalog/new.data", body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+  });
+
+  it("POST /catalog/<id>.data from another signed-in user: not 413, and the bead keeps no photo", async () => {
+    const owner = await signUp();
+    const other = await signUp();
+    const bead = await beadFor(owner.userId);
+    const body = meteredMultipart({ intent: "image" }, image(1024));
+    const res = await callWorker(postWithLength(`/catalog/${bead.id}.data`, body, { cookie: other.cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    const after = await inventory(createDb(env.DB), owner.userId).beads.get(bead.id);
+    expect(after?.imageKey).toBeNull();
   });
 });

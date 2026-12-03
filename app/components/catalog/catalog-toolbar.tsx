@@ -1,4 +1,5 @@
 import { LayoutGridIcon, ListIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, Link, useSearchParams, useSubmit } from "react-router";
 import { OptionSelect } from "~/components/option-select";
@@ -50,6 +51,15 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
   const { t } = useTranslation();
   const { params, view, activeCount, hasFilters, update, clearHref } = useCatalogParams();
   const submit = useSubmit();
+  const q = params.get("q") ?? "";
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // The search box is uncontrolled because it submits on every keystroke. When `q` changes from outside
+  // (Clear filters, back/forward), copy it in, but never while the user is typing in it.
+  useEffect(() => {
+    const input = searchRef.current;
+    if (input && input !== document.activeElement && input.value !== q) input.value = q;
+  }, [q]);
 
   const selects = (inSheet: boolean) => {
     const cls = inSheet ? "w-full" : undefined;
@@ -121,7 +131,8 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
               type="search"
               name="q"
               aria-label={t("catalog.searchPlaceholder")}
-              defaultValue={params.get("q") ?? ""}
+              ref={searchRef}
+              defaultValue={q}
               placeholder={t("catalog.searchPlaceholder")}
             />
           </InputGroup>

@@ -28,6 +28,16 @@ export function dimensionsText(g: BeadGeometryView, locale: string) {
   return `${approx ? "≈ " : ""}${d} × ${h}`;
 }
 
+/**
+ * A number for an editable input: the user's decimal separator ("2,5" in Polish, "2.5" in English),
+ * no thousands grouping, so the action's `optNumber` / `optPositive` parse it back unchanged.
+ */
+export function formatDecimalInput(value: number | null | undefined, lang: string) {
+  if (value == null || !Number.isFinite(value)) return "";
+  const text = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6, useGrouping: false }).format(value);
+  return lang.startsWith("pl") ? text.replace(".", ",") : text;
+}
+
 export function rangeText(range: [number, number] | undefined, locale: string) {
   if (!range || range[0] === range[1]) return "";
   return `${formatNumber(range[0], locale)}–${formatNumber(range[1], locale)}`;

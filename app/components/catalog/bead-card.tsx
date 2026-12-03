@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
-import { AddToStockButton, BeadStockBadge } from "./bead-stock";
+import { AddToStockButton, AddToStockToast, BeadStockBadge } from "./bead-stock";
 import { BeadSwatch } from "./bead-swatch";
 import type { BeadListItem } from "./types";
 
@@ -51,6 +51,7 @@ export function BeadCard({ bead, addToStockAction }: { bead: BeadListItem; addTo
           {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
         </div>
         <div className="relative z-10 mt-auto flex">
+          <AddToStockToast beadId={bead.id} />
           {bead.stock ? (
             <BeadStockBadge stock={bead.stock} link />
           ) : (
