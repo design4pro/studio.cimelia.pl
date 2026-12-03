@@ -30,7 +30,7 @@ to a test (file: name) or a smoke row. Files are under `studio/`. Abbreviations:
 | C17 | CA "C17: Disconnect, connect … again, then the pre-Disconnect JWT on /mcp → 401 …"; GH "C17 readGrantClaims" (9 cases); GH "C17: → 401 in the AC2 shape …" | |
 | C18 | CA "C18: a leftover refresh row 6 s older …"; CA "C18 (no reconnect): …" | |
 | C18b | CA "C18b (near miss): a leftover only 2 s older …" | |
-| C19 | COV "C19 (recorded): …", "C19/AC20: …", "C19 near miss (AC21): …", "C19 boundary: …" | The CA `it.todo("C19: not run …")` is **superseded** and still in the file (not deleted, per the rules). The todo's reason is only half right: a signed-in registration can ask for `client_credentials`, but with the app's options no client gets `client_credentials` scopes, so the grant answers 400 `unauthorized_client` (recorded). COV seeds the scopes in D1 to reach the hook: 200, JWT with sub = azp = client id (R23 verified), 401 on `/mcp`. Suggest the implementer or chief remove the todo |
+| C19 | COV "C19 (recorded): …", "C19/AC20: …", "C19 near miss (AC21): …", "C19 boundary: …" | The CA `it.todo("C19: not run …")` was **superseded** by these four tests; commit `758a1c6` replaced it with a comment (`test/connected-apps.test.ts:597-598`) that points here. The old todo's reason was only half right: a signed-in registration can ask for `client_credentials`, but with the app's options no client gets `client_credentials` scopes, so the grant answers 400 `unauthorized_client` (recorded). COV seeds the scopes in D1 to reach the hook: 200, JWT with sub = azp = client id (R23 verified), 401 on `/mcp`. |
 | C20 | CA "C20: POST /oauth2/delete-consent and /oauth2/update-consent … → 404; …" | |
 | C21 | CA "C21: a D1 error in the consent check → 503 … (Worker entry), never 200" | |
 | C22 | CA "C22: plain leftover from the old code → sweep.sql …" | |
@@ -98,4 +98,4 @@ to a test (file: name) or a smoke row. Files are under `studio/`. Abbreviations:
 - §6.2 ids: 31 rows (C1–C28, C3 split Bearer/DPoP, C18b, C22b) + 4 T10b pins = **35 rows, 35 covered, 0 MISSING**.
 - §5 AC clauses: **36 rows: 34 covered, 2 not local (AC13, AC14 remote part, after deploy), 0 MISSING**.
 - Security-audit items: **2 rows, 2 covered**.
-- One leftover: CA `it.todo("C19: …")` is superseded by COV and should be removed by the implementer (tester does not delete tests).
+- No leftovers: the superseded CA `it.todo("C19: …")` was replaced in commit `758a1c6` by a comment (`test/connected-apps.test.ts:597-598`) pointing to the four COV C19 tests.
