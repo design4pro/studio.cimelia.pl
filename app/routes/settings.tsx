@@ -11,6 +11,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { useFormatDate } from "~/hooks/use-format-date";
 import { MCP_PATH } from "~/server/auth-options";
 import { callAuth } from "~/server/auth-call";
+import { getHostConfig } from "~/server/hosts";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/settings";
 import { pageTitle } from "~/lib/page-title";
@@ -21,7 +22,6 @@ type Consent = { id: string; clientId: string; scopes: string[] | string; create
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const user = requireUser(context);
-  const origin = new URL(request.url).origin;
   const consents = await callAuth<Consent[]>(request, "/oauth2/get-consents");
   const list = consents.ok && Array.isArray(consents.data) ? consents.data : [];
   const apps = await Promise.all(
@@ -35,7 +35,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       };
     }),
   );
-  return { user: { name: user.name, email: user.email }, mcpUrl: `${origin}${MCP_PATH}`, apps };
+  // The main host's /mcp, not the request host's: only the main host's MCP URL matches the OAuth resource.
+  const mcpUrl = `${getHostConfig().canonicalOrigin}${MCP_PATH}`;
+  return { user: { name: user.name, email: user.email }, mcpUrl, apps };
 }
 
 export async function action({ request }: Route.ActionArgs) {

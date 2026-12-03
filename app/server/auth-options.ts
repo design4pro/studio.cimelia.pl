@@ -18,16 +18,19 @@ async function fetchClientMetadataResource(input: RequestInfo | URL, init?: Requ
 export interface AuthConfig {
   database: BetterAuthOptions["database"];
   baseURL: string;
+  /** Origins trusted besides baseURL's own (exact https origins, from app/server/hosts.ts). */
+  trustedOrigins?: readonly string[];
   secret?: string;
   databaseHooks?: BetterAuthOptions["databaseHooks"];
 }
 
 /** Shared Better Auth options, used by the Worker and the schema generator. */
-export function buildAuthOptions({ database, baseURL, secret, databaseHooks }: AuthConfig) {
+export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, databaseHooks }: AuthConfig) {
   const base = baseURL.replace(/\/$/, "");
   return {
     appName: "Cimelia Studio",
     baseURL: base,
+    trustedOrigins: trustedOrigins ? [...trustedOrigins] : undefined,
     secret,
     database,
     emailAndPassword: { enabled: true, autoSignIn: true, minPasswordLength: 8 },

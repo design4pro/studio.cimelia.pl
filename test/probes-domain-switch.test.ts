@@ -1,0 +1,454 @@
+/**
+ * Runtime probes for the domain switch (plan docs/plans/studio-domain-switch.md, §7.1 claims U1–U6
+ * and U14; probe definitions T2, T3, T7–T10 in §6.1/§6.2). Each test records the behaviour observed
+ * here and pins it with assertions.
+ *
+ * WHAT WAS CONFIGURED: every auth instance here is
+ *   betterAuth(buildAuthOptions({ database: D1 (drizzle), baseURL, trustedOrigins: [...], secret: env.BETTER_AUTH_SECRET }))
+ * i.e. the app's real options (jwt + mcp + cimd plugins, resource = `${baseURL}/mcp`), with the
+ * trusted origins passed through `AuthConfig.trustedOrigins` as the app does (plan §3.4). (When the
+ * probes were first run, before that field existed, they were set on top of the options instead.) Hosts:
+ *   X (issuer, "inventory") = https://inventory.example.test
+ *   Y (trusted extra, "studio") = https://studio.example.test
+ * `.example.test` stands in for `cimelia.pl` so no test names a production host.
+ *
+ * LOCAL ONLY: requests are built in JS and handed to `auth.handler` / `requireMcpAuth` directly.
+ * workerd adds no Content-Length to a JS-built body, so every POST sets it explicitly. Nothing here
+ * shows network framing, Cloudflare's Host handling or browser behaviour (rows DA1-DA12 and DB1-DB14 cover those).
+ */
+import { env } from "cloudflare:workers";
+import { requireMcpAuth } from "@better-auth/mcp";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { describe, expect, it } from "vitest";
+import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
+import { createDb } from "~/server/db/client";
+import * as schema from "~/server/db/schema";
+
+const INVENTORY = "https://inventory.example.test";
+const STUDIO = "https://studio.example.test";
+
+function makeAuth(baseURL: string, trustedOrigins: string[] = []) {
+  return betterAuth(
+    buildAuthOptions({
+      database: drizzleAdapter(createDb(env.DB), { provider: "sqlite", schema }),
+      baseURL,
+      trustedOrigins,
+      secret: env.BETTER_AUTH_SECRET,
+    }),
+  );
+}
+type AnyAuth = ReturnType<typeof makeAuth>;
+
+const log = (...a: unknown[]) => console.log("[domain-probes]", ...a);
+
+/** JSON POST with an explicit Content-Length (workerd adds none to a JS-built body). */
+function postJson(url: string, body: unknown, headers: Record<string, string> = {}) {
+  const json = JSON.stringify(body);
+  return new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(new TextEncoder().encode(json).byteLength),
+      ...headers,
+    },
+    body: json,
+  });
+}
+
+function postForm(url: string, fields: Record<string, string>) {
+  const body = new URLSearchParams(fields).toString();
+  return new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "content-length": String(new TextEncoder().encode(body).byteLength),
+    },
+    body,
+  });
+}
+
+/** name=value pairs from Set-Cookie, for sending back as a Cookie header (cleared cookies dropped). */
+function cookieHeader(res: Response) {
+  return res.headers
+    .getSetCookie()
+    .filter((c) => !/;\s*Max-Age=0/i.test(c))
+    .map((c) => c.split(";")[0])
+    .join("; ");
+}
+
+function newCreds() {
+  // Made up inside the test; never printed.
+  return { email: `domainprobe+${crypto.randomUUID()}@example.test`, password: `pw-${crypto.randomUUID()}` };
+}
+
+async function signUp(auth: AnyAuth, host: string) {
+  const creds = newCreds();
+  const res = await auth.handler(
+    postJson(`${host}/api/auth/sign-up/email`, { name: "Probe", ...creds }, { origin: host }),
+  );
+  return { creds, res };
+}
+
+// ---------------------------------------------------------------------------------------------
+describe("U1 + U3 (T7): baseURL inventory, studio trusted; auth on studio URLs with Origin studio", () => {
+  const auth = makeAuth(INVENTORY, [STUDIO]);
+
+  it("U1: sign-up, sign-in and sign-out on studio all return 200; the session is usable on studio", async () => {
+    const { creds, res: up } = await signUp(auth, STUDIO);
+    const inn = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
+    const cookie = cookieHeader(inn);
+    const session = await auth.handler(
+      new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie } }),
+    );
+    const sessionBody = (await session.json()) as { user?: { email?: string } } | null;
+    const out = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie }),
+    );
+    log("U1 statuses", { signUp: up.status, signIn: inn.status, getSession: session.status, signOut: out.status });
+
+    expect(up.status).toBe(200);
+    expect(inn.status).toBe(200);
+    expect(session.status).toBe(200);
+    expect(sessionBody?.user?.email).toBe(creds.email);
+    expect(out.status).toBe(200);
+    // Sign-out deletes the session row: the old session_token alone no longer yields a session.
+    const tokenOnly = cookie.split("; ").filter((c) => c.includes("session_token=")).join("; ");
+    const after = await auth.handler(new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie: tokenOnly } }));
+    expect(await after.json()).toBeNull();
+    // Recorded, not a domain-switch effect: a client that keeps the old signed session_data cookie
+    // (cookieCache, maxAge 5 min) still gets the session back until that cache expires. Browsers drop it,
+    // because sign-out sends Max-Age=0 for it.
+    const stale = await auth.handler(new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie } }));
+    const staleBody = await stale.json();
+    log("U1 get-session after sign-out with the old session_data cookie kept:", staleBody ? "session returned (cookie cache)" : "null");
+    expect(staleBody).not.toBeNull();
+  });
+
+  it("U3: every Set-Cookie on studio sign-up, sign-in and sign-out has the __Secure- prefix, Secure, and no Domain", async () => {
+    const { creds, res: up } = await signUp(auth, STUDIO);
+    const inn = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
+    const out = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie: cookieHeader(inn) }),
+    );
+    for (const [step, res] of [["sign-up", up], ["sign-in", inn], ["sign-out", out]] as const) {
+      const cookies = res.headers.getSetCookie();
+      log(`U3 ${step} cookie names/attrs`, cookies.map((c) => c.replace(/=[^;]*/, "=<v>")));
+      expect(cookies.length).toBeGreaterThan(0);
+      for (const c of cookies) {
+        expect(c.startsWith("__Secure-")).toBe(true);
+        expect(c).toMatch(/;\s*Secure/i);
+        expect(c).not.toMatch(/;\s*Domain=/i);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("U2 (T8): an untrusted Origin is refused before the password is checked", () => {
+  const auth = makeAuth(INVENTORY, [STUDIO]);
+  // AC8 near misses, mapped to the test hosts (apex, www, another subdomain, suffix trick, http, port).
+  const NEAR_MISSES = [
+    "https://example.test",
+    "https://www.example.test",
+    "https://shop.example.test",
+    "https://studio.example.test.evil.test",
+    "https://evilstudio.example.test",
+    "http://studio.example.test",
+    "https://studio.example.test:8443",
+    "null",
+  ];
+
+  it.each(NEAR_MISSES)("U2: sign-in with Origin %s and the CORRECT password → 403 (no cookie on the request)", async (origin) => {
+    const { creds } = await signUp(auth, STUDIO);
+    const res = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin }));
+    const body = await res.text();
+    log("U2 correct pw", origin, res.status, body.slice(0, 120), "set-cookie:", res.headers.getSetCookie().length);
+    expect(res.status).toBe(403);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("U2: with a WRONG password the same Origin also gets 403, not 401 (origin check runs first)", async () => {
+    const { creds } = await signUp(auth, STUDIO);
+    const bad = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-in/email`, { ...creds, password: "wrong-password-1" }, { origin: "https://www.example.test" }),
+    );
+    const control = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-in/email`, { ...creds, password: "wrong-password-1" }, { origin: STUDIO }),
+    );
+    log("U2 wrong pw: untrusted origin", bad.status, "| trusted origin (control)", control.status);
+    expect(bad.status).toBe(403);
+    expect(control.status).toBe(401);
+  });
+
+  it("U2: sign-up with an untrusted Origin → 403; with a Cookie header present it is also 403", async () => {
+    const up = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-up/email`, { name: "Probe", ...newCreds() }, { origin: "https://shop.example.test" }),
+    );
+    const { creds } = await signUp(auth, STUDIO);
+    const withCookie = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: "https://www.example.test", cookie: "x=1" }),
+    );
+    log("U2 sign-up untrusted", up.status, "| sign-in untrusted + cookie", withCookie.status);
+    expect(up.status).toBe(403);
+    expect(withCookie.status).toBe(403);
+  });
+
+  it("U2 (boundary, recorded): a sign-in with NO Origin, NO Referer, NO Cookie and no Sec-Fetch-* headers is NOT origin-checked → 200", async () => {
+    // Source: better-auth/dist/api/middlewares/origin-check.mjs validateFormCsrf: with no cookie, the
+    // origin is checked only when Origin/Referer or a Sec-Fetch-* header is present. A browser always
+    // sends Origin on a cross-origin POST, so this is a non-browser client (curl), which CSRF does not cover.
+    const { creds } = await signUp(auth, STUDIO);
+    const res = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds));
+    log("U2 no-origin sign-in", res.status);
+    expect(res.status).toBe(200);
+  });
+
+  it("U2 (boundary, recorded): Referer alone is checked when Origin is missing", async () => {
+    const { creds } = await signUp(auth, STUDIO);
+    const bad = await auth.handler(
+      postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { referer: "https://www.example.test/page" }),
+    );
+    const good = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { referer: `${STUDIO}/login` }));
+    log("U2 referer: untrusted", bad.status, "| trusted", good.status);
+    expect(bad.status).toBe(403);
+    expect(good.status).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("U4 (T9): discovery metadata takes issuer and resource from baseURL, not the request host", () => {
+  const auth = makeAuth(INVENTORY, [STUDIO]);
+
+  it("U4: authorization-server metadata fetched on studio names the inventory issuer and endpoints", async () => {
+    const res = await auth.handler(new Request(`${STUDIO}/.well-known/oauth-authorization-server/api/auth`));
+    const meta = (await res.json()) as Record<string, unknown>;
+    log("U4 AS metadata on studio", res.status, {
+      issuer: meta.issuer,
+      authorization_endpoint: meta.authorization_endpoint,
+      token_endpoint: meta.token_endpoint,
+      jwks_uri: meta.jwks_uri,
+    });
+    expect(res.status).toBe(200);
+    expect(meta.issuer).toBe(`${INVENTORY}/api/auth`);
+    expect(meta.authorization_endpoint).toBe(`${INVENTORY}/api/auth/oauth2/authorize`);
+    expect(meta.token_endpoint).toBe(`${INVENTORY}/api/auth/oauth2/token`);
+    expect(String(meta.jwks_uri)).toMatch(new RegExp(`^${INVENTORY.replace(/\./g, "\\.")}/`));
+  });
+
+  it("U4: protected-resource metadata fetched on studio names the inventory resource and issuer", async () => {
+    const res = await auth.handler(new Request(`${STUDIO}/.well-known/oauth-protected-resource${MCP_PATH}`));
+    const meta = (await res.json()) as { resource?: string; authorization_servers?: string[] };
+    log("U4 PR metadata on studio", res.status, meta.resource, meta.authorization_servers);
+    expect(res.status).toBe(200);
+    expect(meta.resource).toBe(`${INVENTORY}${MCP_PATH}`);
+    expect(meta.authorization_servers).toEqual([`${INVENTORY}/api/auth`]);
+  });
+
+  it("U4 (near miss): a Host / X-Forwarded-Host header naming studio does not change the issuer", async () => {
+    const res = await auth.handler(
+      new Request(`${STUDIO}/.well-known/oauth-authorization-server/api/auth`, {
+        headers: { host: "studio.example.test", "x-forwarded-host": "studio.example.test", "x-forwarded-proto": "https" },
+      }),
+    );
+    const meta = (await res.json()) as { issuer?: string };
+    expect(meta.issuer).toBe(`${INVENTORY}/api/auth`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("U5 + U6 (T10): a token issued under inventory, presented after the switch to studio", () => {
+  // Two configs in one run: same D1 (users, sessions, oauth clients, JWKS) and same secret; only baseURL differs.
+  const before = makeAuth(INVENTORY);
+  const after = makeAuth(STUDIO, [INVENTORY]);
+  const REDIRECT_URI = "http://127.0.0.1:33418/callback";
+
+  function b64url(bytes: ArrayBuffer | Uint8Array) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    return btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  /** register → sign in → authorize (PKCE) → consent → token, all on the inventory auth. */
+  async function issueTokenOnInventory() {
+    const reg = await before.handler(
+      postJson(`${INVENTORY}/api/auth/oauth2/register`, {
+        client_name: "Probe client",
+        application_type: "native", // loopback redirect, like Claude Code
+        redirect_uris: [REDIRECT_URI],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+      }),
+    );
+    const client = (await reg.json()) as { client_id?: string };
+    expect(reg.status, `register: ${JSON.stringify(client)}`).toBeLessThan(300);
+    const clientId = client.client_id!;
+
+    const { res: up } = await signUp(before, INVENTORY);
+    const cookie = cookieHeader(up);
+
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    const q = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: REDIRECT_URI,
+      scope: "openid profile email offline_access",
+      state: "s1",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      resource: `${INVENTORY}${MCP_PATH}`,
+    });
+    const authz = await before.handler(
+      new Request(`${INVENTORY}/api/auth/oauth2/authorize?${q}`, { headers: { cookie }, redirect: "manual" }),
+    );
+    const consentLoc = authz.headers.get("location") ?? "";
+    expect(authz.status, `authorize: ${await authz.clone().text()}`).toBe(302);
+    expect(consentLoc).toContain("/oauth/consent");
+    const oauthQuery = new URL(consentLoc, INVENTORY).search.slice(1);
+
+    const consent = await before.handler(
+      postJson(`${INVENTORY}/api/auth/oauth2/consent`, { accept: true, oauth_query: oauthQuery }, { origin: INVENTORY, cookie }),
+    );
+    const consentBody = (await consent.json()) as { url?: string };
+    expect(consent.status, `consent: ${JSON.stringify(consentBody)}`).toBe(200);
+    const code = new URL(consentBody.url!).searchParams.get("code");
+    expect(code).toBeTruthy();
+
+    const tok = await before.handler(
+      postForm(`${INVENTORY}/api/auth/oauth2/token`, {
+        grant_type: "authorization_code",
+        code: code!,
+        redirect_uri: REDIRECT_URI,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource: `${INVENTORY}${MCP_PATH}`,
+      }),
+    );
+    const tokens = (await tok.json()) as { access_token?: string; refresh_token?: string };
+    expect(tok.status, `token: ${JSON.stringify(tokens).slice(0, 200)}`).toBe(200);
+    expect(tokens.access_token).toBeTruthy();
+    return { clientId, accessToken: tokens.access_token!, refreshToken: tokens.refresh_token };
+  }
+
+  function jwtClaims(token: string) {
+    const part = token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part)) as { iss?: string; aud?: string | string[]; sub?: string };
+  }
+
+  /** The app's handleMcp shape (app/server/mcp/handler.ts) with the given auth, reaching a stub handler. */
+  function mcpGuard(auth: AnyAuth, base: string) {
+    return requireMcpAuth(auth, async (_req, claims) => Response.json({ reached: true, sub: claims.sub }), {
+      resource: `${base}${MCP_PATH}`,
+    });
+  }
+  const callMcp = (base: string, token: string) =>
+    postJson(`${base}${MCP_PATH}`, { jsonrpc: "2.0", id: 1, method: "tools/list" }, { authorization: `Bearer ${token}` });
+
+  it("U5: the inventory token works on inventory; after the switch, studio /mcp answers 401 pointing at studio metadata", async () => {
+    const { accessToken } = await issueTokenOnInventory();
+    const claims = jwtClaims(accessToken);
+    log("U5 token claims", { iss: claims.iss, aud: claims.aud });
+    expect(claims.iss).toBe(`${INVENTORY}/api/auth`);
+
+    // Positive control: the token is valid where it was issued.
+    const ok = await mcpGuard(before, INVENTORY)(callMcp(INVENTORY, accessToken));
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { reached?: boolean }).reached).toBe(true);
+
+    // After the switch: studio config, same D1 and JWKS.
+    const res = await mcpGuard(after, STUDIO)(callMcp(STUDIO, accessToken));
+    const www = res.headers.get("www-authenticate") ?? "";
+    log("U5 studio verdict", res.status, www);
+    expect(res.status).toBe(401);
+    expect(www).toContain(`resource_metadata="${STUDIO}/.well-known/oauth-protected-resource${MCP_PATH}"`);
+    expect(www).not.toContain("inventory.example.test");
+  });
+
+  it("U6: the old refresh token, presented to the studio token endpoint, cannot yield a token studio /mcp accepts", async () => {
+    const { clientId, refreshToken } = await issueTokenOnInventory();
+    expect(refreshToken, "offline_access should give a refresh token").toBeTruthy();
+
+    const attempts: Record<string, { status: number; error?: string; studioMcp?: number }> = {};
+    for (const [label, resource] of [["resource=studio", `${STUDIO}${MCP_PATH}`], ["no resource", undefined]] as const) {
+      const fields: Record<string, string> = { grant_type: "refresh_token", refresh_token: refreshToken!, client_id: clientId };
+      if (resource) fields.resource = resource;
+      const res = await after.handler(postForm(`${STUDIO}/api/auth/oauth2/token`, fields));
+      const body = (await res.json()) as { access_token?: string; error?: string; error_description?: string };
+      const entry: (typeof attempts)[string] = { status: res.status, error: body.error ?? undefined };
+      if (body.access_token) {
+        const c = jwtClaims(body.access_token);
+        log(`U6 ${label} new token claims`, { iss: c.iss, aud: c.aud });
+        entry.studioMcp = (await mcpGuard(after, STUDIO)(callMcp(STUDIO, body.access_token))).status;
+      }
+      attempts[label] = entry;
+      if (body.error_description) log(`U6 ${label} error_description`, body.error_description);
+    }
+    log("U6 refresh attempts on studio", attempts);
+    // Pinned observation: whichever way the refresh goes, no attempt ends with studio /mcp accepting a token.
+    for (const a of Object.values(attempts)) expect(a.studioMcp === undefined || a.studioMcp === 401).toBe(true);
+    // Observed: with resource=studio the refresh is refused (400 invalid_target: the grant is bound to the
+    // inventory resource). Without resource it SUCCEEDS and returns a token with iss=studio but aud=inventory
+    // /mcp, which studio /mcp then rejects with 401.
+    expect(attempts).toEqual({
+      "resource=studio": { status: 400, error: "invalid_target" },
+      "no resource": { status: 200, error: undefined, studioMcp: 401 },
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("U14 (T2/T3 inputs): workerd's URL parser on the paths a redirect would copy", () => {
+  /** The §3.2 join rule: canonical origin + pathname + search, as strings. */
+  const join = (raw: string) => {
+    const u = new URL(raw);
+    return { pathname: u.pathname, search: u.search, hostname: u.hostname, location: STUDIO + u.pathname + u.search };
+  };
+
+  it("U14: percent-encoding in pathname and search is kept, not decoded", () => {
+    const r = join(`${INVENTORY}/items/a%20b%2Fc?x=1&y=%20z&q=%2F%2Fevil`);
+    log("U14 encoded", r);
+    expect(r.pathname).toBe("/items/a%20b%2Fc");
+    expect(r.search).toBe("?x=1&y=%20z&q=%2F%2Fevil");
+    expect(r.location).toBe(`${STUDIO}/items/a%20b%2Fc?x=1&y=%20z&q=%2F%2Fevil`);
+    // The same holds when the URL comes from a Request.
+    expect(new URL(new Request(`${INVENTORY}/items/a%20b?y=%20z`).url).search).toBe("?y=%20z");
+  });
+
+  it("U14: characters the parser does encode or keep (space, unicode, + in query)", () => {
+    const r = join(`${INVENTORY}/a b/ż?q=a b+c`);
+    log("U14 raw chars", r);
+    expect(r.pathname).toBe("/a%20b/%C5%BC");
+    expect(r.search).toBe("?q=a%20b+c");
+  });
+
+  it.each([
+    ["//evil.example/x", "//evil.example/x"],
+    ["/\\evil.example", "//evil.example"],
+    ["/%2F%2Fevil.example", "/%2F%2Fevil.example"],
+    ["/@evil.example", "/@evil.example"],
+    ["/..//evil.example", "//evil.example"],
+    ["/./%2e%2e/x", "/x"],
+  ])("T3 input %s: pathname is %s and the string-joined Location stays on the canonical host", (path, expected) => {
+    const r = join(`${INVENTORY}${path}`);
+    log("T3", JSON.stringify(path), "→", r.pathname, "→", r.location);
+    expect(r.pathname).toBe(expected);
+    expect(new URL(r.location).hostname).toBe("studio.example.test");
+    // Near miss: the rejected new URL(path, base) form would leave the canonical host for "//" paths.
+    if (expected.startsWith("//")) expect(new URL(r.pathname, STUDIO).hostname).not.toBe("studio.example.test");
+  });
+
+  it("T2/T3 hosts: upper case is lower-cased, a trailing dot is kept, suffix hosts stay distinct", () => {
+    const hosts = {
+      upper: new URL("https://INVENTORY.Example.TEST/x").hostname,
+      trailingDot: new URL("https://inventory.example.test./x").hostname,
+      suffix: new URL("https://inventory.example.test.evil.test/x").hostname,
+      prefix: new URL("https://xinventory.example.test/x").hostname,
+    };
+    log("T2/T3 hosts", hosts);
+    expect(hosts.upper).toBe("inventory.example.test");
+    expect(hosts.trailingDot).toBe("inventory.example.test.");
+    expect(hosts.suffix).not.toBe("inventory.example.test");
+    expect(hosts.prefix).not.toBe("inventory.example.test");
+  });
+});

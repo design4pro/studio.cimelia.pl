@@ -4,15 +4,18 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isLocale } from "~/lib/domain";
 import { buildAuthOptions } from "./auth-options";
 import { getDb } from "./db/client";
+import { getHostConfig } from "./hosts";
 import * as schema from "./db/schema";
 import { seedDefaultCategories } from "./inventory/categories";
 
 function createAuth() {
   const db = getDb();
+  const hosts = getHostConfig();
   return betterAuth(
     buildAuthOptions({
       database: drizzleAdapter(db, { provider: "sqlite", schema }),
-      baseURL: env.BETTER_AUTH_URL,
+      baseURL: hosts.canonicalOrigin,
+      trustedOrigins: hosts.extraTrustedOrigins,
       secret: env.BETTER_AUTH_SECRET,
       databaseHooks: {
         user: {
