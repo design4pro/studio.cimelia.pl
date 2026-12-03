@@ -14,11 +14,23 @@ export const sessionMiddleware: MiddlewareFunction<Response> = async ({ request,
   context.set(sessionContext, session);
 };
 
+/**
+ * The page a request is for. A client navigation fetches `/designs.data?_routes=…` (React Router single
+ * fetch; `/_root.data` for `/`, `/x/_.data` for `/x/`), so the `.data` suffix and `_routes` are removed.
+ */
+function pagePath(url: URL) {
+  let path = url.pathname;
+  if (path === "/_root.data") path = "/";
+  else if (path.endsWith("/_.data")) path = path.slice(0, -"_.data".length);
+  else if (path.endsWith(".data")) path = path.slice(0, -".data".length);
+  if (url.searchParams.has("_routes")) url.searchParams.delete("_routes");
+  return path + url.search;
+}
+
 /** Guards the signed-in part of the app. */
 export const requireUserMiddleware: MiddlewareFunction<Response> = async ({ request, context }) => {
   if (context.get(sessionContext)) return;
-  const url = new URL(request.url);
-  const next = url.pathname + url.search;
+  const next = pagePath(new URL(request.url));
   throw redirect(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
 };
 
