@@ -15,12 +15,26 @@ async (page) => {
   // Every stroke runs on a fresh row or diagonal, so most moves really change cells.
   // ── SET ME ────────────────────────────────────────────────────────────────────────────────────────
   // BASE: the origin of the production preview you started (`pnpm --dir studio build`, then `vite preview`).
-  // DESIGN_ID: the 150 × 200 design from `BASE=<origin> node e2e/designer-2a-seed.mjs big <label>`; the seed
-  // prints it and writes it to e2e/.tmp/<label>.seed.json as `big`. run_code cannot read files, so paste it.
+  // DESIGN_ID: the 150 × 200 design from `e2e/designer-login.js` with MODES = ['big'] (it returns it as `big`).
+  // LABEL: the `LABEL` you gave designer-login.js; the probe runs in that signed-in context, not the MCP's page.
   const BASE = 'http://localhost:<PREVIEW_PORT>';
   const DESIGN_ID = '<BIG_DESIGN_ID>';
+  const LABEL = '<label>';
+  const EVIDENCE_DIR = 'studio/e2e/evidence/<YYYY-MM-DD>'; // screenshots (OVERLAYS only), relative to the workspace root
+  // OVERLAYS (step 2b.7, table N1): draw the 2b overlays before measuring: symbol view, a 10-row selection
+  // (rows 2–11), the keyboard cell cursor. Use DESIGN_ID = the seed's `bigMask` design (every 5th row locked,
+  // 20 % of cells). Adds strokes at the zoom3 level, where beads are big enough (≥ 10 CSS px) to show symbols,
+  // and samples each cell left of its centre (0.22 of its width), clear of the symbol glyph.
+  const OVERLAYS = false;
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
-  if (BASE.includes('<') || DESIGN_ID.includes('<')) throw new Error('r10-perf-prod.js: set BASE and DESIGN_ID at the top first');
+  if ([BASE, DESIGN_ID, LABEL].some((v) => v.includes('<')) || (OVERLAYS && EVIDENCE_DIR.includes('<'))) throw new Error('r10-perf-prod.js: set BASE, DESIGN_ID and LABEL at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
+  {
+    const ctx = page.context().browser().contexts().find((c) => c.__e2eLabel === LABEL);
+    if (!ctx) throw new Error(`no context tagged ${LABEL}: run e2e/designer-login.js first`);
+    page = ctx.pages()[0] ?? (await ctx.newPage());
+  }
   const URL = `${BASE}/designs/${DESIGN_ID}?probe=1`;
   // Note: `probe.enable()` runs in an effect (design.tsx), after the canvas's first "load" redraw, so
   // fullRedraws/fullRedrawReasons read one lower after a page load. Strokes and scrolls reset the probe
@@ -43,19 +57,23 @@ async (page) => {
   });
 
   // Centre-pixel snapshot of every cell whose centre is on the canvas; `diff` counts cells that changed.
-  const snap = (mode) => page.evaluate(({ mode, COLS, ROWS, PAD }) => {
+  const SAMPLE_X = OVERLAYS ? 0.22 : 0.5;
+  const snap = (mode) => page.evaluate(({ mode, COLS, ROWS, PAD, SAMPLE_X }) => {
     const cv = document.querySelector('canvas[role=img]');
     const d = document.querySelector('[data-grid-drawing]').getBoundingClientRect();
     const cr = cv.getBoundingClientRect();
     const dpr = window.devicePixelRatio;
     const cw = (d.width - 2 * PAD) / COLS, ch = (d.height - 2 * PAD) / ROWS;
+    // Off-centre sampling only where a cell is wide enough (>= 5 CSS px): on a 2-4 px cell, 0.22 of the width
+    // lands on the antialiased edge shared with the left neighbour, and painted vs changed drifts by 1-3 cells.
+    const sx = cw >= 5 ? SAMPLE_X : 0.5;
     const img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
     const px = new Map();
     for (let r = 0; r < ROWS; r++) {
       const y = Math.floor((d.y + PAD + (r + 0.5) * ch - cr.y) * dpr);
       if (y < 0 || y >= cv.height) continue;
       for (let c = 0; c < COLS; c++) {
-        const x = Math.floor((d.x + PAD + (c + 0.5) * cw - cr.x) * dpr);
+        const x = Math.floor((d.x + PAD + (c + sx) * cw - cr.x) * dpr);
         if (x < 0 || x >= cv.width) continue;
         const o = (y * cv.width + x) * 4;
         px.set(r * COLS + c, (img[o] << 24) | (img[o + 1] << 16) | (img[o + 2] << 8) | img[o + 3]);
@@ -65,13 +83,14 @@ async (page) => {
     let changed = 0;
     for (const [i, v] of px) if (window.__r10before.get(i) !== v) changed++;
     return changed;
-  }, { mode, COLS, ROWS, PAD });
+  }, { mode, COLS, ROWS, PAD, SAMPLE_X });
 
   const pickColour = async (i) => {
     await page.evaluate((i) => {
       // At 375 px the palette lives in a closed bottom sheet; a DOM click still selects the colour.
-      // The palette is the radiogroup with more than two radios (the tool groups have two); any UI language.
-      const group = [...document.querySelectorAll('[role=radiogroup]')].find((g) => g.querySelectorAll('[role=radio]').length > 2);
+      // The palette is the <ul> radiogroup; any UI language. (Before 2b it was "the radiogroup with more than two
+      // radios"; since 2b the tool bar's radiogroup has 11 radios, so that picked the tools.)
+      const group = document.querySelector('ul[role=radiogroup]');
       const radios = [...group.querySelectorAll('[role=radio]')];
       radios[i].click();
     }, i);
@@ -83,13 +102,13 @@ async (page) => {
     await page.waitForTimeout(300);
   };
 
-  // Zoom with the editor's own "Zoom in" button (en or pl label), `n` clicks; returns the zoom label.
+  // Zoom in `n` steps with the editor's own shortcut; returns the scroll extent.
   const zoomIn = async (n) => {
     for (let i = 0; i < n; i++) {
-      await page.evaluate(() => {
-        const b = [...document.querySelectorAll('button')].find((b) => ['Zoom in', 'Powiększ'].includes(b.getAttribute('aria-label') || b.textContent.trim()) && b.offsetParent);
-        b.click();
-      });
+      // The "+" shortcut (2b, §3.15.6) with the frame focused; before 2b this clicked the "Zoom in" button, which
+      // is not on screen below lg.
+      await page.focus('[role=region][tabindex="0"]');
+      await page.keyboard.press('+');
       await page.waitForTimeout(250);
     }
     await page.waitForTimeout(400);
@@ -157,13 +176,46 @@ async (page) => {
     return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, us]) => `${(us / 1000).toFixed(1)} ms (${((100 * us) / total).toFixed(1)} %) ${k}`);
   };
 
+  // The 2b overlays: symbol view (top bar at lg, the "More actions" menu below), rows 2–11 selected with the
+  // select tool (key V), the cell cursor (focus the frame, ArrowRight), then back to the pencil (key B).
+  const setOverlays = async (vp) => {
+    const frameSel = '[role=region][tabindex="0"]';
+    if (vp.width >= 1024) await page.getByRole('radio', { name: /^(Symbol view|Widok symboli)$/ }).click();
+    else {
+      await page.getByRole('button', { name: /^(More actions|Więcej działań)$/ }).click();
+      await page.getByRole('menuitemradio', { name: /^(Symbol view|Widok symboli)$/ }).click();
+    }
+    await page.waitForTimeout(300);
+    await page.focus(frameSel);
+    await page.keyboard.press('v');
+    const gg = await geom();
+    const cw = (gg.draw.w - 2 * PAD) / COLS, ch = (gg.draw.h - 2 * PAD) / ROWS;
+    const x = gg.draw.x + PAD + cw * 3.5;
+    await page.mouse.move(x, gg.draw.y + PAD + ch * 2.5);
+    await page.mouse.down();
+    await page.mouse.move(x, gg.draw.y + PAD + ch * 11.5, { steps: 5 });
+    await page.mouse.up();
+    await page.focus(frameSel);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('b');
+    await page.waitForTimeout(300);
+    return page.evaluate(() => ({
+      symbolView: !!document.querySelector('[role=radio][aria-checked=true][aria-label="Symbol view"], [role=radio][data-state=on][aria-label="Symbol view"], [role=menuitemradio][aria-checked=true]'),
+      selection: document.querySelector('[aria-label="Selection"]')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 30) ?? null,
+      cursorAnnounced: [...document.querySelectorAll('[aria-live=polite]')].map((e) => e.textContent.trim()).find((t) => /^Row \d+/.test(t)) ?? null,
+      pencil: document.querySelector('[role=radio][aria-label="Pencil"]')?.getAttribute('aria-checked'),
+    }));
+  };
+
   for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+    const res0 = {};
     await page.setViewportSize(vp);
     await page.goto(URL);
     await page.waitForFunction(() => window.__designerProbe && document.querySelector('canvas[role=img]') && document.querySelector('[data-grid-drawing]'));
     await page.waitForTimeout(1500); // hydration + fit-to-width
     const cdp = await page.context().newCDPSession(page);
     await scrollTo(0);
+    if (OVERLAYS) res0.overlays = await setOverlays(vp);
     const g = await geom();
     const cw = (g.draw.w - 2 * PAD) / COLS, ch = (g.draw.h - 2 * PAD) / ROWS;
     const vis = { top: Math.max(g.frame.y, 0), bottom: Math.min(g.frame.y + g.frame.h, vp.height), left: Math.max(g.frame.x, 0), right: Math.min(g.frame.x + g.frame.w, vp.width) };
@@ -171,7 +223,7 @@ async (page) => {
     const cy = (r) => g.draw.y + PAD + ch * (r + 0.5);
     const inside = (x, y) => x > vis.left + 1 && x < vis.right - 1 && y > vis.top + 1 && y < vis.bottom - 1;
     const rowsVis = Math.floor((vis.bottom - (g.draw.y + PAD)) / ch) - 2;
-    const res = { viewport: vp, dpr: g.dpr, frame: g.frame, draw: g.draw, cellPx: [+cw.toFixed(2), +ch.toFixed(2)], rowsVisible: rowsVis };
+    const res = { ...res0, viewport: vp, dpr: g.dpr, frame: g.frame, draw: g.draw, cellPx: [+cw.toFixed(2), +ch.toFixed(2)], rowsVisible: rowsVis };
     const row = (r) => { const pts = []; for (let c = 0; c < COLS; c++) if (inside(cx(c), cy(r))) pts.push([cx(c), cy(r)]); return pts; };
     const diag = (dx) => { const pts = []; for (let i = 0; i < COLS; i++) { const c = (i + dx) % COLS, r = Math.min(rowsVis, Math.round((i * rowsVis) / (COLS - 1))); if (inside(cx(c), cy(r))) pts.push([cx(c), cy(r)]); } return pts; };
     res.rowCells = row(2).length;
@@ -210,6 +262,26 @@ async (page) => {
     for (const [zl, clicks] of [['zoom3', 3], ['zoomMax', 9]]) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       res[`${zl}_extent`] = await zoomIn(clicks);
+      if (OVERLAYS && zl === 'zoom3') {
+        // Strokes with symbols on screen: 2 rows and 2 diagonals in the visible part of the zoomed drawing.
+        await scrollTo(0);
+        const z = await geom();
+        const zcw = (z.draw.w - 2 * PAD) / COLS, zch = (z.draw.h - 2 * PAD) / ROWS;
+        res.zoom3CellPx = [+zcw.toFixed(1), +zch.toFixed(1)];
+        const zx = (c) => z.draw.x + PAD + zcw * (c + 0.5), zy = (r) => z.draw.y + PAD + zch * (r + 0.5);
+        const zin = (x, y) => x > Math.max(z.frame.x, 0) + 1 && x < Math.min(z.frame.x + z.frame.w, vp.width) - 1 && y > Math.max(z.frame.y, 0) + 1 && y < Math.min(z.frame.y + z.frame.h, vp.height) - 1;
+        const zrows = Math.floor((Math.min(z.frame.y + z.frame.h, vp.height) - (z.draw.y + PAD)) / zch) - 2;
+        const zrow = (r) => { const pts = []; for (let c = 0; c < COLS; c++) if (zin(zx(c), zy(r))) pts.push([zx(c), zy(r)]); return pts; };
+        const zdiag = (r0) => { const pts = []; for (let c = 0; c < COLS; c++) { const r = r0 + c; if (r <= zrows && zin(zx(c), zy(r))) pts.push([zx(c), zy(r)]); } return pts; };
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+        for (const [label, colour] of [['bg', 0], ['plum', 11]]) {
+          await pickColour(colour);
+          res[`${label}_x4_zoom3_row`] = await stroke(zrow(label === 'bg' ? 3 : 7), 16);
+          res[`${label}_x4_zoom3_diag`] = await stroke(zdiag(label === 'bg' ? 0 : 1), 16);
+        }
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+        await page.screenshot({ path: `${EVIDENCE_DIR}/2b7-n1-zoom3-${vp.width}.png` });
+      }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
       for (const kind of ['wheel', 'raf7', 'raf40']) {
         res[`scroll_x4_${zl}_${kind}_y`] = await scrollRun(kind, 'y');
@@ -240,7 +312,7 @@ async (page) => {
     if (k.startsWith('scroll_')) out.table[`${w}:${k}`] = `scrollFrames ${s.scrollFrames} | scroll work p50 ${s.scrollWorkP50} p95 ${s.scrollWorkP95} max ${s.scrollWorkMax} | >16ms ${s.scrollOver16} | redraws ${JSON.stringify(s.fullRedrawReasons)} | full p95 ${s.fullRedrawP95} | end ${s.endTop}/${s.endLeft}`;
     else if (s.moves !== undefined) out.table[`${w}:${k}`] = `moves ${s.moves} | handler p50 ${s.handlerP50} p95 ${s.handlerP95} max ${s.handlerMax} | frame p50 ${s.frameWorkP50} p95 ${s.frameWorkP95} max ${s.frameWorkMax} | >16ms ${s.over16}/${s.frames} | painted ${s.painted} changed ${s.changed} | strokeFull ${s.strokeFullRedraws} ${JSON.stringify(s.fullRedrawReasons)}`;
   }
-  out.meta = Object.fromEntries(Object.entries(out.runs).map(([w, r]) => [w, { dpr: r.dpr, frame: r.frame, cellPx: r.cellPx, rowCells: r.rowCells, rowsVisible: r.rowsVisible, zoom3: r.zoom3_extent, zoomMax: r.zoomMax_extent, dpr3: r.dpr3 }]));
+  out.meta = Object.fromEntries(Object.entries(out.runs).map(([w, r]) => [w, { dpr: r.dpr, frame: r.frame, cellPx: r.cellPx, rowCells: r.rowCells, rowsVisible: r.rowsVisible, zoom3: r.zoom3_extent, zoomMax: r.zoomMax_extent, dpr3: r.dpr3, overlays: r.overlays, zoom3CellPx: r.zoom3CellPx }]));
   out.profiles = Object.fromEntries(Object.entries(out.runs).map(([w, r]) => [w, { stroke: r.profileStroke, scroll: r.profileScroll }]));
   out.ua = await page.evaluate(() => navigator.userAgent);
   return { meta: out.meta, table: out.table, profiles: out.profiles, ua: out.ua };

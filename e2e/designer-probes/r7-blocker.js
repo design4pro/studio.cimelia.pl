@@ -7,6 +7,8 @@ async (page) => {
   const BASE = 'http://localhost:<PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<')) throw new Error('r7-blocker.js: set BASE at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   await page.setViewportSize({ width: 1280, height: 800 });
   // The Playwright MCP swallows a run's result when a beforeunload dialog shows, so a capture listener
   // registered before the app's own stops beforeunload while window.__muteBeforeUnload is true.

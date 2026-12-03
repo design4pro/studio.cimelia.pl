@@ -10,6 +10,8 @@ async (page) => {
   const EVIDENCE_DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<') || EVIDENCE_DIR.includes('<')) throw new Error('r14-conflict.js: set BASE and EVIDENCE_DIR at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   const { width: W, height: H } = page.viewportSize(); // set it with browser_resize first
   const ctx = page.context();
   const log = [];

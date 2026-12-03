@@ -2,12 +2,23 @@ async (page) => {
   // Row 25 follow-up: R17 under emulation, and a blur control, with CDP screenshots only.
   // (Playwright's page.screenshot() resets a CDP setDeviceMetricsOverride, so r25-sharp-hits.js's control
   // and its post-screenshot R17 hits ran back at ratio 1. Here every capture is CDP Page.captureScreenshot.)
-  // Own context at 1280 × 800, ratio 1. Edit BASE.
+  // Own context at 1280 × 800, ratio 1.
+  // ── SET ME ──────────────────────────────────────────────────────────────────────────────────────────
+  // BASE: the origin of the production preview you started (`vite preview --port <N> --strictPort`).
+  // LABEL: the `LABEL` you gave e2e/designer-login.js; its signed-in context is the only session source.
   const BASE = 'http://localhost:<PREVIEW_PORT>';
-  if (BASE.includes('<')) throw new Error('set BASE first');
+  const LABEL = '<label>';
+  // ──────────────────────────────────────────────────────────────────────────────────────────────────
+  if ([BASE, LABEL].some((v) => v.includes('<'))) throw new Error('r25-r17-emulated.js: set BASE and LABEL at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   const PAD = 24, COLS = 10, ROWS = 20;
-  const ctx = await page.context().browser().newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-  await ctx.addCookies(await page.context().cookies());
+  // Never take cookies from the MCP's default page: it can hold the user's real session.
+  const browser = page.context().browser();
+  const src = browser.contexts().find((c) => c.__e2eLabel === LABEL);
+  if (!src) throw new Error(`no context tagged ${LABEL}: run e2e/designer-login.js first`);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx.addCookies(await src.cookies()); // stays inside this function; never return or print it
   const p = await ctx.newPage(); p.on('dialog', (d) => d.accept());
   const errors = []; p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 140)); });
   const r = await p.request.post(BASE + '/designs/new', { form: { intent: 'create', name: `E2E r25b ${Date.now().toString(36)}`, stitch: 'loom', bead: 'round-11', cols: '10', rows: '20', wristCm: '16,5' }, maxRedirects: 0 });

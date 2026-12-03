@@ -22,12 +22,22 @@ async (page) => {
   // the Playwright MCP server's cwd).
   const BASE = 'http://localhost:<PREVIEW_PORT>';
   const EVID = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
+  // TRUSTED_ORIGIN: an origin Better Auth trusts for this server (its BETTER_AUTH_URL, the user's dev origin).
+  // Better Auth refuses /api/auth calls from any other Origin (probe S3: :518x gets 403 "Invalid origin").
+  const TRUSTED_ORIGIN = 'http://localhost:<AUTH_PORT>';
+  // LABEL: the `LABEL` you gave e2e/designer-login.js; its signed-in context is the only session source.
+  const LABEL = '<label>';
   // ──
-  if (BASE.includes('<') || EVID.includes('<')) throw new Error('r25-sharp-hits.js: set BASE and EVID first');
+  if ([BASE, EVID, TRUSTED_ORIGIN, LABEL].some((v) => v.includes('<'))) throw new Error('r25-sharp-hits.js: set BASE, EVID, TRUSTED_ORIGIN and LABEL first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE) || !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('BASE and TRUSTED_ORIGIN must be local origins');
   const PAD = 24, COLS = 10, ROWS = 20;
   const browser = page.context().browser();
-  const cookies = await page.context().cookies();
-  await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: 'http://localhost:5173' }, data: { locale: 'en' } });
+  // Never take cookies from, or send requests through, the MCP's default page: it can hold the user's real session.
+  const src = browser.contexts().find((c) => c.__e2eLabel === LABEL);
+  if (!src) throw new Error(`no context tagged ${LABEL}: run e2e/designer-login.js first`);
+  const cookies = await src.cookies(); // stays inside this function; never return or print it
+  await src.request.post(BASE + '/api/auth/update-user', { headers: { origin: TRUSTED_ORIGIN }, data: { locale: 'en' } });
 
   const mkDesign = async (p) => {
     const r = await p.request.post(BASE + '/designs/new', { form: { intent: 'create', name: `E2E r25 ${Date.now().toString(36)}`, stitch: 'loom', bead: 'round-11', cols: String(COLS), rows: String(ROWS), wristCm: '16,5' }, maxRedirects: 0 });

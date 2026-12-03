@@ -7,6 +7,8 @@ async (page) => {
   const BASE = 'http://localhost:<PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (BASE.includes('<')) throw new Error('r7-back.js: set BASE at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
   await page.setViewportSize({ width: 1280, height: 800 });
   const status = () => page.evaluate(() => document.querySelector('[role=status]')?.textContent?.trim() ?? null);
   const paintWide = async () => {

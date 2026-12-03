@@ -11,14 +11,19 @@ async (page) => {
   // run_code has no __dirname or fs, and a relative path would resolve against the Playwright MCP server's cwd.
   const BASE = 'http://localhost:<PORT>';
   const EVIDENCE_DIR = '<ABSOLUTE_PATH_TO>/studio/e2e/evidence/<YYYY-MM-DD>';
+  // TRUSTED_ORIGIN: an origin Better Auth trusts for this server (its BETTER_AUTH_URL, the user's dev origin).
+  // Better Auth refuses /api/auth calls from any other Origin (probe S3: :518x gets 403 "Invalid origin").
+  const TRUSTED_ORIGIN = 'http://localhost:<AUTH_PORT>';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
-  if (BASE.includes('<') || EVIDENCE_DIR.includes('<')) throw new Error('r21-desktop-margin.js: set BASE and EVIDENCE_DIR at the top first');
+  if (BASE.includes('<') || EVIDENCE_DIR.includes('<') || TRUSTED_ORIGIN.includes('<')) throw new Error('r21-desktop-margin.js: set BASE, EVIDENCE_DIR and TRUSTED_ORIGIN at the top first');
+  const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+  if (!LOCAL.test(BASE) || !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('BASE and TRUSTED_ORIGIN must be local origins');
   const PAD = 24;
   const { width: W } = page.viewportSize();
   const errors = [];
   const onCons = (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); };
   page.on('console', onCons);
-  await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: 'http://localhost:5173' }, data: { locale: 'en' } });
+  await page.request.post(BASE + '/api/auth/update-user', { headers: { origin: TRUSTED_ORIGIN }, data: { locale: 'en' } });
   const res = { viewport: W };
   const mkDesign = async () => {
     const r = await page.request.post(BASE + '/designs/new', { form: { intent: 'create', name: `E2E margin ${Date.now().toString(36)}`, stitch: 'loom', bead: 'round-11', cols: '10', rows: '20', wristCm: '16,5' }, maxRedirects: 0 });
