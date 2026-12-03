@@ -259,3 +259,26 @@ describe("AC7 callAuth on the extra trusted origin while baseURL is the canonica
     if (!res.ok) expect(res.status).toBe(403);
   });
 });
+
+/** Signs a new user up on the canonical host and returns their session cookie header. */
+async function signedInCookie() {
+  const email = `domain-switch+${crypto.randomUUID()}@example.test`;
+  const res = await callAuth(new Request(`${CANONICAL}/signup`), "/sign-up/email", {
+    body: { name: "Signed in", email, password: `pw-${crypto.randomUUID()}` },
+  });
+  expect(res.ok).toBe(true);
+  if (!res.ok) throw new Error("sign-up failed");
+  return res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+}
+
+describe("security audit: login never redirects off the origin", () => {
+  it("signed in, GET /login?next=/%5Cevil.example → Location: /", async () => {
+    const cookie = await signedInCookie();
+    const res = await callWorker(new Request(`${CANONICAL}/login?next=/%5Cevil.example`, { headers: { cookie } }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+  });
+});

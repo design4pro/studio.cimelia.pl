@@ -28,8 +28,23 @@ export function requireUser(context: Readonly<RouterContextProvider>) {
   return session.user;
 }
 
-/** Only allow same-origin relative redirects after login. */
+/** A base no request ever has: only used to see where a browser would take `next`. */
+const NEXT_BASE = "https://app.invalid";
+
+/**
+ * Only allow same-origin relative redirects after login. `next` is resolved the way a browser resolves a
+ * Location header (`\` reads as `/`, tabs and newlines are dropped), so `/\evil.example` and
+ * `/<tab>/evil.example` land on another host and are refused. A path that still starts with `//` after
+ * resolving (`/..//evil.example`) is refused too.
+ */
 export function safeNext(value: string | null | undefined, fallback = "/") {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return fallback;
-  return value;
+  if (!value || !value.startsWith("/")) return fallback;
+  let url: URL;
+  try {
+    url = new URL(value, NEXT_BASE);
+  } catch {
+    return fallback;
+  }
+  if (url.origin !== NEXT_BASE || url.pathname.startsWith("//")) return fallback;
+  return url.pathname + url.search + url.hash;
 }
