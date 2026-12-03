@@ -594,9 +594,8 @@ describe("Failures on /mcp (AC18)", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe("Client credentials (AC20)", () => {
-  it.todo("C19: not run — dynamic registration cannot create a client_credentials client, see the return notes");
-});
+// C19 (client credentials, AC20) is covered in test/oauth-revoke-coverage.test.ts: the describes
+// "C19 (AC20, R23): client credentials" (three tests) and "C19 boundary: unauthenticated registration" (one test).
 
 // ---------------------------------------------------------------------------------------------
 describe("Production cleanup SQL (AC14, plan §3.10)", () => {
