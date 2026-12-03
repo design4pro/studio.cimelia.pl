@@ -1,17 +1,18 @@
 import {
   ArrowLeftIcon,
   CopyIcon,
+  DropletIcon,
   EllipsisVerticalIcon,
-  EraserIcon,
-  ListChecksIcon,
+  KeyboardIcon,
   MoveHorizontalIcon,
   PaletteIcon,
-  PencilIcon,
   PlusIcon,
   Redo2Icon,
+  ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
   Trash2Icon,
+  TypeIcon,
   Undo2Icon,
   ZoomInIcon,
   ZoomOutIcon,
@@ -37,6 +38,8 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
@@ -50,18 +53,20 @@ import { NO_COLOR_HEX } from "~/lib/beading/palette";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
-import { editorReducer, initEditor, INITIAL_ZOOM } from "~/lib/designer/editor-state";
+import { editorReducer, gradientColor2, initEditor, INITIAL_ZOOM, pasteRow, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { countParams } from "~/lib/format";
-import { cn } from "~/lib/utils";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
-import { GridCanvas, type StrokePhase } from "./grid-canvas";
+import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
-import { PaletteSwatch } from "./palette-swatch";
 import { probe } from "./perf-probe";
+import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
+import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
+import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
+import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
 export type DesignEditorProps = {
@@ -91,6 +96,80 @@ function statsPalette(palette: PaletteView[], geometry: DesignBeadGeometry): Sta
 }
 
 type Panel = "palette" | "stats";
+type GridView = "color" | "symbol";
+
+/** Tool shortcut keys (plan §3.15.6), lower-cased, from the same list the tool bar and the help dialog show. */
+const TOOL_KEYS: ReadonlyMap<string, EditorTool> = new Map(TOOLS.flatMap((s) => (s.key ? [[s.key.toLowerCase(), s.id] as const] : [])));
+
+/** Focus is where typing or a popup owns the keys: a field, or an open dialog, sheet, popover, menu or list. */
+const KEY_OWNERS =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+/** The keyboard cell cursor, tied to the grid size it was set on (a resize drops it). `n` counts announcements. */
+type CursorState = { cell: number; cols: number; rows: number; n: number };
+
+/** What the shortcut listener needs from the editor; read from a ref, so the listener is added once. */
+type ShortcutContext = {
+  state: EditorState;
+  dispatch: (action: EditorAction) => void;
+  colorCount: number;
+  /** The row ⌘V pastes at: the cursor's row, else the selection's top row; -1 for none. */
+  pasteRow: number;
+  openShortcuts: () => void;
+};
+
+/**
+ * One `keydown` listener on `window` for every shortcut except arrows and Space, which the canvas frame handles
+ * itself (plan §3.15.6). Added on mount and removed on unmount; skips any event the canvas already used.
+ */
+function useEditorShortcuts(ctx: ShortcutContext) {
+  const ref = useRef(ctx);
+  ref.current = ctx;
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.isComposing) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(KEY_OWNERS)) return;
+      const { state, dispatch, colorCount, pasteRow, openShortcuts } = ref.current;
+      const key = e.key.toLowerCase();
+      const act = (action: EditorAction) => {
+        e.preventDefault();
+        dispatch(action);
+      };
+
+      if (e.metaKey || e.ctrlKey) {
+        if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
+        if (key === "y" && e.ctrlKey) return act({ type: "redo" });
+        // Without a selection (or nothing copied) the browser keeps its own copy and paste.
+        if (key === "c" && !e.shiftKey && state.selection) return act({ type: "copy" });
+        if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
+        return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
+      }
+
+      if (key === "?") {
+        e.preventDefault();
+        openShortcuts();
+        return;
+      }
+      if (key === "escape") {
+        if (state.selection) act({ type: "select", rows: null });
+        return;
+      }
+      if (key === "[" || key === "]") {
+        const n = state.doc.palette.length;
+        if (n === 0) return;
+        const step = key === "]" ? 1 : -1;
+        return act({ type: "setColor", index: (Math.max(state.color, 0) + step + n) % n });
+      }
+      if (key === "+" || key === "=") return act({ type: "zoom", to: "in" });
+      if (key === "-") return act({ type: "zoom", to: "out" });
+      const tool = TOOL_KEYS.get(key);
+      if (tool && !needsMoreColors(tool, colorCount)) act({ type: "setTool", tool });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+}
 
 /**
  * `/designs/:id` (plan §3.12). Render with `key={design.id}`: the editor owns the document after mount.
@@ -114,10 +193,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [customOpen, setCustomOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [resizeOpen, setResizeOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [view, setView] = useState<GridView>("color");
 
+  // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
+  const { cols, rows } = state.doc.grid;
   const layout = useMemo(
-    () => stitchLayout({ stitch, cols: design.cols, rows: design.rows, beadW: geometry.beadW, beadH: geometry.beadH }),
-    [stitch, design.cols, design.rows, geometry.beadW, geometry.beadH],
+    () => stitchLayout({ stitch, cols, rows, beadW: geometry.beadW, beadH: geometry.beadH }),
+    [stitch, cols, rows, geometry.beadW, geometry.beadH],
   );
 
   // Panels read a deferred copy, so counting 30 000 cells never delays the next painted bead.
@@ -127,19 +211,24 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       designStats({
         stitch,
         cord: design.cord,
-        cols: design.cols,
-        rows: design.rows,
+        cols: deferred.grid.cols,
+        rows: deferred.grid.rows,
         claspMm: design.claspMm,
         grid: deferred.grid,
         design: geometry,
         palette: statsPalette(deferred.palette, geometry),
       }),
-    [deferred.grid, deferred.palette, stitch, design.cord, design.cols, design.rows, design.claspMm, geometry],
+    [deferred.grid, deferred.palette, stitch, design.cord, design.claspMm, geometry],
   );
 
   const onStroke = useCallback(
     (phase: StrokePhase, cell: number) => {
-      const action = phase === "end" ? ({ type: "strokeEnd" } as const) : ({ type: phase === "start" ? "strokeStart" : "strokeMove", cell } as const);
+      const action: EditorAction =
+        phase === "end"
+          ? { type: "strokeEnd" }
+          : phase === "cancel"
+            ? { type: "strokeCancel" }
+            : { type: phase === "start" ? "strokeStart" : "strokeMove", cell };
       // Probe mode commits each move synchronously, so the handler time includes React's render and commit.
       if (probe.enabled) flushSync(() => dispatch(action));
       else dispatch(action);
@@ -161,6 +250,34 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const zoomPercent = Math.round((state.zoom / ZOOM_BASE) * 100);
+  // Pinch: the canvas keeps the design point under the fingers itself, so only the zoom is needed here.
+  const onZoomGesture = useCallback((to: number) => dispatch({ type: "zoom", to }), [dispatch]);
+
+  // --- Keyboard cell cursor and its live region (plan §3.15.6) ---------------------------------------
+  const [cursorState, setCursorState] = useState<CursorState | null>(null);
+  const cursor = cursorState && cursorState.cols === cols && cursorState.rows === rows ? cursorState.cell : null;
+  const onCursor = useCallback(
+    (cell: number, _reason: CursorReason) => setCursorState((prev) => ({ cell, cols, rows, n: (prev?.n ?? 0) + 1 })),
+    [cols, rows],
+  );
+  // Read only when the cursor moves or Space paints (a new `cursorState`), not when a mouse stroke elsewhere
+  // changes the cell. Space dispatches the paint and the cursor update in one event, so the text has the new colour.
+  const cursorText = useMemo(() => {
+    if (cursor == null) return "";
+    const v = state.doc.grid.cells[cursor];
+    const color = v >= 0 && v < palette.length ? palette[v].label : t("designs.editor.cursorEmpty");
+    return stitch === "loom"
+      ? t("designs.editor.cursorCell", { row: Math.floor(cursor / cols) + 1, col: (cursor % cols) + 1, color })
+      : t("designs.editor.cursorBead", { n: cursor + 1, color });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- announce per cursor event only
+  }, [cursorState, cursor, t]);
+
+  // --- Rows: selection, clipboard ------------------------------------------------------------------------
+  const selection = state.selection;
+  const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
+  const buttonPasteRow = pasteRow("button", null, selection);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts });
 
   // --- Leaving: useAutosave saves before an in-app navigation and opens `leave` if that save failed ---
   useEffect(() => () => probe.r7("unmount", window.location.pathname), []);
@@ -213,9 +330,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, []);
 
   const canvasLabel =
-    stitch === "loom"
-      ? t("designs.editor.canvas", { cols: design.cols, rows: design.rows })
-      : t("designs.editor.canvasStrand", { rows: design.rows });
+    stitch === "loom" ? t("designs.editor.canvas", { cols, rows }) : t("designs.editor.canvasStrand", { rows });
   // From the deferred stats, so the summary never delays a painted bead.
   const counted = (count: number) => countParams(count, i18n.language);
   const gridSummary = t("designs.editor.gridSummary", {
@@ -225,6 +340,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   });
   // A stable array while the palette is unchanged, so the memoised canvas skips renders it does not need.
   const colors = useMemo(() => palette.map((p) => p.hex), [palette]);
+  const symbols = useMemo(() => (view === "symbol" ? palette.map((p) => p.symbol) : null), [view, palette]);
   const beadKey = designBeadKey(design.beadSize, design.beadShape);
   const beadLabel = beadKey ? t(`designs.bead.${beadKey}`) : design.beadSize;
 
@@ -254,14 +370,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onRemove={(index) => dispatch({ type: "removeColor", index })}
           onAddBead={() => setPickerOpen(true)}
           onAddCustom={() => setCustomOpen(true)}
+          onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
         />
       </TabsContent>
       <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={design.cols} rows={design.rows} />
+        <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={deferred.grid.cols} rows={deferred.grid.rows} />
       </TabsContent>
     </Tabs>
       ),
-    [panel, palette, state.color, stats, deferred.palette, design.beadSize, stitch, design.cols, design.rows, dispatch, t],
+    [panel, palette, state.color, stats, deferred.palette, deferred.grid.cols, deferred.grid.rows, design.beadSize, stitch, dispatch, t],
   );
 
   const topBar = useMemo(
@@ -288,7 +405,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
             <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
               {t(`designs.stitch.${stitch}`)} · {beadLabel}
-              {stitch === "loom" && <> · {t("designs.list.size", { cols: design.cols, rows: design.rows })}</>}
+              {stitch === "loom" && <> · {t("designs.list.size", { cols, rows })}</>}
             </span>
           </button>
           <SaveStatusIndicator status={status} className="shrink" />
@@ -317,6 +434,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <MoveHorizontalIcon />
           </IconButton>
           <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
+          <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as GridView)} aria-label={t("designs.editor.view")}>
+            <ViewItem value="color" label={t("designs.editor.viewColor")}>
+              <DropletIcon />
+            </ViewItem>
+            <ViewItem value="symbol" label={t("designs.editor.viewSymbol")}>
+              <TypeIcon />
+            </ViewItem>
+          </ToggleGroup>
+          <IconButton label={t("designs.editor.shortcuts.title")} aria-keyshortcuts="?" onClick={openShortcuts}>
+            <KeyboardIcon />
+          </IconButton>
+          <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
         </div>
 
         <DropdownMenu modal={false}>
@@ -335,9 +464,31 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 <MoveHorizontalIcon />
                 {t("designs.editor.zoomFit")}
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setResizeOpen(true)}>
+                <ScalingIcon />
+                {t("designs.editor.resizeGrid")}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={duplicate}>
                 <CopyIcon />
                 {t("designs.list.duplicate")}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            {/* Below lg the view toggle and the shortcuts help live here; at lg and up they are in the bar. */}
+            <DropdownMenuSeparator className="lg:hidden" />
+            <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="lg:hidden">
+              <DropdownMenuRadioItem value="color">
+                <DropletIcon />
+                {t("designs.editor.viewColor")}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="symbol">
+                <TypeIcon />
+                {t("designs.editor.viewSymbol")}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuGroup className="lg:hidden">
+              <DropdownMenuItem onSelect={openShortcuts}>
+                <KeyboardIcon />
+                {t("designs.editor.shortcuts.title")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
@@ -353,72 +504,35 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
       </>
     ),
-    [meta.name, status, state.undo.length, state.redo.length, zoomPercent, fitWidth, beadLabel, stitch, design.cols, design.rows, duplicate, dispatch, t],
+    [meta.name, status, state.undo.length, state.redo.length, zoomPercent, fitWidth, beadLabel, stitch, cols, rows, view, openShortcuts, duplicate, dispatch, t],
   );
 
+  const onTool = useCallback((tool: EditorTool) => dispatch({ type: "setTool", tool }), [dispatch]);
+  const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
+  const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
+  const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
+  const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
+  // The 2b options, the same for both placements.
+  const options = {
+    symmetry: state.symmetry,
+    onSymmetry,
+    mirrorH: stitch === "loom",
+    shapeFilled: state.shapeFilled,
+    onShapeFilled,
+    palette,
+    color2: gradientColor2(state),
+    onColor2,
+  };
   const toolRail = useMemo(
-    () => (
-      <>
-        {/* Tool rail (desktop) */}
-        <div className="hidden w-14 shrink-0 flex-col items-center gap-2 border-r py-3 lg:flex">
-          <ToolToggle tool={state.tool} paletteEmpty={paletteEmpty} orientation="vertical" onChange={(tool) => dispatch({ type: "setTool", tool })} />
-          <Separator className="my-1 w-8" />
-          {active ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => setPanel("palette")}
-                  className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                  aria-label={t("designs.editor.activeColor", { name: active.label })}
-                >
-                  <PaletteSwatch hex={active.hex} symbol={active.symbol} className={cn(state.tool === "eraser" && "opacity-40")} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                {state.tool === "eraser" ? t("designs.editor.eraserActive") : t("designs.editor.activeColor", { name: active.label })}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-        </div>
-
-      </>
-    ),
-    [state.tool, paletteEmpty, active, dispatch, t],
+    () => <ToolBar placement="rail" tool={state.tool} colorCount={palette.length} active={active} onTool={onTool} onPanel={setPanel} onZoom={onZoom} {...options} />,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `options` is listed by its parts
+    [state.tool, active, onTool, onZoom, state.symmetry, state.shapeFilled, state.color, state.color2, palette, stitch, onSymmetry, onShapeFilled, onColor2],
   );
 
   const bottomBar = useMemo(
-    () => (
-      <>
-      {/* Bottom bar (phone, tablet) */}
-      <div className="flex shrink-0 items-center gap-1 border-t bg-background px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
-        <ToolToggle tool={state.tool} paletteEmpty={paletteEmpty} orientation="horizontal" onChange={(tool) => dispatch({ type: "setTool", tool })} />
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-6" />
-        <Button
-          variant="ghost"
-          className="tap-target min-w-0 gap-2 px-2"
-          onClick={() => openPanel("palette")}
-          aria-label={active ? `${t("designs.editor.palette")}: ${active.label}` : t("designs.editor.palette")}
-        >
-          {active ? <PaletteSwatch hex={active.hex} symbol={active.symbol} className="size-7 text-xs" /> : <PaletteIcon />}
-          <span className="hidden truncate min-[420px]:inline">{t("designs.editor.palette")}</span>
-        </Button>
-        <IconButton label={t("designs.editor.stats")} onClick={() => openPanel("stats")}>
-          <ListChecksIcon />
-        </IconButton>
-        <div className="ml-auto flex items-center">
-          <IconButton label={t("designs.editor.zoomOut")} onClick={() => dispatch({ type: "zoom", to: "out" })}>
-            <ZoomOutIcon />
-          </IconButton>
-          <IconButton label={t("designs.editor.zoomIn")} onClick={() => dispatch({ type: "zoom", to: "in" })}>
-            <ZoomInIcon />
-          </IconButton>
-        </div>
-      </div>
-
-      </>
-    ),
-    [state.tool, paletteEmpty, active, openPanel, dispatch, t],
+    () => <ToolBar placement="bottom" tool={state.tool} colorCount={palette.length} active={active} onTool={onTool} onPanel={openPanel} onZoom={onZoom} {...options} />,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `options` is listed by its parts
+    [state.tool, active, onTool, onZoom, openPanel, state.symmetry, state.shapeFilled, state.color, state.color2, palette, stitch, onSymmetry, onShapeFilled, onColor2],
   );
 
   const overlays = useMemo(
@@ -457,6 +571,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         design={design}
         onSubmit={onSettings}
       />
+      <ResizeDialog
+        open={resizeOpen}
+        onOpenChange={setResizeOpen}
+        stitch={stitch}
+        cols={cols}
+        rows={rows}
+        onApply={(edges) => dispatch({ type: "resize", edges })}
+      />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -481,7 +604,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       />
       </>
     ),
-    [sheetOpen, panels, meta.name, pickerOpen, customOpen, settingsOpen, deleteOpen, leaveOpen, confirmLeave, cancelLeave, design, picker, addedIds, addBead, onSettings, remove, dispatch, t],
+    [sheetOpen, panels, meta.name, pickerOpen, customOpen, settingsOpen, resizeOpen, shortcutsOpen, stitch, cols, rows, deleteOpen, leaveOpen, confirmLeave, cancelLeave, design, picker, addedIds, addBead, onSettings, remove, dispatch, t],
   );
 
   return (
@@ -516,30 +639,57 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             colors={colors}
             pxPerMm={state.zoom}
             guideEvery={stitch === "loom" ? 10 : 0}
-            disabled={state.tool === "pencil" && paletteEmpty}
+            disabled={needsMoreColors(state.tool, palette.length)}
             onStroke={onStroke}
             label={canvasLabel}
             summary={gridSummary}
+            cursor={cursor}
+            onCursor={onCursor}
+            mode={state.tool === "hand" ? "pan" : "paint"}
+            onZoomGesture={onZoomGesture}
+            mask={state.doc.mask}
+            symbols={symbols}
+            selection={selection}
+            gridCols={cols}
           />
-          {paletteEmpty && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
-              <Alert className="pointer-events-auto max-w-md shadow-md">
-                <PaletteIcon />
-                <AlertTitle>{t("designs.editor.addColorFirst")}</AlertTitle>
-                <AlertDescription>
-                  <p>{t("designs.editor.addColorFirstHint")}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Button size="sm" className="tap-target" onClick={() => setPickerOpen(true)}>
-                      <SwatchBookIcon data-icon="inline-start" />
-                      {t("designs.palette.addBead")}
-                    </Button>
-                    <Button size="sm" variant="outline" className="tap-target" onClick={() => setCustomOpen(true)}>
-                      <PlusIcon data-icon="inline-start" />
-                      {t("designs.palette.addCustom")}
-                    </Button>
-                  </div>
-                </AlertDescription>
-              </Alert>
+          {/* The cursor's cell, read after each cursor move or paint. A new key per announcement, so a repeat is read too. */}
+          <div aria-live="polite" className="sr-only">
+            {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
+          </div>
+          {(selection || paletteEmpty) && (
+            // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
+              {selection && (
+                <SelectionBar
+                  className="pointer-events-auto"
+                  selection={selection}
+                  stitch={stitch}
+                  canPaste={!!state.clipboard && buttonPasteRow >= 0}
+                  onCopy={() => dispatch({ type: "copy" })}
+                  onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
+                  onRepeat={(times) => dispatch({ type: "repeat", times })}
+                  onClear={() => dispatch({ type: "select", rows: null })}
+                />
+              )}
+              {paletteEmpty && (
+                <Alert className="pointer-events-auto max-w-md shadow-md">
+                  <PaletteIcon />
+                  <AlertTitle>{t("designs.editor.addColorFirst")}</AlertTitle>
+                  <AlertDescription>
+                    <p>{t("designs.editor.addColorFirstHint")}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button size="sm" className="tap-target" onClick={() => setPickerOpen(true)}>
+                        <SwatchBookIcon data-icon="inline-start" />
+                        {t("designs.palette.addBead")}
+                      </Button>
+                      <Button size="sm" variant="outline" className="tap-target" onClick={() => setCustomOpen(true)}>
+                        <PlusIcon data-icon="inline-start" />
+                        {t("designs.palette.addCustom")}
+                      </Button>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           )}
         </div>
@@ -556,6 +706,20 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   );
 }
 
+/** One item of the colour/symbol view toggle in the top bar (lg and up). */
+function ViewItem({ value, label, children }: { value: GridView; label: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <ToggleGroupItem value={value} aria-label={label} className="tap-target">
+          {children}
+        </ToggleGroupItem>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function IconButton({ label, children, ...props }: React.ComponentProps<typeof Button> & { label: string }) {
   return (
     <Tooltip>
@@ -566,51 +730,5 @@ function IconButton({ label, children, ...props }: React.ComponentProps<typeof B
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-function ToolToggle({
-  tool,
-  paletteEmpty,
-  orientation,
-  onChange,
-}: {
-  tool: EditorTool;
-  paletteEmpty: boolean;
-  orientation: "horizontal" | "vertical";
-  onChange: (tool: EditorTool) => void;
-}) {
-  const { t } = useTranslation();
-  const tools = [
-    { id: "pencil" as const, icon: PencilIcon, label: t("designs.editor.tools.pencil"), disabled: paletteEmpty },
-    { id: "eraser" as const, icon: EraserIcon, label: t("designs.editor.tools.eraser"), disabled: false },
-  ];
-  return (
-    <ToggleGroup
-      type="single"
-      size="lg"
-      orientation={orientation}
-      spacing={1}
-      value={tool}
-      onValueChange={(v) => v && onChange(v as EditorTool)}
-      aria-label={t("designs.editor.tools.label")}
-    >
-      {tools.map(({ id, icon: Icon, label, disabled }) => (
-        <Tooltip key={id}>
-          <TooltipTrigger asChild>
-            {/* The span keeps the tooltip working on a disabled tool, which explains why it's disabled. */}
-            <span className="inline-flex">
-              {/* `size="lg"` sets min-w-9, which beats tap-target's min-width; the variant restores 44 px on touch. */}
-              <ToggleGroupItem value={id} disabled={disabled} aria-label={label} className="tap-target pointer-coarse:min-w-11">
-                <Icon />
-              </ToggleGroupItem>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side={orientation === "vertical" ? "right" : "top"}>
-            {disabled ? t("designs.editor.addColorFirst") : label}
-          </TooltipContent>
-        </Tooltip>
-      ))}
-    </ToggleGroup>
   );
 }

@@ -19,6 +19,7 @@ import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
 import { PaletteSwatch } from "./palette-swatch";
+import { SymbolPicker } from "./symbol-picker";
 import type { ColorStat, PaletteView } from "./types";
 
 export type PalettePanelProps = {
@@ -32,10 +33,12 @@ export type PalettePanelProps = {
   onRemove: (index: number) => void;
   onAddBead: () => void;
   onAddCustom: () => void;
+  /** Change a colour's chart symbol (`setSymbol`). Each row gets a symbol picker only when this is passed (2b.6). */
+  onSymbol?: (index: number, symbol: string) => void;
 };
 
 /** Plan §3.12 palette panel: pick the colour to paint with, see need against stock, add and remove colours. */
-export function PalettePanel({ palette, stats, active, designSize, onSelect, onRemove, onAddBead, onAddCustom }: PalettePanelProps) {
+export function PalettePanel({ palette, stats, active, designSize, onSelect, onRemove, onAddBead, onAddCustom, onSymbol }: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
   const full = palette.length >= MAX_COLORS;
@@ -88,6 +91,7 @@ export function PalettePanel({ palette, stats, active, designSize, onSelect, onR
             designSize={designSize}
             onSelect={() => onSelect(i)}
             onRemove={() => askRemove(i)}
+            symbolPicker={onSymbol && <SymbolPicker palette={palette} index={i} onPick={(symbol) => onSymbol(i, symbol)} />}
           />
         ))}
       </ul>
@@ -127,6 +131,7 @@ function PaletteRow({
   designSize,
   onSelect,
   onRemove,
+  symbolPicker,
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
@@ -134,6 +139,8 @@ function PaletteRow({
   designSize: string;
   onSelect: () => void;
   onRemove: () => void;
+  /** Sits between the row's radio and its remove button (a button can't hold another button). */
+  symbolPicker?: React.ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -182,6 +189,7 @@ function PaletteRow({
           <StockLine stat={stat} />
         </span>
       </button>
+      {symbolPicker}
       <Button
         variant="ghost"
         size="icon-sm"

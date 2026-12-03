@@ -13,13 +13,14 @@
 import { env } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAuthOptions } from "~/server/auth-options";
 import { getAuth } from "~/server/auth";
 import { createDb } from "~/server/db/client";
 import * as schema from "~/server/db/schema";
+import { designService } from "~/server/inventory/designs";
 
 const D1 = env.DB;
 const db = createDb(D1);
@@ -466,5 +467,239 @@ describe("R13: the session cookie's SameSite attribute", () => {
         expect(c).not.toMatch(/;\s*Domain=/i); // crossSubDomainCookies disabled: host-only cookie
       }
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2b probes (plan rev 4, §7 R20/R21, step 2b.0b). These use the real `design` and `bead` tables
+// (migrations applied by test/apply-migrations.ts), so the statement shapes match what `duplicate` will run.
+// ---------------------------------------------------------------------------------------------
+
+async function makeUser(prefix: string) {
+  const id = uid(prefix);
+  await db.insert(schema.user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  return id;
+}
+async function makeBead(userId: string) {
+  const [row] = await db.insert(schema.bead).values({ userId, name: "probe bead" }).returning({ id: schema.bead.id });
+  return row.id;
+}
+async function makeDesign(userId: string, palette: unknown[], collection: string | null = null) {
+  const [row] = await db
+    .insert(schema.design)
+    .values({
+      userId,
+      name: "Source",
+      stitch: "loom",
+      beadSize: "11/0",
+      beadShape: "round",
+      cols: 2,
+      rows: 1,
+      grid: "AB",
+      mask: null,
+      palette: palette as schema.Design["palette"],
+      preview: { cells: [] } as unknown as schema.Design["preview"],
+      beadworkLengthMm: 12.5,
+      revision: crypto.randomUUID(),
+      collection,
+    })
+    .returning();
+  return row;
+}
+const NOW_MS = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
+
+/** The §3.15.4 duplicate statement, raw SQL. Binds: newId, name, revision, id, uid. */
+const DUPLICATE_SQL = `
+  INSERT INTO design (id, user_id, name, stitch, bead_size, bead_shape, cols, rows, grid, mask, palette, preview,
+                      beadwork_length_mm, revision, wrist_cm, ease_cm, clasp_mm, cord, collection, created_at, updated_at)
+  SELECT ?1, src.user_id, ?2, src.stitch, src.bead_size, src.bead_shape, src.cols, src.rows, src.grid, src.mask, src.palette, src.preview,
+         src.beadwork_length_mm, ?3, src.wrist_cm, src.ease_cm, src.clasp_mm, src.cord, src.collection,
+         cast(unixepoch('subsecond') * 1000 as integer), cast(unixepoch('subsecond') * 1000 as integer)
+  FROM design src
+  WHERE src.id = ?4 AND src.user_id = ?5
+    AND NOT EXISTS (
+      SELECT 1 FROM json_each(src.palette) p
+      WHERE json_extract(p.value, '$.kind') = 'bead'
+        AND NOT EXISTS (SELECT 1 FROM bead b WHERE b.user_id = ?5 AND b.id = json_extract(p.value, '$.beadId'))
+    )
+  RETURNING id, user_id, name, grid, palette, revision`;
+
+type DupRow = { id: string; userId: string; name: string; grid: string; palette: unknown; revision: string };
+
+async function duplicateRaw(id: string, userId: string, name: string): Promise<DupRow[]> {
+  const newId = crypto.randomUUID();
+  const { results } = await D1.prepare(DUPLICATE_SQL)
+    .bind(newId, name, crypto.randomUUID(), id, userId)
+    .all<{ id: string; user_id: string; name: string; grid: string; palette: string; revision: string }>();
+  return results.map((r) => ({ id: r.id, userId: r.user_id, name: r.name, grid: r.grid, palette: JSON.parse(r.palette), revision: r.revision }));
+}
+
+/**
+ * The same statement in Drizzle: db.insert(design).select(db.select({...every column, in table order...}).from(design).where(...)).
+ * Drizzle 0.45 refuses a select whose keys differ from the table's columns or their order, so the field map is built
+ * from getTableColumns(design), overriding id, name, revision and the two timestamps.
+ */
+function duplicateDrizzleQuery(id: string, userId: string, name: string) {
+  const d = schema.design;
+  const fields = {
+    ...getTableColumns(d),
+    id: sql<string>`${crypto.randomUUID()}`.as("id"),
+    name: sql<string>`${name}`.as("name"),
+    revision: sql<string>`${crypto.randomUUID()}`.as("revision"),
+    createdAt: NOW_MS.as("created_at"),
+    updatedAt: NOW_MS.as("updated_at"),
+  };
+  return db
+    .insert(d)
+    .select(
+      db
+        .select(fields)
+        .from(d)
+        .where(
+          and(
+            eq(d.id, id),
+            eq(d.userId, userId),
+            sql`not exists (
+              select 1 from json_each(${d.palette}) p
+              where json_extract(p.value, '$.kind') = 'bead'
+                and not exists (select 1 from ${schema.bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+            )`,
+          ),
+        ),
+    )
+    .returning({ id: d.id, userId: d.userId, name: d.name, grid: d.grid, palette: d.palette, revision: d.revision });
+}
+const duplicateDrizzle = (id: string, userId: string, name: string): Promise<DupRow[]> => duplicateDrizzleQuery(id, userId, name);
+
+describe("R20: the Drizzle form builds one statement", () => {
+  it("R20: db.insert(design).select(...) compiles to a single INSERT … SELECT … RETURNING with the guard inside", () => {
+    const q = duplicateDrizzleQuery("src", "uid", "Copy").toSQL().sql;
+    console.log(`[d1-probes] R20 drizzle SQL: ${q.replace(/\s+/g, " ")}`);
+    expect(q).toMatch(/^insert into "design" \("id", "user_id", "name",[^)]*"updated_at"\) select /);
+    expect(q).toMatch(/not exists \(\s*select 1 from json_each\("design"."palette"\)/);
+    expect(q).toMatch(/ returning /);
+    expect(q.split(";").length).toBe(1);
+  });
+});
+
+const designCount = async (userId: string) =>
+  (await D1.prepare("SELECT count(*) AS n FROM design WHERE user_id = ?").bind(userId).first<{ n: number }>())!.n;
+
+for (const [form, duplicate] of [
+  ["raw sql", duplicateRaw],
+  ["Drizzle insert().select()", duplicateDrizzle],
+] as const) {
+  describe(`R20 (${form}): one-statement duplicate, INSERT … SELECT with the json_each NOT EXISTS bead guard`, () => {
+    it(`R20 (${form}): INSERT … SELECT with the json_each NOT EXISTS guard copies a row when every bead exists`, async () => {
+      const alice = await makeUser("r20-ok");
+      const [b1, b2] = [await makeBead(alice), await makeBead(alice)];
+      const src = await makeDesign(alice, [beadEntry(b1, "A"), customEntry("B"), beadEntry(b2, "C")]);
+      const rows = await duplicate(src.id, alice, "Copy");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).not.toBe(src.id);
+      expect(rows[0].userId).toBe(alice);
+      expect(rows[0].name).toBe("Copy");
+      expect(rows[0].grid).toBe("AB");
+      expect(rows[0].revision).not.toBe(src.revision);
+      expect(rows[0].palette).toEqual(src.palette);
+      expect(await designCount(alice)).toBe(2);
+      // The copy is a full row: read it back through the public service.
+      const copy = await designService(db, alice).get(rows[0].id);
+      expect(copy?.name).toBe("Copy");
+      expect(copy?.beadworkLengthMm).toBe(12.5);
+      expect(copy?.stitch).toBe("loom");
+    });
+
+    it(`R20 (${form}): a palette with only custom entries (or none) copies`, async () => {
+      const alice = await makeUser("r20-custom");
+      const a = await makeDesign(alice, [customEntry("A")]);
+      const b = await makeDesign(alice, []);
+      expect(await duplicate(a.id, alice, "Copy A")).toHaveLength(1);
+      expect(await duplicate(b.id, alice, "Copy B")).toHaveLength(1);
+    });
+
+    it(`R20 (${form}): … copies nothing and RETURNING gives [] when one bead is missing`, async () => {
+      const alice = await makeUser("r20-missing");
+      const b1 = await makeBead(alice);
+      const src = await makeDesign(alice, [beadEntry(b1, "A"), beadEntry("no-such-bead", "B")]);
+      expect(await duplicate(src.id, alice, "Copy")).toEqual([]);
+      expect(await designCount(alice)).toBe(1);
+    });
+
+    it(`R20 (${form}): near miss: a bead id that is a prefix of an owned bead's id does not pass the guard`, async () => {
+      const alice = await makeUser("r20-prefix");
+      const owned = await makeBead(alice);
+      const src = await makeDesign(alice, [beadEntry(owned.slice(0, -1), "A")]);
+      expect(await duplicate(src.id, alice, "Copy")).toEqual([]);
+    });
+
+    it(`R20 (${form}): near miss: kind "beads" (not "bead") is not checked, so it copies`, async () => {
+      const alice = await makeUser("r20-kind");
+      const src = await makeDesign(alice, [{ kind: "beads", beadId: "no-such-bead", symbol: "A" }]);
+      expect(await duplicate(src.id, alice, "Copy")).toHaveLength(1);
+    });
+
+    it(`R20 (${form}): … copies nothing for another user's source row`, async () => {
+      const alice = await makeUser("r20-iso-a");
+      const bob = await makeUser("r20-iso-b");
+      const src = await makeDesign(alice, [customEntry("A")]);
+      expect(await duplicate(src.id, bob, "Stolen")).toEqual([]);
+      expect(await designCount(bob)).toBe(0);
+      expect(await designCount(alice)).toBe(1);
+    });
+
+    it(`R20 (${form}): … copies nothing when a bead entry names another user's bead (the guard checks the caller's beads)`, async () => {
+      const alice = await makeUser("r20-iso2-a");
+      const bob = await makeUser("r20-iso2-b");
+      const bobBead = await makeBead(bob);
+      const src = await makeDesign(alice, [beadEntry(bobBead, "A")]);
+      expect(await duplicate(src.id, alice, "Copy")).toEqual([]);
+      expect(await designCount(alice)).toBe(1);
+    });
+
+    it(`R20 (${form}): a source id that does not exist gives [] (no error), same as a missing bead`, async () => {
+      const alice = await makeUser("r20-none");
+      expect(await duplicate("no-such-design", alice, "Copy")).toEqual([]);
+    });
+  });
+}
+
+describe("R21: collection matching is case-sensitive (SQLite BINARY collation on D1)", () => {
+  it("R21: `collection = 'Lato'` does not match 'lato'", async () => {
+    const alice = await makeUser("r21-eq");
+    await makeDesign(alice, [], "Lato");
+    await makeDesign(alice, [], "lato");
+    await makeDesign(alice, [], "Lato ");  // near miss: trailing space
+    await makeDesign(alice, [], "LATO");   // near miss: all caps
+    const svc = designService(db, alice);
+    const hit = await svc.list({ collection: "Lato", limit: 24, offset: 0 });
+    expect(hit.total).toBe(1);
+    expect(hit.designs.map((d) => d.collection)).toEqual(["Lato"]);
+    const lower = await svc.list({ collection: "lato", limit: 24, offset: 0 });
+    expect(lower.designs.map((d) => d.collection)).toEqual(["lato"]);
+    // Raw check of the engine default, independent of the service.
+    const raw = await D1.prepare("SELECT count(*) AS n FROM design WHERE user_id = ? AND collection = 'Lato'").bind(alice).first<{ n: number }>();
+    expect(raw?.n).toBe(1);
+  });
+
+  it("R21: `selectDistinct` on collection keeps 'Lato' and 'lato' as two rows", async () => {
+    const alice = await makeUser("r21-distinct");
+    const bob = await makeUser("r21-distinct-b");
+    await makeDesign(alice, [], "Lato");
+    await makeDesign(alice, [], "Lato");
+    await makeDesign(alice, [], "lato");
+    await makeDesign(alice, [], "Zima");
+    await makeDesign(alice, [], null);
+    await makeDesign(bob, [], "Wiosna"); // isolation: Bob's collection is not Alice's
+    // BINARY order: uppercase before lowercase ('L' 0x4C < 'Z' 0x5A < 'l' 0x6C).
+    expect(await designService(db, alice).collections()).toEqual(["Lato", "Zima", "lato"]);
+    expect(await designService(db, bob).collections()).toEqual(["Wiosna"]);
+  });
+
+  it("R21: observation: the free-text `q` search (LIKE) is case-insensitive for ASCII, unlike the collection filter", async () => {
+    const alice = await makeUser("r21-like");
+    await makeDesign(alice, [], "Lato");
+    const res = await designService(db, alice).list({ q: "lato", limit: 24, offset: 0 });
+    expect(res.total).toBe(1);
   });
 });

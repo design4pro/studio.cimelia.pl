@@ -108,3 +108,46 @@ export function visibleCells(layout: StitchLayout, view: View): Int32Array {
   const { x0, y0, x1, y1 } = visibleRectMm(view);
   return layout.cellsIn(x0, y0, x1, y1);
 }
+
+export type CursorDir = "up" | "down" | "left" | "right";
+
+const ARROWS: Record<string, CursorDir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+
+/**
+ * The cell cursor's move for a key press on the canvas frame (plan §3.15.6, B13), else null.
+ * An arrow key moves it, with or without Shift. With Alt, Ctrl or Cmd held the key is left to the browser.
+ */
+export function cursorKeyDir(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): CursorDir | null {
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  return Object.hasOwn(ARROWS, e.key) ? ARROWS[e.key] : null;
+}
+
+/** True when cell j exists in the layout (its box's centre hits it). */
+function hasCell(layout: StitchLayout, j: number): boolean {
+  if (!Number.isInteger(j) || j < 0) return false;
+  const b = layout.box(j);
+  return layout.cellAt(b.x + b.w / 2, b.y + b.h / 2) === j;
+}
+
+/**
+ * The keyboard cell cursor's next cell (plan §3.15.2); the same cell when the move would leave the design.
+ * - Loom: one cell in that direction. At an edge it stays put (the last column never wraps to the next row).
+ * - Stringing: left and right go to the bead before and after, across line breaks. Up and down go to the bead
+ *   drawn above or below (± wrap), and stay put past the first or last bead.
+ *
+ * Works from the layout alone: cells per drawn line = width ÷ bead width, and a layout whose lines are drawn
+ * apart (the stringing line gap) is a strand. A layout with one drawn line behaves the same either way.
+ */
+export function cursorStep(layout: StitchLayout, cell: number, dir: CursorDir): number {
+  if (!hasCell(layout, cell)) return cell;
+  const first = layout.box(0);
+  const perLine = Math.max(1, Math.round(layout.width / first.w));
+  const strand = hasCell(layout, perLine) && layout.box(perLine).y > first.y + first.h + 1e-9;
+  const col = cell % perLine;
+  let next = cell;
+  if (dir === "up") next = cell - perLine;
+  else if (dir === "down") next = cell + perLine;
+  else if (dir === "left") next = strand || col > 0 ? cell - 1 : cell;
+  else if (dir === "right") next = strand || col < perLine - 1 ? cell + 1 : cell;
+  return hasCell(layout, next) ? next : cell;
+}

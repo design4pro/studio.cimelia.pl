@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GRID_ALPHABET, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
+import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import {
@@ -247,7 +247,12 @@ export const designSaveSchema = z
     cols: z.number().int().min(1).max(MAX_COLS),
     rows: z.number().int().min(1).max(MAX_ROWS),
     grid: z.string().max(MAX_CELLS).regex(/^[.0-9A-Za-z]*$/),
-    mask: z.string().max(MAX_CELLS).regex(/^[01]*$/).nullable(),
+    /** Locked cells, 6 per character in base64url (plan §3.15.1): at most ceil(30 000 / 6) = 5 000 characters. */
+    mask: z
+      .string()
+      .max(maskLength(MAX_CELLS))
+      .regex(/^[A-Za-z0-9_-]*$/)
+      .nullable(),
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
   })
   .superRefine((v, ctx) => {
@@ -258,8 +263,8 @@ export const designSaveSchema = z
     } else if (maxGridIndex(v.grid) >= v.palette.length) {
       ctx.addIssue({ code: "custom", path: ["grid"], message: "Grid uses a colour that is not in the palette" });
     }
-    if (v.mask != null && v.mask.length !== cells) {
-      ctx.addIssue({ code: "custom", path: ["mask"], message: "Mask length must be cols × rows" });
+    if (v.mask != null && !isMaskText(v.mask, cells)) {
+      ctx.addIssue({ code: "custom", path: ["mask"], message: "Mask must be a 6-cells-per-character mask of cols × rows" });
     }
     const beadIds = new Set<string>();
     const symbols = new Set<string>();

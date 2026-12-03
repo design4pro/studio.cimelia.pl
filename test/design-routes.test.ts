@@ -17,6 +17,8 @@
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { encodeMask } from "~/lib/beading/grid";
+import { SYMBOLS } from "~/lib/beading/palette";
 import { beadInputSchema, designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
@@ -340,6 +342,66 @@ describe("/designs/:id/save action (resource route)", () => {
     expect((await alice.inv.designs.get(d.id))?.revision).toBe(d.revision);
   });
 
+  // -- body size (security audit, low): the action bounds what it reads itself, on top of the Worker's cap --------
+
+  /** A JSON-ish body of `total` bytes sent in 64 KB chunks, counting how much the reader pulled. */
+  function chunkedBody(total: number) {
+    const chunk = new TextEncoder().encode(" ".repeat(64 * 1024));
+    const meter = { pulled: 0 };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (meter.pulled >= total) return controller.close();
+          meter.pulled += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { stream, meter };
+  }
+
+  it("413 for a 1 MB body with no content-length; it stops reading past 256 KB; nothing changes", async () => {
+    const d = await alice.inv.designs.create(loom());
+    const body = chunkedBody(1024 * 1024);
+    const req = saveRequest(d.id, body.stream);
+    expect(req.headers.get("content-length")).toBeNull(); // precondition: the size is only known by reading
+    const res = await save(sessionFor(alice.id), d.id, req);
+    expect(res.status).toBe(413);
+    expect(body.meter.pulled).toBeLessThanOrEqual(256 * 1024 + 64 * 1024);
+    expect((await alice.inv.designs.get(d.id))?.revision).toBe(d.revision);
+  });
+
+  it("413 when content-length says over 256 KB, before the body is read", async () => {
+    const d = await alice.inv.designs.create(loom());
+    const body = meteredJson(JSON.stringify(body4x3(d.revision)));
+    const req = new Request(`http://localhost/designs/${d.id}/save`, {
+      method: "POST",
+      body: body.stream,
+      headers: { "content-type": "application/json", "content-length": String(256 * 1024 + 1) },
+    });
+    expect(req.headers.get("content-length")).toBe(String(256 * 1024 + 1)); // precondition: runtime kept the header
+    const res = await save(sessionFor(alice.id), d.id, req);
+    expect(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+    expect((await alice.inv.designs.get(d.id))?.revision).toBe(d.revision);
+  });
+
+  it("near miss: the largest valid save (150 × 200, every cell painted and locked, 62 colours) -> 200", async () => {
+    const d = await alice.inv.designs.create(loom({ cols: 150, rows: 200 }));
+    const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let grid = "";
+    for (let i = 0; i < 30_000; i++) grid += alphabet[i % 62];
+    const label = "żółćęśąźń".repeat(9).slice(0, 80);
+    const palette = SYMBOLS.map((sym, i) => custom(sym, `#${(0xabc000 + i).toString(16)}`, label));
+    const mask = encodeMask(new Uint8Array(30_000).fill(1));
+    const value = { revision: d.revision, cols: 150, rows: 200, grid, mask, palette };
+    expect(new TextEncoder().encode(JSON.stringify(value)).length).toBeGreaterThan(40_000); // precondition: really the big one
+    const res = await saveJson(alice, d.id, value);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect((await alice.inv.designs.get(d.id))?.grid).toBe(grid);
+  });
+
   it("signed out -> redirect to /login, and the body is not read", async () => {
     const d = await alice.inv.designs.create(loom());
     const body = meteredJson(JSON.stringify(body4x3(d.revision)));
@@ -646,5 +708,70 @@ describe("design limit -> 409", () => {
     const res = await call(() => action({ request: post("/designs", { intent: "duplicate", id: d.id, name: "Copy" }), params: {}, context: sessionFor(alice.id) }));
     expect(res.status).toBe(409);
     expect(await total(alice)).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2b (plan rev 4, §3.15.4 "/designs loader"; §6 2b "test/design-routes.test.ts"; acceptance B11).
+describe("2b: /designs loader with ?collection=", () => {
+  type ListData = { designs: { id: string; collection: string | null }[]; total: number; collections: string[]; collection: string | null };
+  const listAs = async (u: U, query: string) => {
+    const { loader } = await routeModule("designs");
+    const res = await call(() => loader({ request: new Request(`http://localhost/designs${query}`), params: {}, context: sessionFor(u.id) }));
+    expect(res.status).toBe(200);
+    return res.data as unknown as ListData;
+  };
+
+  it("?collection=Lato returns only those designs, plus collections and the current collection", async () => {
+    const lato = await alice.inv.designs.create(loom({ name: "Summer", collection: "Lato" }));
+    await alice.inv.designs.create(loom({ name: "lower", collection: "lato" }));
+    await alice.inv.designs.create(loom({ name: "none" }));
+    const r = await listAs(alice, "?collection=Lato");
+    expect(r.designs.map((d) => d.id)).toEqual([lato.id]);
+    expect(r.total).toBe(1);
+    expect(r.collection).toBe("Lato");
+    expect([...r.collections].sort()).toEqual(["Lato", "lato"].sort());
+  });
+
+  it("near miss: ?collection=lato does not show the 'Lato' design (exact, case-sensitive)", async () => {
+    await alice.inv.designs.create(loom({ collection: "Lato" }));
+    const r = await listAs(alice, "?collection=lato");
+    expect(r.designs).toEqual([]);
+    expect(r.collection).toBe("lato");
+  });
+
+  it("?collection= (empty) and no parameter show all designs, collection null", async () => {
+    await alice.inv.designs.create(loom({ collection: "Lato" }));
+    await alice.inv.designs.create(loom());
+    for (const q of ["?collection=", ""]) {
+      const r = await listAs(alice, q);
+      expect(r.total, q).toBe(2);
+      expect(r.collection, q).toBeNull();
+      expect(r.collections, q).toEqual(["Lato"]);
+    }
+  });
+
+  it("?collection=<Bob's collection> shows Alice nothing, and Bob's collections are never listed for Alice", async () => {
+    await bob.inv.designs.create(loom({ collection: "Bob only" }));
+    await alice.inv.designs.create(loom({ collection: "Lato" }));
+    const r = await listAs(alice, "?collection=Bob%20only");
+    expect(r.designs).toEqual([]);
+    expect(r.total).toBe(0);
+    expect(r.collections).toEqual(["Lato"]);
+  });
+
+  it("collection combines with q", async () => {
+    const hit = await alice.inv.designs.create(loom({ name: "Cuff", collection: "Lato" }));
+    await alice.inv.designs.create(loom({ name: "Ring", collection: "Lato" }));
+    await alice.inv.designs.create(loom({ name: "Cuff", collection: "Zima" }));
+    const r = await listAs(alice, "?collection=Lato&q=Cuff");
+    expect(r.designs.map((d) => d.id)).toEqual([hit.id]);
+  });
+
+  it("signed out -> redirect to /login", async () => {
+    const { loader } = await routeModule("designs");
+    const res = await call(() => loader({ request: new Request("http://localhost/designs?collection=Lato"), params: {}, context: signedOut() }));
+    expect(isRedirect(res), `status ${res.status}`).toBe(true);
+    expect(res.location).toMatch(/^\/login/);
   });
 });

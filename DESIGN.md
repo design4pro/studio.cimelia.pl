@@ -25,6 +25,7 @@ This file is a stub. So far it records only the tokens and patterns added for th
 | Utility | What it does |
 |---|---|
 | `tap-target` | On coarse pointers (`pointer: coarse`), sets a 44 × 44 px minimum size. It does nothing with a mouse, so dense desktop layouts stay compact. Use it on every button, link and toggle that may be tapped. For inputs, use `pointer-coarse:h-11` instead. |
+| Menu and select rows | `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioItem`, `DropdownMenuSubTrigger` and `SelectItem` have `pointer-coarse:min-h-11` in `app/components/ui/`, so every menu row is 44 px tall on touch. Don't add it again in a feature component. |
 
 ## Patterns (bead catalog, `app/components/catalog/`)
 
@@ -49,3 +50,17 @@ This file is a stub. So far it records only the tokens and patterns added for th
 - **Save status** (`SaveStatusIndicator`): an icon and a short text in a live region. On phones, the calm states (saved, saving) show the icon only; problems always show text.
 - **Conflict**: a banner at the top of the canvas with "Reload" and "Keep mine", not a dialog, so the user can still see the design before choosing.
 - **Leaving with unsaved changes**: the editor saves first. If the save fails, a dialog asks "Stay" or "Leave".
+- **Tool bar** (`ToolBar`, one component with `placement="rail"` or `"bottom"`): the tools come from one list (`TOOLS`) in three groups: paint (pencil, eraser, fill, eyedropper), shapes (line, rectangle, ellipse, gradient) and edit (select rows, lock beads, hand). Every tooltip shows the tool's key in a key cap. Tools that paint are disabled while the palette is empty, with the tooltip "Add a colour first".
+  - Rail (from `lg`): every tool, 44 × 44 px on touch, with a thin separator between groups. Below the tools come the mirror toggles, the "filled" toggle (rectangle and ellipse only), the active colour, and the second colour (gradient only).
+  - Bottom bar (below `lg`): pencil, eraser, fill and hand, then a "More tools" menu, then Palette and Materials. The menu holds the other tools (with their keys), the options, and zoom below `sm`, because a 375 px bar has no room for zoom. When the active tool is in the menu, the menu button shows that tool's icon on a muted background with a small corner mark.
+- **Locked beads**: thin diagonal lines over the bead, clipped to its shape. They are white on dark beads, near-black on light beads, and use `--canvas-guide` on empty cells. Below 4 device pixels a bead gets a 60 % overlay instead of lines.
+- **Symbol view**: each bead shows its palette symbol in a monospace font, in black or white, whichever reads better on that colour. Symbols are drawn only when a bead is at least 10 px tall; below that the grid stays plain colour.
+- **Selection on the grid**: a 14 % wash in the text colour, plus an outline drawn twice (solid in the background colour, then dashed in the text colour), so it shows on any bead colour. A loom selection is one rectangle; on a strand it follows each drawn line.
+- **Selection bar** (`SelectionBar`): a floating pill over the bottom of the canvas: "Rows 3–7" (or "Beads 3–7" on a strand), then Copy, Paste, Repeat and Clear. Below `sm` the buttons show icons only, with tooltips. Repeat opens a small popover with a times field (− and + buttons, 1 to 999).
+- **Symbol picker** (`SymbolPicker`): a small dashed button showing the colour's symbol. It opens a grid of every symbol: 8 columns of 32 px with a mouse, 6 columns of 44 px on touch. A symbol another colour already has is drawn on that colour, dimmed, and can't be picked; hovering or focusing it says which colour has it.
+- **Number fields with steppers** (resize, repeat): an `InputGroup` with − and + buttons at the ends, numbers centred and tabular, `pointer-coarse:h-11`. Typing is allowed; the field shows an error instead of fixing the number for the user.
+- **Resize dialog** (`ResizeDialog`): pick an edge (Top, Bottom, Left, Right; on a strand: Start, End), Add or Remove, and how many. A grey box under the form shows "old size → new size" as you type, or the reason it can't be done. "Resize" stays disabled until the new size fits the limits.
+- **Shortcuts dialog** (`ShortcutsDialog`): groups (Tools, Colours and zoom, Editing, Grid), each a list with the action on the left and key caps (`Kbd`) on the right. Alternatives are joined with "or". The modifier is written "Ctrl / ⌘" on every platform. The body scrolls inside the dialog on short screens.
+- **Key caps** (`Kbd`): `h-6`, `min-w-6`, muted background, a 2 px bottom border, and sans-serif text in `text-xs`.
+- **Collection filter** (design list): a select ("All collections", then the user's collections) next to the search. It writes `?collection=` to the URL, and the search keeps it.
+- **Dialog width on phones**: `DialogContent` has `p-4`. A full-bleed scroll area inside it uses `-mx-4 px-4`, never `-mx-6`, or it sticks out past the dialog's edge at 375 px. Filter rows inside a dialog use `flex-wrap`, because Polish labels are longer.

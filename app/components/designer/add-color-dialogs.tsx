@@ -79,7 +79,7 @@ export function BeadPickerDialog({
               onChange={(e) => setQuery({ ...query, q: e.target.value })}
             />
           </InputGroup>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Select value={query.size || "all"} onValueChange={(v) => setQuery({ ...query, size: v === "all" ? "" : v })}>
               <SelectTrigger aria-label={t("designs.palette.pickerSize")} className="w-36">
                 <SelectValue />
@@ -111,7 +111,7 @@ export function BeadPickerDialog({
           </div>
         </div>
 
-        <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+        <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
           {results.length === 0 ? (
             <Empty className="border border-dashed py-10">
               <EmptyHeader>

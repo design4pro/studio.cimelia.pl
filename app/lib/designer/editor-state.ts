@@ -1,29 +1,82 @@
-// The editor's document and its history, in one pure reducer (plan bead-designer-phase-2 §3.7).
+// The editor's document and its history, in one pure reducer (plan bead-designer-phase-2 §3.7, §3.15.3).
 // Tested in workerd like the other pure modules. The editor component is rendered with key={design.id},
 // and the reducer owns the document after mount: a later loaderData change does not reset it.
-import { createGrid, decodeGrid, decodeMask, EMPTY, MAX_COLORS, removeColorIndex, type Grid } from "~/lib/beading/grid";
-import { nextSymbol } from "~/lib/beading/palette";
-import { applyPatch, applyTool, cellsBetween, concatPatches, type Patch } from "~/lib/beading/pattern";
+import {
+  createGrid,
+  decodeGrid,
+  decodeMask,
+  EMPTY,
+  MAX_COLORS,
+  removeColorIndex,
+  resizeGrid,
+  resizeMask,
+  type Edges,
+  type Grid,
+} from "~/lib/beading/grid";
+import { isSymbol, nextSymbol } from "~/lib/beading/palette";
+import { applyPatch, applyTool, cellsBetween, concatPatches, EMPTY_PATCH, eyedropper, type Patch, type ToolOp } from "~/lib/beading/pattern";
+import type { DesignStitch } from "~/lib/domain";
 import type { DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
 
-export type { DesignDoc, PaletteView };
+export type { DesignDoc, Edges, PaletteView };
 
-export type EditorTool = "pencil" | "eraser"; // 2b: | "fill" | ...
+export type EditorTool =
+  | "pencil"
+  | "eraser"
+  | "fill"
+  | "eyedropper"
+  | "line"
+  | "rect"
+  | "ellipse"
+  | "gradient"
+  | "select"
+  | "hand"
+  | "mask";
+
+/** Tools that paint colours. The eyedropper switches back to the last one of these. */
+const PAINT_TOOLS: ReadonlySet<EditorTool> = new Set<EditorTool>(["pencil", "eraser", "fill", "line", "rect", "ellipse", "gradient"]);
+/** Tools whose stroke is a preview from `stroke.base`: each move replaces the last preview. */
+const SHAPE_TOOLS: ReadonlySet<EditorTool> = new Set<EditorTool>(["line", "rect", "ellipse", "gradient"]);
 
 /** A palette entry before the reducer gives it a symbol (any symbol on it is replaced). */
 export type NewPaletteView = PaletteView extends infer P ? (P extends PaletteView ? Omit<P, "symbol"> & { symbol?: string } : never) : never;
 
-type DocSnapshot = { grid: Grid; palette: PaletteView[] };
-export type HistoryEntry = { kind: "cells"; patch: Patch } | { kind: "doc"; before: DocSnapshot; after: DocSnapshot };
+/** Rows, both included. */
+export type RowRange = { top: number; bottom: number };
+
+type DocSnapshot = { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
+export type HistoryEntry =
+  | { kind: "cells"; patch: Patch }
+  | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
+  /** Palette, symbol and resize changes. */
+  | { kind: "doc"; before: DocSnapshot; after: DocSnapshot };
 
 export type EditorState = {
   doc: { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
+  /** From the design; never changes. Stringing designs keep one column. */
+  stitch: DesignStitch;
   tool: EditorTool;
+  /** The painting tool the eyedropper goes back to (pencil until another one is picked). */
+  lastPaintTool: EditorTool;
   /** Active palette index, or -1 when the palette is empty. */
   color: number;
-  /** The stroke being drawn: every cell along the drag so far, and what it changed. */
-  stroke: { cells: number[]; patch: Patch } | null;
+  /** The gradient's second colour as picked, -1 when not set. Read it with gradientColor2, which supplies the default. */
+  color2: number;
+  /** View setting: mirror copies for pencil, eraser, line, rect and ellipse. Not saved. */
+  symmetry: { h: boolean; v: boolean };
+  /** View setting: rect and ellipse are filled. Not saved. */
+  shapeFilled: boolean;
+  /** Selected rows. Not saved. */
+  selection: RowRange | null;
+  /** Full-width rows copied with `copy`. The editor's own, never the system clipboard. */
+  clipboard: Grid | null;
+  /**
+   * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
+   * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
+   * For the mask tool `patch` holds mask values (0 free, 1 locked).
+   */
+  stroke: { cells: number[]; patch: Patch; base: Grid; from: number } | null;
   /** At most HISTORY_LIMIT entries; the oldest are dropped. */
   undo: HistoryEntry[];
   redo: HistoryEntry[];
@@ -40,10 +93,21 @@ export type EditorState = {
 export type EditorAction =
   | { type: "strokeStart" | "strokeMove"; cell: number }
   | { type: "strokeEnd" }
+  /** A second finger landed during a stroke: put back what it changed, no undo entry. */
+  | { type: "strokeCancel" }
   | { type: "setTool"; tool: EditorTool }
   | { type: "setColor"; index: number }
+  | { type: "setColor2"; index: number }
+  | { type: "setSymmetry"; h?: boolean; v?: boolean }
+  | { type: "setShapeFilled"; filled: boolean }
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
+  | { type: "setSymbol"; index: number; symbol: string }
+  | { type: "select"; rows: RowRange | null }
+  | { type: "copy" }
+  | { type: "paste"; atRow: number }
+  | { type: "repeat"; times: number }
+  | { type: "resize"; edges: Edges }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "saved"; version: number; revision: string }
@@ -65,8 +129,15 @@ export function initEditor(design: DesignDoc): EditorState {
   const grid = decodeGrid(design.grid, design.cols, design.rows, palette.length) ?? createGrid(design.cols, design.rows);
   return {
     doc: { grid, mask: decodeMask(design.mask, design.cols * design.rows), palette },
+    stitch: design.stitch === "stringing" ? "stringing" : "loom",
     tool: "pencil",
+    lastPaintTool: "pencil",
     color: palette.length ? 0 : -1,
+    color2: -1,
+    symmetry: { h: false, v: false },
+    shapeFilled: false,
+    selection: null,
+    clipboard: null,
     stroke: null,
     undo: [],
     redo: [],
@@ -77,9 +148,26 @@ export function initEditor(design: DesignDoc): EditorState {
   };
 }
 
+/**
+ * The row Paste puts the clipboard at; -1 for none (plan §3.15.6). ⌘V / Ctrl+V ("shortcut") uses the keyboard
+ * cursor's row, else the selection's top row. The selection bar's button always uses the selection's top row.
+ */
+export function pasteRow(from: "shortcut" | "button", cursorRow: number | null, selection: RowRange | null): number {
+  if (from === "shortcut" && cursorRow != null) return cursorRow;
+  return selection ? selection.top : -1;
+}
+
 /** version !== savedVersion */
 export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
+}
+
+const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
+const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
+
+/** A mask with nothing locked is null, so undo gives back exactly what was there. */
+function normMask(mask: Uint8Array | null): Uint8Array | null {
+  return mask && mask.some((v) => v !== 0) ? mask : null;
 }
 
 function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
@@ -88,13 +176,27 @@ function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
   return { ...state, undo, redo: [] };
 }
 
-/** Paints `cells` with the active tool into the running stroke. */
+/** A one-shot change to the cells (fill, paste, repeat): one undo entry, nothing when the patch is empty. */
+function commitCells(state: EditorState, patch: Patch): EditorState {
+  if (patch.index.length === 0) return state;
+  const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, patch, "forward") }, version: state.version + 1 };
+  return pushHistory(next, { kind: "cells", patch });
+}
+
+/** A new mask with the patch's mask values applied forward or back. */
+function applyMaskValues(mask: Uint8Array | null, cells: number, index: ArrayLike<number>, values: ArrayLike<number>): Uint8Array | null {
+  const out = mask ? mask.slice() : new Uint8Array(cells);
+  for (let k = 0; k < index.length; k++) out[index[k]] = values[k] ? 1 : 0;
+  return normMask(out);
+}
+
+/** Pencil and eraser: paints `cells` into the running stroke. */
 function paintStroke(state: EditorState, cells: number[]): EditorState {
   const stroke = state.stroke!;
-  const op =
-    state.tool === "pencil" ? { tool: "pencil" as const, cells, color: state.color } : { tool: "eraser" as const, cells };
-  const patch = applyTool(state.doc.grid, op, { mask: state.doc.mask });
-  const nextStroke = { cells: stroke.cells.concat(cells), patch: concatPatches(stroke.patch, patch) };
+  const op: ToolOp =
+    state.tool === "pencil" ? { tool: "pencil", cells, color: state.color } : { tool: "eraser", cells };
+  const patch = applyTool(state.doc.grid, op, { mask: state.doc.mask, symmetry: state.symmetry });
+  const nextStroke = { ...stroke, cells: stroke.cells.concat(cells), patch: concatPatches(stroke.patch, patch) };
   if (patch.index.length === 0) return { ...state, stroke: nextStroke };
   return {
     ...state,
@@ -104,22 +206,142 @@ function paintStroke(state: EditorState, cells: number[]): EditorState {
   };
 }
 
-function endStroke(state: EditorState): EditorState {
-  if (!state.stroke) return state;
-  const { patch } = state.stroke;
-  const done = { ...state, stroke: null };
-  return patch.index.length === 0 ? done : pushHistory(done, { kind: "cells", patch });
+/**
+ * Mask tool: locks (or frees) `cells` in the running stroke. The first cell the stroke reaches decides: a free
+ * cell locks, a locked one frees. Each cell is recorded once (a changed cell already has the target value).
+ */
+function maskStroke(state: EditorState, cells: number[]): EditorState {
+  const stroke = state.stroke!;
+  const { grid, mask } = state.doc;
+  const at = (i: number) => (mask ? mask[i] : 0);
+  const target = stroke.patch.index.length ? stroke.patch.after[0] : cells.length && at(cells[0]) ? 0 : 1;
+  const index: number[] = [];
+  const seen = new Set<number>();
+  for (const i of cells) {
+    if (!isCellOf(grid, i) || seen.has(i)) continue;
+    seen.add(i);
+    if (at(i) !== target) index.push(i);
+  }
+  const nextStroke = { ...stroke, cells: stroke.cells.concat(cells) };
+  if (index.length === 0) return { ...state, stroke: nextStroke };
+  const patch: Patch = {
+    index: Int32Array.from(index),
+    before: Int8Array.from(index, (i) => at(i)),
+    after: new Int8Array(index.length).fill(target),
+  };
+  return {
+    ...state,
+    doc: { ...state.doc, mask: applyMaskValues(mask, grid.cells.length, patch.index, patch.after) },
+    stroke: { ...nextStroke, patch: concatPatches(stroke.patch, patch) },
+    version: state.version + 1,
+  };
 }
 
+/**
+ * The colour the gradient ends with: the picked `color2`, else the palette colour after the active one (wrapping
+ * around). -1 with fewer than two colours: then the gradient cannot paint.
+ */
+export function gradientColor2(state: Pick<EditorState, "color" | "color2" | "doc">): number {
+  const n = state.doc.palette.length;
+  if (n < 2) return -1;
+  const { color, color2 } = state;
+  if (Number.isInteger(color2) && color2 >= 0 && color2 < n) return color2;
+  return color >= 0 ? (color + 1) % n : -1;
+}
+
+/** Line, rect, ellipse, gradient: the patch from `base` for the shape from `from` to `cell`, or null when the tool cannot paint. */
+function shapeOp(state: EditorState, from: number, cell: number): ToolOp | null {
+  const { tool, color, shapeFilled } = state;
+  if (tool === "gradient") {
+    const color2 = gradientColor2(state);
+    return color >= 0 && color2 >= 0 ? { tool, from, to: cell, colors: [color, color2] } : null;
+  }
+  if (tool === "line" || tool === "rect" || tool === "ellipse") return color >= 0 ? { tool, from, to: cell, color, filled: shapeFilled } : null;
+  return null;
+}
+
+/** Replaces the running shape preview with the shape from `stroke.from` to `cell`. */
+function previewShape(state: EditorState, cell: number): EditorState {
+  const stroke = state.stroke!;
+  const from = stroke.from >= 0 ? stroke.from : cell;
+  const op = shapeOp(state, from, cell);
+  if (!op) return state;
+  const patch = applyTool(stroke.base, op, { mask: state.doc.mask, symmetry: state.symmetry });
+  const changed = patch.index.length > 0 || stroke.patch.index.length > 0;
+  return {
+    ...state,
+    doc: changed ? { ...state.doc, grid: applyPatch(stroke.base, patch, "forward") } : state.doc,
+    stroke: { ...stroke, from, cells: [from, cell], patch },
+    version: changed ? state.version + 1 : state.version,
+  };
+}
+
+/** Select: the rows between the stroke's first row and `cell`'s row. */
+function selectRows(state: EditorState, cell: number): EditorState {
+  const stroke = state.stroke!;
+  const from = stroke.from >= 0 ? stroke.from : cell;
+  const a = rowOf(state.doc.grid, from);
+  const b = rowOf(state.doc.grid, cell);
+  return { ...state, selection: { top: Math.min(a, b), bottom: Math.max(a, b) }, stroke: { ...stroke, from, cells: [from, cell] } };
+}
+
+function endStroke(state: EditorState): EditorState {
+  const stroke = state.stroke;
+  if (!stroke) return state;
+  const { patch } = stroke;
+  const done = { ...state, stroke: null };
+  if (patch.index.length === 0) return done;
+  if (state.tool === "mask") {
+    return pushHistory(done, { kind: "mask", index: patch.index, before: Uint8Array.from(patch.before), after: Uint8Array.from(patch.after) });
+  }
+  return pushHistory(done, { kind: "cells", patch });
+}
+
+/** Puts back every cell (or mask cell) the running stroke changed. No undo entry; `version` goes up. */
+function cancelStroke(state: EditorState): EditorState {
+  const stroke = state.stroke;
+  if (!stroke) return state;
+  const done = { ...state, stroke: null };
+  if (stroke.patch.index.length === 0) return done;
+  const { grid, mask } = state.doc;
+  const doc =
+    state.tool === "mask"
+      ? { ...state.doc, mask: applyMaskValues(mask, grid.cells.length, stroke.patch.index, stroke.patch.before) }
+      : { ...state.doc, grid: applyPatch(grid, stroke.patch, "back") };
+  return { ...done, doc, version: state.version + 1 };
+}
+
+/** Puts a snapshot in place. The colour indices are kept in range; the selection goes when the size changed. */
 function withDoc(state: EditorState, snap: DocSnapshot): EditorState {
   const n = snap.palette.length;
   const color = n === 0 ? -1 : Math.min(Math.max(state.color, 0), n - 1);
-  return { ...state, doc: { ...state.doc, grid: snap.grid, palette: snap.palette }, color };
+  const color2 = state.color2 < n ? state.color2 : -1;
+  const sameSize = snap.grid.cols === state.doc.grid.cols && snap.grid.rows === state.doc.grid.rows;
+  return {
+    ...state,
+    doc: { grid: snap.grid, mask: snap.mask, palette: snap.palette },
+    color,
+    color2,
+    selection: sameSize ? state.selection : null,
+  };
+}
+
+const snapshot = (state: EditorState): DocSnapshot => ({ grid: state.doc.grid, mask: state.doc.mask, palette: state.doc.palette });
+
+/** A doc change (palette, symbol, resize): one undo entry, and the clipboard is cleared (it stores palette numbers). */
+function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorState> = {}): EditorState {
+  const before = snapshot(state);
+  const next = { ...withDoc(state, after), ...over, clipboard: null, version: state.version + 1 };
+  return pushHistory(next, { kind: "doc", before, after });
 }
 
 function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward" | "back"): EditorState {
   if (entry.kind === "cells") return { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
-  return withDoc(state, direction === "back" ? entry.before : entry.after);
+  if (entry.kind === "mask") {
+    const values = direction === "forward" ? entry.after : entry.before;
+    return { ...state, doc: { ...state.doc, mask: applyMaskValues(state.doc.mask, state.doc.grid.cells.length, entry.index, values) } };
+  }
+  return { ...withDoc(state, direction === "back" ? entry.before : entry.after), clipboard: null };
 }
 
 function zoomStep(z: number, dir: "in" | "out"): number {
@@ -128,37 +350,83 @@ function zoomStep(z: number, dir: "in" | "out"): number {
   return [...ZOOM_STEPS].reverse().find((s) => s < z - eps) ?? MIN_ZOOM;
 }
 
+function startStroke(state: EditorState, cell: number): EditorState {
+  const base = endStroke(state);
+  const { tool, doc } = base;
+  const inGrid = isCellOf(doc.grid, cell);
+
+  // One-shot tools act on the press; move and end do nothing.
+  if (tool === "hand") return base;
+  if (tool === "eyedropper") {
+    if (!inGrid) return base;
+    const v = eyedropper(doc.grid, cell);
+    if (v === EMPTY || v >= doc.palette.length) return base;
+    return { ...base, color: v, tool: base.lastPaintTool };
+  }
+  if (tool === "fill") {
+    if (!inGrid || base.color < 0) return base;
+    return commitCells(base, applyTool(doc.grid, { tool: "fill", at: cell, color: base.color }, { mask: doc.mask }));
+  }
+
+  // Tools that need a colour start no stroke without one.
+  if (tool === "pencil" && base.color < 0) return base; // empty palette: nothing to paint with
+  if (SHAPE_TOOLS.has(tool) && !shapeOp(base, 0, 0)) return base;
+
+  const started: EditorState = { ...base, stroke: { cells: [], patch: EMPTY_PATCH, base: doc.grid, from: inGrid ? cell : -1 } };
+  // A press outside the grid (the frame's padding) still starts the stroke: it paints from the first
+  // cell the pointer enters. Ended without entering one, it leaves no undo entry (endStroke).
+  if (!inGrid) return started;
+  if (tool === "select") return selectRows(started, cell);
+  if (tool === "mask") return maskStroke(started, [cell]);
+  if (SHAPE_TOOLS.has(tool)) return previewShape(started, cell);
+  return paintStroke(started, [cell]);
+}
+
+function moveStroke(state: EditorState, cell: number): EditorState {
+  const stroke = state.stroke;
+  if (!stroke || !isCellOf(state.doc.grid, cell)) return state;
+  const last = stroke.cells[stroke.cells.length - 1];
+  if (last === cell) return state;
+  const { tool } = state;
+  if (tool === "select") return selectRows(state, cell);
+  if (SHAPE_TOOLS.has(tool)) return previewShape(state, cell);
+  // Fill the gap of a fast drag (the first cell of the line is already painted).
+  const path = last == null ? [cell] : cellsBetween(state.doc.grid.cols, last, cell).slice(1);
+  return tool === "mask" ? maskStroke(state, path) : paintStroke(state, path);
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
-    case "strokeStart": {
-      const base = endStroke(state);
-      if (base.tool === "pencil" && base.color < 0) return base; // empty palette: nothing to paint with
-      const cell = action.cell;
-      const started = { ...base, stroke: { cells: [], patch: { index: new Int32Array(0), before: new Int8Array(0), after: new Int8Array(0) } } };
-      // A press outside the grid (the frame's padding) still starts the stroke: it paints from the first
-      // cell the pointer enters. Ended without entering one, it leaves no undo entry (endStroke).
-      if (!(cell >= 0 && cell < base.doc.grid.cells.length)) return started;
-      return paintStroke(started, [cell]);
-    }
-    case "strokeMove": {
-      const stroke = state.stroke;
-      const cell = action.cell;
-      if (!stroke || !(cell >= 0 && cell < state.doc.grid.cells.length)) return state;
-      const last = stroke.cells[stroke.cells.length - 1];
-      if (last === cell) return state;
-      // Fill the gap of a fast drag (the first cell of the line is already painted).
-      const path = last == null ? [cell] : cellsBetween(state.doc.grid.cols, last, cell).slice(1);
-      return paintStroke(state, path);
-    }
+    case "strokeStart":
+      return startStroke(state, action.cell);
+    case "strokeMove":
+      return moveStroke(state, action.cell);
     case "strokeEnd":
       return endStroke(state);
-    case "setTool":
-      return state.tool === action.tool ? state : { ...state, tool: action.tool };
+    case "strokeCancel":
+      return cancelStroke(state);
+    case "setTool": {
+      if (state.tool === action.tool) return state;
+      const base = endStroke(state);
+      return { ...base, tool: action.tool, lastPaintTool: PAINT_TOOLS.has(action.tool) ? action.tool : base.lastPaintTool };
+    }
     case "setColor": {
       const n = state.doc.palette.length;
       if (!(Number.isInteger(action.index) && action.index >= 0 && action.index < n)) return state;
       return { ...state, color: action.index };
     }
+    case "setColor2": {
+      const n = state.doc.palette.length;
+      if (!(Number.isInteger(action.index) && action.index >= 0 && action.index < n)) return state;
+      return state.color2 === action.index ? state : { ...state, color2: action.index };
+    }
+    case "setSymmetry": {
+      const h = action.h ?? state.symmetry.h;
+      const v = action.v ?? state.symmetry.v;
+      return h === state.symmetry.h && v === state.symmetry.v ? state : { ...state, symmetry: { h, v } };
+    }
+    case "setShapeFilled":
+      return state.shapeFilled === action.filled ? state : { ...state, shapeFilled: action.filled };
     case "addColor": {
       if (state.stroke) return state;
       const { palette } = state.doc;
@@ -168,23 +436,70 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const symbol = nextSymbol(palette.map((p) => p.symbol));
       if (!symbol) return state;
       const nextPalette = [...palette, { ...e, symbol } as PaletteView];
-      const before = { grid: state.doc.grid, palette };
-      const after = { grid: state.doc.grid, palette: nextPalette };
-      const next = withDoc(state, after);
-      return pushHistory(
-        { ...next, color: nextPalette.length - 1, tool: "pencil", version: state.version + 1 },
-        { kind: "doc", before, after },
-      );
+      return commitDoc(state, { ...snapshot(state), palette: nextPalette }, { color: nextPalette.length - 1, tool: "pencil", lastPaintTool: "pencil" });
     }
     case "removeColor": {
       if (state.stroke) return state;
       const { palette } = state.doc;
       const k = action.index;
       if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
-      const after = { grid: removeColorIndex(state.doc.grid, k), palette: palette.filter((_, i) => i !== k) };
-      const color = state.color === k ? (after.palette.length ? 0 : -1) : state.color > k ? state.color - 1 : state.color;
-      const next = { ...withDoc(state, after), color, version: state.version + 1 };
-      return pushHistory(next, { kind: "doc", before: { grid: state.doc.grid, palette }, after });
+      const after = { ...snapshot(state), grid: removeColorIndex(state.doc.grid, k), palette: palette.filter((_, i) => i !== k) };
+      const shift = (c: number) => (c === k ? (after.palette.length ? 0 : -1) : c > k ? c - 1 : c);
+      // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
+      const color2 = state.color2 === k ? -1 : state.color2 > k ? state.color2 - 1 : state.color2;
+      return commitDoc(state, after, { color: shift(state.color), color2 });
+    }
+    case "setSymbol": {
+      if (state.stroke) return state;
+      const { palette } = state.doc;
+      const k = action.index;
+      if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
+      if (!isSymbol(action.symbol) || palette[k].symbol === action.symbol) return state;
+      if (palette.some((p, i) => i !== k && p.symbol === action.symbol)) return state;
+      const nextPalette = palette.map((p, i) => (i === k ? ({ ...p, symbol: action.symbol } as PaletteView) : p));
+      return commitDoc(state, { ...snapshot(state), palette: nextPalette });
+    }
+    case "select": {
+      const r = action.rows;
+      if (r === null) return state.selection === null ? state : { ...state, selection: null };
+      const { rows } = state.doc.grid;
+      const ok = (v: number) => Number.isInteger(v) && v >= 0 && v < rows;
+      if (!ok(r.top) || !ok(r.bottom)) return state;
+      return { ...state, selection: { top: Math.min(r.top, r.bottom), bottom: Math.max(r.top, r.bottom) } };
+    }
+    case "copy": {
+      const sel = state.selection;
+      if (!sel) return state;
+      const { cols, cells } = state.doc.grid;
+      const rows = sel.bottom - sel.top + 1;
+      return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols) } };
+    }
+    case "paste": {
+      const { clipboard } = state;
+      const { grid, mask } = state.doc;
+      if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
+      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard }, { mask }));
+    }
+    case "repeat": {
+      const sel = state.selection;
+      if (state.stroke || !sel) return state;
+      const { grid, mask } = state.doc;
+      return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times }, { mask }));
+    }
+    case "resize": {
+      if (state.stroke) return state;
+      const { edges } = action;
+      if (state.stitch === "stringing" && (edges.left !== 0 || edges.right !== 0)) return state;
+      if (edges.top === 0 && edges.bottom === 0 && edges.left === 0 && edges.right === 0) return state;
+      const { grid, mask } = state.doc;
+      let after: DocSnapshot;
+      try {
+        after = { grid: resizeGrid(grid, edges), mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)), palette: state.doc.palette };
+      } catch (e) {
+        if (e instanceof RangeError) return state; // outside the limits
+        throw e;
+      }
+      return commitDoc(state, after, { selection: null });
     }
     case "undo": {
       const entry = state.undo[state.undo.length - 1];

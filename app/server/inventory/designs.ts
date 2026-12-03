@@ -1,9 +1,9 @@
 // Bead designs (plan bead-designer-phase-2 §3.9). Same closure pattern as beadService: every query is
 // scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
 // here, never taken from input.
-import { and, asc, count, desc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { BeadGeometry } from "~/lib/beading/geometry";
-import { createGrid, decodeGrid, type Grid } from "~/lib/beading/grid";
+import { createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
@@ -236,14 +236,19 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return row;
   }
 
-  /** Replaces grid, mask and palette if `input.revision` is still current (2a: cols/rows must not change, mask must be null). */
+  /**
+   * Replaces size, grid, mask and palette if `input.revision` is still current. The size may change (a resize in
+   * the editor) within the schema's limits; a stringing design keeps one column. Stitch, bead size and bead shape
+   * never change here.
+   */
   async function save(id: string, input: DesignSaveInput): Promise<{ revision: string; updatedAt: Date }> {
     // 1. Shape, alphabet, index range, uniqueness, caps.
     const v = parseOrInvalid(designSaveSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    if (v.cols !== current.cols || v.rows !== current.rows) throw new InventoryError("invalid", "The grid size cannot change", "cols");
-    if (v.mask !== null) throw new InventoryError("invalid", "Locked cells are not supported yet", "mask");
+    if (designStitch(current.stitch) === "stringing" && v.cols !== 1) {
+      throw new InventoryError("invalid", "A stringing design has one column", "cols");
+    }
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
 
     // 2. The friendly bead check: every bead entry must be one of the user's own beads.
@@ -259,7 +264,10 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     const grid = decodeGrid(v.grid, v.cols, v.rows, palette.length);
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const preview = makePreview(grid, palette);
-    const beadworkLengthMm = beadworkLength(current, grid, palette, map);
+    // The new size, not the stored one: after a resize `current` still holds the old cols/rows.
+    const beadworkLengthMm = beadworkLength({ ...current, cols: v.cols, rows: v.rows }, grid, palette, map);
+    // A mask with nothing locked is stored as null (the schema already checked the format).
+    const mask = encodeMask(decodeMask(v.mask, v.cols * v.rows));
 
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
     const paletteJson = JSON.stringify(palette);
@@ -268,7 +276,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       .update(design)
       .set({
         grid: v.grid,
-        mask: null,
+        mask,
         palette,
         preview,
         cols: v.cols,
@@ -329,39 +337,47 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   /**
-   * A copy with the given name, a new id and a new revision. No bead check: the source references the
-   * same beads, and those cannot be deleted while it does (§3.10). Refused with `limit` like `create`.
+   * A copy with the given name, a new id and a new revision. One statement reads the source and writes the copy,
+   * with the bead ownership check inside (plan §3.15.4, F4): a save that drops bead X and a delete of X running
+   * at the same time cannot leave a copy that names a deleted bead. Refused with `limit` like `create`
+   * (a soft cap). No row back: `not_found` when the source is gone, else `invalid` (field `palette`).
    */
   async function duplicate(id: string, name: string): Promise<Design> {
     const { name: newName } = parseOrInvalid(designSettingsSchema.required({ name: true }).pick({ name: true }), { name });
-    const src = await getRow(id);
-    if (!src) throw new InventoryError("not_found", "Design not found");
+    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
     await assertRoom();
+    // Drizzle 0.45 needs every column, in table order (probe R20): copy them all, then override the new ones.
+    const now = sql<Date>`(cast(unixepoch('subsecond') * 1000 as integer))`;
+    const fields = {
+      ...getTableColumns(design),
+      id: sql<string>`${crypto.randomUUID()}`.as("id"),
+      name: sql<string>`${newName}`.as("name"),
+      revision: sql<string>`${crypto.randomUUID()}`.as("revision"),
+      createdAt: now.as("created_at"),
+      updatedAt: now.as("updated_at"),
+    };
     const [row] = await db
       .insert(design)
-      .values({
-        id: crypto.randomUUID(),
-        userId,
-        name: newName,
-        stitch: src.stitch,
-        beadSize: src.beadSize,
-        beadShape: src.beadShape,
-        cols: src.cols,
-        rows: src.rows,
-        grid: src.grid,
-        mask: src.mask,
-        palette: src.palette,
-        preview: src.preview,
-        beadworkLengthMm: src.beadworkLengthMm,
-        revision: crypto.randomUUID(),
-        wristCm: src.wristCm,
-        easeCm: src.easeCm,
-        claspMm: src.claspMm,
-        cord: src.cord,
-        collection: src.collection,
-      })
+      .select(
+        db
+          .select(fields)
+          .from(design)
+          .where(
+            and(
+              own,
+              eq(design.id, id),
+              sql`not exists (
+                select 1 from json_each(${design.palette}) p
+                where json_extract(p.value, '$.kind') = 'bead'
+                  and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+              )`,
+            ),
+          ),
+      )
       .returning();
-    return row;
+    if (row) return row;
+    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
+    throw new InventoryError("invalid", "A palette bead was not found", "palette");
   }
 
   async function remove(id: string): Promise<void> {

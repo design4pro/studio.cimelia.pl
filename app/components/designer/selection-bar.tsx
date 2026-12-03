@@ -1,0 +1,174 @@
+import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, XIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "~/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import { Separator } from "~/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { formatNumber } from "~/lib/format";
+import { cn } from "~/lib/utils";
+import type { DesignStitch } from "./types";
+
+/** The most copies one "Repeat" makes; the reducer cuts off anything past the last row anyway. */
+const MAX_TIMES = 999;
+
+export type SelectionBarProps = {
+  /** Selected rows, both included, 0-based (`state.selection`). Shown 1-based. */
+  selection: { top: number; bottom: number };
+  stitch: DesignStitch;
+  /** Something has been copied (`state.clipboard` is set). */
+  canPaste: boolean;
+  onCopy: () => void;
+  /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
+  onPaste: () => void;
+  onRepeat: (times: number) => void;
+  onClear: () => void;
+  className?: string;
+};
+
+/**
+ * The selection bar (plan §3.15.7): shows while rows are selected, floating over the bottom of the canvas.
+ * "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Below sm the buttons are icons with
+ * tooltips; every button is 44 × 44 px on touch.
+ */
+export function SelectionBar({ selection, stitch, canPaste, onCopy, onPaste, onRepeat, onClear, className }: SelectionBarProps) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const range = {
+    from: formatNumber(selection.top + 1, lang, 0),
+    to: formatNumber(selection.bottom + 1, lang, 0),
+  };
+  const title = stitch === "stringing" ? t("designs.editor.selection.beads", range) : t("designs.editor.selection.rows", range);
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("designs.editor.selection.label")}
+      className={cn("flex max-w-full items-center gap-1 rounded-xl bg-popover py-1 pr-1 pl-3 text-popover-foreground shadow-md ring-1 ring-foreground/10", className)}
+    >
+      <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
+        {title}
+      </span>
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+      <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
+        <CopyIcon />
+      </BarAction>
+      <BarAction label={t("designs.editor.selection.paste")} onClick={onPaste} disabled={!canPaste}>
+        <ClipboardPasteIcon />
+      </BarAction>
+      <RepeatAction onRepeat={onRepeat} />
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("designs.editor.selection.clear")} aria-keyshortcuts="Escape" onClick={onClear}>
+            <XIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t("designs.editor.selection.clear")}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** An action with an icon; its text shows from sm up, and is the tooltip below that. */
+function BarAction({ label, children, ...props }: React.ComponentProps<typeof Button> & { label: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* A disabled button gets no pointer events, so the tooltip is on a wrapper. */}
+        <span className="inline-flex">
+          <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label} {...props}>
+            {children}
+            <span className="hidden sm:inline">{label}</span>
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="sm:hidden">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** "Repeat": a small popover asking how many times, with − and + steppers. */
+function RepeatAction({ onRepeat }: { onRepeat: (times: number) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("1");
+  const id = useId();
+  const hintId = useId();
+  const times = Number(text);
+  const valid = /^\d+$/.test(text.trim()) && times >= 1 && times <= MAX_TIMES;
+  const step = (by: number) => setText(String(Math.min(MAX_TIMES, Math.max(1, (Number.isInteger(times) ? times : 1) + by))));
+  const label = t("designs.editor.selection.repeat");
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setText("1");
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label}>
+              <Repeat2Icon />
+              <span className="hidden sm:inline">{label}</span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="sm:hidden">
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent side="top" className="w-64 p-3">
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!valid) return;
+            onRepeat(times);
+            setOpen(false);
+          }}
+        >
+          <Field data-invalid={!valid || undefined}>
+            <FieldLabel htmlFor={id}>{t("designs.editor.selection.repeatTimes")}</FieldLabel>
+            <InputGroup className="pointer-coarse:h-11">
+              <InputGroupAddon>
+                <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.decrease")} onClick={() => step(-1)} disabled={times <= 1}>
+                  <MinusIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+              <InputGroupInput
+                id={id}
+                inputMode="numeric"
+                autoComplete="off"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-invalid={!valid || undefined}
+                aria-describedby={hintId}
+                className="text-center tabular-nums"
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)} disabled={times >= MAX_TIMES}>
+                  <PlusIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <FieldDescription id={hintId} className="text-xs">
+              {t("designs.editor.selection.repeatHint")}
+            </FieldDescription>
+          </Field>
+          <Button type="submit" className="tap-target" disabled={!valid}>
+            <Repeat2Icon data-icon="inline-start" />
+            {label}
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}

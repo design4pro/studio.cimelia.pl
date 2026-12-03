@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
-import { editorReducer, initEditor, isDirty, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
+import { editorReducer, gradientColor2, initEditor, isDirty, pasteRow, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
 import { beadColor, customColor, makeDoc } from "./designer-fixtures";
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
@@ -292,5 +292,554 @@ describe("zoom", () => {
     const z = run(s, { type: "zoom", to: 12 }, { type: "zoom", to: "in" });
     expect(z.version).toBe(s.version);
     expect(isDirty(z)).toBe(false);
+  });
+});
+
+// =============================================================================================
+// Phase 2b (plan rev 4, §3.15.3; §6 2b "test/designer-editor-state.test.ts"; acceptance B1–B7, B13).
+// Written red against the plan's signatures before step 2b.4 lands. The new actions and state fields are
+// reached through the loose helpers below, so this file typechecks both before and after 2b.4.
+// =============================================================================================
+
+type Rows = { top: number; bottom: number };
+/** The 2b fields of EditorState (§3.15.3). */
+type State2b = EditorState & {
+  symmetry: { h: boolean; v: boolean };
+  shapeFilled: boolean;
+  color2: number;
+  selection: Rows | null;
+  clipboard: { cols: number; rows: number; cells: Int8Array } | null;
+};
+const x = (s: EditorState) => s as unknown as State2b;
+/** A 2b action, typed loosely on purpose (see above). */
+const A = (a: Record<string, unknown>) => a as unknown as EditorAction;
+const tool = (t: string) => A({ type: "setTool", tool: t });
+const locked = (s: EditorState) => {
+  const m = s.doc.mask;
+  return Array.from({ length: s.doc.grid.cells.length }, (_, i) => (m && m[i] ? 1 : 0));
+};
+const kinds = (s: EditorState) => s.undo.map((e) => (e as { kind: string }).kind);
+const EMPTY20 = new Array(20).fill(-1);
+
+/** 5 × 4 loom, colours 0 (A) and 1 (B), with cells 0–4 (row 0) painted 0 and cell 10 painted 1. */
+function painted() {
+  return ready({ grid: "00000" + "....." + "1...." + "....." });
+}
+
+describe("2b: each new tool is one undo step, and undo puts back the exact grid and mask", () => {
+  const cases: [string, (s: EditorState) => EditorState][] = [
+    ["fill", (s) => stroke(run(s, tool("fill")), [7])],
+    ["line", (s) => stroke(run(s, tool("line")), [0, 18])],
+    ["rect", (s) => stroke(run(s, tool("rect")), [0, 18])],
+    ["ellipse", (s) => stroke(run(s, tool("ellipse")), [0, 19])],
+    ["gradient", (s) => stroke(run(s, A({ type: "setColor2", index: 1 }), tool("gradient")), [0, 15])],
+    ["mask", (s) => stroke(run(s, tool("mask")), [5, 9])],
+    ["paste", (s) => run(s, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), A({ type: "paste", atRow: 3 }))],
+    ["repeat", (s) => run(s, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "repeat", times: 2 }))],
+  ];
+  for (const [name, act] of cases) {
+    it(name, () => {
+      const before = painted();
+      const after = act(before);
+      const changed = JSON.stringify([cells(after), locked(after)]) !== JSON.stringify([cells(before), locked(before)]);
+      expect(changed, `${name} changed something`).toBe(true);
+      expect(after.undo, `${name} undo entries`).toHaveLength(1);
+      expect(after.stroke).toBeNull();
+      expect(after.version).toBeGreaterThan(before.version);
+      const back = run(after, { type: "undo" });
+      expect(cells(back)).toEqual(cells(before));
+      expect(locked(back)).toEqual(locked(before));
+      const again = run(back, { type: "redo" });
+      expect(cells(again)).toEqual(cells(after));
+      expect(locked(again)).toEqual(locked(after));
+    });
+  }
+});
+
+describe("2b: fill, shapes and gradient through the reducer (B1, B2)", () => {
+  it("fill on an empty grid fills every joined empty cell; move and end add nothing", () => {
+    const s = run(ready(), tool("fill"), { type: "strokeStart", cell: 0 }, { type: "strokeMove", cell: 19 }, { type: "strokeEnd" });
+    expect(cells(s)).toEqual(new Array(20).fill(0));
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("fill with the cell's own colour changes nothing and adds no undo entry", () => {
+    const before = painted();
+    const s = stroke(run(before, tool("fill")), [2]);
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+    expect(s.version).toBe(before.version);
+  });
+
+  it("rect outline from (0,0) to (3,3) on 5 × 4, and filled with shapeFilled", () => {
+    const outline = stroke(run(ready(), tool("rect")), [0, 18]);
+    const on = [0, 1, 2, 3, 5, 8, 10, 13, 15, 16, 17, 18];
+    expect(cells(outline).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual(on);
+    const filled = stroke(run(ready(), tool("rect"), A({ type: "setShapeFilled", filled: true })), [0, 18]);
+    expect(cells(filled).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([...on, 6, 7, 11, 12].sort((a, b) => a - b));
+  });
+
+  it("shape preview: start, 3 moves, end gives the shape for the last position only, as one undo step", () => {
+    // Moves to (1,1), (2,2), then back up to (2,0): the final rect is row 0, columns 0–2.
+    const s = run(
+      ready(),
+      tool("rect"),
+      { type: "strokeStart", cell: 0 },
+      { type: "strokeMove", cell: 6 },
+      { type: "strokeMove", cell: 12 },
+      { type: "strokeMove", cell: 2 },
+      { type: "strokeEnd" },
+    );
+    expect(cells(s)).toEqual([0, 0, 0, ...new Array(17).fill(-1)]);
+    expect(s.undo).toHaveLength(1);
+    expect(cells(run(s, { type: "undo" }))).toEqual(EMPTY20);
+  });
+
+  it("line preview over painted cells puts the old colours back where the line moved away", () => {
+    // Row 0 is colour 0. A colour-1 line first goes down column 0, then ends along row 1.
+    const s = run(
+      painted(),
+      { type: "setColor", index: 1 },
+      tool("line"),
+      { type: "strokeStart", cell: 5 },
+      { type: "strokeMove", cell: 0 },
+      { type: "strokeMove", cell: 9 },
+      { type: "strokeEnd" },
+    );
+    expect(cells(s).slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(cells(s).slice(5, 10)).toEqual([1, 1, 1, 1, 1]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("gradient over rows 0–3: the first row is all colour A, the last all colour B, only those two appear", () => {
+    const s = stroke(run(ready(), A({ type: "setColor2", index: 1 }), tool("gradient")), [2, 17]);
+    const c = cells(s);
+    expect(c.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(c.slice(15, 20)).toEqual([1, 1, 1, 1, 1]);
+    expect(new Set(c)).toEqual(new Set([0, 1]));
+    // Same input, same cells (no seed).
+    expect(cells(stroke(run(ready(), A({ type: "setColor2", index: 1 }), tool("gradient")), [2, 17]))).toEqual(c);
+  });
+
+  it("mirror h with the pencil paints column c and cols − 1 − c; setSymmetry does not change version", () => {
+    const s0 = run(ready(), A({ type: "setSymmetry", h: true }));
+    expect(s0.version).toBe(ready().version);
+    expect(x(s0).symmetry).toEqual({ h: true, v: false });
+    const s = stroke(s0, [5]);
+    expect(cells(s).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([5, 9]);
+    expect(s.undo).toHaveLength(1);
+  });
+});
+
+describe("2b: strokeCancel", () => {
+  it("during a pencil stroke: the grid is back to the start, no undo entry, version went up", () => {
+    const before = painted();
+    const mid = run(before, { type: "setColor", index: 1 }, { type: "strokeStart", cell: 5 }, { type: "strokeMove", cell: 9 });
+    expect(cells(mid)).not.toEqual(cells(before));
+    const s = run(mid, A({ type: "strokeCancel" }));
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+    expect(s.stroke).toBeNull();
+    expect(s.version).toBeGreaterThan(mid.version);
+  });
+
+  it("during a rect preview: the grid is back to the start, no undo entry, version never goes down", () => {
+    const before = painted();
+    const mid = run(before, tool("rect"), { type: "strokeStart", cell: 0 }, { type: "strokeMove", cell: 18 });
+    const s = run(mid, A({ type: "strokeCancel" }));
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+    expect(s.version).toBeGreaterThan(mid.version);
+    // The next stroke starts fresh.
+    const next = stroke(run(s, tool("pencil")), [19]);
+    expect(next.undo).toHaveLength(1);
+    expect(cells(run(next, { type: "undo" }))).toEqual(cells(before));
+  });
+
+  it("near miss: strokeCancel with no stroke changes nothing", () => {
+    const before = painted();
+    const s = run(before, A({ type: "strokeCancel" }));
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+  });
+});
+
+describe("2b: eyedropper", () => {
+  it("on a coloured cell sets color and goes back to the last painting tool", () => {
+    const s = run(painted(), tool("line"), tool("eyedropper"), { type: "strokeStart", cell: 10 }, { type: "strokeEnd" });
+    expect(s.color).toBe(1);
+    expect(s.tool).toBe("line");
+    expect(s.undo).toHaveLength(0);
+    expect(s.version).toBe(painted().version);
+  });
+
+  it("with no painting tool chosen yet it goes back to the pencil", () => {
+    const s = run(initEditor(makeDoc({ grid: "1" + ".".repeat(19), palette: [customColor("A"), customColor("B")] })), tool("eyedropper"));
+    const after = run(s, { type: "strokeStart", cell: 0 }, { type: "strokeEnd" });
+    expect(after.color).toBe(1);
+    expect(after.tool).toBe("pencil");
+  });
+
+  it("on an empty cell nothing changes", () => {
+    const s0 = run(painted(), tool("eyedropper"));
+    const s = run(s0, { type: "strokeStart", cell: 19 }, { type: "strokeEnd" });
+    expect(s.color).toBe(s0.color);
+    expect(s.tool).toBe("eyedropper");
+    expect(cells(s)).toEqual(cells(s0));
+  });
+});
+
+describe("2b: mask tool (B4)", () => {
+  it("a stroke from a free cell locks every cell it crosses; one mask entry; version goes up", () => {
+    const before = ready();
+    const s = stroke(run(before, tool("mask")), [5, 7]);
+    expect(locked(s).flatMap((v, i) => (v ? [i] : []))).toEqual([5, 6, 7]);
+    expect(kinds(s)).toEqual(["mask"]);
+    expect(s.version).toBeGreaterThan(before.version);
+    expect(cells(s)).toEqual(EMPTY20);
+  });
+
+  it("a stroke from a locked cell frees the cells it crosses (and leaves free ones free)", () => {
+    let s = stroke(run(ready(), tool("mask")), [5, 7]);
+    s = stroke(s, [6, 9]);
+    expect(locked(s).flatMap((v, i) => (v ? [i] : []))).toEqual([5]);
+    expect(kinds(s)).toEqual(["mask", "mask"]);
+  });
+
+  it("locked cells are not changed by pencil, fill or rect", () => {
+    let s = stroke(run(ready(), tool("mask")), [5, 9]); // row 1 locked
+    s = stroke(run(s, tool("pencil")), [0, 15]); // down column 0
+    expect(cells(s)[5]).toBe(-1);
+    expect(cells(s)[10]).toBe(0);
+    s = stroke(run(s, tool("fill"), { type: "setColor", index: 1 }), [1]);
+    // Row 1 is a wall: the fill from (1,0) reaches only row 0 (cell 0 is colour 0, so not joined).
+    expect(cells(s).slice(0, 5)).toEqual([0, 1, 1, 1, 1]);
+    expect(cells(s).slice(5, 10)).toEqual([-1, -1, -1, -1, -1]);
+  });
+});
+
+describe("2b: rows, clipboard, paste and repeat (B5)", () => {
+  it("select sets the rows; the select tool sets the rows between the start and the current row", () => {
+    const s = run(painted(), A({ type: "select", rows: { top: 1, bottom: 2 } }));
+    expect(x(s).selection).toEqual({ top: 1, bottom: 2 });
+    expect(s.version).toBe(painted().version);
+    const t = run(painted(), tool("select"), { type: "strokeStart", cell: 17 }, { type: "strokeMove", cell: 6 });
+    expect(x(t).selection).toEqual({ top: 1, bottom: 3 });
+    expect(cells(t)).toEqual(cells(painted()));
+  });
+
+  it("near miss: copy, then paint, then paste still pastes the copied rows", () => {
+    let s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }));
+    expect(x(s).clipboard).not.toBeNull();
+    s = stroke(run(s, { type: "setColor", index: 1 }), [0, 4]); // row 0 is now colour 1
+    s = run(s, A({ type: "paste", atRow: 3 }));
+    expect(cells(s).slice(15, 20)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("copy, then add a colour -> the clipboard is empty", () => {
+    const s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), { type: "addColor", entry: customColor("") });
+    expect(x(s).clipboard).toBeNull();
+  });
+
+  it("copy, remove a colour, undo -> the clipboard is empty", () => {
+    let s = run(painted(), { type: "addColor", entry: customColor("", "#00ff00", "green") });
+    s = run(s, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), { type: "removeColor", index: 2 });
+    expect(x(s).clipboard).toBeNull();
+    s = run(s, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), { type: "undo" });
+    expect(x(s).clipboard).toBeNull();
+  });
+
+  it("paste is cut off at the bottom edge", () => {
+    const s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 2 } }), A({ type: "copy" }), A({ type: "paste", atRow: 2 }));
+    expect(s.doc.grid.rows).toBe(4);
+    expect(cells(s).slice(10, 15)).toEqual([0, 0, 0, 0, 0]); // block row 0
+    expect(cells(s).slice(15, 20)).toEqual([-1, -1, -1, -1, -1]); // block row 1 (empty pastes as empty)
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("paste and repeat skip locked cells", () => {
+    let s = stroke(run(painted(), tool("mask")), [15]); // lock (3,0)
+    s = run(s, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), A({ type: "paste", atRow: 3 }));
+    expect(cells(s).slice(15, 20)).toEqual([-1, 0, 0, 0, 0]);
+    let r = stroke(run(painted(), tool("mask")), [6]); // lock (1,1)
+    r = run(r, A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "repeat", times: 1 }));
+    expect(cells(r).slice(5, 10)).toEqual([0, -1, 0, 0, 0]);
+  });
+
+  it("repeat copies the selected rows below themselves and stops at the last row (near miss: no row past it)", () => {
+    const s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "repeat", times: 5 }));
+    expect(s.doc.grid.rows).toBe(4);
+    expect(cells(s)).toEqual(new Array(20).fill(0));
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("repeat with no selection does nothing", () => {
+    const before = painted();
+    const s = run(before, A({ type: "repeat", times: 2 }));
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+    expect(s.version).toBe(before.version);
+  });
+
+  it("paste with an empty clipboard does nothing", () => {
+    const before = painted();
+    const s = run(before, A({ type: "paste", atRow: 2 }));
+    expect(cells(s)).toEqual(cells(before));
+    expect(s.undo).toHaveLength(0);
+  });
+});
+
+describe("2b: pasteRow, where Paste puts the rows (§3.15.6)", () => {
+  const sel = { top: 4, bottom: 6 };
+
+  it("⌘V / Ctrl+V pastes at the cursor's row, else at the selection's top row", () => {
+    expect(pasteRow("shortcut", 9, sel)).toBe(9);
+    expect(pasteRow("shortcut", 0, sel)).toBe(0);
+    expect(pasteRow("shortcut", null, sel)).toBe(4);
+    expect(pasteRow("shortcut", 9, null)).toBe(9);
+  });
+
+  it("the selection bar's Paste button pastes at the selection's top row, even after the keyboard cursor was used", () => {
+    expect(pasteRow("button", 9, sel)).toBe(4);
+    expect(pasteRow("button", null, sel)).toBe(4);
+  });
+
+  it("-1 when there is nowhere to paste", () => {
+    expect(pasteRow("shortcut", null, null)).toBe(-1);
+    expect(pasteRow("button", 9, null)).toBe(-1);
+  });
+});
+
+describe("2b: resize (B6)", () => {
+  const edges = (e: Partial<Record<"top" | "bottom" | "left" | "right", number>>) => ({ top: 0, bottom: 0, left: 0, right: 0, ...e });
+
+  it("adds rows at the top: one doc entry; cells and mask move down; undo restores grid, mask and size", () => {
+    let s = stroke(run(painted(), tool("mask")), [10]); // lock (2,0), which holds colour 1
+    const before = s;
+    s = run(s, A({ type: "resize", edges: edges({ top: 2 }) }));
+    expect([s.doc.grid.cols, s.doc.grid.rows]).toEqual([5, 6]);
+    expect(cells(s).slice(0, 10)).toEqual(new Array(10).fill(-1));
+    expect(cells(s).slice(10, 15)).toEqual([0, 0, 0, 0, 0]);
+    expect(cells(s)[20]).toBe(1);
+    expect(locked(s)[20]).toBe(1);
+    expect(locked(s).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(kinds(s)).toEqual(["mask", "doc"]);
+    expect(s.version).toBeGreaterThan(before.version);
+    const back = run(s, { type: "undo" });
+    expect([back.doc.grid.cols, back.doc.grid.rows]).toEqual([5, 4]);
+    expect(cells(back)).toEqual(cells(before));
+    expect(locked(back)).toEqual(locked(before));
+  });
+
+  it("removing columns on the right keeps the others in place", () => {
+    const s = run(painted(), A({ type: "resize", edges: edges({ right: -2 }) }));
+    expect([s.doc.grid.cols, s.doc.grid.rows]).toEqual([3, 4]);
+    expect(cells(s)).toEqual([0, 0, 0, -1, -1, -1, 1, -1, -1, -1, -1, -1]);
+  });
+
+  it("clears the selection and the clipboard", () => {
+    const s = run(
+      painted(),
+      A({ type: "select", rows: { top: 0, bottom: 0 } }),
+      A({ type: "copy" }),
+      A({ type: "resize", edges: edges({ bottom: 1 }) }),
+    );
+    expect(x(s).selection).toBeNull();
+    expect(x(s).clipboard).toBeNull();
+  });
+
+  it("exactly at the limits is accepted: 150 columns, and 150 × 200 = 30 000 cells", () => {
+    const wide = run(ready(), A({ type: "resize", edges: edges({ right: 145 }) }));
+    expect([wide.doc.grid.cols, wide.doc.grid.rows]).toEqual([150, 4]);
+    const full = run(ready(), A({ type: "resize", edges: edges({ right: 145, bottom: 196 }) }));
+    expect([full.doc.grid.cols, full.doc.grid.rows]).toEqual([150, 200]);
+    expect(full.doc.grid.cells.length).toBe(30_000);
+  });
+
+  it("near misses over the limits do nothing: 151 columns, 150 × 201 cells, 0 columns", () => {
+    for (const e of [edges({ right: 146 }), edges({ right: 145, bottom: 197 }), edges({ left: -5 })]) {
+      const before = painted();
+      const s = run(before, A({ type: "resize", edges: e }));
+      expect([s.doc.grid.cols, s.doc.grid.rows], JSON.stringify(e)).toEqual([5, 4]);
+      expect(s.undo).toHaveLength(0);
+      expect(s.version).toBe(before.version);
+    }
+  });
+
+  it("stringing: left or right does nothing; top and bottom add beads", () => {
+    const strand = () => initEditor(makeDoc({ stitch: "stringing", cols: 1, rows: 6, grid: "0.....", palette: [customColor("A")] }));
+    for (const e of [edges({ left: 1 }), edges({ right: 1 })]) {
+      const s = run(strand(), A({ type: "resize", edges: e }));
+      expect([s.doc.grid.cols, s.doc.grid.rows]).toEqual([1, 6]);
+      expect(s.undo).toHaveLength(0);
+    }
+    const longer = run(strand(), A({ type: "resize", edges: edges({ top: 2 }) }));
+    expect([longer.doc.grid.cols, longer.doc.grid.rows]).toEqual([1, 8]);
+    expect(cells(longer).slice(0, 3)).toEqual([-1, -1, 0]);
+  });
+});
+
+describe("2b: setSymbol and color2 (B7)", () => {
+  it("refuses a symbol not in SYMBOLS and one used by another colour; a free one is one undo step", () => {
+    const before = ready();
+    for (const symbol of ["I", "O", "l", "o", "AA", "", "B"]) {
+      const s = run(before, A({ type: "setSymbol", index: 0, symbol }));
+      expect(s.doc.palette[0].symbol, symbol).toBe("A");
+      expect(s.undo).toHaveLength(0);
+      expect(s.version).toBe(before.version);
+    }
+    const s = run(before, A({ type: "setSymbol", index: 0, symbol: "C" }));
+    expect(s.doc.palette.map((p) => p.symbol)).toEqual(["C", "B"]);
+    expect(kinds(s)).toEqual(["doc"]);
+    expect(s.version).toBeGreaterThan(before.version);
+    expect(run(s, { type: "undo" }).doc.palette.map((p) => p.symbol)).toEqual(["A", "B"]);
+  });
+
+  it("near miss: the symbol 'b' is free when 'B' is used (symbols compare exactly)", () => {
+    const s = run(ready(), A({ type: "setSymbol", index: 0, symbol: "b" }));
+    expect(s.doc.palette[0].symbol).toBe("b");
+  });
+
+  it("removeColor moves color2 like color: removing a lower index shifts it down", () => {
+    let s = initEditor(makeDoc({ palette: [customColor("A"), customColor("B"), customColor("C")] }));
+    s = run(s, A({ type: "setColor2", index: 2 }), { type: "removeColor", index: 0 });
+    expect(x(s).color2).toBe(1);
+    expect(s.doc.palette[x(s).color2].symbol).toBe("C");
+  });
+
+  it("removeColor of color2 itself leaves color2 pointing at a colour that exists, or -1", () => {
+    let s = initEditor(makeDoc({ palette: [customColor("A"), customColor("B"), customColor("C")] }));
+    s = run(s, A({ type: "setColor2", index: 2 }), { type: "removeColor", index: 2 });
+    expect(x(s).color2).toBeGreaterThanOrEqual(-1);
+    expect(x(s).color2).toBeLessThan(s.doc.palette.length);
+  });
+});
+
+// Brief 2026-12-03: a gradient drag always does something. With no second colour picked, the gradient uses the
+// next palette colour after the active one, wrapping around; with one colour the gradient cannot paint.
+describe("2b: the gradient's default second colour", () => {
+  const three = () => initEditor(makeDoc({ palette: [customColor("A"), customColor("B", "#0000ff"), customColor("C", "#00ff00")] }));
+
+  it("with no second colour picked, a drag paints from the active colour to the next one", () => {
+    const before = ready();
+    expect(x(before).color2).toBe(-1);
+    expect(gradientColor2(before)).toBe(1);
+    const s = stroke(run(before, tool("gradient")), [2, 17]);
+    expect(cells(s).slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(cells(s).slice(15, 20)).toEqual([1, 1, 1, 1, 1]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("the default wraps around: from the last colour it is the first", () => {
+    const s0 = run(three(), { type: "setColor", index: 2 });
+    expect(gradientColor2(s0)).toBe(0);
+    const s = stroke(run(s0, tool("gradient")), [2, 17]);
+    expect(cells(s).slice(0, 5)).toEqual([2, 2, 2, 2, 2]);
+    expect(cells(s).slice(15, 20)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("near miss: a picked second colour wins over the default", () => {
+    const s0 = run(three(), A({ type: "setColor2", index: 2 }));
+    expect(gradientColor2(s0)).toBe(2);
+    const s = stroke(run(s0, tool("gradient")), [2, 17]);
+    expect(cells(s).slice(15, 20)).toEqual([2, 2, 2, 2, 2]);
+  });
+
+  it("with one colour there is no second colour: a gradient drag starts no stroke and changes nothing", () => {
+    const before = initEditor(makeDoc({ palette: [customColor("A")] }));
+    expect(gradientColor2(before)).toBe(-1);
+    // Even a picked second colour (the only one there is) does not make a gradient.
+    for (const s0 of [before, run(before, A({ type: "setColor2", index: 0 }))]) {
+      const started = run(s0, tool("gradient"), { type: "strokeStart", cell: 2 });
+      expect(started.stroke).toBeNull();
+      const ended = run(started, { type: "strokeMove", cell: 17 }, { type: "strokeEnd" });
+      expect(cells(ended)).toEqual(cells(before));
+      expect(ended.undo).toHaveLength(0);
+    }
+    expect(gradientColor2(initEditor(makeDoc({ palette: [] })))).toBe(-1);
+  });
+
+  it("removing the picked second colour falls back to the default", () => {
+    let s = run(three(), A({ type: "setColor2", index: 2 }), { type: "removeColor", index: 2 });
+    expect(x(s).color2).toBe(-1);
+    expect(s.color).toBe(0);
+    expect(gradientColor2(s)).toBe(1);
+    s = stroke(run(s, tool("gradient")), [2, 17]);
+    expect(cells(s).slice(15, 20)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("removing the picked second colour while it is also the active colour: both fall back", () => {
+    const s = run(three(), { type: "setColor", index: 2 }, A({ type: "setColor2", index: 2 }), { type: "removeColor", index: 2 });
+    expect(s.color).toBe(0);
+    expect(x(s).color2).toBe(-1);
+    expect(gradientColor2(s)).toBe(1);
+  });
+});
+
+describe("2b: remount and keyboard painting", () => {
+  it("initEditor from the doc saved after a resize gives the new size and is not dirty", async () => {
+    const { encodeGrid, encodeMask } = await import("~/lib/beading/grid");
+    let s = stroke(run(painted(), tool("mask")), [10]);
+    s = run(s, A({ type: "resize", edges: { top: 0, bottom: 3, left: 0, right: 1 } }));
+    const saved = makeDoc({
+      cols: s.doc.grid.cols,
+      rows: s.doc.grid.rows,
+      grid: encodeGrid(s.doc.grid),
+      mask: encodeMask(s.doc.mask),
+      palette: s.doc.palette,
+      revision: "rev-2",
+    });
+    const fresh = initEditor(saved);
+    expect([fresh.doc.grid.cols, fresh.doc.grid.rows]).toEqual([6, 7]);
+    expect(cells(fresh)).toEqual(cells(s));
+    expect(locked(fresh)).toEqual(locked(s));
+    expect(isDirty(fresh)).toBe(false);
+  });
+
+  it("a keyboard paint (start and end on one cell) is one undo step, also for a shape tool", () => {
+    const p = run(painted(), { type: "strokeStart", cell: 17 }, { type: "strokeEnd" });
+    expect(p.undo).toHaveLength(1);
+    expect(cells(p)[17]).toBe(0);
+    const r = run(painted(), tool("rect"), { type: "strokeStart", cell: 17 }, { type: "strokeEnd" });
+    expect(r.undo).toHaveLength(1);
+    expect(cells(r).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([0, 1, 2, 3, 4, 17]);
+  });
+});
+
+// Choices the implementer made where plan rev 4 is silent (coordinator note, 2026-12-03). Pinned so a change is
+// a decision, not an accident.
+describe("2b: implementer choices where the plan is silent", () => {
+  it("changing tool mid-stroke ends the stroke first: its cells stay, as one undo step", () => {
+    const s = run(ready(), { type: "strokeStart", cell: 0 }, { type: "strokeMove", cell: 2 }, tool("eraser"));
+    expect(s.stroke).toBeNull();
+    expect(s.tool).toBe("eraser");
+    expect(cells(s).slice(0, 3)).toEqual([0, 0, 0]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("undo and redo of a size change clear the selection; undo of a same-size change keeps it", () => {
+    const edges = { top: 0, bottom: 1, left: 0, right: 0 };
+    let s = run(painted(), A({ type: "resize", edges }), A({ type: "select", rows: { top: 0, bottom: 1 } }));
+    s = run(s, { type: "undo" });
+    expect(x(s).selection).toBeNull();
+    s = run(s, A({ type: "select", rows: { top: 0, bottom: 1 } }), { type: "redo" });
+    expect(x(s).selection).toBeNull();
+    // Near miss: undo of a symbol change (same size) keeps the selection.
+    let t = run(painted(), A({ type: "setSymbol", index: 0, symbol: "C" }), A({ type: "select", rows: { top: 1, bottom: 2 } }));
+    t = run(t, { type: "undo" });
+    expect(x(t).selection).toEqual({ top: 1, bottom: 2 });
+  });
+
+  it("the eyedropper returns to lastPaintTool; select and hand do not change it", () => {
+    const s = run(painted(), tool("ellipse"), tool("select"), tool("hand"), tool("eyedropper"), { type: "strokeStart", cell: 0 }, { type: "strokeEnd" });
+    expect(s.tool).toBe("ellipse");
+  });
+
+  it("a mask stroke's undo entry and the stored mask hold only 0 and 1", () => {
+    const s = stroke(run(ready(), tool("mask")), [0, 4]);
+    expect(new Set(s.doc.mask)).toEqual(new Set([0, 1]));
+    const e = s.undo[0] as unknown as { kind: string; before: Uint8Array; after: Uint8Array };
+    expect(e.kind).toBe("mask");
+    expect([...e.before, ...e.after].every((v) => v === 0 || v === 1)).toBe(true);
   });
 });

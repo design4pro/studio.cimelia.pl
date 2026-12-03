@@ -1,8 +1,10 @@
 /**
  * Save payload (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.8; §6 "test/designer-save-payload.test.ts";
  * acceptance A14, A15). Pure module.
+ * Rev 4 (2b, step 2b.2): F1, the worst case with a full mask in the 6-cells-per-character format (§3.15.1).
  */
 import { describe, expect, it } from "vitest";
+import { encodeMask } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { editorReducer, initEditor } from "~/lib/designer/editor-state";
 import { MAX_SAVE_BYTES, toSavePayload } from "~/lib/designer/save-payload";
@@ -27,11 +29,10 @@ describe("size (A15)", () => {
     expect(new TextEncoder().encode(JSON.stringify(payload)).length).toBeLessThan(MAX_SAVE_BYTES);
   });
 
-  // SKIPPED: plan conflict for 2b (logged by the chief, 2026-12-03). A full 30 000-character mask plus the
-  // 30 000-character grid is already 60 000 bytes, so a payload with a full mask cannot fit under
-  // MAX_SAVE_BYTES (measured: 73 590 bytes). 2a never sends a mask (the service refuses one). 2b must choose
-  // a compact mask encoding (for example run-length) or a different cap. See the planner's 2b open items.
-  it.skip("the worst case (30 000 cells, a mask, 62 custom colours with 80-character Polish labels) is under MAX_SAVE_BYTES", () => {
+  // F1 (rev 4, §3.15.1): the mask is packed 6 cells per character (base64url), so a full mask is 5 000
+  // characters. Planned worst case: 48 621 bytes (computed 2026-12-03), 12 819 under MAX_SAVE_BYTES.
+  // Was it.skip in 2a: one character per cell came to 73 590 bytes.
+  it("F1: the worst case (30 000 cells, every cell locked, 62 custom colours with 80-character Polish labels) is at most 48 621 bytes and under MAX_SAVE_BYTES", () => {
     // Every cell painted with a mix of all 62 colours, every cell locked.
     let grid = "";
     for (let i = 0; i < 30_000; i++) grid += ALPHABET[i % 62];
@@ -39,17 +40,41 @@ describe("size (A15)", () => {
     expect([...label]).toHaveLength(80);
     expect(new TextEncoder().encode(label).length).toBe(160);
     const palette = SYMBOLS.map((sym, i) => customColor(sym, `#${(0xabc000 + i).toString(16)}`, label));
-    const state = initEditor(makeDoc({ cols: 150, rows: 200, grid, mask: "1".repeat(30_000), palette }));
+    const mask = encodeMask(new Uint8Array(30_000).fill(1));
+    expect(mask).toHaveLength(5_000);
+    const state = initEditor(makeDoc({ cols: 150, rows: 200, grid, mask, palette }));
 
     const payload = toSavePayload(state);
     // The worst case really was built (guards against a vacuous pass).
     expect(payload.grid).toHaveLength(30_000);
-    expect(payload.mask).toHaveLength(30_000);
+    expect(payload.mask).toBe(mask);
+    expect(payload.mask).toHaveLength(5_000);
     expect(payload.palette).toHaveLength(62);
     expect(payload.palette.every((p) => p.kind === "custom" && p.label === label)).toBe(true);
 
     const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+    expect(bytes).toBeLessThanOrEqual(48_621);
     expect(bytes).toBeLessThan(MAX_SAVE_BYTES);
+  });
+
+  it("near miss for F1: the 2a mask format (one character per cell) is not what the payload carries", () => {
+    const mask = encodeMask(new Uint8Array(30_000).fill(1));
+    expect(mask).not.toBe("1".repeat(30_000));
+    // A 2a-format mask in a saved doc is not a mask any more: initEditor reads nothing locked.
+    const state = initEditor(makeDoc({ cols: 150, rows: 200, mask: "1".repeat(30_000) }));
+    expect(toSavePayload(state).mask).toBeNull();
+  });
+});
+
+describe("mask (F1, §3.15.1)", () => {
+  it("a doc mask survives initEditor → toSavePayload unchanged (cells 0 and 7 of 12 → \"BC\")", () => {
+    const state = initEditor(makeDoc({ cols: 4, rows: 3, mask: "BC" }));
+    expect(toSavePayload(state).mask).toBe("BC");
+  });
+
+  it("an all-zero mask is sent as null", () => {
+    const state = initEditor(makeDoc({ cols: 4, rows: 3, mask: "AA" }));
+    expect(toSavePayload(state).mask).toBeNull();
   });
 });
 
