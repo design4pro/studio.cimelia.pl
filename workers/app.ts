@@ -2,7 +2,9 @@ import { createRequestHandler } from "react-router";
 import { getAuth } from "~/server/auth";
 import { MCP_PATH } from "~/server/auth-options";
 import { checkBodySize } from "~/server/body-limit";
+import { getHostConfig, hostRedirect } from "~/server/hosts";
 import { handleMcp } from "~/server/mcp/handler";
+import { refuseCrossOriginWrite } from "~/server/origin-check";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -27,6 +29,14 @@ export default {
     const { pathname } = new URL(request.url);
     const isMcp = pathname === MCP_PATH;
     const isWellKnown = pathname.startsWith("/.well-known/");
+
+    // Old hosts (REDIRECT_HOSTS) get a 308 to the main origin before anything reads the body or checks auth.
+    const moved = hostRedirect(request, getHostConfig());
+    if (moved) return isMcp || isWellKnown ? withCors(moved) : moved;
+
+    // A write from another origin (a same-site host still sends Lax cookies) is refused outside /mcp and /api/auth.
+    const crossOrigin = refuseCrossOriginWrite(request, pathname);
+    if (crossOrigin) return isWellKnown ? withCors(crossOrigin) : crossOrigin;
 
     // Browser-based MCP clients (e.g. MCP Inspector) call discovery and /mcp cross-origin.
     if ((isMcp || isWellKnown) && request.method === "OPTIONS") {

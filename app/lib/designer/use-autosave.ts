@@ -3,18 +3,14 @@
 // `beforeunload` and the pagehide `keepalive` fetch are browser behaviour still `unverified` (plan R8, R9).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPath, useBlocker } from "react-router";
+import { debounceDelay, retryDelay } from "./autosave-timing";
 import { editorReducer, isDirty, type EditorAction, type EditorState } from "./editor-state";
 import { createLeaveGuard } from "./leave-guard";
 import { createSaveQueue, type SendResult } from "./save-queue";
 import { MAX_SAVE_BYTES, toSavePayload, type SavePayload } from "./save-payload";
 
 export type AutosaveStatus = "saved" | "pending" | "saving" | "error" | "conflict" | "offline";
-
-/** Saves 1.5 s after the last change, and at most 10 s after the first unsaved change. */
-export const SAVE_DEBOUNCE_MS = 1500;
-export const SAVE_MAX_WAIT_MS = 10_000;
-/** Retry after a network error or 5xx: 5 s, 15 s, 30 s, then every 30 s. */
-export const RETRY_DELAYS_MS: readonly number[] = [5000, 15_000, 30_000];
+export { RETRY_DELAYS_MS, SAVE_DEBOUNCE_MS, SAVE_MAX_WAIT_MS } from "./autosave-timing";
 
 type Net = "idle" | "saving" | "error" | "conflict" | "offline";
 
@@ -101,7 +97,7 @@ export function useAutosave({
         setNet(r.reason);
         if (r.reason === "error") {
           clearRetry();
-          const delay = RETRY_DELAYS_MS[Math.min(retryCount.current, RETRY_DELAYS_MS.length - 1)];
+          const delay = retryDelay(retryCount.current);
           retryCount.current++;
           retryTimer.current = setTimeout(() => {
             retryTimer.current = null;
@@ -135,7 +131,8 @@ export function useAutosave({
   const dirty = isDirty(state);
   const stroking = state.stroke != null;
 
-  // --- Timers: 1.5 s after the last change, at most 10 s after the first; never during a stroke -----
+  // --- Timers: 1.5 s after the last change, at most 10 s after the first; never during a stroke, a
+  // conflict or a pending retry (the retry timer owns the next attempt, so the backoff holds) ----------
   const firstDirtyAt = useRef<number | null>(null);
   useEffect(() => {
     if (!dirty) {
@@ -144,9 +141,19 @@ export function useAutosave({
     }
     const now = Date.now();
     firstDirtyAt.current ??= now;
-    if (stroking || net === "conflict") return;
-    const wait = Math.max(0, Math.min(SAVE_DEBOUNCE_MS, firstDirtyAt.current + SAVE_MAX_WAIT_MS - now));
-    const t = setTimeout(() => void flushRef.current(), wait);
+    const wait = debounceDelay({
+      dirty,
+      stroking,
+      conflict: net === "conflict",
+      retryPending: retryTimer.current != null,
+      firstDirtyAt: firstDirtyAt.current,
+      now,
+    });
+    if (wait == null) return;
+    const t = setTimeout(() => {
+      // A save that failed after this timer was set has started a retry timer: leave the attempt to it.
+      if (retryTimer.current == null) void flushRef.current();
+    }, wait);
     return () => clearTimeout(t);
   }, [state.version, dirty, stroking, net]);
 

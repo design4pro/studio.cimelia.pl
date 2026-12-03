@@ -13,6 +13,10 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret",
             BETTER_AUTH_URL: "http://localhost:5173",
+            // Test-only hosts (plan studio-domain-switch §3.5), so entry tests drive the redirect and the
+            // extra trusted origin without depending on the shipped wrangler.jsonc values.
+            AUTH_EXTRA_ORIGINS: "https://extra.example.test",
+            REDIRECT_HOSTS: "legacy.example.test",
           },
         },
       }),

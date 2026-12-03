@@ -18,16 +18,19 @@ async function fetchClientMetadataResource(input: RequestInfo | URL, init?: Requ
 export interface AuthConfig {
   database: BetterAuthOptions["database"];
   baseURL: string;
+  /** Origins trusted besides baseURL's own (exact https origins, from app/server/hosts.ts). */
+  trustedOrigins?: readonly string[];
   secret?: string;
   databaseHooks?: BetterAuthOptions["databaseHooks"];
 }
 
 /** Shared Better Auth options, used by the Worker and the schema generator. */
-export function buildAuthOptions({ database, baseURL, secret, databaseHooks }: AuthConfig) {
+export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, databaseHooks }: AuthConfig) {
   const base = baseURL.replace(/\/$/, "");
   return {
     appName: "Cimelia Studio",
     baseURL: base,
+    trustedOrigins: trustedOrigins ? [...trustedOrigins] : undefined,
     secret,
     database,
     emailAndPassword: { enabled: true, autoSignIn: true, minPasswordLength: 8 },
@@ -41,7 +44,7 @@ export function buildAuthOptions({ database, baseURL, secret, databaseHooks }: A
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     advanced: {
-      // Cookies stay on the app host only (inventory.cimelia.pl, later studio.cimelia.pl); never shared with the Shopify apex.
+      // Cookies stay on the host that set them (host-only, no Domain attribute); never shared with the Shopify apex.
       crossSubDomainCookies: { enabled: false },
     },
     databaseHooks,

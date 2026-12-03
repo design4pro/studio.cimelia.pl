@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 // default page: a session comes only from the context `e2e/designer-login.js` tagged with LABEL.
 // Read through Vite (?raw) because the tests run in workerd, which has no host file system.
 const probes = import.meta.glob("../e2e/designer-probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const entries = Object.entries(probes).map(([file, src]) => [file.split("/").pop()!, src] as const);
+// Domain-switch smoke probes (e2e/domain-switch.smoke.md, rows L1–L8) follow the same rules.
+const domainSwitchProbes = import.meta.glob("../e2e/domain-switch/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const entries = Object.entries({ ...probes, ...domainSwitchProbes }).map(([file, src]) => [file.split("/").slice(-2).join("/"), src] as const);
 
 // The same literal designer-login.js uses.
 const LOCAL_SRC = String.raw`const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;`;
@@ -14,7 +16,14 @@ const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 
 describe("e2e/designer-probes guards", () => {
   it("finds the probe scripts", () => {
-    expect(entries.length).toBeGreaterThanOrEqual(19);
+    expect(Object.keys(probes).length).toBeGreaterThanOrEqual(19);
+    expect(Object.keys(domainSwitchProbes).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(entries.filter(([name]) => name.startsWith("probes/")))("%s checks every other local origin it declares with LOCAL", (_name, src) => {
+    for (const v of ["OLD", "HELPER"]) {
+      if (new RegExp(`const ${v}\\b`).test(src)) expect(src).toMatch(new RegExp(`!LOCAL\\.test\\(${v}\\)|const BASE = ${v};`));
+    }
   });
 
   it.each(entries)("%s declares the LOCAL regex and checks BASE with it", (_name, src) => {
