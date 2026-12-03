@@ -45,5 +45,7 @@
 		{ "pattern": "inventory.cimelia.pl", "custom_domain": true },
 		{ "pattern": "studio.cimelia.pl", "custom_domain": true }
 	],
-	"workers_dev": true
+	"workers_dev": true,
+	// No per-version preview hosts: they would serve the app outside BETTER_AUTH_URL and REDIRECT_HOSTS.
+	"preview_urls": false
 }
