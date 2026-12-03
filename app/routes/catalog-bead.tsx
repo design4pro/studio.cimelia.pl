@@ -28,8 +28,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const inv = inventory(getDb(), user.id);
   const bead = await inv.beads.get(params.id);
   if (!bead) throw data(null, { status: 404 });
-  const linkCandidates = await inv.beads.linkCandidates();
-  return { bead, heavyFinish: isHeavyFinish(bead.finish), linkCandidates };
+  const [linkCandidates, usage] = await Promise.all([inv.beads.linkCandidates(), inv.beads.usage(params.id)]);
+  return { bead, heavyFinish: isHeavyFinish(bead.finish), linkCandidates, usage };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -118,7 +118,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return data({ error: "invalid" }, { status: 400 });
     }
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : 400 });
+    // `in_use`: a design uses the bead, so delete is refused (409); the page offers Archive instead.
+    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : e.code === "in_use" ? 409 : 400 });
     if (e instanceof ImageError) return data({ error: "invalid" }, { status: 400 });
     throw e;
   }
@@ -130,7 +131,7 @@ const errorOf = (result: unknown) =>
 
 export default function CatalogBead({ loaderData, actionData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { bead, heavyFinish, linkCandidates } = loaderData;
+  const { bead, heavyFinish, linkCandidates, usage } = loaderData;
   const [search, setSearch] = useSearchParams();
   const candidates = useFetcher<LinkCandidate[]>();
   const imageFetcher = useFetcher<ActionResult>({ key: "bead-image" });
@@ -168,6 +169,7 @@ export default function CatalogBead({ loaderData, actionData }: Route.ComponentP
       key={bead.id}
       bead={bead}
       heavyFinish={heavyFinish}
+      usage={usage}
       sampler={sampler}
       autoSample={search.get("sample") === "1"}
       linkCandidates={candidates.data ?? linkCandidates}

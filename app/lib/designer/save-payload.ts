@@ -1,0 +1,33 @@
+// What the editor sends to POST /designs/:id/save (plan bead-designer-phase-2 §3.8). Pure.
+// Only the fields designSaveSchema accepts: the server owns preview, length, timestamps and bead copies.
+import { encodeGrid, encodeMask } from "~/lib/beading/grid";
+import type { DesignSaveInput } from "~/lib/schemas";
+import type { EditorState } from "./editor-state";
+
+export type SavePayload = {
+  revision: string;
+  cols: number;
+  rows: number;
+  grid: string;
+  mask: string | null;
+  palette: DesignSaveInput["palette"];
+};
+
+/** The pagehide keepalive save is sent only under this size (fetch keepalive allows 64 KiB in flight). */
+export const MAX_SAVE_BYTES = 60 * 1024;
+
+export function toSavePayload(state: EditorState): SavePayload {
+  const { grid, mask, palette } = state.doc;
+  return {
+    revision: state.revision,
+    cols: grid.cols,
+    rows: grid.rows,
+    grid: encodeGrid(grid),
+    mask: mask ? encodeMask(mask) : null,
+    palette: palette.map((p) =>
+      p.kind === "bead"
+        ? { kind: "bead" as const, beadId: p.beadId, symbol: p.symbol }
+        : { kind: "custom" as const, hex: p.hex, label: p.label, symbol: p.symbol },
+    ),
+  };
+}

@@ -13,8 +13,9 @@ import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/low-stock";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Low stock · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "lowStock") }];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const user = requireUser(context);

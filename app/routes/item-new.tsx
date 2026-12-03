@@ -20,8 +20,9 @@ import { inventory, InventoryError } from "~/server/inventory";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item-new";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "New item · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "newItem") }];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const user = requireUser(context);

@@ -18,6 +18,11 @@ export default [
     route("catalog/new", "routes/catalog-new.tsx"),
     route("catalog/link-candidates", "routes/catalog-link-candidates.ts"),
     route("catalog/:id", "routes/catalog-bead.tsx"),
+    route("designs", "routes/designs.tsx"),
+    route("designs/new", "routes/design-new.tsx"),
+    route("designs/bead-picker", "routes/design-bead-picker.ts"),
+    route("designs/:id", "routes/design.tsx"),
+    route("designs/:id/save", "routes/design-save.ts"),
     route("settings", "routes/settings.tsx"),
   ]),
 ] satisfies RouteConfig;

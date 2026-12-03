@@ -5,8 +5,9 @@ import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Catalog · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "catalog") }];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const user = requireUser(context);

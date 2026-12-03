@@ -13,8 +13,9 @@ import { MCP_PATH } from "~/server/auth-options";
 import { callAuth } from "~/server/auth-call";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/settings";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Settings · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "settings") }];
 
 type Consent = { id: string; clientId: string; scopes: string[] | string; createdAt: string };
 

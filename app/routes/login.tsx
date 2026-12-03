@@ -3,8 +3,9 @@ import { AuthForm } from "~/components/auth-form";
 import { AuthShell } from "~/components/auth-shell";
 import { authPageAction, authPageLoader } from "~/server/auth-actions";
 import type { Route } from "./+types/login";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Sign in · Cimelia Studio" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "login") }];
 
 export const loader = ({ request, context }: Route.LoaderArgs) => authPageLoader(request, context);
 export const action = ({ request, context }: Route.ActionArgs) => authPageAction(request, context, "signin");

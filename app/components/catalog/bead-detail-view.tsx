@@ -1,4 +1,5 @@
-import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, ExternalLinkIcon, Trash2Icon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, ExternalLinkIcon, Grid3x3Icon, Trash2Icon } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, Link } from "react-router";
 import {
@@ -28,6 +29,8 @@ export type BeadDetailViewProps = {
   bead: BeadDetail;
   /** `isHeavyFinish(bead.finish)`. */
   heavyFinish: boolean;
+  /** The user's designs that use this bead (`beads.usage`). While any does, Delete offers Archive instead. */
+  usage?: { count: number; names: string[] };
   sampler: ColorSampler;
   /** `?sample=1` is in the URL. */
   autoSample?: boolean;
@@ -48,6 +51,7 @@ export type BeadDetailViewProps = {
 export function BeadDetailView({
   bead,
   heavyFinish,
+  usage,
   sampler,
   autoSample,
   linkCandidates,
@@ -57,6 +61,7 @@ export function BeadDetailView({
   formErrors,
 }: BeadDetailViewProps) {
   const { t } = useTranslation();
+  const usageListId = useId();
   const archived = bead.archivedAt != null;
   const lineage = [beadLineage(bead), bead.manufacturerCode].filter(Boolean).join(" · ");
 
@@ -104,20 +109,65 @@ export function BeadDetailView({
                   {t("catalog.actions.delete")}
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("catalog.actions.deleteConfirm", { name: bead.name })}</AlertDialogTitle>
-                  <AlertDialogDescription>{t("catalog.actions.deleteDescription")}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
-                  <Form method="post">
-                    <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive">
-                      {t("catalog.actions.delete")}
-                    </AlertDialogAction>
-                  </Form>
-                </AlertDialogFooter>
-              </AlertDialogContent>
+              {usage && usage.count > 0 ? (
+                // A design uses the bead, so the server refuses delete (in_use, 409): offer Archive instead.
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{t("catalog.actions.inUseTitle")}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {t(archived ? "catalog.actions.inUseArchivedDescription" : "catalog.actions.inUseDescription", {
+                        name: bead.name,
+                        count: usage.count,
+                      })}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <div className="flex flex-col gap-1.5">
+                    <p id={usageListId} className="text-xs font-medium text-muted-foreground">
+                      {t("catalog.actions.inUseDesigns")}
+                    </p>
+                    <ul aria-labelledby={usageListId} className="flex flex-col divide-y rounded-lg border text-sm">
+                      {usage.names.map((name, i) => (
+                        <li key={i} className="flex min-w-0 items-center gap-2 px-3 py-2">
+                          <Grid3x3Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{name}</span>
+                        </li>
+                      ))}
+                      {usage.count > usage.names.length && (
+                        <li className="px-3 py-1.5 text-muted-foreground">
+                          {t("catalog.actions.inUseMore", { count: usage.count - usage.names.length })}
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                    {!archived && (
+                      // `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel.
+                      <Form method="post" className="contents">
+                        <AlertDialogAction type="submit" name="intent" value="archive" className="tap-target">
+                          <ArchiveIcon data-icon="inline-start" />
+                          {t("catalog.actions.archive")}
+                        </AlertDialogAction>
+                      </Form>
+                    )}
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              ) : (
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{t("catalog.actions.deleteConfirm", { name: bead.name })}</AlertDialogTitle>
+                    <AlertDialogDescription>{t("catalog.actions.deleteDescription")}</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                    <Form method="post" className="contents">
+                      <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive" className="tap-target">
+                        {t("catalog.actions.delete")}
+                      </AlertDialogAction>
+                    </Form>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              )}
             </AlertDialog>
           </div>
         </div>

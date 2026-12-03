@@ -7,8 +7,9 @@ import { importFromUrl, ImportError, type ImportedProduct } from "~/server/impor
 import { inventory, InventoryError, type Inventory } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog-new";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "New bead · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "newBead") }];
 
 async function buildPreview(inv: Inventory, url: string, product: ImportedProduct): Promise<ImportPreview> {
   const { draft, existingBead, matchingItem } = await inv.beads.previewImport(product);
