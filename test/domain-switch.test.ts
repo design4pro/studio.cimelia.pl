@@ -13,7 +13,10 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import { designCreateSchema } from "~/lib/schemas";
 import { callAuth } from "~/server/auth-call";
+import { createDb } from "~/server/db/client";
+import { inventory } from "~/server/inventory";
 import { getHostConfig } from "~/server/hosts";
 import { sessionContext } from "~/server/session";
 import { loader as settingsLoader } from "~/routes/settings";
@@ -24,12 +27,14 @@ vi.mock("virtual:react-router/server-build", async () => {
   const login = await import("~/routes/login");
   const logout = await import("~/routes/logout");
   const settings = await import("~/routes/settings");
+  const designSave = await import("~/routes/design-save");
   const routes = {
     root: { id: "root", path: "", module: { middleware: root.middleware, loader: root.loader } },
     "routes/login": { id: "routes/login", parentId: "root", path: "login", module: { loader: login.loader, action: login.action } },
     "routes/logout": { id: "routes/logout", parentId: "root", path: "logout", module: { loader: logout.loader, action: logout.action } },
     "routes/app-layout": { id: "routes/app-layout", parentId: "root", module: { middleware: layout.middleware } },
     "routes/settings": { id: "routes/settings", parentId: "routes/app-layout", path: "settings", module: { loader: settings.loader, action: settings.action } },
+    "routes/design-save": { id: "routes/design-save", parentId: "routes/app-layout", path: "designs/:id/save", module: { loader: designSave.loader, action: designSave.action } },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
@@ -260,25 +265,105 @@ describe("AC7 callAuth on the extra trusted origin while baseURL is the canonica
   });
 });
 
-/** Signs a new user up on the canonical host and returns their session cookie header. */
-async function signedInCookie() {
+/** Signs a new user up on the canonical host and returns their id and session cookie header. */
+async function signedIn() {
   const email = `domain-switch+${crypto.randomUUID()}@example.test`;
-  const res = await callAuth(new Request(`${CANONICAL}/signup`), "/sign-up/email", {
+  const res = await callAuth<{ user: { id: string } }>(new Request(`${CANONICAL}/signup`), "/sign-up/email", {
     body: { name: "Signed in", email, password: `pw-${crypto.randomUUID()}` },
   });
   expect(res.ok).toBe(true);
   if (!res.ok) throw new Error("sign-up failed");
-  return res.headers
+  const cookie = res.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
+  return { userId: res.data.user.id, cookie };
 }
 
 describe("security audit: login never redirects off the origin", () => {
   it("signed in, GET /login?next=/%5Cevil.example → Location: /", async () => {
-    const cookie = await signedInCookie();
+    const { cookie } = await signedIn();
     const res = await callWorker(new Request(`${CANONICAL}/login?next=/%5Cevil.example`, { headers: { cookie } }));
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/");
+  });
+});
+
+/** A POST with a sized body: a Request built in JS has no Content-Length, and the entry refuses that (411). */
+function sizedPost(url: string, headers: Record<string, string>, body: string, contentType: string, method = "POST") {
+  const length = String(new TextEncoder().encode(body).byteLength);
+  return new Request(url, { method, headers: { ...headers, "content-type": contentType, "content-length": length }, body });
+}
+const FORM = "application/x-www-form-urlencoded";
+const JSON_TYPE = "application/json";
+
+describe("security audit: writes from another origin are refused (403) outside /mcp and /api/auth", () => {
+  const SAME_SITE = "https://www.cimelia.pl";
+
+  it("POST /logout with Origin: https://www.cimelia.pl → 403", async () => {
+    const res = await callWorker(new Request(`${CANONICAL}/logout`, { method: "POST", headers: { origin: SAME_SITE } }));
+    expect(res.status).toBe(403);
+  });
+
+  it("PUT, PATCH and DELETE from another origin → 403 too; POST /preferences → 403", async () => {
+    for (const method of ["PUT", "PATCH", "DELETE"]) {
+      const res = await callWorker(new Request(`${CANONICAL}/logout`, { method, headers: { origin: SAME_SITE } }));
+      expect(res.status, method).toBe(403);
+    }
+    const prefs = await callWorker(
+      sizedPost(`${CANONICAL}/preferences`, { origin: SAME_SITE }, "theme=dark", FORM),
+    );
+    expect(prefs.status).toBe(403);
+  });
+
+  it("POST /logout from its own origin → 302; with no Origin header → 302", async () => {
+    const own = await callWorker(new Request(`${CANONICAL}/logout`, { method: "POST", headers: { origin: CANONICAL } }));
+    expect(own.status).toBe(302);
+    const none = await callWorker(new Request(`${CANONICAL}/logout`, { method: "POST" }));
+    expect(none.status).toBe(302);
+  });
+
+  it("a GET from another origin is not refused", async () => {
+    const res = await callWorker(new Request(`${CANONICAL}/login`, { headers: { origin: SAME_SITE } }));
+    expect(res.status).toBe(200);
+  });
+
+  it("/mcp and /api/auth are left to their own checks (not this 403)", async () => {
+    const mcp = await callWorker(
+      sizedPost(`${CANONICAL}/mcp`, { origin: "https://inspector.example.test" }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }), JSON_TYPE),
+    );
+    expect(mcp.status).toBe(401);
+    const auth = await callWorker(
+      sizedPost(`${CANONICAL}/api/auth/sign-in/email`, { origin: EXTRA }, JSON.stringify({ email: "nobody@example.test", password: "not-a-real-password" }), JSON_TYPE),
+    );
+    expect(auth.status).not.toBe(403);
+  });
+
+  it("a same-origin form action (POST /settings) still works", async () => {
+    const { cookie } = await signedIn();
+    const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=noop", FORM));
+    expect(res.status).toBe(200);
+  });
+
+  it("a same-origin POST /designs/:id/save still saves (200 with a new revision)", async () => {
+    const { userId, cookie } = await signedIn();
+    const inv = inventory(createDb(env.DB), userId);
+    const d = await inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }));
+    const body = { revision: d.revision, cols: 4, rows: 3, grid: "00..........", mask: null, palette: [{ kind: "custom", symbol: "A", hex: "#ff0000", label: "red" }] };
+    const res = await callWorker(sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: CANONICAL, cookie }, JSON.stringify(body), JSON_TYPE));
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { revision: string };
+    expect(json.revision).not.toBe(d.revision);
+    expect((await inv.designs.get(d.id))?.grid).toBe("00..........");
+  });
+
+  it("the same save from another origin → 403 and nothing changes", async () => {
+    const { userId, cookie } = await signedIn();
+    const inv = inventory(createDb(env.DB), userId);
+    const d = await inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }));
+    const body = { revision: d.revision, cols: 4, rows: 3, grid: "00..........", mask: null, palette: [] };
+    const res = await callWorker(sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: SAME_SITE, cookie }, JSON.stringify(body), JSON_TYPE));
+    expect(res.status).toBe(403);
+    expect(await inv.designs.get(d.id)).toMatchObject({ grid: "............", revision: d.revision });
   });
 });
