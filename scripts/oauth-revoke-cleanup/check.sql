@@ -6,9 +6,12 @@
 -- Copy the statement under each "check N of 5" label (from SELECT to its semicolon) into the quotes.
 -- Each statement stands on its own: none depends on an earlier one, so any order works.
 -- The statements hold no double quotes, $ or backticks, so they paste safely between double quotes.
+-- Each output must show the result rows (check 4: the pairs table, even when empty). If the output shows
+-- only totals and no rows, stop and report.
 --
 -- Do NOT use --file with --remote. In wrangler 4.170.0 `--remote --file` goes through D1's import API:
--- it prints only totals, never the SELECT rows, and the database cannot serve queries while it runs.
+-- it starts at once with no question when there is no terminal or --json is given, the database cannot
+-- serve queries while it runs, and it prints only totals, never the SELECT rows.
 -- `--local --file` does print rows, so a local rehearsal hides this.
 --
 -- Run before the deploy and again after it. Keep both reconnected-pairs lists (check 4) and merge them.
