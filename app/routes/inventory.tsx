@@ -20,8 +20,9 @@ import { inventory } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/inventory";
 import { PackageIcon } from "lucide-react";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Inventory · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "inventory") }];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const user = requireUser(context);

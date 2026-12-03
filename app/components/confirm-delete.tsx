@@ -29,10 +29,11 @@ export function ConfirmDelete({ id, label, description }: { id: string; label: s
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
-          <Form method="post">
+          <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+          {/* `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel. */}
+          <Form method="post" className="contents">
             <input type="hidden" name="id" value={id} />
-            <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive">
+            <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive" className="tap-target">
               {label}
             </AlertDialogAction>
           </Form>

@@ -1,36 +1,43 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AdjustStockInput, ItemFilter, ItemInput, ItemUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { category, item, location, stockMovement, type Item } from "../db/schema";
+import { ownsImage } from "../images";
+import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
+import { escapeLike, isUniqueViolation } from "./sql";
+import { restockReport, type RestockReport } from "./restock";
 
 export class InventoryError extends Error {
   constructor(
-    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock",
+    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock" | "already_linked" | "in_use" | "conflict" | "limit",
     message: string,
+    /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
+    public field?: string,
   ) {
     super(message);
   }
-}
-
-function escapeLike(value: string) {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 export function itemService(db: Db, userId: string) {
   const own = eq(item.userId, userId);
   const active = isNull(item.archivedAt);
 
-  async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId">) {
+  async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId" | "imageKey" | "beadId">) {
+    if (input.imageKey && !ownsImage(userId, input.imageKey)) throw new InventoryError("invalid", "Image not found", "imageKey");
+    if (input.beadId) {
+      const [b] = await db.select({ id: bead.id }).from(bead)
+        .where(and(eq(bead.userId, userId), eq(bead.id, input.beadId)));
+      if (!b) throw new InventoryError("invalid", "Catalog bead not found", "beadId");
+    }
     if (input.categoryId) {
       const [c] = await db.select({ id: category.id }).from(category)
         .where(and(eq(category.userId, userId), eq(category.id, input.categoryId)));
-      if (!c) throw new InventoryError("invalid", "Category not found");
+      if (!c) throw new InventoryError("invalid", "Category not found", "categoryId");
     }
     if (input.locationId) {
       const [l] = await db.select({ id: location.id }).from(location)
         .where(and(eq(location.userId, userId), eq(location.id, input.locationId)));
-      if (!l) throw new InventoryError("invalid", "Location not found");
+      if (!l) throw new InventoryError("invalid", "Location not found", "locationId");
     }
   }
 
@@ -46,8 +53,45 @@ export function itemService(db: Db, userId: string) {
     return row ?? null;
   }
 
+  /**
+   * The user's catalog bead with the same brand + code (compared like findByCode), if it has no
+   * stock item yet. New items link to it automatically.
+   */
+  async function unlinkedBeadFor(manufacturerCode: string | null | undefined, brand: string | null | undefined) {
+    if (!manufacturerCode) return null;
+    const conds = [eq(bead.userId, userId), eq(sql`lower(${bead.manufacturerCode})`, manufacturerCode.toLowerCase())];
+    if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
+    const [row] = await db
+      .select({ id: bead.id })
+      .from(bead)
+      .leftJoin(item, and(eq(item.userId, userId), eq(item.beadId, bead.id)))
+      .where(and(...conds, isNull(item.id)))
+      .limit(1);
+    return row?.id ?? null;
+  }
+
+  /** Active items at or below their alert level. */
+  const lowStock = and(active, isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))!;
+
+  /** Items joined with their category and location names. Callers add where, order and paging. */
+  function selectWithNames() {
+    return db
+      .select({
+        item,
+        categoryName: category.name,
+        locationName: location.name,
+      })
+      .from(item)
+      .leftJoin(category, eq(category.id, item.categoryId))
+      .leftJoin(location, eq(location.id, item.locationId));
+  }
+
+  function withNames(r: { item: Item; categoryName: string | null; locationName: string | null }): ItemWithNames {
+    return { ...r.item, categoryName: r.categoryName, locationName: r.locationName };
+  }
+
   async function search(filter: ItemFilter) {
-    const conds: SQL[] = [own, filter.lowStock ? and(active, isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))! : active];
+    const conds: SQL[] = [own, filter.lowStock ? lowStock : active];
     if (filter.q) {
       const q = `%${escapeLike(filter.q)}%`;
       conds.push(
@@ -79,15 +123,7 @@ export function itemService(db: Db, userId: string) {
 
     const where = and(...conds);
     const [rows, [{ total }]] = await Promise.all([
-      db
-        .select({
-          item,
-          categoryName: category.name,
-          locationName: location.name,
-        })
-        .from(item)
-        .leftJoin(category, eq(category.id, item.categoryId))
-        .leftJoin(location, eq(location.id, item.locationId))
+      selectWithNames()
         .where(where)
         .orderBy(...order)
         .limit(filter.limit)
@@ -96,8 +132,16 @@ export function itemService(db: Db, userId: string) {
     ]);
     return {
       total,
-      items: rows.map((r) => ({ ...r.item, categoryName: r.categoryName, locationName: r.locationName })),
+      items: rows.map(withNames),
     };
+  }
+
+  /** Every low-stock item (no limit, so totals are complete) with to-buy, packs, cost, per-currency totals and skipped count. */
+  async function lowStockReport(): Promise<RestockReport<ItemWithNames>> {
+    const rows = await selectWithNames()
+      .where(and(own, lowStock))
+      .orderBy(asc(item.quantity), asc(item.name));
+    return restockReport(rows.map(withNames));
   }
 
   async function create(input: ItemInput, opts: { reason?: "purchase" | "adjustment" } = {}) {
@@ -107,7 +151,20 @@ export function itemService(db: Db, userId: string) {
     }
     const quantity = input.quantity ?? 0;
     const id = crypto.randomUUID();
-    const values = { ...input, id, userId, quantity, tags: input.tags ?? [] };
+    const beadId = input.beadId !== undefined ? input.beadId : await unlinkedBeadFor(input.manufacturerCode, input.brand);
+    const values = { ...input, id, userId, quantity, beadId, tags: input.tags ?? [] };
+    try {
+      return await insertNew(id, values, quantity, opts.reason ?? "purchase");
+    } catch (e) {
+      // item_user_bead_uq: the bead got (or already had) another stock item.
+      if (isUniqueViolation(e, "item.bead_id")) {
+        throw new InventoryError("already_linked", "This bead is already linked to another item", "beadId");
+      }
+      throw e;
+    }
+  }
+
+  async function insertNew(id: string, values: typeof item.$inferInsert, quantity: number, reason: "purchase" | "adjustment") {
     const insertItem = db.insert(item).values(values).returning();
     if (quantity > 0) {
       const [[row]] = await db.batch([
@@ -117,7 +174,7 @@ export function itemService(db: Db, userId: string) {
           itemId: id,
           delta: quantity,
           quantityAfter: quantity,
-          reason: opts.reason ?? "purchase",
+          reason,
           note: null,
         }),
       ]);
@@ -130,15 +187,18 @@ export function itemService(db: Db, userId: string) {
   async function update(id: string, input: ItemUpdate) {
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    await assertRefs(input);
-    const { quantity, ...rest } = input; // quantity changes only through adjustStock
+    // quantity changes only through adjustStock; the bead link only through beads.linkItem.
+    const { quantity, beadId: _beadId, ...rest } = input;
+    await assertRefs(rest);
     const code = rest.manufacturerCode !== undefined ? rest.manufacturerCode : current.manufacturerCode;
     const brand = rest.brand !== undefined ? rest.brand : current.brand;
     if (code) {
       const clash = await findByCode(code, brand);
       if (clash && clash.id !== id) throw new InventoryError("duplicate", `An item with code ${code} already exists`);
     }
-    const [row] = await db.update(item).set(rest).where(and(own, eq(item.id, id))).returning();
+    // Nothing left to write (e.g. only beadId or quantity was sent): skip the UPDATE, Drizzle refuses an empty SET.
+    const hasValues = Object.values(rest).some((v) => v !== undefined);
+    const [row] = hasValues ? await db.update(item).set(rest).where(and(own, eq(item.id, id))).returning() : [current];
     if (quantity != null && quantity !== current.quantity) {
       return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
     }
@@ -226,7 +286,7 @@ export function itemService(db: Db, userId: string) {
     };
   }
 
-  return { get, findByCode, search, create, update, adjustStock, setArchived, movements, summary };
+  return { get, findByCode, search, lowStockReport, create, update, adjustStock, setArchived, movements, summary };
 }
 
 export type ItemWithNames = Item & { categoryName: string | null; locationName: string | null };

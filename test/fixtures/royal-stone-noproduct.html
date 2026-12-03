@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--
+  Test fixture modelled on royal-stone.pl's "noproduct" page (not a saved copy).
+  royal-stone answers a missing or removed product with a redirect to this page and HTTP 200.
+  It has no product JSON-LD, the title and og:title are the shop's name, and the body
+  says the product was not found. Used by test/import-guard.test.ts ("no_product page").
+-->
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>Royal-Stone</title>
+  <meta property="og:site_name" content="royal-stone.pl">
+  <meta property="og:title" content="Royal-Stone">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://royal-stone.pl/pl/noproduct.html">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Royal-Stone","url":"https://royal-stone.pl/"}</script>
+</head>
+<body>
+  <div id="content">
+    <h1 class="big_label">Nie znaleziono produktu</h1>
+    <p>Produkt, którego szukasz, nie istnieje lub został wycofany z oferty.</p>
+    <a href="/pl/">Wróć do strony głównej</a>
+  </div>
+</body>
+</html>

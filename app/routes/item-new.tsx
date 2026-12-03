@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { toast } from "sonner";
-import { ItemForm } from "~/components/item-form";
+import { ItemForm, refErrors } from "~/components/item-form";
 import { PageHeader } from "~/components/page-header";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -14,14 +14,15 @@ import { Spinner } from "~/components/ui/spinner";
 import { formObject } from "~/lib/format";
 import { itemInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
-import { ImageError, storeRemoteImage } from "~/server/images";
+import { deleteImage, ImageError, storeRemoteImage } from "~/server/images";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError } from "~/server/inventory";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item-new";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "New item · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "newItem") }];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const user = requireUser(context);
@@ -75,23 +76,35 @@ export async function action({ request, context }: Route.ActionArgs) {
     return data<ActionResult>({ intent: "create", values, errors: parsed.error.flatten().fieldErrors }, { status: 400 });
   }
   let imageKey = parsed.data.imageKey ?? null;
+  // Set only when this request copied the photo into R2; it is removed again if the item isn't created.
+  let storedKey: string | null = null;
   if (!imageKey && values.importImageUrl) {
     try {
-      imageKey = await storeRemoteImage(user.id, values.importImageUrl);
+      imageKey = storedKey = await storeRemoteImage(user.id, values.importImageUrl);
     } catch (e) {
       if (!(e instanceof ImageError)) throw e;
     }
   }
+  let itemId: string;
   try {
-    const item = await inv.items.create({ ...parsed.data, imageKey });
-    throw redirect(`/items/${item.id}?created=1`);
+    itemId = (await inv.items.create({ ...parsed.data, imageKey })).id;
   } catch (e) {
+    if (storedKey) await deleteImage(user.id, storedKey);
     if (e instanceof InventoryError && e.code === "duplicate") {
       const existing = parsed.data.manufacturerCode ? await inv.items.findByCode(parsed.data.manufacturerCode, parsed.data.brand) : null;
       return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: 409 });
     }
+    if (e instanceof InventoryError && e.code === "invalid") {
+      // Drop a rejected photo key so the next submit can save the item without it.
+      const { imageKey: _rejected, ...rest } = values;
+      return data<ActionResult>(
+        { intent: "create", values: e.field === "imageKey" ? rest : values, errors: refErrors(e.field) },
+        { status: 400 },
+      );
+    }
     throw e;
   }
+  throw redirect(`/items/${itemId}?created=1`);
 }
 
 export default function NewItem({ loaderData, actionData }: Route.ComponentProps) {

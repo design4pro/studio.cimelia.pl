@@ -8,13 +8,14 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
-import { formatDate } from "~/lib/format";
+import { useFormatDate } from "~/hooks/use-format-date";
 import { MCP_PATH } from "~/server/auth-options";
 import { callAuth } from "~/server/auth-call";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/settings";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Settings · Cimelia" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "settings") }];
 
 type Consent = { id: string; clientId: string; scopes: string[] | string; createdAt: string };
 
@@ -70,7 +71,8 @@ function CopyField({ id, value }: { id: string; value: string }) {
 }
 
 export default function Settings({ loaderData }: Route.ComponentProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const formatDate = useFormatDate();
   const { user, mcpUrl, apps } = loaderData;
   return (
     <>
@@ -123,7 +125,7 @@ export default function Settings({ loaderData }: Route.ComponentProps) {
                 <div className="flex flex-col">
                   <span className="font-medium">{app.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {t("settings.grantedOn", { date: formatDate(app.createdAt, i18n.language, false) })} · {app.scopes.join(", ")}
+                    {t("settings.grantedOn", { date: formatDate(app.createdAt, false) })} · {app.scopes.join(", ")}
                   </span>
                 </div>
                 <Form method="post" className="ml-auto">

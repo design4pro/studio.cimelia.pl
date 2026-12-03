@@ -1,6 +1,7 @@
 import { createRequestHandler } from "react-router";
 import { getAuth } from "~/server/auth";
 import { MCP_PATH } from "~/server/auth-options";
+import { checkBodySize } from "~/server/body-limit";
 import { handleMcp } from "~/server/mcp/handler";
 
 const requestHandler = createRequestHandler(
@@ -31,6 +32,10 @@ export default {
     if ((isMcp || isWellKnown) && request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
+    // Refuse an oversize or unsized body before any handler can buffer it (formData(), json()).
+    const refused = checkBodySize(request, pathname);
+    if (refused) return isMcp || isWellKnown ? withCors(refused) : refused;
+
     if (isMcp) return withCors(await handleMcp(request));
     if (isWellKnown) return withCors(await getAuth().handler(request));
     if (pathname.startsWith("/api/auth/")) return getAuth().handler(request);

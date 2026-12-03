@@ -1,0 +1,18 @@
+/**
+ * True for a SQLite UNIQUE constraint failure, also when Drizzle wraps the D1 error in `cause`.
+ * With `column` (e.g. "item.bead_id"), only a failure that names that column.
+ */
+export function isUniqueViolation(e: unknown, column?: string) {
+  let cur: unknown = e;
+  for (let depth = 0; cur instanceof Error && depth < 5; depth++) {
+    const m = /UNIQUE constraint failed:?([^\n]*)/i.exec(cur.message);
+    if (m && (!column || m[1].includes(column))) return true;
+    cur = cur.cause;
+  }
+  return false;
+}
+
+/** Escapes `\`, `%` and `_` for a LIKE pattern used with `escape '\'`, so user text is matched literally. */
+export function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}

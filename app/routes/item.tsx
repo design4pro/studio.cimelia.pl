@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { data, Form, useFetcher, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AdjustStockDialog } from "~/components/adjust-stock-dialog";
-import { ItemForm } from "~/components/item-form";
+import { CatalogBeadChip } from "~/components/catalog/catalog-bead-chip";
+import { ItemForm, refErrors } from "~/components/item-form";
 import { ItemThumb } from "~/components/item-thumb";
 import { StockBadge } from "~/components/stock-badge";
 import {
@@ -25,8 +26,11 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { MOVEMENT_REASONS } from "~/lib/domain";
-import { formatDate, formatNumber, formObject, formatPrice } from "~/lib/format";
+import { useFormatDate } from "~/hooks/use-format-date";
+import { formatNumber, formObject, formatPrice } from "~/lib/format";
+import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
+import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -40,17 +44,26 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const inv = inventory(getDb(), user.id);
   const item = await inv.items.get(params.id);
   if (!item) throw data(null, { status: 404 });
-  const [history, categories, locations] = await Promise.all([
+  const [history, categories, locations, linkedBead] = await Promise.all([
     inv.items.movements(item.id, 100),
     inv.categories.list(),
     inv.locations.list(),
+    item.beadId ? inv.beads.get(item.beadId) : null,
   ]);
-  return { item, history, categories, locations };
+  const bead = linkedBead
+    ? { id: linkedBead.id, name: linkedBead.name, colorHex: linkedBead.colorHex, imageKey: linkedBead.imageKey, manufacturerCode: linkedBead.manufacturerCode }
+    : null;
+  return { item, history, categories, locations, bead };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const user = requireUser(context);
   const inv = inventory(getDb(), user.id);
+  // Backstop: workers/app.ts already answers 413 before React Router runs (~/server/body-limit).
+  // If a request reaches the action anyway, refuse before buffering (400, pinned by test/images.test.ts).
+  if (Number(request.headers.get("content-length")) > IMAGE_BODY_LIMIT) {
+    return data({ error: "invalid" }, { status: 400 });
+  }
   const form = await request.formData();
   const intent = form.get("intent");
   try {
@@ -71,7 +84,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         const values = formObject(form);
         const parsed = itemUpdateSchema.safeParse(values);
         if (!parsed.success) return data({ errors: parsed.error.flatten().fieldErrors, values }, { status: 400 });
-        await inv.items.update(params.id, parsed.data);
+        try {
+          await inv.items.update(params.id, parsed.data);
+        } catch (e) {
+          if (e instanceof InventoryError && e.code === "invalid") {
+            // Drop a rejected photo key so the form doesn't send it again.
+            const { imageKey: _rejected, ...rest } = values;
+            return data({ errors: refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
+          }
+          throw e;
+        }
         return { ok: true, toast: "saved" };
       }
       case "archive":
@@ -83,16 +105,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         if (!(file instanceof File) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return data({ error: "invalid" }, { status: 400 });
         const existing = await inv.items.get(params.id);
         if (!existing) throw new InventoryError("not_found", "Item not found");
-        const key = await storeImage(user.id, await file.arrayBuffer(), file.type);
+        const key = await storeImage(user.id, await file.arrayBuffer());
         await inv.items.update(params.id, { imageKey: key });
-        await deleteImage(existing.imageKey);
+        await deleteImage(user.id, existing.imageKey);
         return { ok: true, toast: "saved" };
       }
       case "removeImage": {
         const existing = await inv.items.get(params.id);
         if (!existing) throw new InventoryError("not_found", "Item not found");
         await inv.items.update(params.id, { imageKey: null });
-        await deleteImage(existing.imageKey);
+        await deleteImage(user.id, existing.imageKey);
         return { ok: true, toast: "saved" };
       }
       default:
@@ -108,7 +130,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 export default function ItemPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t, i18n } = useTranslation();
-  const { item, history, categories, locations } = loaderData;
+  const { item, history, categories, locations, bead } = loaderData;
+  const formatDate = useFormatDate();
   const [params, setParams] = useSearchParams();
   const imageFetcher = useFetcher();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -128,6 +151,11 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
     if (actionData && "error" in actionData && actionData.error)
       toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
   }, [actionData, t]);
+  // Photo upload and removal go through imageFetcher, whose result actionData never sees.
+  const imageResult = imageFetcher.data as { error?: string } | undefined;
+  useEffect(() => {
+    if (imageResult?.error) toast.error(t(`item.errors.${imageResult.error}` as "item.errors.invalid"));
+  }, [imageResult, t]);
 
   const facts = [
     [t("item.fields.manufacturerCode"), item.manufacturerCode],
@@ -157,7 +185,18 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
               name="image"
               accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               className="hidden"
-              onChange={(e) => e.currentTarget.files?.length && imageFetcher.submit(e.currentTarget.form)}
+              onChange={(e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                if (!file) return;
+                // The Worker refuses an oversize body outright, so stop it here with a message instead.
+                if (isImageTooLarge(file)) {
+                  toast.error(t("item.errors.imageTooLarge", { mb: MAX_IMAGE_MB }));
+                  input.value = "";
+                  return;
+                }
+                imageFetcher.submit(input.form);
+              }}
             />
             <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => fileRef.current?.click()}>
               <ImageUpIcon data-icon="inline-start" />
@@ -183,6 +222,7 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
               <div className="flex flex-wrap items-center gap-2">
                 <StockBadge quantity={item.quantity} minQuantity={item.minQuantity} unit={item.unit} />
                 {item.archivedAt && <Badge variant="outline">{t("item.archived")}</Badge>}
+                {bead && <CatalogBeadChip bead={bead} />}
                 {item.tags.map((tag) => (
                   <Badge key={tag} variant="outline">
                     {tag}
@@ -226,9 +266,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
                       <AlertDialogDescription>{t("item.archiveConfirmDescription")}</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
-                      <Form method="post">
-                        <AlertDialogAction type="submit" name="intent" value="archive">
+                      <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                      {/* `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel. */}
+                      <Form method="post" className="contents">
+                        <AlertDialogAction type="submit" name="intent" value="archive" className="tap-target">
                           {t("item.archive")}
                         </AlertDialogAction>
                       </Form>
@@ -289,7 +330,7 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
                         {formatNumber(m.quantityAfter, locale)} {unitLabel}
                       </TableCell>
                       <TableCell className="max-w-64 truncate text-muted-foreground">{m.note}</TableCell>
-                      <TableCell className="text-right text-muted-foreground">{formatDate(m.occurredAt, locale)}</TableCell>
+                      <TableCell className="text-right text-muted-foreground">{formatDate(m.occurredAt)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

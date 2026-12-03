@@ -8,8 +8,9 @@ import { oauthQuery } from "~/server/auth-actions";
 import { callAuth, redirectTarget } from "~/server/auth-call";
 import { sessionContext } from "~/server/session";
 import type { Route } from "./+types/oauth-consent";
+import { pageTitle } from "~/lib/page-title";
 
-export const meta: Route.MetaFunction = () => [{ title: "Allow access · Cimelia Inventory" }];
+export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "oauthConsent") }];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const url = new URL(request.url);

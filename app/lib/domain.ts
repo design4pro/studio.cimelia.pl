@@ -23,11 +23,33 @@ export const COLOR_FAMILIES = [
 ] as const;
 export type ColorFamily = (typeof COLOR_FAMILIES)[number];
 
+/** Units a catalog bead's package size can be in. */
+export const BEAD_UNITS = ["g", "pcs"] as const;
+export type BeadUnit = (typeof BEAD_UNITS)[number];
+
+/** Where a catalog bead's colour came from. */
+export const COLOR_SOURCES = ["photo", "manual"] as const;
+export type ColorSource = (typeof COLOR_SOURCES)[number];
+
 export const MOVEMENT_REASONS = ["purchase", "used", "adjustment", "gift"] as const;
 export type MovementReason = (typeof MOVEMENT_REASONS)[number];
 
 export const CURRENCIES = ["PLN", "EUR", "USD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
+
+/** Every stitch, for labels. Phase 2 designs accept only DESIGN_STITCHES. */
+export const STITCHES = ["loom", "peyote", "brick", "stringing"] as const;
+export type Stitch = (typeof STITCHES)[number];
+export const DESIGN_STITCHES = ["loom", "stringing"] as const;
+export type DesignStitch = (typeof DESIGN_STITCHES)[number];
+
+/** Bead shapes a design grid can use: cylinder = Delica-type beads. */
+export const BEAD_SHAPES_FOR_DESIGN = ["round", "cylinder"] as const;
+export type BeadShapeForDesign = (typeof BEAD_SHAPES_FOR_DESIGN)[number];
+
+/** Stringing cords. */
+export const CORDS = ["wire", "elastic"] as const;
+export type Cord = (typeof CORDS)[number];
 
 export const LOCALES = ["en", "pl"] as const;
 export type Locale = (typeof LOCALES)[number];

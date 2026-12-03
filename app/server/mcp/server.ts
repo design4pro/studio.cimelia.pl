@@ -7,6 +7,7 @@ import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
+import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
 
 // MCP-facing schemas: plain types with descriptions (no form preprocessing),
 // validated again with the shared app schemas before reaching the service.
@@ -71,12 +72,14 @@ async function guard<T>(fn: () => Promise<T>) {
 export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
   const inv = inventory(db, userId);
   const server = new McpServer(
-    { name: "cimelia-inventory", version: "1.0.0" },
+    { name: "cimelia-studio", version: "1.0.0" },
     {
       instructions:
         "Inventory of jewelry-making supplies (Toho/Miyuki seed beads, threads, cords, findings, tools) for the signed-in user. " +
         "Quantities are in each item's `unit` (usually grams for beads). Use search_items before creating to avoid duplicates; " +
-        "use adjust_stock (never update_item) to change quantities so history is kept. import_from_url reads shop product pages such as royal-stone.pl.",
+        "use adjust_stock (never update_item) to change quantities so history is kept. import_from_url reads shop product pages such as royal-stone.pl. " +
+        "The bead catalog (beads the user uses or wants, with colour and size geometry) is separate from stock: use search_catalog before import_to_catalog. " +
+        "create_item links the new item to the catalog bead with the same brand + code automatically.",
     },
   );
 
@@ -229,6 +232,36 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       }),
   );
 
+  const catalog = catalogTools(inv, baseUrl);
+
+  server.registerTool(
+    "search_catalog",
+    {
+      title: "Search bead catalog",
+      description:
+        "Find beads in the user's catalog (beads they use or want, separate from stock) by text and filters. " +
+        "Each bead has its colour (colorHex), approximate geometry (diameter D, length along the hole H, hole, beads per gram; " +
+        "source 'default' = typical value for the brand, line and size, 'custom' = the user's own value) and its linked stock item, if any.",
+      inputSchema: z.object(searchCatalogArgs),
+      annotations: { readOnlyHint: true },
+    },
+    (args) => guard(() => catalog.searchCatalog(args)),
+  );
+
+  server.registerTool(
+    "import_to_catalog",
+    {
+      title: "Import bead to catalog",
+      description:
+        "Read a shop product page (e.g. royal-stone.pl) as a catalog bead. With save=false (default) returns the parsed product, " +
+        "the existing catalog bead with the same brand + code (if any) and a stock item that would be linked. With save=true saves the bead " +
+        "(photo copied; an existing bead with the same brand + code is returned unchanged) and links an unlinked stock item with the same code. " +
+        "The colour is not set by this tool: it is sampled from the photo in the app.",
+      inputSchema: z.object(importToCatalogArgs),
+    },
+    (args) => guard(() => catalog.importToCatalog(args)),
+  );
+
   server.registerTool(
     "list_categories",
     {
@@ -275,18 +308,26 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     "low_stock_report",
     {
       title: "Low stock report",
-      description: "Items at or below their alert level, with how much to buy to get back above it. Useful as a shopping list.",
+      description:
+        "Items at or below their alert level, with how much to buy to get back above it (up to twice the alert level). Useful as a shopping list. " +
+        "Per item: toBuy is in the item's unit; packs is the number of packages to buy, null without a usable package size; " +
+        "restockCost is packs x package price (amount in whole currency units, with its currency), null if it cannot be costed (price or package size missing, or the values are unusable). " +
+        "totals has one entry per currency (never added together); skippedCount is the number of items without a restockCost.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
     () =>
       guard(async () => {
-        const { items } = await inv.items.search({ lowStock: true, sort: "quantity", limit: 200, offset: 0 });
+        const { items, totals, skippedCount } = await inv.items.lowStockReport();
         return {
-          items: items.map((i) => ({
+          items: items.map(({ toBuy, packs, restockCost, ...i }) => ({
             ...serializeItem(i, baseUrl),
-            toBuy: Math.max(0, (i.minQuantity ?? 0) * 2 - i.quantity),
+            toBuy,
+            packs,
+            restockCost,
           })),
+          totals,
+          skippedCount,
         };
       }),
   );

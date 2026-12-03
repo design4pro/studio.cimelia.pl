@@ -26,7 +26,7 @@ export function LanguageSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={t("nav.language")}>
+        <Button variant="ghost" size="sm" className="tap-target" aria-label={t("nav.language")}>
           <LanguagesIcon data-icon="inline-start" />
           {LANGUAGE_NAMES[i18n.language] ?? i18n.language}
         </Button>
@@ -66,7 +66,7 @@ export function ThemeSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={t("nav.theme")}>
+        <Button variant="ghost" size="icon-sm" className="tap-target" aria-label={t("nav.theme")}>
           <Icon />
         </Button>
       </DropdownMenuTrigger>

@@ -1,10 +1,14 @@
-# Pre-approve build scripts for the packages C3 itself installs that need
-# them: `workerd` downloads the platform binary and `esbuild` downloads/
-# builds native bindings. Without these, pnpm 11+ aborts the install with
-# ERR_PNPM_IGNORED_BUILDS.
+# Build scripts pnpm 11+ may run. Any package with a build script that is not
+# listed here aborts the install with ERR_PNPM_IGNORED_BUILDS.
+# - `workerd` downloads the platform binary and `esbuild` its native binary:
+#   both are needed for dev, build and the vitest pool.
+# - `@prisma/client` and `better-sqlite3` come in only as optional peers of
+#   better-auth and drizzle-orm. The app uses D1 through drizzle, so their
+#   builds (client generation, native addon) are not needed.
+# - `core-js-pure` is not installed today; denied in case it comes back.
 allowBuilds:
-  '@prisma/client': set this to true or false
-  better-sqlite3: set this to true or false
-  core-js-pure: set this to true or false
+  '@prisma/client': false
+  better-sqlite3: false
+  core-js-pure: false
   esbuild: true
   workerd: true

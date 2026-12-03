@@ -1,0 +1,121 @@
+import { GridIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Form, Link, useSearchParams } from "react-router";
+import { PageHeader } from "~/components/page-header";
+import { Button } from "~/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
+import { DesignCard } from "./design-card";
+import type { DesignListItem } from "./types";
+
+export type DesignListViewProps = {
+  designs: DesignListItem[];
+  total: number;
+  /** Current page size; "Show more" raises it by 24 up to 100 (`designFilterSchema.limit`). */
+  limit: number;
+  onDuplicate: (design: DesignListItem) => void;
+  onDelete: (design: DesignListItem) => void;
+};
+
+/** `/designs` (plan §3.12). Pass the loader's `designs.list` result; the route owns the duplicate and delete fetchers. */
+export function DesignListView({ designs, total, limit, onDuplicate, onDelete }: DesignListViewProps) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const libraryEmpty = total === 0 && !q;
+
+  const newButton = (
+    <Button className="tap-target" asChild>
+      <Link to="/designs/new">
+        <PlusIcon data-icon="inline-start" />
+        {t("designs.list.new")}
+      </Link>
+    </Button>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={t("designs.list.title")}
+        description={libraryEmpty ? t("designs.list.description") : t("designs.list.count", { count: total })}
+        actions={!libraryEmpty && newButton}
+      />
+
+      {libraryEmpty ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <GridIcon />
+            </EmptyMedia>
+            <EmptyTitle>{t("designs.list.empty.title")}</EmptyTitle>
+            <EmptyDescription>{t("designs.list.empty.description")}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>{newButton}</EmptyContent>
+        </Empty>
+      ) : (
+        <>
+          <Form method="get" role="search" className="w-full sm:max-w-xs">
+            <InputGroup className="pointer-coarse:h-11">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              {/* The input itself is the tap target: 44 px on touch, centred over the group's 1 px border. */}
+              <InputGroupInput
+                className="pointer-coarse:h-11"
+                type="search"
+                name="q"
+                defaultValue={q}
+                key={q}
+                aria-label={t("designs.list.search")}
+                placeholder={t("designs.list.searchPlaceholder")}
+              />
+            </InputGroup>
+          </Form>
+
+          {designs.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>{t("designs.list.noResults")}</EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button variant="outline" className="tap-target" asChild>
+                  <Link to="/designs" replace>
+                    <XIcon data-icon="inline-start" />
+                    {t("designs.list.clearSearch")}
+                  </Link>
+                </Button>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-4">
+              {designs.map((d) => (
+                <li key={d.id} className="min-w-0">
+                  <DesignCard design={d} onDuplicate={onDuplicate} onDelete={onDelete} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {designs.length < total && (
+            <div className="flex justify-center">
+              <Button
+                variant="outline"
+                className="tap-target"
+                onClick={() =>
+                  setParams(
+                    (p) => {
+                      p.set("limit", String(Math.min(100, limit + 24)));
+                      return p;
+                    },
+                    { preventScrollReset: true },
+                  )
+                }
+              >
+                {t("designs.list.showMore")}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

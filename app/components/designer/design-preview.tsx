@@ -1,0 +1,114 @@
+import { type CSSProperties, useId, useMemo } from "react";
+import { GRID_ALPHABET } from "~/lib/beading/grid";
+import { cn } from "~/lib/utils";
+import type { DesignStitch, Preview } from "./types";
+
+/** Beads per line when a strand is drawn coiled. */
+const STRAND_WRAP = 24;
+
+// Drawing units. Whole numbers keep the path data short: a full 48 × 48 preview stays near 50 KB of markup.
+/** Across the work: one cell's width (loom) or one bead's step along a strand line (stringing). */
+const ACROSS = 20;
+/** Along the work a cell is about 1.35 times its width (D / H for 11/0 beads). */
+const ALONG = 27;
+/** Distance between two strand lines: a bead plus the space between lines. */
+const LINE_PITCH = 43;
+/** Space between a bead and the edge of its cell, on each side. */
+const GAP = 2;
+/** Corner radius. Round beads get round corners; cylinders stay squarer. */
+const RADIUS = { round: 7, cylinder: 2 } as const;
+/** Outline around each bead in `--swatch-edge`, so white beads show on a light tile and black ones on a dark tile. */
+const EDGE = 1.5;
+
+/**
+ * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).
+ * A loom bracelet is drawn lying down: its rows run left to right, so a long, narrow band fills a wide tile.
+ * A strand is drawn as a few lines of beads, like a coiled string.
+ *
+ * Plan §3.13: one `<path>` per colour (at most 62 plus the background), never one element per cell.
+ * Each bead is a small rectangle with a same-colour stroke and round joins. The stroke grows it to its full
+ * size and rounds its corners, so a bead costs only `M x yh w v h h-w z` in the path data.
+ * The outline (like the editor canvas's `--swatch-edge`) is one `<use>` of the same paths, drawn first with a
+ * wider stroke. Its paint comes in through CSS variables, which reach into the `<use>` copy.
+ */
+export function DesignPreview({
+  preview,
+  stitch,
+  round = true,
+  className,
+}: {
+  preview: Preview;
+  stitch: DesignStitch;
+  /** Round beads get round corners; cylinders stay squarer. */
+  round?: boolean;
+  className?: string;
+}) {
+  const r = round ? RADIUS.round : RADIUS.cylinder;
+  const { width, height, paths } = useMemo(() => buildPaths(preview, stitch, r), [preview, stitch, r]);
+  const beadsId = `design-preview-${useId().replace(/[^\w-]/g, "")}`;
+  const edge = { "--bead-fill": "none", "--bead-stroke": "var(--swatch-edge)", "--bead-stroke-width": r * 2 + EDGE * 2 } as CSSProperties;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMid meet"
+      aria-hidden
+      className={cn("block max-h-full max-w-full", className)}
+    >
+      {stitch !== "stringing" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
+      <use href={`#${beadsId}`} style={edge} />
+      <g id={beadsId} strokeLinejoin="round">
+        {paths.map((p) => (
+          <path
+            key={p.index}
+            d={p.d}
+            style={{ fill: `var(--bead-fill, ${p.fill})`, stroke: `var(--bead-stroke, ${p.fill})`, strokeWidth: `var(--bead-stroke-width, ${r * 2})` }}
+          />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+function buildPaths(preview: Preview, stitch: DesignStitch, r: number) {
+  const n = preview.rows * preview.cols;
+  // Each bead is drawn as its box shrunk by GAP + r on every side; the stroke (width 2r) adds r back.
+  const inset = GAP + r;
+  let width: number;
+  let height: number;
+  let beadW: number;
+  let beadH: number;
+  let place: (i: number) => [number, number];
+
+  if (stitch === "stringing") {
+    const wrap = Math.max(1, Math.min(STRAND_WRAP, n));
+    width = wrap * ACROSS;
+    height = Math.max(1, Math.ceil(n / wrap)) * LINE_PITCH - (LINE_PITCH - ALONG);
+    beadW = ACROSS;
+    beadH = ALONG;
+    place = (i) => [(i % wrap) * ACROSS, Math.floor(i / wrap) * LINE_PITCH];
+  } else {
+    // Transposed: preview row → x, preview column → y.
+    width = Math.max(1, preview.rows) * ALONG;
+    height = Math.max(1, preview.cols) * ACROSS;
+    beadW = ALONG;
+    beadH = ACROSS;
+    place = (i) => [Math.floor(i / preview.cols) * ALONG, (i % preview.cols) * ACROSS];
+  }
+
+  const w = Math.max(0, beadW - 2 * inset);
+  const h = Math.max(0, beadH - 2 * inset);
+  const bead = `h${w}v${h}h${-w}z`;
+  const byColor = new Map<number, string[]>();
+  for (let i = 0; i < n; i++) {
+    const index = GRID_ALPHABET.indexOf(preview.cells[i] ?? ".");
+    if (index < 0 || !preview.colors[index]) continue;
+    const [x, y] = place(i);
+    let parts = byColor.get(index);
+    if (!parts) byColor.set(index, (parts = []));
+    parts.push(`M${x + inset} ${y + inset}${bead}`);
+  }
+
+  const paths = [...byColor].map(([index, parts]) => ({ index, fill: preview.colors[index], d: parts.join("") }));
+  return { width, height, paths };
+}
