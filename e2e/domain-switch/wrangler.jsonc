@@ -1,0 +1,34 @@
+/**
+ * LOCAL SMOKE ONLY (plan docs/plans/studio-domain-switch.md §6.3, rows L1–L8). Never deployed: no routes,
+ * no workers_dev, and the real wrangler.jsonc is untouched.
+ *
+ * Why a second config in its own folder: wrangler's getVarsForDev reads the local secrets file next to the
+ * config and, when that file exists, never looks at process env (wrangler-dist/cli.js, getVarsForDev$1).
+ * This folder has no secrets file, so with `secrets.required` set wrangler takes BETTER_AUTH_SECRET and any
+ * key listed in `vars` from process env instead. e2e/domain-switch/dev.sh sets them; nothing reads the
+ * app's own secrets file.
+ *
+ * Canonical host = http://localhost:5281. Redirect host (when REDIRECT_HOSTS=127.0.0.1) = http://127.0.0.1:5281.
+ */
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "cimelia-inventory-e2e-domain-switch",
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "../../workers/app.ts",
+	"vars": {
+		"BETTER_AUTH_URL": "http://localhost:5281",
+		"AUTH_EXTRA_ORIGINS": "",
+		"REDIRECT_HOSTS": ""
+	},
+	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "cimelia-inventory",
+			"database_id": "05c0a961-c0ff-4c19-a34d-f433ce7bee49",
+			"migrations_dir": "../../migrations"
+		}
+	],
+	"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "cimelia-inventory-images" }]
+}
