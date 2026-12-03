@@ -15,6 +15,17 @@ describe("safeNext", () => {
     },
   );
 
+  // T12 (plan §6.2, AC18, U17): a browser drops newline and carriage return the way it drops a tab, so these are
+  // //evil.example too. Running here also probes workerd's URL parser on them (U17).
+  it.each(["/\n/evil.example", "/\r/evil.example", "/\r\n/evil.example", "/\n\\evil.example"])("T12: %j → the fallback /", (value) => {
+    expect(safeNext(value)).toBe("/");
+  });
+
+  it("T12 near miss: a newline or carriage return inside a same-origin path is dropped, and the path is kept", () => {
+    expect(safeNext("/\nitems")).toBe("/items");
+    expect(safeNext("/items/\r\nabc?x=1")).toBe("/items/abc?x=1");
+  });
+
   it("a same-origin path with a query comes back unchanged", () => {
     expect(safeNext("/items/abc?x=1")).toBe("/items/abc?x=1");
   });
@@ -51,6 +62,15 @@ describe("requireUserMiddleware: next after an expired session", () => {
 
   it("other query params stay; only _routes goes", async () => {
     expect(await loginRedirect("http://localhost/items/abc.data?x=1&_routes=routes%2Fitem")).toBe("/login?next=%2Fitems%2Fabc%3Fx%3D1");
+  });
+
+  it("T13: a nested index data request (/items/_.data) → next=/items/", async () => {
+    expect(await loginRedirect("http://localhost/items/_.data?_routes=routes%2Fitems")).toBe("/login?next=%2Fitems%2F");
+  });
+
+  it("T13 near misses: /items/x_.data → next=/items/x_ (only a whole _ segment is the index); /designs.datax is not a data request", async () => {
+    expect(await loginRedirect("http://localhost/items/x_.data")).toBe("/login?next=%2Fitems%2Fx_");
+    expect(await loginRedirect("http://localhost/designs.datax")).toBe("/login?next=%2Fdesigns.datax");
   });
 
   it("the root's data request (/_root.data) → /login with no next", async () => {

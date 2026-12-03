@@ -367,3 +367,49 @@ describe("security audit: writes from another origin are refused (403) outside /
     expect(await inv.designs.get(d.id)).toMatchObject({ grid: "............", revision: d.revision });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// T11 (plan §6.2, §3.14; AC19, AC20). The request bodies are metered streams built in JS, with Content-Length set
+// explicitly (workerd adds none to a JS-built body). Framing over the network is a row for after deploy (DA14).
+describe("T11 same-origin check in workers/app.ts: refused writes, body never read, and the redirect first", () => {
+  /** A form POST (or `method`) to `url` with a metered body; returns the response and the bytes pulled. */
+  async function meteredWrite(url: string, origin: string, method = "POST") {
+    const body = meteredBody("name=Shelf+A");
+    const res = await callWorker(
+      new Request(url, { method, body: body.stream, headers: { origin, "content-type": FORM, "content-length": String(body.length) } }),
+    );
+    return { res, pulled: body.meter.pulled };
+  }
+
+  it.each([
+    "null",
+    "https://www.cimelia.pl",
+    "https://cimelia.pl",
+    EXTRA, // trusted for sign-in, but still another origin
+    "https://localhost:5173", // other scheme
+    "http://localhost:5174", // other port
+    "HTTP://LOCALHOST:5173", // recorded: browsers send a lower-case origin; the check compares strings exactly
+  ])("T11: POST /locations with Origin %s → 403, and the body is never read", async (origin) => {
+    const { res, pulled } = await meteredWrite(`${CANONICAL}/locations`, origin);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe("Forbidden");
+    expect(pulled).toBe(0);
+  });
+
+  it.each(["PUT", "PATCH", "DELETE"])("T11: %s /locations with a foreign Origin → 403, and the body is never read", async (method) => {
+    const { res, pulled } = await meteredWrite(`${CANONICAL}/locations`, "https://www.cimelia.pl", method);
+    expect(res.status).toBe(403);
+    expect(pulled).toBe(0);
+  });
+
+  it("T11 near miss: the same POST with the request's own Origin is not refused by the check", async () => {
+    const { res } = await meteredWrite(`${CANONICAL}/locations`, CANONICAL);
+    expect(res.status).not.toBe(403);
+  });
+
+  it("T11 order: a POST to the redirected host (legacy.example.test) with a foreign Origin → 308, not 403; the body is never read", async () => {
+    const { res, pulled } = await meteredWrite(`${LEGACY}/locations?x=1`, "https://www.cimelia.pl");
+    expectRedirect(res, `${CANONICAL}/locations?x=1`);
+    expect(pulled).toBe(0);
+  });
+});
