@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { ColorFamily, Currency, Finish, MovementReason, Shape, Unit } from "~/lib/domain";
+import type { BeadUnit, ColorFamily, ColorSource, Currency, Finish, MovementReason, Shape, Unit } from "~/lib/domain";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -53,6 +53,49 @@ export const location = sqliteTable(
   (t) => [index("location_user_idx").on(t.userId)],
 );
 
+/** A user's catalog of beads they use or want. Separate from stock (`item`), which links to it with `item.beadId`. */
+export const bead = sqliteTable(
+  "bead",
+  {
+    id: id(),
+    userId: userId(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    series: text("series"),
+    manufacturerCode: text("manufacturer_code"),
+    shape: text("shape").$type<Shape>(),
+    sizeLabel: text("size_label"),
+    finish: text("finish").$type<Finish>(),
+    colorName: text("color_name"),
+    colorFamily: text("color_family").$type<ColorFamily>(),
+    material: text("material"),
+    colorHex: text("color_hex"),
+    colorSource: text("color_source").$type<ColorSource>(),
+    // Geometry overrides only: null means "use the default" from ~/lib/beading/geometry.
+    diameterMm: real("diameter_mm"),
+    lengthMm: real("length_mm"),
+    holeMm: real("hole_mm"),
+    beadsPerGram: real("beads_per_gram"),
+    unit: text("unit").$type<BeadUnit>().notNull().default("g"),
+    packageSize: real("package_size"),
+    price: real("price"),
+    currency: text("currency").$type<Currency>().default("PLN"),
+    supplier: text("supplier"),
+    sourceUrl: text("source_url"),
+    imageKey: text("image_key"),
+    notes: text("notes"),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("bead_user_name_idx").on(t.userId, t.name),
+    index("bead_user_archived_idx").on(t.userId, t.archivedAt),
+    uniqueIndex("bead_user_brand_code_uq")
+      .on(t.userId, t.brand, t.manufacturerCode)
+      .where(sql`${t.manufacturerCode} is not null`),
+  ],
+);
+
 export const item = sqliteTable(
   "item",
   {
@@ -85,6 +128,7 @@ export const item = sqliteTable(
     notes: text("notes"),
     tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    beadId: text("bead_id").references(() => bead.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [
@@ -93,6 +137,9 @@ export const item = sqliteTable(
     uniqueIndex("item_user_brand_code_uq")
       .on(t.userId, t.brand, t.manufacturerCode)
       .where(sql`${t.manufacturerCode} is not null`),
+    uniqueIndex("item_user_bead_uq")
+      .on(t.userId, t.beadId)
+      .where(sql`${t.beadId} is not null`),
   ],
 );
 
@@ -116,6 +163,8 @@ export const stockMovement = sqliteTable(
   (t) => [index("movement_item_idx").on(t.itemId, t.occurredAt)],
 );
 
+export type Bead = typeof bead.$inferSelect;
+export type NewBead = typeof bead.$inferInsert;
 export type Category = typeof category.$inferSelect;
 export type Location = typeof location.$inferSelect;
 export type Item = typeof item.$inferSelect;

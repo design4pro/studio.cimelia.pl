@@ -23,6 +23,14 @@ export const COLOR_FAMILIES = [
 ] as const;
 export type ColorFamily = (typeof COLOR_FAMILIES)[number];
 
+/** Units a catalog bead's package size can be in. */
+export const BEAD_UNITS = ["g", "pcs"] as const;
+export type BeadUnit = (typeof BEAD_UNITS)[number];
+
+/** Where a catalog bead's colour came from. */
+export const COLOR_SOURCES = ["photo", "manual"] as const;
+export type ColorSource = (typeof COLOR_SOURCES)[number];
+
 export const MOVEMENT_REASONS = ["purchase", "used", "adjustment", "gift"] as const;
 export type MovementReason = (typeof MOVEMENT_REASONS)[number];
 
