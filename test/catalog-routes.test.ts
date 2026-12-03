@@ -9,8 +9,8 @@
  */
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beadInputSchema, itemInputSchema } from "~/lib/schemas";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beadInputSchema, designCreateSchema, itemInputSchema } from "~/lib/schemas";
 import resources from "~/locales";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, user } from "~/server/db/schema";
@@ -105,6 +105,14 @@ async function withPhoto<T extends { id: string }>(b: T, key: string) {
   const [row] = await db.update(beadTable).set({ imageKey: key }).where(eq(beadTable.id, b.id)).returning();
   return row;
 }
+
+// Load the route modules once, outside any test's 5 s budget. The first import pulls the UI
+// component tree (lucide-react, radix-ui, @base-ui/react barrels): ~2.5 s alone, up to ~5 s in a
+// full parallel run, which timed out whichever test imported a route first. allSettled keeps
+// the rule above: a missing route still fails only its own tests.
+beforeAll(async () => {
+  await Promise.allSettled((["catalog", "catalog-new", "catalog-bead", "catalog-link-candidates", "item"] as const).map(routeModule));
+}, 30_000);
 
 let alice: U;
 let bob: U;
@@ -672,5 +680,111 @@ describe("fix 5: every db.update( / db.delete( in beads.ts is scoped by userId",
     expect(writes.length).toBeGreaterThanOrEqual(5); // setArchived, update, remove, addToStock, linkItem (x2)
     const offenders = writes.filter((w) => !scoped(w.where)).map((w) => `line ${w.at}: db.${w.call}(...) where ${w.where ?? "<none>"}`);
     expect(offenders).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+/**
+ * Phase 2 (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.10 "Routes", §6 "test/catalog-routes.test.ts
+ * (add)", step 2a.11; acceptance A7, A10, A12): a bead that one of the user's designs uses cannot be deleted.
+ */
+describe("Phase 2: /catalog/:id delete while a design uses the bead", () => {
+  const beadAction = async (u: U, id: string, fields: Record<string, string>) => {
+    const { action } = await routeModule("catalog-bead");
+    return call(() => action({ request: post(`/catalog/${id}`, fields), params: { id }, context: sessionFor(u.id) }));
+  };
+  const load = async (u: U, id: string) => {
+    const { loader } = await routeModule("catalog-bead");
+    return call(() => loader({ request: new Request(`http://localhost/catalog/${id}`), params: { id }, context: sessionFor(u.id) }));
+  };
+  /** A design of `u` named `name` whose palette holds the bead (saved through the service). */
+  async function designUsing(u: U, beadId: string, name: string) {
+    const d = await u.inv.designs.create(designCreateSchema.parse({ name, stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
+    await u.inv.designs.save(d.id, { revision: d.revision, cols: 2, rows: 1, grid: "0.", mask: null, palette: [{ kind: "bead", beadId, symbol: "A" }] } as never);
+    return d;
+  }
+  /** Writes a palette straight into D1, skipping the save checks (for another user's JSON). */
+  const writePalette = (designId: string, palette: unknown[]) =>
+    env.DB.prepare("UPDATE design SET palette = ? WHERE id = ?").bind(JSON.stringify(palette), designId).run();
+
+  it("delete on a bead in use -> 409 { error: 'in_use' }; the bead and its photo stay; no redirect", async () => {
+    const key = await storeImage(alice.id, PNG.slice());
+    const b = await withPhoto(await alice.inv.beads.create(bead()), key);
+    await designUsing(alice, b.id, "Cuff");
+    const res = await beadAction(alice, b.id, { intent: "delete" });
+    expect(res.status).toBe(409);
+    expect(res.data).toMatchObject({ error: "in_use" });
+    expect(res.location).toBeNull();
+    expect(await alice.inv.beads.get(b.id)).not.toBeNull();
+    expect(await env.IMAGES.head(key)).not.toBeNull();
+  });
+
+  it("an archived bead in use is blocked too; archive from the in-use dialog works (A12)", async () => {
+    const b = await alice.inv.beads.create(bead());
+    await designUsing(alice, b.id, "Cuff");
+    expect((await beadAction(alice, b.id, { intent: "archive" })).status).toBe(200);
+    expect((await beadAction(alice, b.id, { intent: "delete" })).status).toBe(409);
+    expect((await alice.inv.beads.get(b.id))?.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it("after the design is deleted, delete works again and redirects to /catalog", async () => {
+    const b = await alice.inv.beads.create(bead());
+    const d = await designUsing(alice, b.id, "Cuff");
+    expect((await beadAction(alice, b.id, { intent: "delete" })).status).toBe(409);
+    await alice.inv.designs.remove(d.id);
+    const res = await beadAction(alice, b.id, { intent: "delete" });
+    expect(res.location).toBe("/catalog");
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+  });
+
+  it("isolation: a design of Bob's whose JSON names Alice's bead does not block Alice's delete", async () => {
+    const b = await alice.inv.beads.create(bead());
+    const bobs = await bob.inv.designs.create(designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
+    await writePalette(bobs.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#000000", code: null, label: "x" }]);
+    const res = await beadAction(alice, b.id, { intent: "delete" });
+    expect(res.location).toBe("/catalog");
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+  });
+
+  it("near miss: a design using bead X does not block deleting a bead whose id starts with X's id", async () => {
+    const x = await alice.inv.beads.create(bead({ name: "X" }));
+    const longer = `${x.id}-2`;
+    await env.DB.prepare("INSERT INTO bead (id, user_id, name, created_at, updated_at) SELECT ?, user_id, 'X prime', created_at, updated_at FROM bead WHERE id = ?")
+      .bind(longer, x.id)
+      .run();
+    expect(await alice.inv.beads.get(longer)).not.toBeNull(); // precondition: the prefixed bead exists
+    await designUsing(alice, x.id, "Cuff");
+    const res = await beadAction(alice, longer, { intent: "delete" });
+    expect(res.location).toBe("/catalog");
+    expect((await beadAction(alice, x.id, { intent: "delete" })).status).toBe(409);
+  });
+
+  it("Bob deleting Alice's in-use bead -> 404 (not 409: no usage leaks), and the bead stays", async () => {
+    const b = await alice.inv.beads.create(bead());
+    await designUsing(alice, b.id, "Cuff");
+    const res = await beadAction(bob, b.id, { intent: "delete" });
+    expect(res.status).toBe(404);
+    expect(await alice.inv.beads.get(b.id)).not.toBeNull();
+  });
+
+  it("the loader returns usage { count, names }: the user's own designs only, newest first, at most 5 names", async () => {
+    const b = await alice.inv.beads.create(bead());
+    const names = ["D1", "D2", "D3", "D4", "D5", "D6"];
+    for (const n of names) {
+      await designUsing(alice, b.id, n);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const bobs = await bob.inv.designs.create(designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
+    await writePalette(bobs.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#000000", code: null, label: "x" }]);
+    const res = await load(alice, b.id);
+    expect(res.status).toBe(200);
+    const usage = (res.data as { usage: { count: number; names: string[] } }).usage;
+    expect(usage.count).toBe(6);
+    expect(usage.names).toEqual(["D6", "D5", "D4", "D3", "D2"]);
+  });
+
+  it("the loader returns usage { count: 0, names: [] } for an unused bead", async () => {
+    const b = await alice.inv.beads.create(bead());
+    expect((await load(alice, b.id)).data).toMatchObject({ usage: { count: 0, names: [] } });
   });
 });

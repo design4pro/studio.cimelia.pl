@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemInputSchema } from "~/lib/schemas";
 import { loader as imageLoader } from "~/routes/images";
 import { action as itemAction } from "~/routes/item";
@@ -646,6 +646,13 @@ describe("saveImported removes the copied photo when create fails", () => {
 // ---------------------------------------------------------------------------
 
 describe("catalog-bead.tsx image upload refuses an oversize Content-Length before reading", () => {
+  // Load the route module once, outside any test's 5 s budget: its first import pulls the UI
+  // component tree and took up to ~1.7 s in a full parallel run. A load failure is left to the
+  // tests themselves, which import the module again.
+  beforeAll(async () => {
+    await import("~/routes/catalog-bead").catch(() => undefined);
+  }, 30_000);
+
   const CHUNK = 64 * 1024;
   const enc = new TextEncoder();
   // Independent literal: the 5 MB photo cap plus 64 KB for the other fields.

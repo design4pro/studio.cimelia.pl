@@ -17,8 +17,9 @@
  */
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
-import { beadInputSchema, itemInputSchema } from "~/lib/schemas";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SYMBOLS } from "~/lib/beading/palette";
+import { beadInputSchema, designCreateSchema, itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
@@ -34,6 +35,10 @@ vi.mock("virtual:react-router/server-build", async () => {
   const logout = await import("~/routes/logout");
   const catalogNew = await import("~/routes/catalog-new");
   const catalogBead = await import("~/routes/catalog-bead");
+  // Phase 2a routes (plan bead-designer-phase-2 §3.12). Loaded tolerantly so the rest of this file still runs
+  // while step 2a.10 builds them; the design tests below fail on their own if a module is missing.
+  const design = await import("~/routes/design").catch(() => ({}));
+  const designSave = await import("~/routes/design-save").catch(() => ({}));
   // Read loosely and keep only the handlers a module really exports, so this mock still loads
   // while the catalog routes are being built.
   const handlers = (mod: object) =>
@@ -48,6 +53,8 @@ vi.mock("virtual:react-router/server-build", async () => {
     "routes/item": { id: "routes/item", parentId: "routes/app-layout", path: "items/:id", module: { loader: item.loader, action: item.action } },
     "routes/catalog-new": { id: "routes/catalog-new", parentId: "routes/app-layout", path: "catalog/new", module: handlers(catalogNew) },
     "routes/catalog-bead": { id: "routes/catalog-bead", parentId: "routes/app-layout", path: "catalog/:id", module: handlers(catalogBead) },
+    "routes/design": { id: "routes/design", parentId: "routes/app-layout", path: "designs/:id", module: handlers(design) },
+    "routes/design-save": { id: "routes/design-save", parentId: "routes/app-layout", path: "designs/:id/save", module: handlers(designSave) },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
@@ -200,6 +207,13 @@ async function itemFor(userId: string) {
   const inv = inventory(createDb(env.DB), userId);
   return inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
 }
+
+// Load the server build (root + every route module above) once, outside any test's 5 s budget.
+// The first request to reach React Router pays that cold load; in a full parallel run it took
+// ~4 s even with the barrels pre-bundled, so it landed on the first /login control test.
+beforeAll(async () => {
+  await callWorker(new Request(`${ORIGIN}/login`));
+}, 30_000);
 
 describe("Worker refuses oversize or unsized POST bodies on app routes before reading them", () => {
   it("POST /login with Content-Length 10 MB: 413 and 0 bytes pulled", async () => {
@@ -414,6 +428,24 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["PUT", "/catalog/x"],
     ["PATCH", "/catalog/x"],
     ["DELETE", "/catalog/x"],
+    // Phase 2a (plan bead-designer-phase-2 §3.12, A16): every /designs/... POST keeps the 64 KB cap.
+    ["POST", "/designs/x/save"],
+    ["POST", "/designs/x/save.data"],
+    ["POST", "/designs/x/save/"],
+    ["POST", "/designs/x/save/_.data"],
+    ["POST", "/designs/x"],
+    ["POST", "/designs/x.data"],
+    ["POST", "/designs/x/_.data"],
+    ["POST", "/designs/new"],
+    ["POST", "/designs/new.data"],
+    ["POST", "/designs/bead-picker"],
+    ["POST", "/designs"],
+    ["POST", "/designs.data"],
+    // Near misses: look like an upload route's /<prefix>/:id but are not one.
+    ["POST", "/items/x/save"],
+    ["POST", "/catalog/x/save"],
+    ["POST", "/designs-catalog/x"],
+    ["POST", "/my-items/x"],
   ])("%s %s gets 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(DEFAULT);
   });
@@ -495,5 +527,82 @@ describe("Worker: catalog photo upload", () => {
     expect([411, 413]).not.toContain(res.status);
     const after = await inventory(createDb(env.DB), owner.userId).beads.get(bead.id);
     expect(after?.imageKey).toBeNull();
+  });
+});
+
+/**
+ * Phase 2a (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.8 "Size", §3.12, §6 "test/body-limit.test.ts
+ * (add)"; acceptance A15, A16). The editor's autosave is a plain fetch("/designs/<id>/save") with a JSON body of
+ * at most MAX_SAVE_BYTES (60 KiB); the settings dialog posts through a fetcher to /designs/<id>.data.
+ *
+ * Needs an after-deploy check (A28): these Requests are built in JS with an explicit Content-Length (workerd adds
+ * none to a body built in JS). How a browser's fetch and keepalive fetch are framed over HTTP/2 or HTTP/3 is not
+ * shown here.
+ */
+describe("Worker: design save body size (A15, A16)", () => {
+  const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  /** A signed-up user's 150 × 200 design and the 2a worst-case save body for it (30 000 cells, 62 custom colours, 80-char Polish labels). */
+  async function worstCase() {
+    const owner = await signUp();
+    const inv = inventory(createDb(env.DB), owner.userId);
+    const d = await inv.designs.create(designCreateSchema.parse({ name: "Big", stitch: "loom", bead: "round-11", cols: 150, rows: 200 }));
+    let grid = "";
+    for (let i = 0; i < 30_000; i++) grid += ALPHABET[i % 62];
+    const label = "żółćęśąźń".repeat(9).slice(0, 80);
+    const palette = SYMBOLS.map((symbol, i) => ({ kind: "custom", symbol, hex: `#${(0xabc000 + i).toString(16)}`, label }));
+    const fields = { revision: d.revision, cols: 150, rows: 200, grid, mask: null, palette };
+    expect(enc.encode(JSON.stringify(fields)).byteLength).toBeLessThan(60 * KB); // precondition: the real worst case fits
+    return { ...owner, inv, design: d, fields };
+  }
+
+  it("POST /designs/<id>/save, 2a worst case padded to 60 KiB (explicit Content-Length): 200, whole body read, the save lands", async () => {
+    const { cookie, inv, design, fields } = await worstCase();
+    const body = paddedJson(fields, 60 * KB);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    const after = await inv.designs.get(design.id);
+    expect(after?.revision).not.toBe(design.revision);
+    expect(after?.palette).toHaveLength(62);
+  }, 20_000);
+
+  it("near miss: POST /designs/<id>/save at exactly 64 KB is not refused with 411/413", async () => {
+    const { cookie, design, fields } = await worstCase();
+    const body = paddedJson(fields, APP_ROUTE_LIMIT);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+  }, 20_000);
+
+  it("POST /designs/<id>/save at 64 KB + 1: 413 and 0 bytes pulled; the design is unchanged", async () => {
+    const { cookie, inv, design, fields } = await worstCase();
+    const body = paddedJson(fields, APP_ROUTE_LIMIT + 1);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+    expect((await inv.designs.get(design.id))?.revision).toBe(design.revision);
+  }, 20_000);
+
+  it("POST /designs/<id>/save with no Content-Length (streamed body): 411 and 0 bytes pulled", async () => {
+    const { cookie, design, fields } = await worstCase();
+    const body = paddedJson(fields, 50 * KB);
+    const request = new Request(`${ORIGIN}/designs/${design.id}/save`, {
+      method: "POST",
+      body: body.stream,
+      headers: { origin: ORIGIN, "content-type": "application/json", cookie },
+    });
+    expect(request.headers.get("content-length")).toBeNull(); // precondition: really unsized
+    const res = await callWorker(request);
+    expect.soft(res.status).toBe(411);
+    expect(body.meter.pulled).toBe(0);
+  }, 20_000);
+
+  it("POST /designs/<id>.data (the settings fetcher) at 64 KB + 1 gets the 64 KB cap, not the image cap: 413 and 0 bytes pulled", async () => {
+    const { cookie } = await signUp();
+    const body = paddedForm(APP_ROUTE_LIMIT + 1, { intent: "settings", name: "Renamed" });
+    const res = await callWorker(postWithLength("/designs/some-id.data", body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
   });
 });

@@ -5,7 +5,7 @@
  */
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { beadInputSchema, beadUpdateSchema, itemInputSchema, itemUpdateSchema } from "~/lib/schemas";
+import { beadInputSchema, beadUpdateSchema, designCreateSchema, itemInputSchema, itemUpdateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, item as itemTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -945,5 +945,198 @@ describe("verifier loop 1: concurrent creates of the same bead", () => {
     const results = await Promise.allSettled([svc.saveImported(product), svc.saveImported(product)]);
     for (const r of results) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(InventoryError);
     expect((await alice.inv.beads.search({ ...page, showArchived: true })).total).toBe(1);
+  });
+});
+
+/**
+ * Phase 2a (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.10; §6 "test/beads.test.ts";
+ * acceptance A7, A10). A bead that one of the user's designs uses cannot be deleted.
+ */
+describe("Phase 2: delete blocked while a design uses the bead", () => {
+  const loom = (extra: Record<string, unknown> = {}) =>
+    designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 2, rows: 1, ...extra });
+  const beadRef = (beadId: string, symbol: string) => ({ kind: "bead", beadId, symbol });
+
+  /** A design of `u` whose palette names the given beads (saved through the service). */
+  async function designUsing(u: U, beadIds: string[], name = "Cuff") {
+    const symbols = ["A", "B", "C", "D"];
+    const d = await u.inv.designs.create(loom({ name, cols: Math.max(2, beadIds.length) }));
+    const cells = Math.max(2, beadIds.length);
+    const grid = beadIds.map((_, i) => String(i)).join("").padEnd(cells, ".");
+    await u.inv.designs.save(d.id, { revision: d.revision, cols: cells, rows: 1, grid, mask: null, palette: beadIds.map((id, i) => beadRef(id, symbols[i])) } as never);
+    return d;
+  }
+  /** Writes a palette straight into D1, skipping the save checks (for another user's JSON). */
+  async function writePalette(designId: string, palette: unknown[]) {
+    await env.DB.prepare("UPDATE design SET palette = ? WHERE id = ?").bind(JSON.stringify(palette), designId).run();
+  }
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("remove of a bead in a palette -> in_use; the bead and its R2 photo stay", async () => {
+    const key = await storeImage(alice.id, PNG.slice());
+    const b = await withPhoto(await alice.inv.beads.create(cobalt()), key);
+    await designUsing(alice, [b.id]);
+    await expectCode(alice.inv.beads.remove(b.id), "in_use");
+    expect(await alice.inv.beads.get(b.id)).not.toBeNull();
+    expect(await env.IMAGES.head(key)).not.toBeNull();
+  });
+
+  it("an archived bead in a palette is blocked too", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    await designUsing(alice, [b.id]);
+    await alice.inv.beads.setArchived(b.id, true);
+    await expectCode(alice.inv.beads.remove(b.id), "in_use");
+  });
+
+  it("after the design is deleted, remove works (and the photo goes)", async () => {
+    const key = await storeImage(alice.id, PNG.slice());
+    const b = await withPhoto(await alice.inv.beads.create(cobalt()), key);
+    const d = await designUsing(alice, [b.id]);
+    await alice.inv.designs.remove(d.id);
+    await alice.inv.beads.remove(b.id);
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+    expect(await env.IMAGES.head(key)).toBeNull();
+  });
+
+  it("after the colour is removed and saved, remove works", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    const d = await designUsing(alice, [b.id]);
+    const rev = (await alice.inv.designs.revision(d.id))!;
+    await alice.inv.designs.save(d.id, { revision: rev, cols: 2, rows: 1, grid: "..", mask: null, palette: [] } as never);
+    await alice.inv.beads.remove(b.id);
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+  });
+
+  it("near miss: a design using bead X does not block deleting bead X' whose id starts with X's id", async () => {
+    const x = await alice.inv.beads.create(cobalt());
+    const xPrime = `${x.id}-2`;
+    await env.DB.prepare("INSERT INTO bead (id, user_id, name, unit) VALUES (?, ?, ?, 'g')").bind(xPrime, alice.id, "X prime").run();
+    await designUsing(alice, [x.id]);
+    await alice.inv.beads.remove(xPrime);
+    expect(await alice.inv.beads.get(xPrime)).toBeNull();
+    await expectCode(alice.inv.beads.remove(x.id), "in_use"); // X itself is still blocked
+  });
+
+  it("near miss: a design using bead X' does not block deleting X (X's id is a prefix of X')", async () => {
+    const x = await alice.inv.beads.create(cobalt());
+    const xPrime = `${x.id}-2`;
+    await env.DB.prepare("INSERT INTO bead (id, user_id, name, unit) VALUES (?, ?, ?, 'g')").bind(xPrime, alice.id, "X prime").run();
+    await designUsing(alice, [xPrime]);
+    await alice.inv.beads.remove(x.id);
+    expect(await alice.inv.beads.get(x.id)).toBeNull();
+  });
+
+  it("near miss: a custom colour whose label equals the bead id does not block", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    const d = await alice.inv.designs.create(loom());
+    await alice.inv.designs.save(d.id, {
+      revision: d.revision,
+      cols: 2,
+      rows: 1,
+      grid: "0.",
+      mask: null,
+      palette: [{ kind: "custom", hex: "#ff0000", label: b.id, symbol: "A" }],
+    } as never);
+    await alice.inv.beads.remove(b.id);
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+  });
+
+  it("only the user's own designs count: Bob's design JSON with Alice's bead id does not block Alice's delete", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    const bobsDesign = await bob.inv.designs.create(loom());
+    await writePalette(bobsDesign.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#112233", code: null, label: "x" }]);
+    // The JSON really is there, under Bob (read straight from D1, not through a service).
+    const row = await env.DB.prepare("SELECT user_id, palette FROM design WHERE id = ?").bind(bobsDesign.id).first<{ user_id: string; palette: string }>();
+    expect(row).toMatchObject({ user_id: bob.id });
+    expect(row!.palette).toContain(b.id);
+    expect((await alice.inv.beads.usage(b.id)).count).toBe(0);
+    await alice.inv.beads.remove(b.id);
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+  });
+
+  it("Bob cannot delete Alice's bead whether or not it is in use (not_found, never in_use)", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    await expectCode(bob.inv.beads.remove(b.id), "not_found");
+    await designUsing(alice, [b.id]);
+    await expectCode(bob.inv.beads.remove(b.id), "not_found");
+    expect(await alice.inv.beads.get(b.id)).not.toBeNull();
+  });
+
+  it("an unused bead still deletes, and an unknown id is still not_found", async () => {
+    const b = await alice.inv.beads.create(cobalt());
+    await designUsing(alice, []);
+    await alice.inv.beads.remove(b.id);
+    expect(await alice.inv.beads.get(b.id)).toBeNull();
+    await expectCode(alice.inv.beads.remove("no-such-bead"), "not_found");
+  });
+
+  describe("usage", () => {
+    it("count and up to 5 names, newest first", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      for (const n of ["d1", "d2", "d3", "d4", "d5", "d6"]) {
+        await designUsing(alice, [b.id], n);
+        await sleep(5);
+      }
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 6, names: ["d6", "d5", "d4", "d3", "d2"] });
+    });
+
+    it("0 and no names for an unused bead", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      const other = await alice.inv.beads.create(cobalt({ manufacturerCode: "TR-08-9" }));
+      await designUsing(alice, [other.id]);
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 0, names: [] });
+    });
+
+    it("near miss: a design using X' (id starts with X's id) does not count for X", async () => {
+      const x = await alice.inv.beads.create(cobalt());
+      const xPrime = `${x.id}-2`;
+      await env.DB.prepare("INSERT INTO bead (id, user_id, name, unit) VALUES (?, ?, ?, 'g')").bind(xPrime, alice.id, "X prime").run();
+      await designUsing(alice, [xPrime]);
+      expect((await alice.inv.beads.usage(x.id)).count).toBe(0);
+      expect((await alice.inv.beads.usage(xPrime)).count).toBe(1);
+    });
+
+    it("isolation: Bob's usage of Alice's bead counts only Bob's designs (0), and shows none of Alice's names", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      await designUsing(alice, [b.id], "Alice secret");
+      expect(await bob.inv.beads.usage(b.id)).toEqual({ count: 0, names: [] });
+    });
+  });
+
+  describe("getMany", () => {
+    it("only the user's beads; unknown ids left out; with stock and geometry", async () => {
+      const a1 = await alice.inv.beads.create(cobalt());
+      const a2 = await alice.inv.beads.create(cobalt({ manufacturerCode: "TR-08-9" }));
+      const bobs = await bob.inv.beads.create(cobalt());
+      await alice.inv.beads.addToStock(a1.id, { quantity: 5 });
+      const got = await alice.inv.beads.getMany([a1.id, a2.id, bobs.id, "no-such-bead"]);
+      expect(got.map((b) => b.id).sort()).toEqual([a1.id, a2.id].sort());
+      const one = got.find((b) => b.id === a1.id)!;
+      expect(one.stock).toMatchObject({ quantity: 5 });
+      expect(one.geometry.diameterMm).not.toBeNull();
+      expect(got.find((b) => b.id === a2.id)!.stock).toBeNull();
+    });
+
+    it("Bob asking for Alice's ids gets nothing", async () => {
+      const a1 = await alice.inv.beads.create(cobalt());
+      expect(await bob.inv.beads.getMany([a1.id])).toEqual([]);
+    });
+
+    it("an empty list gives an empty result", async () => {
+      expect(await alice.inv.beads.getMany([])).toEqual([]);
+    });
+
+    it("62 ids in one call works (63 bound parameters, under D1's 100)", async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 62; i++) ids.push((await alice.inv.beads.create(cobalt({ manufacturerCode: `TR-${i}` }))).id);
+      const got = await alice.inv.beads.getMany(ids);
+      expect(got).toHaveLength(62);
+      expect(new Set(got.map((b) => b.id))).toEqual(new Set(ids));
+    });
+
+    it("near miss: a prefix of an owned id is not a match", async () => {
+      const a1 = await alice.inv.beads.create(cobalt());
+      expect(await alice.inv.beads.getMany([a1.id.slice(0, 8)])).toEqual([]);
+    });
   });
 });
