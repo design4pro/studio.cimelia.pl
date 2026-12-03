@@ -291,3 +291,11 @@ export const designFilterSchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 export type DesignFilter = z.infer<typeof designFilterSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Settings → Connected apps (plan oauth-revoke-tokens §3.4). Only fields the signed-in user sets: the
+// user id comes from the session and the client id from the consent row, never from the form.
+export const connectedAppRevokeSchema = z.object({
+  intent: z.literal("revoke"),
+  id: z.string().min(1).max(200),
+});

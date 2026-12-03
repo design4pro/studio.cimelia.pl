@@ -713,6 +713,7 @@ const pl = {
     connectedApps: "Połączone aplikacje",
     noConnectedApps: "Brak połączonych aplikacji.",
     revoke: "Odłącz",
+    revokeFailed: "Nie udało się odłączyć aplikacji. Odśwież stronę i spróbuj ponownie.",
     grantedOn: "Połączono {{date}}",
   },
   enums: {

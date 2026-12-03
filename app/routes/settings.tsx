@@ -6,12 +6,15 @@ import { LanguageSwitcher } from "~/components/preferences";
 import { PageHeader } from "~/components/page-header";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
 import { useFormatDate } from "~/hooks/use-format-date";
+import { connectedAppRevokeSchema } from "~/lib/schemas";
 import { MCP_PATH } from "~/server/auth-options";
 import { callAuth } from "~/server/auth-call";
+import { getDb } from "~/server/db/client";
 import { getHostConfig } from "~/server/hosts";
+import { inventory, InventoryError } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/settings";
 import { pageTitle } from "~/lib/page-title";
@@ -40,13 +43,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return { user: { name: user.name, email: user.email }, mcpUrl, apps };
 }
 
-export async function action({ request }: Route.ActionArgs) {
+/** Disconnect: ends one connected app's access for the signed-in user (plan oauth-revoke-tokens §3.4). */
+export async function action({ request, context }: Route.ActionArgs) {
+  const user = requireUser(context);
   const form = await request.formData();
-  if (form.get("intent") === "revoke") {
-    const res = await callAuth(request, "/oauth2/delete-consent", { body: { id: String(form.get("id")) } });
-    if (!res.ok) return data({ error: res.message }, { status: 400 });
+  const input = connectedAppRevokeSchema.safeParse({ intent: form.get("intent"), id: form.get("id") });
+  if (!input.success) return data({ error: "invalid" as const }, { status: 400 });
+  try {
+    await inventory(getDb(), user.id).connectedApps.revoke(input.data.id);
+  } catch (e) {
+    if (e instanceof InventoryError && e.code === "not_found") return data({ error: "not_found" as const }, { status: 404 });
+    throw e;
   }
-  return { ok: true };
+  return { ok: true as const };
 }
 
 function CopyField({ id, value }: { id: string; value: string }) {
@@ -72,10 +81,11 @@ function CopyField({ id, value }: { id: string; value: string }) {
   );
 }
 
-export default function Settings({ loaderData }: Route.ComponentProps) {
+export default function Settings({ loaderData, actionData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const formatDate = useFormatDate();
   const { user, mcpUrl, apps } = loaderData;
+  const revokeFailed = actionData != null && "error" in actionData;
   return (
     <>
       <PageHeader title={t("settings.title")} />
@@ -138,6 +148,7 @@ export default function Settings({ loaderData }: Route.ComponentProps) {
                 </Form>
               </div>
             ))}
+            {revokeFailed && <FieldError className="pt-3">{t("settings.revokeFailed")}</FieldError>}
           </CardContent>
         </Card>
       </div>
