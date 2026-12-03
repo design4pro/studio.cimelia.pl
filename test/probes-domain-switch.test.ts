@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
 import { createDb } from "~/server/db/client";
 import * as schema from "~/server/db/schema";
+import { cookieHeader, issueToken, postForm, postJson } from "./oauth-fixtures";
 
 const INVENTORY = "https://inventory.example.test";
 const STUDIO = "https://studio.example.test";
@@ -42,41 +43,6 @@ function makeAuth(baseURL: string, trustedOrigins: string[] = []) {
 type AnyAuth = ReturnType<typeof makeAuth>;
 
 const log = (...a: unknown[]) => console.log("[domain-probes]", ...a);
-
-/** JSON POST with an explicit Content-Length (workerd adds none to a JS-built body). */
-function postJson(url: string, body: unknown, headers: Record<string, string> = {}) {
-  const json = JSON.stringify(body);
-  return new Request(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": String(new TextEncoder().encode(json).byteLength),
-      ...headers,
-    },
-    body: json,
-  });
-}
-
-function postForm(url: string, fields: Record<string, string>) {
-  const body = new URLSearchParams(fields).toString();
-  return new Request(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      "content-length": String(new TextEncoder().encode(body).byteLength),
-    },
-    body,
-  });
-}
-
-/** name=value pairs from Set-Cookie, for sending back as a Cookie header (cleared cookies dropped). */
-function cookieHeader(res: Response) {
-  return res.headers
-    .getSetCookie()
-    .filter((c) => !/;\s*Max-Age=0/i.test(c))
-    .map((c) => c.split(";")[0])
-    .join("; ");
-}
 
 function newCreds() {
   // Made up inside the test; never printed.
@@ -264,72 +230,10 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
   const after = makeAuth(STUDIO, [INVENTORY]);
   const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
-  function b64url(bytes: ArrayBuffer | Uint8Array) {
-    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
-
-  /** register → sign in → authorize (PKCE) → consent → token, all on the inventory auth. */
+  /** register → sign in → authorize (PKCE) → consent → token, all on the inventory auth (shared fixture). */
   async function issueTokenOnInventory() {
-    const reg = await before.handler(
-      postJson(`${INVENTORY}/api/auth/oauth2/register`, {
-        client_name: "Probe client",
-        application_type: "native", // loopback redirect, like Claude Code
-        redirect_uris: [REDIRECT_URI],
-        token_endpoint_auth_method: "none",
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-      }),
-    );
-    const client = (await reg.json()) as { client_id?: string };
-    expect(reg.status, `register: ${JSON.stringify(client)}`).toBeLessThan(300);
-    const clientId = client.client_id!;
-
-    const { creds, res: up } = await signUp(before, INVENTORY);
-    const cookie = cookieHeader(up);
-
-    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-    const q = new URLSearchParams({
-      response_type: "code",
-      client_id: clientId,
-      redirect_uri: REDIRECT_URI,
-      scope: "openid profile email offline_access",
-      state: "s1",
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-      resource: `${INVENTORY}${MCP_PATH}`,
-    });
-    const authz = await before.handler(
-      new Request(`${INVENTORY}/api/auth/oauth2/authorize?${q}`, { headers: { cookie }, redirect: "manual" }),
-    );
-    const consentLoc = authz.headers.get("location") ?? "";
-    expect(authz.status, `authorize: ${await authz.clone().text()}`).toBe(302);
-    expect(consentLoc).toContain("/oauth/consent");
-    const oauthQuery = new URL(consentLoc, INVENTORY).search.slice(1);
-
-    const consent = await before.handler(
-      postJson(`${INVENTORY}/api/auth/oauth2/consent`, { accept: true, oauth_query: oauthQuery }, { origin: INVENTORY, cookie }),
-    );
-    const consentBody = (await consent.json()) as { url?: string };
-    expect(consent.status, `consent: ${JSON.stringify(consentBody)}`).toBe(200);
-    const code = new URL(consentBody.url!).searchParams.get("code");
-    expect(code).toBeTruthy();
-
-    const tok = await before.handler(
-      postForm(`${INVENTORY}/api/auth/oauth2/token`, {
-        grant_type: "authorization_code",
-        code: code!,
-        redirect_uri: REDIRECT_URI,
-        client_id: clientId,
-        code_verifier: verifier,
-        resource: `${INVENTORY}${MCP_PATH}`,
-      }),
-    );
-    const tokens = (await tok.json()) as { access_token?: string; refresh_token?: string };
-    expect(tok.status, `token: ${JSON.stringify(tokens).slice(0, 200)}`).toBe(200);
-    expect(tokens.access_token).toBeTruthy();
-    return { clientId, creds, accessToken: tokens.access_token!, refreshToken: tokens.refresh_token };
+    const g = await issueToken({ auth: before, base: INVENTORY });
+    return { clientId: g.clientId, creds: g.creds, accessToken: g.accessToken, refreshToken: g.refreshToken };
   }
 
   function jwtClaims(token: string) {
