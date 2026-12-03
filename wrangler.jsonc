@@ -13,8 +13,10 @@
 		"BETTER_AUTH_URL": "https://inventory.cimelia.pl"
 	},
 	// Secret names only; values come from `wrangler secret put` (prod) or .dev.vars (local).
-	// `wrangler types` reads the names from here, so typecheck works without .dev.vars (CI).
-	// `wrangler deploy` also fails if a listed secret is not set on the Worker.
+	// `secrets.required` is the list of names for type generation: `wrangler types` reads them from here
+	// (not from .dev.vars), so typecheck works in CI, and a secret missing from the list drops out of the
+	// `Env` type and typecheck fails where it is used. Local dev warns about a listed secret with no value,
+	// and `wrangler deploy` fails if a listed secret is not set on the Worker. Every new secret must be listed.
 	"secrets": {
 		"required": ["BETTER_AUTH_SECRET"]
 	},
