@@ -44,7 +44,7 @@ export function buildAuthOptions({ database, baseURL, trustedOrigins, secret, da
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     advanced: {
-      // Cookies stay on the app host only (inventory.cimelia.pl, later studio.cimelia.pl); never shared with the Shopify apex.
+      // Cookies stay on the host that set them (host-only, no Domain attribute); never shared with the Shopify apex.
       crossSubDomainCookies: { enabled: false },
     },
     databaseHooks,
