@@ -2,7 +2,7 @@
 -- READ ONLY. Admin job across all users, run by the deployer with the user's yes.
 --
 -- HOW TO RUN: one statement at a time, never the whole file.
---   wrangler d1 execute <db> --remote --json --command "<one statement>"
+--   pnpm --dir studio exec wrangler d1 execute cimelia-inventory --remote --json --command "<one statement>"
 -- Copy the statement under each "check N of 5" label (from SELECT to its semicolon) into the quotes.
 -- Each statement stands on its own: none depends on an earlier one, so any order works.
 -- The statements hold no double quotes, $ or backticks, so they paste safely between double quotes.

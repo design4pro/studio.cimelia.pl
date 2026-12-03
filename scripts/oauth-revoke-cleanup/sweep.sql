@@ -13,27 +13,32 @@
 -- reconnected pair, so check.sql can then no longer list that pair, and its leftover family stays alive.
 --
 -- HOW TO RUN: one DELETE at a time, never the whole file.
---   wrangler d1 execute <db> --remote --json --command "<one DELETE>"
+--   pnpm --dir studio exec wrangler d1 execute cimelia-inventory --remote --json --command "<one statement>"
 -- Copy the statement under each "delete N of 2" label (from DELETE to its semicolon) into the quotes.
 -- Access tokens first (delete 1 of 2).
 -- The statements hold no double quotes, $ or backticks, so they paste safely between double quotes.
 -- After each command, report its change count (changes in the output's meta) before running the next.
--- If an output shows no change count, or the command asks to confirm, stop and report.
+-- If an output shows no `changes` value in its meta, stop and report.
 -- If a DELETE fails, stop and report. Running the deletes again from the first one is safe: each only
 -- removes rows that should go.
--- That this command asks nothing and prints a change count is unverified (plan R25): in wrangler 4.170.0
+-- That this command prints a change count is unverified (plan R25): in wrangler 4.170.0
 -- `--remote --command` sends the statement to D1's query API and prints its answer as is, and locally
--- meta holds only duration. The stop rules above are its check on the first run.
+-- meta holds only duration. That it asks nothing is checked in wrangler 4.170.0's source: with --json it
+-- never prompts. The stop rules above are its check on the first run.
 --
 -- Do NOT use --file with --remote. In wrangler 4.170.0 `--remote --file` goes through D1's import API:
--- it asks to confirm in a terminal, the database cannot serve queries while it runs, and it prints only
--- totals, never the change count of each DELETE.
+-- it starts at once with no question when there is no terminal or --json is given, the database cannot
+-- serve queries while it runs, and it prints only totals, never the change count of each DELETE.
 --
 -- END ONE RECONNECTED PAIR (order step 2): the three deletes revoke() runs, for one (user_id, client_id)
 -- row of check 4. They are comments, so the test never runs them.
--- First check both ids. If either contains ' or a double quote, backtick, $ or backslash, stop and report;
--- never paste it. A CIMD client id is a URL the client chooses: a ' would end the SQL string, and the
--- statement sits inside double quotes in the shell.
+-- First check both ids, copied from the --json output. Every character must be one of
+-- `A-Z a-z 0-9 . _ ~ : / -`. If any other character is there (a quote of any kind, a backslash, `$`,
+-- backtick, `!`, `;`, a space, or any non-ASCII letter), stop and report; never paste it. A CIMD client
+-- id is a URL the client chooses.
+-- Then run this read with the ids in place, and go on only if n is 1 or more:
+--   SELECT count(*) AS n FROM oauth_consent WHERE user_id = '<user_id>' AND client_id = '<client_id>';
+-- If n is 0, stop and report: the ids do not match, or the user already pressed Disconnect.
 -- Then, for each delete in this order: copy it from DELETE to its semicolon, put the ids in place of
 -- <user_id> and <client_id>, run it with its own --command, and report its change count as above.
 -- The order is the one revoke() uses and keeps a half-done run harmless: a token row made in between has
@@ -44,6 +49,7 @@
 --   DELETE FROM oauth_refresh_token WHERE user_id = '<user_id>' AND client_id = '<client_id>';
 -- pair delete 3 of 3, consents:
 --   DELETE FROM oauth_consent WHERE user_id = '<user_id>' AND client_id = '<client_id>';
+-- Expected change count: 1 or more. If 0, stop and report.
 --
 -- Statements end with a semicolon at the end of a line (test/connected-apps.test.ts C22 runs this file statement by statement).
 
