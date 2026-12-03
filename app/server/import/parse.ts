@@ -208,6 +208,44 @@ function colorFromName(name: string, parts: { brand?: string | null; series?: st
   return rest.replace(/^[-–—,:\s]+|[-–—,:\s]+$/g, "") || null;
 }
 
+/** Lower case, letters and digits only, so "Royal-Stone", "royal-stone.pl" and "RoyalStone" compare equal. */
+const siteKey = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/^(?:https?:\/\/)?(?:www\.)?/, "")
+    .replace(/\.[a-z]{2,}(?:\.[a-z]{2,})?\/?$/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * True when the page is a shop's "product not found" page rather than a product, so the import must not
+ * turn it into a product. Shops often answer a removed product with a redirect to such a page and HTTP 200
+ * (royal-stone.pl: /pl/noproduct.html, titled just "Royal-Stone"). Two generic signs:
+ * - a whole segment of the final URL's path names it: "noproduct", "no-product", "no_product", optionally
+ *   with ".htm(l)" (not "/casino-products/" or "/mono-product-x.html");
+ * - the parsed name is only the site's name (og:site_name, the JSON-LD Organization or WebSite name, the host).
+ */
+export function isNoProductPage(html: string, finalUrl: string, name: string | null): boolean {
+  let url: URL | null = null;
+  try {
+    url = new URL(finalUrl);
+  } catch {
+    // Keep going with the name rule.
+  }
+  if (url && /(?:^|\/)no[-_]?product(?:\.html?)?(?:\/|$)/i.test(url.pathname)) return true;
+  if (!name) return false;
+  const key = siteKey(name);
+  if (!key) return false;
+  const siteNames = [
+    metaContent(html, "og:site_name"),
+    metaContent(html, "application-name"),
+    ...jsonLdNodes(html)
+      .filter((n) => isType(n, "Organization") || isType(n, "WebSite") || isType(n, "Store"))
+      .map((n) => str(n.name)),
+    url?.hostname ?? null,
+  ];
+  return siteNames.some((site) => site != null && siteKey(site) === key);
+}
+
 export function parseProductPage(html: string, sourceUrl: string): ImportedProduct {
   const ld = jsonLdNodes(html);
   const product = ld.find((n) => isType(n, "Product")) ?? null;

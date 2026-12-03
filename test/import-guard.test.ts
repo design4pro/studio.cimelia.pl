@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertImportableUrl, ImportError, importFromUrl, safeFetch } from "~/server/import";
 import { readCapped } from "~/server/import/url-guard";
 import { ImageError, storeRemoteImage } from "~/server/images";
+import noProductPage from "./fixtures/royal-stone-noproduct.html?raw";
+import royalStoneProduct from "./fixtures/royal-stone-toho-round-8-0-cobalt.html?raw";
 
 /**
  * SSRF guard for shop-URL import. The guard must refuse any URL whose host is
@@ -615,5 +617,256 @@ describe("callers pass their timeout signal to readCapped", () => {
     expect(res).toMatchObject({ status: "rejected" });
     expect((res as { error: unknown }).error).toBeInstanceOf(ImageError);
     expect(meter.cancelled).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rev 2 of docs/plans/bead-designer-phase-1-catalog.md §3.13: every ImportError carries a stable
+// `code` (and `status` for http_status). The English messages must not change, because MCP
+// clients and the tests above read them.
+// ---------------------------------------------------------------------------
+
+/** The error a promise rejects with (or a sync function throws). */
+async function caught(fn: () => unknown) {
+  try {
+    await fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error("expected an error");
+}
+const codeOf = (e: unknown) => (e as { code?: unknown }).code;
+const statusOf = (e: unknown) => (e as { status?: unknown }).status;
+
+function expectImportError(e: unknown, code: string, message?: string) {
+  expect(e).toBeInstanceOf(ImportError);
+  expect(codeOf(e)).toBe(code);
+  if (message !== undefined) expect((e as Error).message).toBe(message);
+}
+
+describe("ImportError codes", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe("assertImportableUrl", () => {
+    it.each([
+      ["not a url", "Invalid URL"],
+      ["ftp://x.example/", "Only http(s) links are supported"],
+    ])("%s -> invalid_url", async (url, message) => {
+      expectImportError(await caught(() => assertImportableUrl(url)), "invalid_url", message);
+    });
+
+    it.each(["http://127.0.0.1/", "http://localhost/", "http://[::1]/"])("%s -> blocked_host", async (url) => {
+      expectImportError(await caught(() => assertImportableUrl(url)), "blocked_host", "Private addresses are not allowed");
+    });
+  });
+
+  describe("safeFetch", () => {
+    const A = "https://shop.example/a";
+    const B = "https://shop.example/b";
+    const C = "https://shop.example/c";
+    const D = "https://shop.example/d";
+    const E = "https://shop.example/e";
+
+    it("a redirect to http://127.0.0.1/ -> blocked_host", async () => {
+      recordingNetwork({ [A]: redirectTo("http://127.0.0.1/") });
+      expectImportError(await caught(() => safeFetch(A)), "blocked_host", "Private addresses are not allowed");
+    });
+
+    it("a 302 without Location -> redirect", async () => {
+      recordingNetwork({ [A]: () => new Response(null, { status: 302 }) });
+      expectImportError(await caught(() => safeFetch(A)), "redirect", "Redirect without a location");
+    });
+
+    it("an invalid Location -> redirect", async () => {
+      recordingNetwork({ [A]: redirectTo("http://[") });
+      expect(() => new URL("http://[", A)).toThrow(); // precondition: really unparseable
+      expectImportError(await caught(() => safeFetch(A)), "redirect", "Invalid redirect");
+    });
+
+    it("4 redirects -> redirect", async () => {
+      recordingNetwork({ [A]: redirectTo(B), [B]: redirectTo(C), [C]: redirectTo(D), [D]: redirectTo(E), [E]: ok() });
+      expectImportError(await caught(() => safeFetch(A)), "redirect", "Too many redirects");
+    });
+
+    it("a raw fetch TypeError still passes through unchanged (no code)", async () => {
+      const boom = new TypeError("Network connection lost.");
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(boom);
+      expect(await caught(() => safeFetch(A))).toBe(boom);
+    });
+  });
+
+  describe("readCapped", () => {
+    it("too large -> too_large", async () => {
+      expectImportError(await caught(() => readCapped(new Response(new Uint8Array(11)), 10)), "too_large", "The page is too large");
+    });
+
+    it("aborted signal -> timeout", async () => {
+      const { stream } = stalledBody();
+      const signal = AbortSignal.abort(new DOMException("timeout", "TimeoutError"));
+      expectImportError(await caught(() => readCapped(new Response(stream), 1024, signal)), "timeout", "The page took too long to respond");
+    });
+  });
+
+  describe("importFromUrl", () => {
+    const html = (body: BodyInit | null, init: ResponseInit = {}) => () =>
+      new Response(body, { status: 200, ...init, headers: { "content-type": "text/html; charset=utf-8", ...(init.headers ?? {}) } });
+
+    it("a 404 page -> http_status with status 404", async () => {
+      recordingNetwork({ [PUBLIC_PAGE]: () => new Response("gone", { status: 404, headers: { "content-type": "text/html" } }) });
+      const e = await caught(() => importFromUrl(PUBLIC_PAGE));
+      expectImportError(e, "http_status", "The page answered with HTTP 404");
+      expect(statusOf(e)).toBe(404);
+    });
+
+    it("a 500 page -> http_status with status 500", async () => {
+      recordingNetwork({ [PUBLIC_PAGE]: () => new Response("boom", { status: 500, headers: { "content-type": "text/html" } }) });
+      const e = await caught(() => importFromUrl(PUBLIC_PAGE));
+      expectImportError(e, "http_status", "The page answered with HTTP 500");
+      expect(statusOf(e)).toBe(500);
+    });
+
+    it("a PDF -> not_html", async () => {
+      recordingNetwork({ [PUBLIC_PAGE]: () => new Response("%PDF-1.4", { headers: { "content-type": "application/pdf" } }) });
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "not_html", "The link is not an HTML page");
+    });
+
+    it("an oversize Content-Length -> too_large", async () => {
+      const { stream } = meteredBody(64 * CHUNK);
+      recordingNetwork({
+        [PUBLIC_PAGE]: () => new Response(stream, { headers: { "content-type": "text/html", "content-length": String(3 * 1024 * 1024 + 1) } }),
+      });
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "too_large", "The page is too large");
+    });
+
+    it("an endless page -> too_large", async () => {
+      const { stream } = meteredBody(32 * 1024 * 1024);
+      recordingNetwork({ [PUBLIC_PAGE]: () => new Response(stream, { headers: { "content-type": "text/html" } }) });
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "too_large", "The page is too large");
+    });
+
+    it("a page with no product -> no_product", async () => {
+      recordingNetwork({ [PUBLIC_PAGE]: html("<html><head></head><body><p>nothing here</p></body></html>") });
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "no_product", "No product found on this page");
+    });
+
+    it("fetch rejecting with a TypeError -> unreachable", async () => {
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Network connection lost."));
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "unreachable", "The page could not be reached");
+    });
+
+    it("headers that never arrive -> timeout (no raw TimeoutError escapes)", async () => {
+      fastTimeouts();
+      vi.spyOn(globalThis, "fetch").mockImplementation(((_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          const signal = init?.signal;
+          if (!signal) return; // never settles: the test then hangs, which outcome() reports
+          if (signal.aborted) return reject(signal.reason);
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        })) as typeof fetch);
+      const res = await outcome(importFromUrl(PUBLIC_PAGE));
+      expect(res, "importFromUrl must pass its signal to fetch and give up").not.toBe(HUNG);
+      expect(res).toMatchObject({ status: "rejected" });
+      // §3.13 names only the code here; the message for an early timeout is not specified.
+      expectImportError((res as { error: unknown }).error, "timeout");
+    });
+
+    it("a body that stalls -> timeout", async () => {
+      fastTimeouts();
+      const { stream } = stalledBody();
+      recordingNetwork({ [PUBLIC_PAGE]: () => new Response(stream, { headers: { "content-type": "text/html" } }) });
+      const res = await outcome(importFromUrl(PUBLIC_PAGE));
+      expect(res).not.toBe(HUNG);
+      expectImportError((res as { error: unknown }).error, "timeout", "The page took too long to respond");
+    });
+
+    it("a blocked start URL -> blocked_host, and a redirect to a private address -> blocked_host", async () => {
+      expectImportError(await caught(() => importFromUrl("http://127.0.0.1/")), "blocked_host", "Private addresses are not allowed");
+      recordingNetwork({ [PUBLIC_PAGE]: redirectTo(PRIVATE) });
+      expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "blocked_host", "Private addresses are not allowed");
+    });
+  });
+
+  describe("storeRemoteImage keeps its messages", () => {
+    it("a too-large image is still ImageError('Image is too large')", async () => {
+      const { stream } = meteredBody(64 * CHUNK);
+      recordingNetwork({
+        [PUBLIC_IMAGE]: () => new Response(stream, { headers: { "content-type": "image/jpeg", "content-length": String(5 * 1024 * 1024 + 1) } }),
+      });
+      const e = await caught(() => storeRemoteImage("user-a", PUBLIC_IMAGE));
+      expect(e).toBeInstanceOf(ImageError);
+      expect((e as Error).message).toBe("Image is too large");
+    });
+
+    it("an endless image is still ImageError('Image is too large')", async () => {
+      const { stream } = meteredBody(32 * 1024 * 1024);
+      recordingNetwork({ [PUBLIC_IMAGE]: () => new Response(stream, { headers: { "content-type": "image/jpeg" } }) });
+      const e = await caught(() => storeRemoteImage("user-a", PUBLIC_IMAGE));
+      expect((e as Error).message).toBe("Image is too large");
+    });
+
+    it("a blocked host is still ImageError('Image URL not allowed')", async () => {
+      const e = await caught(() => storeRemoteImage("user-a", "http://127.0.0.1/a.jpg"));
+      expect(e).toBeInstanceOf(ImageError);
+      expect((e as Error).message).toBe("Image URL not allowed");
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Verifier loop 1: royal-stone answers a missing product with a redirect to a 200 "noproduct"
+// page. That page must give no_product, not an import of a product named "Royal-Stone".
+// The fixture is modelled on that page (test/fixtures/royal-stone-noproduct.html).
+// ---------------------------------------------------------------------------------------------
+describe("importFromUrl: the shop's 'noproduct' page -> no_product", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const PRODUCT = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-removed-24999.html";
+  const NOPRODUCT = "https://royal-stone.pl/pl/noproduct.html";
+  const htmlPage = (body: string) => () => new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+
+  it("a product URL that redirects to the 200 noproduct page -> no_product", async () => {
+    const { requested } = fakeNetwork({ [PRODUCT]: redirectTo(NOPRODUCT, 302), [NOPRODUCT]: htmlPage(noProductPage) });
+    expectImportError(await caught(() => importFromUrl(PRODUCT)), "no_product", "No product found on this page");
+    expect(requested).toEqual([PRODUCT, NOPRODUCT]);
+  });
+
+  it("a final URL containing 'noproduct' -> no_product even when the page has a title", async () => {
+    // The URL rule on its own: this page would otherwise parse a name.
+    fakeNetwork({ [NOPRODUCT]: htmlPage(productHtml) });
+    expectImportError(await caught(() => importFromUrl(NOPRODUCT)), "no_product", "No product found on this page");
+  });
+
+  it("a page whose parsed name is the site name ('Royal-Stone') -> no_product, on any URL", async () => {
+    // The name rule on its own: an ordinary URL, no redirect.
+    fakeNetwork({ [PRODUCT]: htmlPage(noProductPage) });
+    expectImportError(await caught(() => importFromUrl(PRODUCT)), "no_product", "No product found on this page");
+  });
+
+  // Verifier loop 2: the URL rule must match a whole path segment or file name, not "no-product"
+  // inside a word. productHtml has a real product name, so only the URL can decide these.
+  it.each([
+    "https://royal-stone.pl/noproduct",
+    "https://royal-stone.pl/no-product/",
+    "https://royal-stone.pl/no_product.html",
+    "https://royal-stone.pl/pl/noproduct?x=1",
+  ])("URL rule: %s -> no_product", async (url) => {
+    fakeNetwork({ [url]: htmlPage(productHtml) });
+    expectImportError(await caught(() => importFromUrl(url)), "no_product", "No product found on this page");
+  });
+
+  it.each([
+    "https://royal-stone.pl/casino-products/x.html",
+    "https://royal-stone.pl/mono-product-x.html",
+  ])("URL rule: 'no-product' inside a word does not count, %s still imports", async (url) => {
+    fakeNetwork({ [url]: htmlPage(productHtml) });
+    const product = await importFromUrl(url);
+    expect(product.name).toBe("Miyuki Delica 11/0 DB-0010 Black 5g");
+  });
+
+  it("control: the real product fixture behind a redirect still imports", async () => {
+    const canonical = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
+    fakeNetwork({ [PRODUCT]: redirectTo(canonical, 301), [canonical]: htmlPage(royalStoneProduct) });
+    const product = await importFromUrl(PRODUCT);
+    expect(product).toMatchObject({ brand: "TOHO", manufacturerCode: "TR-08-8" });
   });
 });

@@ -59,7 +59,7 @@ The MCP URL is `https://inventory.cimelia.pl/mcp` (it moves to `https://studio.c
 
 The client opens the sign-in page and then asks you to allow access. To disconnect a client, use **Settings → Connected apps**.
 
-Tools: `search_items`, `get_item`, `create_item`, `update_item`, `adjust_stock`, `archive_item`, `import_from_url`, `list_categories`, `create_category`, `list_locations`, `create_location`, `low_stock_report`. Resource: `inventory://summary`. Archiving is the only removal and can be undone. MCP cannot delete items.
+Tools: `search_items`, `get_item`, `create_item`, `update_item`, `adjust_stock`, `archive_item`, `import_from_url`, `list_categories`, `create_category`, `list_locations`, `create_location`, `low_stock_report`, `search_catalog`, `import_to_catalog`. Resource: `inventory://summary`. The bead catalog is separate from stock: `search_catalog` lists catalog beads with colour, approximate geometry and the linked stock item; `import_to_catalog` previews or saves a shop product as a catalog bead (colour is sampled later in the app); `create_item` links a new item to the catalog bead with the same brand + code. Archiving is the only removal and can be undone. MCP cannot delete items.
 
 ## Deployment (Cloudflare)
 

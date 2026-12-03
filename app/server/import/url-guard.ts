@@ -10,7 +10,27 @@
  * only (no Tunnel or VPC bindings). If such a binding is ever added, this guard is not enough.
  */
 
-export class ImportError extends Error {}
+/** Stable reason for an import failure. The UI shows one message per code; MCP keeps the English message. */
+export type ImportErrorCode =
+  | "invalid_url" // not a URL, or not http(s)
+  | "blocked_host" // IP literal, localhost, empty label; also on a redirect hop
+  | "redirect" // redirect without Location, invalid Location, too many redirects
+  | "http_status" // the page answered non-2xx; `status` is set
+  | "not_html" // content-type is not HTML
+  | "too_large" // page over the size cap (declared or while reading)
+  | "timeout" // the 10 s deadline passed (headers or body)
+  | "unreachable" // network failure: DNS, connection refused, TLS
+  | "no_product"; // HTML read, but no product name found
+
+export class ImportError extends Error {
+  constructor(
+    readonly code: ImportErrorCode,
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -35,10 +55,10 @@ export function assertImportableUrl(raw: string | URL) {
   try {
     url = new URL(raw.toString());
   } catch {
-    throw new ImportError("Invalid URL");
+    throw new ImportError("invalid_url", "Invalid URL");
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new ImportError("Only http(s) links are supported");
-  if (isBlockedHost(url.hostname)) throw new ImportError("Private addresses are not allowed");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new ImportError("invalid_url", "Only http(s) links are supported");
+  if (isBlockedHost(url.hostname)) throw new ImportError("blocked_host", "Private addresses are not allowed");
   return url;
 }
 
@@ -59,13 +79,13 @@ export async function safeFetch(
     if (!REDIRECT_STATUSES.has(response.status)) return { response, url };
     await response.body?.cancel();
     const location = response.headers.get("location");
-    if (!location) throw new ImportError("Redirect without a location");
-    if (hop >= maxRedirects) throw new ImportError("Too many redirects");
+    if (!location) throw new ImportError("redirect", "Redirect without a location");
+    if (hop >= maxRedirects) throw new ImportError("redirect", "Too many redirects");
     let next: URL;
     try {
       next = new URL(location, url);
     } catch {
-      throw new ImportError("Invalid redirect");
+      throw new ImportError("redirect", "Invalid redirect");
     }
     url = assertImportableUrl(next);
   }
@@ -82,8 +102,8 @@ export async function safeFetch(
  * covers a body that trickles in.
  */
 export async function readCapped(response: Response, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
-  const tooLarge = () => new ImportError("The page is too large");
-  const timedOut = () => new ImportError("The page took too long to respond");
+  const tooLarge = () => new ImportError("too_large", "The page is too large");
+  const timedOut = () => new ImportError("timeout", "The page took too long to respond");
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel();

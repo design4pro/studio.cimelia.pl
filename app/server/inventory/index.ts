@@ -1,4 +1,5 @@
 import type { Db } from "../db/client";
+import { beadService } from "./beads";
 import { categoryService } from "./categories";
 import { itemService } from "./items";
 import { locationService } from "./locations";
@@ -11,6 +12,7 @@ export function inventory(db: Db, userId: string) {
     items: itemService(db, userId),
     categories: categoryService(db, userId),
     locations: locationService(db, userId),
+    beads: beadService(db, userId),
   };
 }
 export type Inventory = ReturnType<typeof inventory>;

@@ -61,11 +61,31 @@ export async function storeRemoteImage(userId: string, url: string) {
     if (e instanceof ImageError) throw e;
     if (signal.aborted) throw new ImageError("Image download failed");
     if (e instanceof ImportError) {
-      throw new ImageError(/too large/i.test(e.message) ? "Image is too large" : "Image URL not allowed");
+      throw new ImageError(e.code === "too_large" ? "Image is too large" : "Image URL not allowed");
     }
     throw new ImageError("Image download failed");
   }
   return storeImage(userId, bytes);
+}
+
+/**
+ * Copies one of the user's stored images to a new key (same content type) and returns that key,
+ * so two rows never share an image and deleting one never removes the other's photo.
+ * Reads R2 only; it never fetches a URL. A key outside the user's prefix or a missing object is an ImageError.
+ */
+export async function copyImage(userId: string, key: string) {
+  if (!ownsImage(userId, key)) throw new ImageError("Image not found");
+  const object = await env.IMAGES.get(key);
+  if (!object) throw new ImageError("Image not found");
+  const contentType = object.httpMetadata?.contentType ?? "";
+  if (!EXT[contentType]) {
+    await object.body.cancel();
+    throw new ImageError("Unsupported image type");
+  }
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  const copy = keyFor(userId, contentType);
+  await env.IMAGES.put(copy, bytes, { httpMetadata: { contentType, cacheControl: "private, max-age=31536000, immutable" } });
+  return copy;
 }
 
 /** Deletes an image, but only one under the user's own prefix. Other keys and a null key are a no-op. */
