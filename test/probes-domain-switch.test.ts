@@ -20,6 +20,7 @@ import { env } from "cloudflare:workers";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
 import { createDb } from "~/server/db/client";
@@ -284,7 +285,7 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect(reg.status, `register: ${JSON.stringify(client)}`).toBeLessThan(300);
     const clientId = client.client_id!;
 
-    const { res: up } = await signUp(before, INVENTORY);
+    const { creds, res: up } = await signUp(before, INVENTORY);
     const cookie = cookieHeader(up);
 
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -328,7 +329,7 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     const tokens = (await tok.json()) as { access_token?: string; refresh_token?: string };
     expect(tok.status, `token: ${JSON.stringify(tokens).slice(0, 200)}`).toBe(200);
     expect(tokens.access_token).toBeTruthy();
-    return { clientId, accessToken: tokens.access_token!, refreshToken: tokens.refresh_token };
+    return { clientId, creds, accessToken: tokens.access_token!, refreshToken: tokens.refresh_token };
   }
 
   function jwtClaims(token: string) {
@@ -395,7 +396,123 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
       "no resource": { status: 200, error: undefined, studioMcp: 401 },
     });
   });
+  // -------------------------------------------------------------------------------------------
+  // T10b (U18, S9): what the refreshed old token can still do, and whether the Settings revoke ends it.
+  const refreshOnStudio = async (clientId: string, refreshToken: string) => {
+    const res = await after.handler(
+      postForm(`${STUDIO}/api/auth/oauth2/token`, { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId }),
+    );
+    const body = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
+    return { status: res.status, body };
+  };
+  const userinfoOnStudio = async (token: string) => {
+    const res = await after.handler(
+      new Request(`${STUDIO}/api/auth/oauth2/userinfo`, { headers: { authorization: `Bearer ${token}` } }),
+    );
+    const text = await res.text();
+    let keys: string[] = [];
+    try { keys = Object.keys(JSON.parse(text) as object).sort(); } catch { /* not JSON */ }
+    return { status: res.status, keys };
+  };
+  /** The Settings revoke, as app/routes/settings.tsx does it through callAuth: list consents, then
+   *  POST /oauth2/delete-consent { id } with Origin = the page origin and the session cookie. */
+  async function revokeLikeSettings(creds: { email: string; password: string }, clientId: string) {
+    const inn = await after.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
+    expect(inn.status).toBe(200);
+    const cookie = cookieHeader(inn);
+    const list = await after.handler(
+      new Request(`${STUDIO}/api/auth/oauth2/get-consents`, { headers: { accept: "application/json", origin: STUDIO, cookie } }),
+    );
+    const consents = (await list.json()) as Array<{ id: string; clientId?: string }>;
+    expect(list.status).toBe(200);
+    const mine = consents.filter((c) => c.clientId === clientId);
+    log("T10b consents for the old client", mine.length, "of", consents.length);
+    expect(mine).toHaveLength(1);
+    const del = await after.handler(
+      postJson(`${STUDIO}/api/auth/oauth2/delete-consent`, { id: mine[0]!.id }, { accept: "application/json", origin: STUDIO, cookie }),
+    );
+    log("T10b delete-consent", del.status, (await del.clone().text()).slice(0, 120));
+    expect(del.status).toBe(200);
+    const again = await after.handler(
+      new Request(`${STUDIO}/api/auth/oauth2/get-consents`, { headers: { accept: "application/json", origin: STUDIO, cookie } }),
+    );
+    expect(((await again.json()) as Array<{ clientId?: string }>).filter((c) => c.clientId === clientId)).toEqual([]);
+  }
+
+  it("T10b: after the switch, a refresh with no resource → 200, and studio userinfo answers 200 with name and email", async () => {
+    const { clientId, refreshToken } = await issueTokenOnInventory();
+    const r = await refreshOnStudio(clientId, refreshToken!);
+    expect(r.status).toBe(200);
+    const ui = await userinfoOnStudio(r.body.access_token!);
+    log("T10b userinfo with the refreshed old token", ui);
+    // Observed: the auditor's S9 guess holds. The token's aud is inventory /mcp (U6), but userinfo does not
+    // check the audience, so the old grant keeps reading the user's name and email after the switch.
+    expect(ui).toEqual({ status: 200, keys: ["email", "email_verified", "name", "sub"] });
+  });
+
+  it("T10b/U18 REFUTED: the Settings revoke (delete-consent) does NOT end the refresh token; the current one still refreshes (200)", async () => {
+    // Root cause (source, @better-auth/oauth-provider 1.7.29, dist/authorize-*.mjs): deleteConsentEndpoint
+    // deletes only the oauthConsent row; handleRefreshTokenGrant checks the token row (client, expiry,
+    // revoked, session) and never reads consents. With offline_access the token is not session-bound either.
+    // If this test goes red because the refresh now fails, the revoke was fixed: flip the pins, do not delete.
+    const { clientId, creds, refreshToken } = await issueTokenOnInventory();
+    const first = await refreshOnStudio(clientId, refreshToken!);
+    expect(first.status).toBe(200);
+    expect(first.body.refresh_token).toBeTruthy();
+    expect(first.body.refresh_token).not.toBe(refreshToken); // rotated
+    await revokeLikeSettings(creds, clientId);
+
+    // The current (rotated) refresh token after the revoke.
+    const current = await refreshOnStudio(clientId, first.body.refresh_token!);
+    log("T10b current refresh token after revoke", current.status, current.body.error);
+    expect(current.status).toBe(200);
+    expect(current.body.access_token).toBeTruthy();
+    // It keeps going: the token it returned also refreshes.
+    const next = await refreshOnStudio(clientId, current.body.refresh_token!);
+    expect(next.status).toBe(200);
+    // And the token minted after the revoke still reads userinfo.
+    expect((await userinfoOnStudio(next.body.access_token!)).status).toBe(200);
+
+    // Step 4: the access token minted before the revoke (life: expires_in 3600 s) still reads userinfo.
+    log("T10b pre-revoke access token expires_in", first.body.expires_in);
+    expect(first.body.expires_in).toBe(3600);
+    expect((await userinfoOnStudio(first.body.access_token!)).status).toBe(200);
+  });
+
+  it("T10b (recorded): the pre-rotation refresh token, reused within the MCP plugin's 30 s reuse interval, replays the same rotation (200), even after the revoke", async () => {
+    // @better-auth/mcp defaults refreshTokenReuseInterval to 30 s. Within it, a rotated token returns the
+    // stored rotation response instead of invalid_grant. So this 200 is a replay, not new access.
+    const { clientId, creds, refreshToken } = await issueTokenOnInventory();
+    const first = await refreshOnStudio(clientId, refreshToken!);
+    await revokeLikeSettings(creds, clientId);
+    const replay = await refreshOnStudio(clientId, refreshToken!);
+    log("T10b old token replay", replay.status, "same tokens:", replay.body.access_token === first.body.access_token);
+    expect(replay.status).toBe(200);
+    expect(replay.body.refresh_token).toBe(first.body.refresh_token);
+  });
+
+  it("T10b candidate fix (probe for the implementer): marking the user's refresh tokens for the client revoked ends the refresh (400 invalid_grant)", async () => {
+    // Not what the app does today. Shows the effect of the smallest fix: after delete-consent, set
+    // oauth_refresh_token.revoked for (userId, clientId). Done directly in D1 here only to probe the library.
+    const { clientId, creds, refreshToken } = await issueTokenOnInventory();
+    const first = await refreshOnStudio(clientId, refreshToken!);
+    await revokeLikeSettings(creds, clientId);
+    const db = createDb(env.DB);
+    const owner = (await db.select().from(schema.user).where(eq(schema.user.email, creds.email)))[0]!;
+    await db
+      .update(schema.oauthRefreshToken)
+      .set({ revoked: new Date() })
+      .where(and(eq(schema.oauthRefreshToken.userId, owner.id), eq(schema.oauthRefreshToken.clientId, clientId), isNull(schema.oauthRefreshToken.revoked)));
+    const after = await refreshOnStudio(clientId, first.body.refresh_token!);
+    log("T10b candidate fix refresh", after.status, after.body.error);
+    expect(after.status).toBe(400);
+    expect(after.body.error).toBe("invalid_grant");
+    // Near miss: another user's grant for another client is untouched by that update.
+    const other = await issueTokenOnInventory();
+    expect((await refreshOnStudio(other.clientId, other.refreshToken!)).status).toBe(200);
+  });
 });
+
 
 // ---------------------------------------------------------------------------------------------
 describe("U14 (T2/T3 inputs): workerd's URL parser on the paths a redirect would copy", () => {
