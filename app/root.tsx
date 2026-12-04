@@ -16,8 +16,10 @@ import type { Route } from "./+types/root";
 import "./app.css";
 import { Button } from "./components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./components/ui/empty";
+import { StagingBadge } from "./components/staging-badge";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { STAGING_ATTR, useIsStaging } from "./lib/staging";
 import { isTheme, themeCookie, themeScript, type Theme } from "./lib/theme";
 import { getLocale, i18nextMiddleware, localeCookie } from "./middleware/i18next";
 import { sessionMiddleware } from "./server/session";
@@ -40,23 +42,31 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 export function Layout({ children }: { children: React.ReactNode }) {
   const loaderData = useRouteLoaderData<typeof loader>("root");
   const { i18n } = useTranslation();
+  // From the document renderer, not the loader: an unknown URL runs no loader (app/lib/staging.ts).
+  const isStaging = useIsStaging();
   const theme = loaderData?.theme ?? "system";
   return (
     <html
       lang={loaderData?.locale ?? i18n.language}
       data-theme={theme}
       className={theme === "dark" ? "dark" : undefined}
+      {...(isStaging ? { [STAGING_ATTR]: "" } : {})}
       suppressHydrationWarning
     >
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* Staging only. Also the marker the staging seed checks for (plan §3.8). */}
+        {isStaging && <meta name="robots" content="noindex, nofollow" />}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Meta />
         <Links />
       </head>
       <body className="min-h-svh bg-background text-foreground antialiased">
-        <TooltipProvider>{children}</TooltipProvider>
+        <TooltipProvider>
+          {children}
+          {isStaging && <StagingBadge />}
+        </TooltipProvider>
         <Toaster theme={theme} position="bottom-right" />
         <ScrollRestoration />
         <Scripts />

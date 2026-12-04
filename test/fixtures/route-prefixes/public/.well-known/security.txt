@@ -1,0 +1,1 @@
+Fixture for test/route-prefixes.test.ts (T9): a file under a dot directory must be seen by the glob.

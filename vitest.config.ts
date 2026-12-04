@@ -7,7 +7,9 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        // environment "" pins the top level (production) config, even when CLOUDFLARE_ENV is exported
+        // (plan docs/plans/studio-staging.md §3.3, P3).
+        wrangler: { configPath: "./wrangler.jsonc", environment: "" },
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,

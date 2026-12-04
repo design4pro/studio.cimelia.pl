@@ -1,5 +1,9 @@
 export default {
   app: { name: "Cimelia Studio", tagline: "Your jewelry-making supplies in one place" },
+  staging: {
+    badge: "Staging",
+    badgeDescription: "This is a test copy of Cimelia Studio with separate data. Changes here don't affect the real app at studio.cimelia.pl.",
+  },
   /** Screen-reader labels inside the shared ui components. */
   ui: {
     close: "Close",

@@ -4,9 +4,10 @@
 	"type": "module",
 	"scripts": {
 		"build": "react-router build",
+		"build:staging": "CLOUDFLARE_ENV=staging react-router build",
+		"build:production": "CLOUDFLARE_ENV=production react-router build",
 		"dev": "react-router dev",
 		"typecheck": "wrangler types && react-router typegen && tsc -b",
-		"deploy": "pnpm run build && wrangler deploy",
 		"preview": "pnpm run build && vite preview",
 		"cf-typegen": "wrangler types",
 		"postinstall": "wrangler types",
@@ -14,7 +15,8 @@
 		"test:watch": "vitest",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply cimelia-inventory --local",
-		"db:migrate:remote": "wrangler d1 migrations apply cimelia-inventory --remote",
+		"db:migrate:remote": "wrangler d1 migrations apply cimelia-inventory --env-file /dev/null --config wrangler.jsonc --remote --env production",
+		"db:migrate:staging": "wrangler d1 migrations apply cimelia-studio-staging --env-file /dev/null --config wrangler.jsonc --remote --env staging",
 		"auth:generate": "auth generate --config app/server/auth.cli.ts --output app/server/db/auth-schema.ts -y"
 	},
 	"dependencies": {
