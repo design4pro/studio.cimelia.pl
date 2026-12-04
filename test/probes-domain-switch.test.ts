@@ -410,7 +410,8 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     // grantHooks(inventory(db, userId).connectedApps), as app/server/auth.ts builds it. Studio /mcp is the
     // app's handler shape: requireMcpAuth + afterTokenCheck (the real consent check) with resource studio /mcp.
     const inv = { auth: makeAppAuth(INVENTORY), base: INVENTORY };
-    const studio = { auth: makeAppAuth(STUDIO, { trustedOrigins: [INVENTORY] }), base: STUDIO };
+    // No trustedOrigins: Deploy B ships an empty AUTH_EXTRA_ORIGINS (§3.6).
+    const studio = { auth: makeAppAuth(STUDIO), base: STUDIO };
     const g = await issueToken(inv);
     expect(g.refreshToken, "offline_access should give a refresh token").toBeTruthy();
     expect(jwtClaims(g.accessToken).iss).toBe(`${INVENTORY}/api/auth`);
