@@ -684,6 +684,7 @@ export default {
     connectedApps: "Connected apps",
     noConnectedApps: "No apps connected yet.",
     revoke: "Disconnect",
+    revokeFailed: "This app is already disconnected. Refresh the page to update the list.",
     grantedOn: "Connected {{date}}",
   },
   enums: {

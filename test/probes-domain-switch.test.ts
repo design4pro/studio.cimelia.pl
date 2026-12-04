@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
 import { createDb } from "~/server/db/client";
 import * as schema from "~/server/db/schema";
+import { cookieHeader, deleteConsentRow, issueToken, postForm, postJson, postSettings } from "./oauth-fixtures";
 
 const INVENTORY = "https://inventory.example.test";
 const STUDIO = "https://studio.example.test";
@@ -42,41 +43,6 @@ function makeAuth(baseURL: string, trustedOrigins: string[] = []) {
 type AnyAuth = ReturnType<typeof makeAuth>;
 
 const log = (...a: unknown[]) => console.log("[domain-probes]", ...a);
-
-/** JSON POST with an explicit Content-Length (workerd adds none to a JS-built body). */
-function postJson(url: string, body: unknown, headers: Record<string, string> = {}) {
-  const json = JSON.stringify(body);
-  return new Request(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": String(new TextEncoder().encode(json).byteLength),
-      ...headers,
-    },
-    body: json,
-  });
-}
-
-function postForm(url: string, fields: Record<string, string>) {
-  const body = new URLSearchParams(fields).toString();
-  return new Request(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      "content-length": String(new TextEncoder().encode(body).byteLength),
-    },
-    body,
-  });
-}
-
-/** name=value pairs from Set-Cookie, for sending back as a Cookie header (cleared cookies dropped). */
-function cookieHeader(res: Response) {
-  return res.headers
-    .getSetCookie()
-    .filter((c) => !/;\s*Max-Age=0/i.test(c))
-    .map((c) => c.split(";")[0])
-    .join("; ");
-}
 
 function newCreds() {
   // Made up inside the test; never printed.
@@ -264,72 +230,10 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
   const after = makeAuth(STUDIO, [INVENTORY]);
   const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
-  function b64url(bytes: ArrayBuffer | Uint8Array) {
-    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
-
-  /** register → sign in → authorize (PKCE) → consent → token, all on the inventory auth. */
+  /** register → sign in → authorize (PKCE) → consent → token, all on the inventory auth (shared fixture). */
   async function issueTokenOnInventory() {
-    const reg = await before.handler(
-      postJson(`${INVENTORY}/api/auth/oauth2/register`, {
-        client_name: "Probe client",
-        application_type: "native", // loopback redirect, like Claude Code
-        redirect_uris: [REDIRECT_URI],
-        token_endpoint_auth_method: "none",
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-      }),
-    );
-    const client = (await reg.json()) as { client_id?: string };
-    expect(reg.status, `register: ${JSON.stringify(client)}`).toBeLessThan(300);
-    const clientId = client.client_id!;
-
-    const { creds, res: up } = await signUp(before, INVENTORY);
-    const cookie = cookieHeader(up);
-
-    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-    const q = new URLSearchParams({
-      response_type: "code",
-      client_id: clientId,
-      redirect_uri: REDIRECT_URI,
-      scope: "openid profile email offline_access",
-      state: "s1",
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-      resource: `${INVENTORY}${MCP_PATH}`,
-    });
-    const authz = await before.handler(
-      new Request(`${INVENTORY}/api/auth/oauth2/authorize?${q}`, { headers: { cookie }, redirect: "manual" }),
-    );
-    const consentLoc = authz.headers.get("location") ?? "";
-    expect(authz.status, `authorize: ${await authz.clone().text()}`).toBe(302);
-    expect(consentLoc).toContain("/oauth/consent");
-    const oauthQuery = new URL(consentLoc, INVENTORY).search.slice(1);
-
-    const consent = await before.handler(
-      postJson(`${INVENTORY}/api/auth/oauth2/consent`, { accept: true, oauth_query: oauthQuery }, { origin: INVENTORY, cookie }),
-    );
-    const consentBody = (await consent.json()) as { url?: string };
-    expect(consent.status, `consent: ${JSON.stringify(consentBody)}`).toBe(200);
-    const code = new URL(consentBody.url!).searchParams.get("code");
-    expect(code).toBeTruthy();
-
-    const tok = await before.handler(
-      postForm(`${INVENTORY}/api/auth/oauth2/token`, {
-        grant_type: "authorization_code",
-        code: code!,
-        redirect_uri: REDIRECT_URI,
-        client_id: clientId,
-        code_verifier: verifier,
-        resource: `${INVENTORY}${MCP_PATH}`,
-      }),
-    );
-    const tokens = (await tok.json()) as { access_token?: string; refresh_token?: string };
-    expect(tok.status, `token: ${JSON.stringify(tokens).slice(0, 200)}`).toBe(200);
-    expect(tokens.access_token).toBeTruthy();
-    return { clientId, creds, accessToken: tokens.access_token!, refreshToken: tokens.refresh_token };
+    const g = await issueToken({ auth: before, base: INVENTORY });
+    return { clientId: g.clientId, creds: g.creds, accessToken: g.accessToken, refreshToken: g.refreshToken };
   }
 
   function jwtClaims(token: string) {
@@ -414,29 +318,27 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     try { keys = Object.keys(JSON.parse(text) as object).sort(); } catch { /* not JSON */ }
     return { status: res.status, keys };
   };
-  /** The Settings revoke, as app/routes/settings.tsx does it through callAuth: list consents, then
-   *  POST /oauth2/delete-consent { id } with Origin = the page origin and the session cookie. */
+  const userIdOf = async (email: string) =>
+    (await createDb(env.DB).select().from(schema.user).where(eq(schema.user.email, email)))[0]!.id;
+  /** Settings → Disconnect through the real Settings action (app/routes/settings.tsx), signed in as the
+   *  token's user; the consent id comes from that user's own consent row. */
   async function revokeLikeSettings(creds: { email: string; password: string }, clientId: string) {
-    const inn = await after.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
-    expect(inn.status).toBe(200);
-    const cookie = cookieHeader(inn);
-    const list = await after.handler(
-      new Request(`${STUDIO}/api/auth/oauth2/get-consents`, { headers: { accept: "application/json", origin: STUDIO, cookie } }),
-    );
-    const consents = (await list.json()) as Array<{ id: string; clientId?: string }>;
-    expect(list.status).toBe(200);
-    const mine = consents.filter((c) => c.clientId === clientId);
-    log("T10b consents for the old client", mine.length, "of", consents.length);
+    const userId = await userIdOf(creds.email);
+    const db = createDb(env.DB);
+    const mine = await db
+      .select({ id: schema.oauthConsent.id })
+      .from(schema.oauthConsent)
+      .where(and(eq(schema.oauthConsent.userId, userId), eq(schema.oauthConsent.clientId, clientId)));
+    log("T10b consents for the old client", mine.length);
     expect(mine).toHaveLength(1);
-    const del = await after.handler(
-      postJson(`${STUDIO}/api/auth/oauth2/delete-consent`, { id: mine[0]!.id }, { accept: "application/json", origin: STUDIO, cookie }),
-    );
-    log("T10b delete-consent", del.status, (await del.clone().text()).slice(0, 120));
-    expect(del.status).toBe(200);
-    const again = await after.handler(
-      new Request(`${STUDIO}/api/auth/oauth2/get-consents`, { headers: { accept: "application/json", origin: STUDIO, cookie } }),
-    );
-    expect(((await again.json()) as Array<{ clientId?: string }>).filter((c) => c.clientId === clientId)).toEqual([]);
+    const res = await postSettings(userId, { intent: "revoke", id: mine[0]!.id }, STUDIO);
+    log("T10b Settings revoke", res);
+    expect(res).toEqual({ status: 200, data: { ok: true } });
+    const left = await db
+      .select({ id: schema.oauthConsent.id })
+      .from(schema.oauthConsent)
+      .where(and(eq(schema.oauthConsent.userId, userId), eq(schema.oauthConsent.clientId, clientId)));
+    expect(left).toEqual([]);
   }
 
   it("T10b: after the switch, a refresh with no resource → 200, and studio userinfo answers 200 with name and email", async () => {
@@ -450,11 +352,11 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect(ui).toEqual({ status: 200, keys: ["email", "email_verified", "name", "sub"] });
   });
 
-  it("T10b/U18 REFUTED: the Settings revoke (delete-consent) does NOT end the refresh token; the current one still refreshes (200)", async () => {
-    // Root cause (source, @better-auth/oauth-provider 1.7.29, dist/authorize-*.mjs): deleteConsentEndpoint
-    // deletes only the oauthConsent row; handleRefreshTokenGrant checks the token row (client, expiry,
-    // revoked, session) and never reads consents. With offline_access the token is not session-bound either.
-    // If this test goes red because the refresh now fails, the revoke was fixed: flip the pins, do not delete.
+  it("T10b/U18 FIXED: the Settings revoke ends the refresh token (400 invalid_grant); a pre-revoke access token keeps userinfo for its ≤ 3600 s life", async () => {
+    // Before the fix (pinned here as REFUTED until plan oauth-revoke-tokens): Settings called the library's
+    // delete-consent, which deletes only the consent row, and handleRefreshTokenGrant never reads consents,
+    // so the current refresh token kept refreshing (200). The Settings action now deletes the user's token
+    // rows for the client together with the consent (app/server/inventory/connected-apps.ts).
     const { clientId, creds, refreshToken } = await issueTokenOnInventory();
     const first = await refreshOnStudio(clientId, refreshToken!);
     expect(first.status).toBe(200);
@@ -465,44 +367,44 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     // The current (rotated) refresh token after the revoke.
     const current = await refreshOnStudio(clientId, first.body.refresh_token!);
     log("T10b current refresh token after revoke", current.status, current.body.error);
-    expect(current.status).toBe(200);
-    expect(current.body.access_token).toBeTruthy();
-    // It keeps going: the token it returned also refreshes.
-    const next = await refreshOnStudio(clientId, current.body.refresh_token!);
-    expect(next.status).toBe(200);
-    // And the token minted after the revoke still reads userinfo.
-    expect((await userinfoOnStudio(next.body.access_token!)).status).toBe(200);
+    expect(current.status).toBe(400);
+    expect(current.body.error).toBe("invalid_grant");
+    expect(current.body.access_token).toBeUndefined();
 
-    // Step 4: the access token minted before the revoke (life: expires_in 3600 s) still reads userinfo.
+    // The ≤ 3600 s window (plan R2, accepted): userinfo checks only the JWT, so the access token minted
+    // before the revoke still reads userinfo until it expires. /mcp refuses it (connected-apps C4).
     log("T10b pre-revoke access token expires_in", first.body.expires_in);
     expect(first.body.expires_in).toBe(3600);
     expect((await userinfoOnStudio(first.body.access_token!)).status).toBe(200);
   });
 
-  it("T10b (recorded): the pre-rotation refresh token, reused within the MCP plugin's 30 s reuse interval, replays the same rotation (200), even after the revoke", async () => {
+  it("T10b (recorded): the pre-rotation refresh token, reused within the MCP plugin's 30 s reuse interval, no longer replays after the revoke (400 invalid_grant)", async () => {
     // @better-auth/mcp defaults refreshTokenReuseInterval to 30 s. Within it, a rotated token returns the
-    // stored rotation response instead of invalid_grant. So this 200 is a replay, not new access.
+    // stored rotation response instead of invalid_grant. Before the fix this replay still answered 200 after
+    // the revoke; the revoke now deletes the token rows the replay reads.
     const { clientId, creds, refreshToken } = await issueTokenOnInventory();
     const first = await refreshOnStudio(clientId, refreshToken!);
     await revokeLikeSettings(creds, clientId);
     const replay = await refreshOnStudio(clientId, refreshToken!);
-    log("T10b old token replay", replay.status, "same tokens:", replay.body.access_token === first.body.access_token);
-    expect(replay.status).toBe(200);
-    expect(replay.body.refresh_token).toBe(first.body.refresh_token);
+    log("T10b old token replay", replay.status, replay.body.error, "same tokens:", replay.body.access_token === first.body.access_token);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(replay.body.refresh_token).toBeUndefined();
   });
 
-  it("T10b candidate fix (probe for the implementer): marking the user's refresh tokens for the client revoked ends the refresh (400 invalid_grant)", async () => {
-    // Not what the app does today. Shows the effect of the smallest fix: after delete-consent, set
-    // oauth_refresh_token.revoked for (userId, clientId). Done directly in D1 here only to probe the library.
+  it("T10b candidate fix (probe of the library, not the shipped fix): marking the user's refresh tokens for the client revoked ends the refresh (400 invalid_grant)", async () => {
+    // Not what the app does: the shipped fix deletes the rows (plan oauth-revoke-tokens §3.3). This probes
+    // the library: the old Disconnect (the consent row deleted in D1; delete-consent now answers 404),
+    // then oauth_refresh_token.revoked set for (userId, clientId) directly in D1.
     const { clientId, creds, refreshToken } = await issueTokenOnInventory();
     const first = await refreshOnStudio(clientId, refreshToken!);
-    await revokeLikeSettings(creds, clientId);
+    const ownerId = await userIdOf(creds.email);
+    await deleteConsentRow(ownerId, clientId);
     const db = createDb(env.DB);
-    const owner = (await db.select().from(schema.user).where(eq(schema.user.email, creds.email)))[0]!;
     await db
       .update(schema.oauthRefreshToken)
       .set({ revoked: new Date() })
-      .where(and(eq(schema.oauthRefreshToken.userId, owner.id), eq(schema.oauthRefreshToken.clientId, clientId), isNull(schema.oauthRefreshToken.revoked)));
+      .where(and(eq(schema.oauthRefreshToken.userId, ownerId), eq(schema.oauthRefreshToken.clientId, clientId), isNull(schema.oauthRefreshToken.revoked)));
     const after = await refreshOnStudio(clientId, first.body.refresh_token!);
     log("T10b candidate fix refresh", after.status, after.body.error);
     expect(after.status).toBe(400);
