@@ -22,7 +22,7 @@ export function StatsPanel({
 }: {
   stats: DesignStats;
   palette: PaletteView[];
-  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   cols: number;
   rows: number;

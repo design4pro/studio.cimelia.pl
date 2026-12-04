@@ -43,7 +43,19 @@ export type WordChartWords = { row(n: number): string; rows(from: number, to: nu
 const ARROW = { ltr: "→", rtl: "←" } as const;
 
 /**
- * Plain text for the clipboard: title line, legend lines (the last one is `words.empty`, explaining `_`, only
+ * Runs of whitespace (`\s` includes \t, \r, \n, U+2028, U+2029 and the Unicode spaces) or C0/C1 control
+ * characters (`\p{Cc}`: U+0000–001F, U+007F–009F).
+ */
+const NAME_BREAKS = /[\s\p{Cc}]+/gu;
+
+/** The design name as one line: each run of whitespace or control characters becomes one space, then trimmed. */
+function oneLine(name: string): string {
+  return name.replace(NAME_BREAKS, " ").trim();
+}
+
+/**
+ * Plain text for the clipboard: title line (the name on one line, see `oneLine`; empty for a blank name, as
+ * before), legend lines (the last one is `words.empty`, explaining `_`, only
  * when the chart has at least one empty cell), a blank line, then one line per chart line: `Rows 1–2 (→): 3A, 2B, 1_`. Legend line: `A = DB-0010 Black (34)`,
  * or `C = Sea green (12)` without a code. Every line ends with "\n"; no trailing spaces.
  */
@@ -55,9 +67,10 @@ export function formatWordChart(
   },
   words: WordChartWords,
 ): string {
-  const out: string[] = [input.title.trimEnd()];
+  const out: string[] = [oneLine(input.title)];
   for (const l of input.legend) {
-    const name = [l.code, l.label].filter((s) => s != null && s.trim() !== "").join(" ");
+    // Code and label are user text (catalog bead, custom colour): one line each, like the name. Empty ones drop out.
+    const name = [l.code, l.label].map((s) => (s == null ? "" : oneLine(s))).filter((s) => s !== "").join(" ");
     out.push(`${l.symbol} = ${name ? `${name} ` : ""}(${l.count})`.trimEnd());
   }
   if (input.lines.some((line) => line.runs.some((x) => x.symbol === null))) out.push(words.empty.trimEnd());

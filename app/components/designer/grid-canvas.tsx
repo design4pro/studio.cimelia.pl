@@ -214,10 +214,9 @@ type Pan = { pointerId: number; x: number; y: number; left: number; top: number 
 /** Two-finger pinch: start distance and zoom, and the design point (mm) that stays under the midpoint. */
 type Pinch = { ids: [number, number]; d0: number; z0: number; mmX: number; mmY: number; raf: number };
 type Ink = { fg: string; bg: string };
-
-/** A hollow rectangle `t` device px thick, drawn with fillRect so its edges stay on whole pixels. */
 type Rect = { x: number; y: number; w: number; h: number };
 
+/** A hollow rectangle `t` device px thick, drawn with fillRect so its edges stay on whole pixels. */
 function ringRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number) {
   g.fillRect(x, y, w, t);
   g.fillRect(x, y + h - t, w, t);

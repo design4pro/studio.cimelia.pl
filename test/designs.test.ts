@@ -1050,3 +1050,53 @@ describe("3a: loom and stringing stored lengths unchanged (G15)", () => {
     expect((await alice.inv.designs.get(s.id))!.beadworkLengthMm).toBeCloseTo(2 * H11, 6);
   });
 });
+
+// Phase 3a size limits for peyote and brick (security audit gap; plan §3.1–§3.2, §6). The limits are literals
+// taken from app/lib/beading/grid.ts on 2026-12-04: MAX_COLS 150, MAX_ROWS 1000, MAX_CELLS 30 000. 150 × 1000
+// is over the cell limit, so "full size" is checked on each axis at the cell limit: 150 × 200 and 30 × 1000.
+describe("3a: peyote and brick at the full size limit", () => {
+  const raw = (stitch: string, cols: number, rows: number) => ({ name: "limit", stitch, bead: "cyl-11", cols, rows }) as never;
+
+  for (const stitch of ["peyote", "brick"] as const) {
+    it(`${stitch}: create at max cols (150 × 200 = 30 000 cells) and at max rows (30 × 1000) succeeds and stores stitch ${stitch}`, async () => {
+      for (const [cols, rows] of [
+        [150, 200],
+        [30, 1000],
+      ]) {
+        const d = await alice.inv.designs.create(raw(stitch, cols, rows));
+        expect(d).toMatchObject({ stitch, cols, rows });
+        expect(d.grid).toHaveLength(cols * rows);
+        const back = await alice.inv.designs.get(d.id);
+        expect(back).toMatchObject({ stitch, cols, rows });
+        expect(back!.grid).toHaveLength(30_000);
+      }
+      const { designs, total } = await alice.inv.designs.list(designFilterSchema.parse({}));
+      expect(total).toBe(2);
+      expect(designs.every((s) => s.stitch === stitch)).toBe(true);
+    });
+
+    it(`${stitch}: one more col or row is refused by the schema and by the service; nothing is stored`, async () => {
+      const over: [number, number, string][] = [
+        [151, 1, "cols over MAX_COLS"],
+        [151, 198, "cols over MAX_COLS, under the cell limit"],
+        [2, 1001, "rows over MAX_ROWS"],
+        [150, 201, "one more row at max cols (30 150 cells)"],
+        [31, 1000, "one more col at max rows (31 000 cells)"],
+      ];
+      for (const [cols, rows, why] of over) {
+        expect(designCreateSchema.safeParse({ name: "limit", stitch, bead: "cyl-11", cols, rows }).success, why).toBe(false);
+        await expectRefused(alice.inv.designs.create(raw(stitch, cols, rows)));
+      }
+      expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+    });
+  }
+
+  it("userId isolation: bob does not see, read or change alice's max-size peyote design", async () => {
+    const d = await alice.inv.designs.create(raw("peyote", 150, 200));
+    expect((await bob.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+    expect(await bob.inv.designs.get(d.id)).toBeNull();
+    await expectCode(bob.inv.designs.save(d.id, body(d, { grid: "0" + ".".repeat(29_999), palette: [custom("A")] })), "not_found");
+    await expectCode(bob.inv.designs.remove(d.id), "not_found");
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "peyote", cols: 150, rows: 200, revision: d.revision });
+  });
+});

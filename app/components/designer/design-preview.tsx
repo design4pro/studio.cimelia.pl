@@ -49,7 +49,7 @@ export function DesignPreview({
   className,
 }: {
   preview: Preview;
-  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** Round beads get round corners; cylinders stay squarer. */
   round?: boolean;

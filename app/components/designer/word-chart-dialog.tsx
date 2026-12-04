@@ -1,5 +1,5 @@
 import { ArrowDownLeftIcon, ArrowDownRightIcon, ArrowUpLeftIcon, ArrowUpRightIcon, CopyIcon } from "lucide-react";
-import { useId, useMemo, useRef } from "react";
+import { useId, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
@@ -27,7 +27,7 @@ export type WordChartDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** The design's name: the first line of the copied text. */
   name: string;
-  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** The current grid (`state.doc.grid`), unsaved edits included. */
   cols: number;
@@ -41,6 +41,11 @@ export type WordChartDialogProps = {
    */
   corner: Corner;
   onCornerChange: (corner: Corner) => void;
+  /**
+   * The control that opened the dialog; focus goes back to it on close (Esc, Close, the X, a click outside).
+   * Needed because the dialog has no `DialogTrigger`: Radix would otherwise drop focus to `<body>`.
+   */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -51,7 +56,7 @@ export type WordChartDialogProps = {
  * Copy: `navigator.clipboard.writeText`; on success a toast, on refusal an error toast and the text is selected
  * so the user can copy it by hand.
  */
-export function WordChartDialog({ open, onOpenChange, name, stitch, cols, rows, cells, palette, corner, onCornerChange }: WordChartDialogProps) {
+export function WordChartDialog({ open, onOpenChange, name, stitch, cols, rows, cells, palette, corner, onCornerChange, returnFocusRef }: WordChartDialogProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const preRef = useRef<HTMLPreElement>(null);
@@ -111,9 +116,16 @@ export function WordChartDialog({ open, onOpenChange, name, stitch, cols, rows, 
 
   const pickable = rules.startCorners.length > 1;
 
+  const returnFocus = (event: Event) => {
+    const el = returnFocusRef?.current;
+    if (!el?.isConnected) return;
+    event.preventDefault();
+    el.focus();
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(48rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl">
+      <DialogContent onCloseAutoFocus={returnFocus} className="flex max-h-[min(48rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("designs.wordChart.title")}</DialogTitle>
           <DialogDescription>{t("designs.wordChart.description")}</DialogDescription>
