@@ -1,8 +1,9 @@
 // Bead sizes a design can use, and planning a design's size from a wrist or from bead counts
 // (plan bead-designer-phase-2 §3.6; research §2, §4). Pure.
-import type { BeadShapeForDesign, Cord, DesignStitch } from "~/lib/domain";
+import type { BeadShapeForDesign, Cord, Stitch } from "~/lib/domain";
 import { normalizeSizeLabel, resolveGeometry } from "./geometry";
 import { MAX_CELLS, MAX_COLS, MAX_ROWS } from "./grid";
+import { minCols, stitchLayout } from "./stitches";
 
 export const DESIGN_BEAD_KEYS = ["round-15", "round-11", "round-8", "round-6", "cyl-11", "cyl-10", "cyl-8"] as const;
 export type DesignBeadKey = (typeof DESIGN_BEAD_KEYS)[number];
@@ -50,20 +51,21 @@ export function designBeadGeometry(bead: { beadSize: string; beadShape: BeadShap
 export type SizeInput =
   | {
       mode: "wrist";
-      stitch: DesignStitch;
+      stitch: Stitch;
       bead: DesignBeadKey;
       wristCm: number;
       easeCm: number;
       claspMm: number;
-      /** Loom: one of widthMm / cols. Stringing: neither. */
+      /** Loom, peyote, brick: one of widthMm / cols. Stringing: neither. */
       widthMm?: number;
       cols?: number;
     }
   | {
       mode: "count";
-      stitch: DesignStitch;
+      stitch: Stitch;
       bead: DesignBeadKey;
       cols: number;
+      /** Grid rows (peyote: half the peyote rows; the form converts). */
       rows: number;
       /** For the finished length only. Default: defaultsFor(stitch, null).claspMm. */
       claspMm?: number;
@@ -77,22 +79,28 @@ export type SizePlan = {
   beadworkLengthMm: number;
   finishedLengthMm: number;
   widthMm: number;
-  /** Set when a limit was hit: "too_long" (rows > 1000), "too_wide" (cols > 150), "too_big" (cells > 30 000), "too_small". */
+  /**
+   * Set when a limit was hit: "too_long" (rows > 1000), "too_wide" (cols > 150), "too_big" (cells > 30 000),
+   * "too_small" (rows < 1, or cols < minCols(stitch)).
+   */
   problem: null | SizeProblem;
 };
 
 /** Ease 1.5 cm and clasp 10 mm; elastic (stringing): ease 0.5 cm and clasp 0. */
-export function defaultsFor(stitch: DesignStitch, cord: Cord | null): { easeCm: number; claspMm: number } {
+export function defaultsFor(stitch: Stitch, cord: Cord | null): { easeCm: number; claspMm: number } {
   return stitch === "stringing" && cord === "elastic" ? { easeCm: 0.5, claspMm: 0 } : { easeCm: 1.5, claspMm: 10 };
 }
 
 /**
- * Rules (research §4, §2): finished length = wrist + ease; beadwork = finished − clasp.
- * Loom: rows = round(beadwork / D), cols = round(widthMm / H) or the given cols, width = cols × H.
- * Stringing: cols = 1, rows = round(beadwork / H), width = D.
- * The target beadwork picks the rows. The returned lengths are what the whole rows give (loom rows × D,
- * stringing rows × H; finished = that + clasp), so /designs/new, the Materials panel and the list card
- * show the same number (A35).
+ * Rules (research §4, §2; plan beadbrush-parity-phase-3a §3.6): finished length = wrist + ease;
+ * target beadwork T = finished − clasp.
+ * Loom: rows = round(T / D), cols = round(widthMm / H) or the given cols.
+ * Peyote: rows = round((T − D/2) / D), cols = round(widthMm / H) or the given cols.
+ * Brick: rows = round(T / H), cols = round((widthMm − D/2) / D) or the given cols.
+ * Stringing: cols = 1, rows = round(T / H).
+ * The target picks the rows. The returned lengths and width are what the whole rows give, from
+ * `stitchLayout` (lengthMm, widthMm; finished = beadwork + clasp), so /designs/new, the Materials panel and
+ * the list card show the same number (A35).
  */
 export function planSize(input: SizeInput): SizePlan {
   const { beadW: h, beadH: d } = designBeadGeometry(input.bead);
@@ -104,24 +112,32 @@ export function planSize(input: SizeInput): SizePlan {
     claspMm = input.claspMm;
     // The target beadwork picks the rows; the returned lengths are what those whole rows give.
     const target = (input.wristCm + input.easeCm) * 10 - input.claspMm;
+    const widthMm = input.widthMm ?? 0;
     if (stringing) {
       cols = 1;
       rows = Math.round(target / h);
+    } else if (input.stitch === "peyote") {
+      rows = Math.round((target - d / 2) / d);
+      cols = input.cols != null ? Math.round(input.cols) : Math.round(widthMm / h);
+    } else if (input.stitch === "brick") {
+      rows = Math.round(target / h);
+      cols = input.cols != null ? Math.round(input.cols) : Math.round((widthMm - d / 2) / d);
     } else {
       rows = Math.round(target / d);
-      cols = input.cols != null ? Math.round(input.cols) : Math.round((input.widthMm ?? 0) / h);
+      cols = input.cols != null ? Math.round(input.cols) : Math.round(widthMm / h);
     }
   } else {
     cols = stringing ? 1 : Math.round(input.cols);
     rows = Math.round(input.rows);
     claspMm = input.claspMm ?? defaultsFor(input.stitch, null).claspMm;
   }
-  const beadworkLengthMm = stringing ? rows * h : rows * d;
+  const layout = stitchLayout({ stitch: input.stitch, cols, rows, beadW: h, beadH: d });
+  const beadworkLengthMm = layout.lengthMm;
   const finishedLengthMm = beadworkLengthMm + (claspMm || 0);
-  const widthMm = stringing ? d : cols * h;
+  const widthMm = layout.widthMm;
 
   let problem: SizePlan["problem"] = null;
-  if (!Number.isFinite(rows) || !Number.isFinite(cols) || rows < 1 || cols < 1) problem = "too_small";
+  if (!Number.isFinite(rows) || !Number.isFinite(cols) || rows < 1 || cols < minCols(input.stitch)) problem = "too_small";
   else if (cols > MAX_COLS) problem = "too_wide";
   else if (rows > MAX_ROWS) problem = "too_long";
   else if (cols * rows > MAX_CELLS) problem = "too_big";

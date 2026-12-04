@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CircleAlertIcon } from "lucide-react";
+import { ArrowLeftIcon, CircleAlertIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, Link, useNavigation } from "react-router";
@@ -11,6 +11,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -18,7 +19,7 @@ import {
   FieldTitle,
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "~/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from "~/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
@@ -27,7 +28,30 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { countParams, formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { defaultsFor, designBeadGeometry, planSize } from "~/lib/beading/sizing";
-import { DESIGN_BEAD_KEYS, type Cord, type DesignBeadKey, type DesignStitch, type SizePlan } from "./types";
+import { stitchRules } from "~/lib/beading/stitches";
+import type { Stitch } from "~/lib/domain";
+import { DESIGN_BEAD_KEYS, type Cord, type DesignBeadKey, type SizePlan } from "./types";
+
+/** The stitch tiles, in this order (2 × 2 from sm). */
+const STITCH_TILES = ["loom", "peyote", "brick", "stringing"] as const satisfies readonly Stitch[];
+
+/** The bead each stitch starts with, until the user picks one: peyote and brick are usually cylinder 11/0. */
+function defaultBead(stitch: Stitch): DesignBeadKey {
+  return stitch === "peyote" || stitch === "brick" ? "cyl-11" : "round-11";
+}
+
+/**
+ * Columns ↔ width in mm for a grid stitch. Loom and peyote: a column is one bead's hole length (H). Brick: its
+ * holes run along the band, so a column is one diameter (D), plus half a bead for the row stagger.
+ */
+function colsToMm(stitch: Stitch, cols: number, bead: DesignBeadKey) {
+  const { beadW: h, beadH: d } = designBeadGeometry(bead);
+  return stitch === "brick" ? cols * d + d / 2 : cols * h;
+}
+function mmToCols(stitch: Stitch, mm: number, bead: DesignBeadKey) {
+  const { beadW: h, beadH: d } = designBeadGeometry(bead);
+  return stitch === "brick" ? (mm - d / 2) / d : mm / h;
+}
 
 /** "16,5" and "16.5" both parse; empty or junk is NaN. */
 function parseDecimal(text: string) {
@@ -42,8 +66,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const navigation = useNavigation();
   const submitting = navigation.state !== "idle" && navigation.formData?.get("intent") === "create";
 
-  const [stitch, setStitch] = useState<DesignStitch>("loom");
+  const [stitch, setStitch] = useState<Stitch>("loom");
   const [bead, setBead] = useState<DesignBeadKey>("round-11");
+  /** The user picked a bead: stitch changes no longer switch it. */
+  const [beadPicked, setBeadPicked] = useState(false);
   const [cord, setCord] = useState<Cord>("wire");
   const [mode, setMode] = useState<"wrist" | "count">("wrist");
   const [wrist, setWrist] = useState(formatDecimalInput(16, lang));
@@ -53,6 +79,16 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const [width, setWidth] = useState("10");
   const [countCols, setCountCols] = useState("10");
   const [countRows, setCountRows] = useState("80");
+  const grid = stitch !== "stringing";
+  const peyote = stitch === "peyote";
+  // Peyote count mode asks for peyote rows (2 per grid row), even only (plan 3a §3.8, open question 2).
+  const peyoteRows = peyote && mode === "count" ? parseDecimal(countRows) : Number.NaN;
+  const peyoteRowsOdd = peyote && mode === "count" && Number.isFinite(peyoteRows) && Math.round(peyoteRows) % 2 !== 0;
+
+  const pickStitch = (next: Stitch) => {
+    setStitch(next);
+    if (!beadPicked) setBead(defaultBead(next));
+  };
 
   const defaults = defaultsFor(stitch, stitch === "stringing" ? cord : null);
   const easeText = ease ?? formatDecimalInput(defaults.easeCm, lang);
@@ -61,15 +97,17 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const plan: SizePlan | null = (() => {
     if (mode === "count") {
       const cols = stitch === "stringing" ? 1 : parseDecimal(countCols);
-      const rows = parseDecimal(countRows);
-      if (!Number.isFinite(cols) || !Number.isFinite(rows)) return null;
+      const typed = parseDecimal(countRows);
+      if (!Number.isFinite(cols) || !Number.isFinite(typed) || peyoteRowsOdd) return null;
+      // The hidden `rows` field posts grid rows: half the peyote rows.
+      const rows = peyote ? Math.round(typed) / 2 : typed;
       return planSize({ mode: "count", stitch, bead, cols: Math.round(cols), rows: Math.round(rows) });
     }
     const w = parseDecimal(wrist);
     const e = parseDecimal(easeText);
     const c = parseDecimal(claspText);
     const wd = parseDecimal(width);
-    if (![w, e, c].every(Number.isFinite) || (stitch === "loom" && !Number.isFinite(wd))) return null;
+    if (![w, e, c].every(Number.isFinite) || (grid && !Number.isFinite(wd))) return null;
     return planSize({
       mode: "wrist",
       stitch,
@@ -77,7 +115,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
       wristCm: w,
       easeCm: e,
       claspMm: c,
-      ...(stitch === "loom" ? (widthUnit === "cols" ? { cols: Math.round(wd) } : { widthMm: wd }) : {}),
+      ...(grid ? (widthUnit === "cols" ? { cols: Math.round(wd) } : { widthMm: wd }) : {}),
     });
   })();
   const canCreate = plan != null && plan.problem == null;
@@ -118,8 +156,8 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
 
           <FieldSet>
             <FieldLegend>{t("designs.new.stitch")}</FieldLegend>
-            <RadioGroup value={stitch} onValueChange={(v) => setStitch(v as DesignStitch)} className="grid gap-3 sm:grid-cols-2">
-              {(["loom", "stringing"] as const).map((s) => (
+            <RadioGroup value={stitch} onValueChange={(v) => pickStitch(v as Stitch)} className="grid gap-3 sm:grid-cols-2">
+              {STITCH_TILES.map((s) => (
                 <FieldLabel key={s} htmlFor={`stitch-${s}`}>
                   <Field orientation="horizontal" className="pointer-coarse:min-h-11">
                     <FieldContent>
@@ -136,7 +174,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
           <div className="grid gap-6 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="design-bead">{t("designs.new.bead")}</FieldLabel>
-              <Select value={bead} onValueChange={(v) => setBead(v as DesignBeadKey)}>
+              <Select
+                value={bead}
+                onValueChange={(v) => {
+                  setBead(v as DesignBeadKey);
+                  setBeadPicked(true);
+                }}
+              >
                 <SelectTrigger id="design-bead" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -176,14 +220,15 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
             )}
           </div>
 
-          <FieldSet>
+          {/* min-w-0: a fieldset is min-content wide by default, and the Polish tab labels outgrow 375 px. */}
+          <FieldSet className="min-w-0">
             <FieldLegend>{t("designs.new.size")}</FieldLegend>
             <Tabs value={mode} onValueChange={(v) => setMode(v as "wrist" | "count")} className="gap-4">
-              <TabsList className="w-full sm:w-fit">
-                <TabsTrigger value="wrist" className="tap-target">
+              <TabsList className="w-full group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-8 sm:w-fit">
+                <TabsTrigger value="wrist" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
                   {t("designs.new.byWrist")}
                 </TabsTrigger>
-                <TabsTrigger value="count" className="tap-target">
+                <TabsTrigger value="count" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
                   {t("designs.new.byCount")}
                 </TabsTrigger>
               </TabsList>
@@ -193,7 +238,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                   <UnitField id="wristCm" label={t("designs.new.wrist")} unit="cm" value={wrist} onChange={setWrist} hint={t("designs.new.wristHint")} />
                   <UnitField id="easeCm" label={t("designs.new.ease")} unit="cm" value={easeText} onChange={setEase} hint={t("designs.new.easeHint")} />
                   <UnitField id="claspMm" label={t("designs.new.clasp")} unit="mm" value={claspText} onChange={setClasp} hint={t("designs.new.claspHint")} />
-                  {stitch === "loom" && (
+                  {grid && (
                     <Field className="sm:col-span-3 sm:max-w-sm">
                       <div className="flex items-end justify-between gap-3">
                         <FieldLabel htmlFor="design-width">{t("designs.new.width")}</FieldLabel>
@@ -207,8 +252,8 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                             if (!v || v === widthUnit) return;
                             // Keep the band about the same width when switching unit.
                             const n = parseDecimal(width);
-                            const { beadW: h } = designBeadGeometry(bead);
-                            if (Number.isFinite(n)) setWidth(formatDecimalInput(v === "mm" ? Math.round(n * h) : Math.round(n / h), lang));
+                            if (Number.isFinite(n))
+                              setWidth(formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang));
                             setWidthUnit(v as "cols" | "mm");
                           }}
                         >
@@ -234,16 +279,20 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
 
               <TabsContent value="count">
                 <FieldGroup className="grid gap-5 sm:grid-cols-3">
-                  {stitch === "loom" && (
+                  {grid && (
                     <Field>
                       <FieldLabel htmlFor="count-cols">{t("designs.new.cols")}</FieldLabel>
                       <Input id="count-cols" inputMode="numeric" value={countCols} onChange={(e) => setCountCols(e.target.value)} className="pointer-coarse:h-11" />
                     </Field>
                   )}
-                  <Field>
-                    <FieldLabel htmlFor="count-rows">{stitch === "loom" ? t("designs.new.rows") : t("designs.stats.totalBeads")}</FieldLabel>
-                    <Input id="count-rows" inputMode="numeric" value={countRows} onChange={(e) => setCountRows(e.target.value)} className="pointer-coarse:h-11" />
-                  </Field>
+                  {peyote ? (
+                    <PeyoteRowsField value={countRows} onChange={setCountRows} odd={peyoteRowsOdd} />
+                  ) : (
+                    <Field>
+                      <FieldLabel htmlFor="count-rows">{grid ? t("designs.new.rows") : t("designs.stats.totalBeads")}</FieldLabel>
+                      <Input id="count-rows" inputMode="numeric" value={countRows} onChange={(e) => setCountRows(e.target.value)} className="pointer-coarse:h-11" />
+                    </Field>
+                  )}
                 </FieldGroup>
               </TabsContent>
             </Tabs>
@@ -256,7 +305,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
           </Field>
         </FieldGroup>
 
-        <SizeSummary plan={plan} stitch={stitch} canCreate={canCreate} submitting={submitting} />
+        <SizeSummary
+          plan={plan}
+          stitch={stitch}
+          canCreate={canCreate}
+          submitting={submitting}
+          blocker={peyoteRowsOdd ? t("designs.new.peyoteRowsEven") : null}
+        />
       </Form>
     </>
   );
@@ -292,6 +347,54 @@ function UnitField({
 }
 
 /**
+ * Peyote rows in count mode: an even number, at least 2 (two peyote rows per grid row). The − and + buttons
+ * step by 2 and land on even numbers; a typed odd number is shown as an error (not fixed) and blocks Create.
+ */
+function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v: string) => void; odd: boolean }) {
+  const { t } = useTranslation();
+  const n = parseDecimal(value);
+  const step = (dir: 1 | -1) => {
+    const base = Number.isFinite(n) ? Math.round(n) : 2;
+    const next = base % 2 !== 0 ? base + dir : base + 2 * dir;
+    onChange(String(Math.max(2, next)));
+  };
+  return (
+    <Field data-invalid={odd || undefined}>
+      <FieldLabel htmlFor="count-rows">{t("designs.new.peyoteRows")}</FieldLabel>
+      <InputGroup className="pointer-coarse:h-11">
+        <InputGroupAddon>
+          <InputGroupButton
+            size="icon-xs"
+            className="tap-target"
+            aria-label={t("designs.editor.resize.decrease")}
+            onClick={() => step(-1)}
+            disabled={Number.isFinite(n) && n <= 2}
+          >
+            <MinusIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+        <InputGroupInput
+          id="count-rows"
+          inputMode="numeric"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={odd || undefined}
+          aria-describedby={odd ? "count-rows-error" : undefined}
+          className="text-center tabular-nums"
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
+            <PlusIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+      {odd && <FieldError id="count-rows-error">{t("designs.new.peyoteRowsEven")}</FieldError>}
+    </Field>
+  );
+}
+
+/**
  * The live result of `planSize`: a to-scale outline of the bracelet, then the numbers.
  * Sticky beside the form from `lg`; below the form on a phone, with the Create button.
  */
@@ -300,15 +403,21 @@ function SizeSummary({
   stitch,
   canCreate,
   submitting,
+  blocker,
 }: {
   plan: SizePlan | null;
-  stitch: DesignStitch;
+  stitch: Stitch;
   canCreate: boolean;
   submitting: boolean;
+  /** A form problem that blocks Create before there is a plan (peyote rows not even). */
+  blocker?: string | null;
 }) {
   const { t, i18n } = useTranslation();
-  const n = (v: number, digits = 1) => formatNumber(v, i18n.language, digits);
+  const lang = i18n.language;
+  const n = (v: number, digits = 1) => formatNumber(v, lang, digits);
   const ok = plan && !plan.problem;
+  // Rows as a beader counts them (peyote: 2 per grid row); bead count = every cell (the grid is dense).
+  const rules = ok && stitch !== "stringing" ? stitchRules(stitch, plan.cols, plan.rows) : null;
   return (
     <Card className="lg:sticky lg:top-6" aria-live="polite">
       <CardHeader>
@@ -319,8 +428,17 @@ function SizeSummary({
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
           <dd className="text-right font-medium tabular-nums">
-            {ok ? (stitch === "loom" ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: plan.rows }) : t("designs.palette.beads", countParams(plan.rows, i18n.language))) : "–"}
+            {ok ? (rules ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount }) : t("designs.palette.beads", countParams(plan.rows, lang))) : "–"}
+            {ok && stitch === "peyote" && (
+              <span className="block text-xs font-normal text-muted-foreground">{t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}</span>
+            )}
           </dd>
+          {rules && (
+            <>
+              <dt className="text-muted-foreground">{t("designs.stats.totalBeads")}</dt>
+              <dd className="text-right tabular-nums">{n(rules.cols * rules.rows, 0)}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">{t("designs.new.summaryFinished")}</dt>
           <dd className="text-right font-medium tabular-nums">{ok ? `≈ ${n(plan.finishedLengthMm / 10)} cm` : "–"}</dd>
           <dt className="text-muted-foreground">{t("designs.new.summaryBeadwork")}</dt>
@@ -328,10 +446,10 @@ function SizeSummary({
           <dt className="text-muted-foreground">{t("designs.new.summaryWidth")}</dt>
           <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.widthMm)} mm` : "–"}</dd>
         </dl>
-        {plan?.problem && (
+        {(plan?.problem || blocker) && (
           <Alert variant="destructive">
             <CircleAlertIcon />
-            <AlertDescription>{t(`designs.new.problems.${plan.problem}`)}</AlertDescription>
+            <AlertDescription>{plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker}</AlertDescription>
           </Alert>
         )}
         <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
@@ -346,15 +464,18 @@ function SizeSummary({
   );
 }
 
-/** The bracelet's outline to scale (beadwork plus clasp), with a tick every 10 rows like the editor's guides. */
-function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: DesignStitch }) {
+/**
+ * The bracelet's outline to scale (beadwork plus clasp), with a tick every 10 rows like the editor's guides.
+ * Ticks only where rows run straight across the band: loom and brick (peyote rows zig-zag; a strand has none).
+ */
+function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
   const len = plan.beadworkLengthMm;
   const clasp = Math.max(0, plan.finishedLengthMm - plan.beadworkLengthMm);
   const w = Math.max(plan.widthMm, 1.5);
   const total = len + clasp;
   const step = len / plan.rows;
   let ticks = "";
-  if (stitch === "loom") for (let r = 10; r < plan.rows; r += 10) ticks += `M${(r * step).toFixed(2)} 0v${w}`;
+  if (stitch === "loom" || stitch === "brick") for (let r = 10; r < plan.rows; r += 10) ticks += `M${(r * step).toFixed(2)} 0v${w}`;
   return (
     <svg viewBox={`-1 -1 ${total + 2} ${w + 2}`} className="h-auto max-h-24 w-full" aria-hidden>
       <rect width={len} height={w} rx={stitch === "stringing" ? w / 2 : 0.8} className={cn("fill-bead-empty stroke-foreground/40")} strokeWidth={0.4} />

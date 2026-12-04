@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
+import { minCols } from "./beading/stitches";
 import {
   BEAD_UNITS,
   COLOR_FAMILIES,
@@ -198,6 +199,10 @@ export const designCreateSchema = z
   .superRefine((v, ctx) => {
     if (v.stitch === "stringing" && v.cols !== 1) {
       ctx.addIssue({ code: "custom", path: ["cols"], message: "A stringing design has one column" });
+    }
+    const min = minCols(v.stitch);
+    if (v.cols < min) {
+      ctx.addIssue({ code: "custom", path: ["cols"], message: `At least ${min} columns` });
     }
     if (v.cols * v.rows > MAX_CELLS) {
       ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });

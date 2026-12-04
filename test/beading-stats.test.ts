@@ -7,6 +7,7 @@ import { createGrid, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, nextSymbol, SYMBOLS } from "~/lib/beading/palette";
 import { makePreview } from "~/lib/beading/preview";
 import { designStats } from "~/lib/beading/stats";
+import { threadEstimate } from "~/lib/beading/thread";
 
 function gridOf(cols: number, rows: number, cells: number[]): Grid {
   const g = createGrid(cols, rows);
@@ -188,5 +189,63 @@ describe("palette symbols (§3.5)", () => {
 
   it("NO_COLOR_HEX is the grey of §3.5", () => {
     expect(NO_COLOR_HEX).toBe("#9ca3af");
+  });
+});
+
+// ─── Phase 3a (plan docs/plans/beadbrush-parity-phase-3a.md §3.6; §6 "test/beading-stats.test.ts"; G5, G6) ──
+// Written red first in step 3a.2. Cylinder 11/0: H (beadW) 1.3 mm, D (beadH) 1.6 mm.
+describe("designStats: peyote and brick sizes (3a)", () => {
+  const stats = (stitch: "peyote" | "brick", cols: number, rows: number) =>
+    designStats({ stitch, cord: null, cols, rows, claspMm: 10, grid: createGrid(cols, rows), design: { beadW: 1.3, beadH: 1.6 }, palette: [] });
+
+  it("peyote 10 × 10: beadwork rows·D + D/2 = 16.8 mm, width cols·H = 13 mm, finished + clasp", () => {
+    const s = stats("peyote", 10, 10);
+    expect(s.beadworkLengthMm).toBeCloseTo(16.8, 9);
+    expect(s.widthMm).toBeCloseTo(13, 9);
+    expect(s.finishedLengthMm).toBeCloseTo(26.8, 9);
+  });
+
+  it("brick 10 × 10: beadwork rows·H = 13 mm, width cols·D + D/2 = 16.8 mm", () => {
+    const s = stats("brick", 10, 10);
+    expect(s.beadworkLengthMm).toBeCloseTo(13, 9);
+    expect(s.widthMm).toBeCloseTo(16.8, 9);
+  });
+
+  it("near miss: brick with one row has no half-bead in the width (10 × 1 → 16 mm)", () => {
+    expect(stats("brick", 10, 1).widthMm).toBeCloseTo(16, 9);
+  });
+
+  it("peyote and brick get a needle thread estimate", () => {
+    expect(stats("peyote", 10, 10).thread.kind).toBe("needle");
+    expect(stats("brick", 10, 10).thread.kind).toBe("needle");
+  });
+});
+
+describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {
+  it("peyote 40 rows, width 13 mm → 155 cm, 1 thread", () => {
+    const t = threadEstimate({ stitch: "peyote", cord: null, cols: 10, rows: 40, beadworkLengthMm: 64.8, widthMm: 13 });
+    expect(t).toMatchObject({ kind: "needle", threads: 1, totalCm: 155 });
+    expect(t.warps).toBeUndefined();
+    expect(t.weftCm).toBeUndefined();
+  });
+
+  it("brick 50 rows, width 21 mm → 160 cm, 1 thread", () => {
+    const t = threadEstimate({ stitch: "brick", cord: null, cols: 13, rows: 50, beadworkLengthMm: 65, widthMm: 21 });
+    expect(t).toMatchObject({ kind: "needle", threads: 1, totalCm: 160 });
+  });
+
+  it("peyote 100 rows, width 13 mm → 405 cm, 3 threads (1.5 m working lengths)", () => {
+    const t = threadEstimate({ stitch: "peyote", cord: null, cols: 10, rows: 100, beadworkLengthMm: 160.8, widthMm: 13 });
+    expect(t).toMatchObject({ kind: "needle", threads: 3, totalCm: 405 });
+  });
+
+  it("near miss: peyote counts 2·rows − 1 passes, brick counts rows (same rows and width differ)", () => {
+    // peyote 40 × 13: 79 passes → 1232.4 mm → 155 cm; brick 40 × 13: 40 passes → 624 mm → (624 + 300) / 10 = 92.4 → 95 cm
+    expect(threadEstimate({ stitch: "brick", cord: null, cols: 10, rows: 40, beadworkLengthMm: 52, widthMm: 13 }).totalCm).toBe(95);
+  });
+
+  it("loom and stringing are unchanged", () => {
+    expect(threadEstimate({ stitch: "loom", cord: null, cols: 10, rows: 79, beadworkLengthMm: 165.9, widthMm: 14.3 }).kind).toBe("loom");
+    expect(threadEstimate({ stitch: "stringing", cord: "wire", cols: 1, rows: 115, beadworkLengthMm: 165, widthMm: 2.1 })).toMatchObject({ kind: "wire", totalCm: 40 });
   });
 });

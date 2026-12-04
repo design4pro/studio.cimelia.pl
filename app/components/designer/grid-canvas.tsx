@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import type { StitchLayout } from "~/lib/beading/layout";
+import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
 import {
   backingSize,
@@ -15,7 +15,7 @@ import {
   type View,
 } from "~/lib/designer/canvas-view";
 import { cn } from "~/lib/utils";
-import { blockRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
+import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
 import { probe } from "./perf-probe";
 import { inkFor } from "./palette-swatch";
 import type { BeadShapeForDesign } from "./types";
@@ -35,7 +35,10 @@ export type GridCanvasProps = {
   colors: string[];
   /** Zoom: CSS px per mm. */
   pxPerMm: number;
-  /** A guide line every n cells (loom: rows and columns; stringing: 0, none). */
+  /**
+   * A guide line every n cells, only where the beads line up straight: loom both ways, peyote columns only,
+   * brick rows only, a strand none (whatever this says). 0 = no guides.
+   */
   guideEvery?: number;
   /** No painting (empty palette): pointer input is ignored. */
   disabled?: boolean;
@@ -76,10 +79,8 @@ export type GridCanvasProps = {
    * lightness. Only beads at least 10 CSS px tall show it. null (the default) = colour view.
    */
   symbols?: string[] | null;
-  /** Selected grid rows, both included (stringing: beads), outlined on the overlay. Needs `gridCols`. */
+  /** Selected grid rows, both included (stringing: beads), outlined on the overlay. */
   selection?: { top: number; bottom: number } | null;
-  /** The grid's column count (`state.doc.grid.cols`; 1 for stringing). Only `selection` uses it. Default 1. */
-  gridCols?: number;
   /** The scrolling frame, so the editor can read its width for "fit to width". */
   ref?: Ref<HTMLDivElement>;
   className?: string;
@@ -215,6 +216,8 @@ type Pinch = { ids: [number, number]; d0: number; z0: number; mmX: number; mmY: 
 type Ink = { fg: string; bg: string };
 
 /** A hollow rectangle `t` device px thick, drawn with fillRect so its edges stay on whole pixels. */
+type Rect = { x: number; y: number; w: number; h: number };
+
 function ringRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number) {
   g.fillRect(x, y, w, t);
   g.fillRect(x, y + h - t, w, t);
@@ -261,7 +264,6 @@ export const GridCanvas = memo(function GridCanvas({
   mask = null,
   symbols = null,
   selection = null,
-  gridCols = 1,
   ref,
   className,
 }: GridCanvasProps) {
@@ -297,8 +299,8 @@ export const GridCanvas = memo(function GridCanvas({
   // A mask from before a resize (other length) is ignored until the new one arrives.
   const locks = mask && mask.length === cells.length ? mask : null;
   const sel = selection && selection.bottom >= selection.top ? selection : null;
-  const live = useRef({ layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, gridCols, onZoomGesture });
-  live.current = { layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, gridCols, onZoomGesture };
+  const live = useRef({ layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture });
+  live.current = { layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture };
 
   const paint = useRef({
     /** The view the canvas currently shows. Changed-cell painting uses it, so it matches the pixels. */
@@ -310,6 +312,8 @@ export const GridCanvas = memo(function GridCanvas({
     /** Black or white per palette index (symbols, hatching), by the colour's lightness. */
     inks: [] as string[],
     sprites: new Map<number, Sprite>(),
+    /** Columns of bead sprites for the column-run copies of a big redraw (block-runs `columnRuns`); reused. */
+    atlas: null as HTMLCanvasElement | null,
     /** What the last full redraw was drawn with, to tell which prop changes need one. */
     drawn: null as null | {
       layout: StitchLayout;
@@ -437,7 +441,32 @@ export const GridCanvas = memo(function GridCanvas({
       for (let q = 0; q < quads.length; q += 4) g.drawImage(one, quads[q], quads[q + 1], quads[q + 2], quads[q + 3]);
       g.imageSmoothingEnabled = true;
     }
-    for (const k of sprites) g.drawImage(sprite(vals[k], ws[k], hs[k]), xs[k], ys[k]);
+    if (sprites.length < COLUMN_ATLAS_MIN) {
+      for (const k of sprites) g.drawImage(sprite(vals[k], ws[k], hs[k]), xs[k], ys[k]);
+      return;
+    }
+    // Thousands of small beads (a whole-grid change at fit): stamp each distinct bead once into an atlas column,
+    // then copy every run of same-coloured beads down a column in one go. Same pixels, far fewer draw calls.
+    const { width, height, stamps, copies, singles } = columnRuns(sprites, xs, ys, ws, hs, vals);
+    if (copies.length) {
+      const atlas = (paint.atlas ??= document.createElement("canvas"));
+      if (atlas.width !== width || atlas.height !== height) {
+        atlas.width = width;
+        atlas.height = height;
+      }
+      const ag = atlas.getContext("2d")!;
+      ag.clearRect(0, 0, width, height);
+      for (let q = 0; q < stamps.length; q += 3) {
+        const k = stamps[q];
+        ag.drawImage(sprite(vals[k], ws[k], hs[k]), stamps[q + 1], stamps[q + 2]);
+      }
+      for (let q = 0; q < copies.length; q += 6) {
+        const cw = copies[q + 2];
+        const ch = copies[q + 3];
+        g.drawImage(atlas, copies[q], copies[q + 1], cw, ch, copies[q + 4], copies[q + 5], cw, ch);
+      }
+    }
+    for (const k of singles) g.drawImage(sprite(vals[k], ws[k], hs[k]), xs[k], ys[k]);
   };
 
   /** The overlay canvas: guide lines, the selection, then the cursor ring. Nothing per cell. */
@@ -451,23 +480,50 @@ export const GridCanvas = memo(function GridCanvas({
   };
 
   /**
-   * The selected rows as rectangles in device px. Loom: one rectangle across the full width. Stringing (one
-   * column, drawn in lines like text): one rectangle per drawn line, from the visible cells only, so a long
-   * selection costs no more than the view.
+   * The selected rows in device px. Loom: one rectangle across the full width. Stringing (one column, drawn in
+   * lines like text): one rectangle per drawn line, from the visible cells only, so a long selection costs no
+   * more than the view. Peyote and brick: one outline that follows the selected beads' boxes, so it zig-zags
+   * where the stagger does (peyote: top and bottom edges, one step per column; brick: the sides, one step per
+   * row). Every edge of the outline is horizontal or vertical.
    */
-  const selectionRects = (v: View): { x: number; y: number; w: number; h: number }[] => {
-    const { layout, cells, sel, gridCols } = live.current;
-    if (!sel) return [];
-    const cols = Math.max(1, gridCols);
+  const selectionShape = (v: View): { rects: Rect[]; polygon: number[] | null } => {
+    const { layout, cells, sel } = live.current;
+    if (!sel) return { rects: [], polygon: null };
+    const cols = Math.max(1, layout.kind === "strand" ? 1 : layout.cols);
     const first = sel.top * cols;
     const last = Math.min(cells.length - 1, sel.bottom * cols + cols - 1);
-    if (first > last || first < 0) return [];
+    if (first > last || first < 0) return { rects: [], polygon: null };
+    const bottom = Math.floor(last / cols);
+    if (layout.stitch === "peyote" && cols > 1) {
+      const pts: number[] = [];
+      for (let c = 0; c < cols; c++) {
+        const r = cellRect(layout, v, sel.top * cols + c);
+        pts.push(r.x, r.y, r.x + r.w, r.y);
+      }
+      for (let c = cols - 1; c >= 0; c--) {
+        const r = cellRect(layout, v, bottom * cols + c);
+        pts.push(r.x + r.w, r.y + r.h, r.x, r.y + r.h);
+      }
+      return { rects: [], polygon: pts };
+    }
+    if (layout.stitch === "brick" && cols > 1) {
+      const pts: number[] = [];
+      for (let k = sel.top; k <= bottom; k++) {
+        const r = cellRect(layout, v, k * cols);
+        pts.push(r.x, r.y, r.x, r.y + r.h);
+      }
+      for (let k = bottom; k >= sel.top; k--) {
+        const r = cellRect(layout, v, k * cols + cols - 1);
+        pts.push(r.x + r.w, r.y + r.h, r.x + r.w, r.y);
+      }
+      return { rects: [], polygon: pts };
+    }
     if (cols > 1) {
       const a = cellRect(layout, v, first);
       const b = cellRect(layout, v, last);
-      return [{ x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y }];
+      return { rects: [{ x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y }], polygon: null };
     }
-    const out: { x: number; y: number; w: number; h: number }[] = [];
+    const out: Rect[] = [];
     const list = visibleCells(layout, v);
     for (let k = 0; k < list.length; k++) {
       const i = list[k];
@@ -478,26 +534,58 @@ export const GridCanvas = memo(function GridCanvas({
       else if (span && span.x === r.x && span.w === r.w && r.y <= span.y + span.h + 1) span.h = r.y + r.h - span.y;
       else out.push({ x: r.x, y: r.y, w: r.w, h: r.h });
     }
-    return out;
+    return { rects: out, polygon: null };
   };
 
   /**
    * The selection: a light wash in the text colour over the selected beads, a solid outline in the background
    * colour, and a dashed outline in the text colour on top of it. The dashes tell it apart from the cursor's
    * solid ring; the two colours keep it visible on any bead, in both themes.
+   *
+   * A peyote or brick outline is a polygon. It is stroked outside the beads only (clipped to the outside of the
+   * polygon, at twice the width), in three passes, so it has the same bands as the loom rectangle: a thin
+   * background line on the beads' edge, the dashed text-colour line, then a background line outside it.
    */
   const drawSelection = (g: CanvasRenderingContext2D, v: View) => {
-    const rects = selectionRects(v);
-    if (!rects.length) return;
+    const { rects, polygon } = selectionShape(v);
+    if (!rects.length && !polygon) return;
     const t = Math.max(2, Math.round(1.5 * v.dpr));
+    const o = Math.max(1, Math.round(v.dpr));
     const dash = Math.round(6 * v.dpr);
     g.save();
+    if (polygon) {
+      const path = new Path2D();
+      path.moveTo(polygon[0], polygon[1]);
+      for (let p = 2; p < polygon.length; p += 2) path.lineTo(polygon[p], polygon[p + 1]);
+      path.closePath();
+      g.globalAlpha = 0.14;
+      g.fillStyle = paint.ink.fg;
+      g.fill(path);
+      g.globalAlpha = 1;
+      const outside = new Path2D();
+      outside.rect(0, 0, g.canvas.width, g.canvas.height);
+      outside.addPath(path);
+      g.clip(outside, "evenodd");
+      g.lineJoin = "miter";
+      for (const [color, band, dashed] of [
+        [paint.ink.bg, t + 2 * o, false],
+        [paint.ink.fg, t + o, true],
+        [paint.ink.bg, o, false],
+      ] as const) {
+        g.strokeStyle = color;
+        g.lineWidth = 2 * band;
+        g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
+        g.stroke(path);
+      }
+      g.restore();
+      return;
+    }
     g.globalAlpha = 0.14;
     g.fillStyle = paint.ink.fg;
     for (const r of rects) g.fillRect(r.x, r.y, r.w, r.h);
     g.globalAlpha = 1;
     for (const [color, width, dashed] of [
-      [paint.ink.bg, t + 2 * Math.max(1, Math.round(v.dpr)), false],
+      [paint.ink.bg, t + 2 * o, false],
       [paint.ink.fg, t, true],
     ] as const) {
       g.strokeStyle = color;
@@ -524,30 +612,41 @@ export const GridCanvas = memo(function GridCanvas({
     ringRect(g, r.x - t, r.y - t, r.w + 2 * t, r.h + 2 * t, t);
   };
 
+  /**
+   * Guide lines every `guideEvery` beads, only where the beads line up straight: loom columns and rows, peyote
+   * columns (its rows zig-zag), brick rows (its columns zig-zag), a strand none. Counts come from the layout,
+   * never from the drawing's size (a brick drawing is half a bead wider than its columns).
+   */
   const drawGuides = (g: CanvasRenderingContext2D, v: View) => {
     const { layout, guideEvery, cells } = live.current;
-    if (!guideEvery || cells.length === 0) return;
-    const b0 = layout.box(0);
-    const cols = Math.round(layout.width / b0.w);
-    const rows = Math.round(layout.height / b0.h);
-    if (cols * rows !== cells.length) return; // guides are for the loom grid only
-    const first = cellRect(layout, v, 0);
-    const last = cellRect(layout, v, cells.length - 1);
-    const top = first.y;
-    const left = first.x;
-    const bottom = last.y + last.h;
-    const right = last.x + last.w;
+    if (!guideEvery || layout.kind !== "grid" || cells.length === 0) return;
+    const { cols, rows, stitch } = layout;
+    if (cols * rows !== cells.length) return; // a layout from before a resize
+    // The drawing's extent: with a stagger, the first two columns (peyote) or rows (brick) decide it.
+    const n = cells.length;
+    const a = cellRect(layout, v, 0);
+    const b = cellRect(layout, v, Math.min(n - 1, cols > 1 ? 1 : 0));
+    const c = cellRect(layout, v, Math.min(n - 1, cols));
+    const endA = cellRect(layout, v, n - 1);
+    const endB = cellRect(layout, v, Math.max(0, n - 2));
+    const endC = cellRect(layout, v, Math.max(0, n - 1 - cols));
+    const top = Math.min(a.y, b.y);
+    const left = Math.min(a.x, c.x);
+    const bottom = Math.max(endA.y + endA.h, endB.y + endB.h);
+    const right = Math.max(endA.x + endA.w, endC.x + endC.w);
     const lw = Math.max(1, Math.round(v.dpr));
     const half = Math.floor(lw / 2);
     g.fillStyle = paint.tokens.guide;
-    for (let c = guideEvery; c < cols; c += guideEvery) {
-      const x = cellRect(layout, v, c).x - half;
-      if (x + lw > 0 && x < g.canvas.width) g.fillRect(x, top, lw, bottom - top);
-    }
-    for (let r = guideEvery; r < rows; r += guideEvery) {
-      const y = cellRect(layout, v, r * cols).y - half;
-      if (y + lw > 0 && y < g.canvas.height) g.fillRect(left, y, right - left, lw);
-    }
+    if (stitch !== "brick")
+      for (let col = guideEvery; col < cols; col += guideEvery) {
+        const x = cellRect(layout, v, col).x - half;
+        if (x + lw > 0 && x < g.canvas.width) g.fillRect(x, top, lw, bottom - top);
+      }
+    if (stitch !== "peyote")
+      for (let r = guideEvery; r < rows; r += guideEvery) {
+        const y = cellRect(layout, v, r * cols).y - half;
+        if (y + lw > 0 && y < g.canvas.height) g.fillRect(left, y, right - left, lw);
+      }
   };
 
   /**
@@ -1020,7 +1119,7 @@ export const GridCanvas = memo(function GridCanvas({
   useLayoutEffect(() => {
     if (paint.view) drawOverlay(paint.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selTop, selBottom, gridCols]);
+  }, [selTop, selBottom, layout.cols]);
 
   // --- Scrolling ----------------------------------------------------------------------------------------
   const onScroll = () => {

@@ -26,6 +26,17 @@ export type PaintOptions = {
    * bead i ↔ n − 1 − i. Pencil, eraser, line, rect and ellipse only.
    */
   symmetry?: { h: boolean; v: boolean };
+  /**
+   * Fill only: the cells whose bead touches bead i (`stitchRules(...).forEachNeighbour`, plan
+   * beadbrush-parity-phase-3a §3.5). Unset: up, down, left and right in the grid.
+   */
+  neighbours?: (i: number, visit: (j: number) => void) => void;
+  /**
+   * Fill only, and used instead of `neighbours` when set: the same neighbours as a precomputed table
+   * (`neighbourTable(...)` from the stitches module: `stride` slots per cell, -1 for none), so fill makes no
+   * call per visited bead (plan 3a §7 "Performance", P4).
+   */
+  neighbourTable?: { table: Int32Array; stride: number };
 };
 
 export const EMPTY_PATCH: Patch = { index: new Int32Array(0), before: new Int8Array(0), after: new Int8Array(0) };
@@ -146,10 +157,18 @@ function paintCells(grid: Grid, list: number[], value: number, options: PaintOpt
 }
 
 /**
- * Flood fill from `at`: every cell joined to it through up, down, left or right steps with the same value
- * (empty counts as a value). Locked cells are walls. Queue in an Int32Array, no recursion.
+ * Flood fill from `at`: every cell joined to it through up, down, left or right steps (or through
+ * `neighbourTable` or `neighbours` when given) with the same value (empty counts as a value). Locked cells are walls. Queue in an
+ * Int32Array, no recursion.
  */
-function fill(grid: Grid, at: number, color: number, mask: Uint8Array | null): Patch {
+function fill(
+  grid: Grid,
+  at: number,
+  color: number,
+  mask: Uint8Array | null,
+  neighbours: PaintOptions["neighbours"],
+  neighbourTable?: PaintOptions["neighbourTable"],
+): Patch {
   const { cols, cells } = grid;
   const n = cells.length;
   const from = cells[at];
@@ -165,13 +184,29 @@ function fill(grid: Grid, at: number, color: number, mask: Uint8Array | null): P
     queued[j] = 1;
     queue[tail++] = j;
   };
-  while (head < tail) {
-    const i = queue[head++];
-    const c = i % cols;
-    if (c > 0) visit(i - 1);
-    if (c < cols - 1) visit(i + 1);
-    if (i >= cols) visit(i - cols);
-    if (i + cols < n) visit(i + cols);
+  if (neighbourTable) {
+    // Same visits in the same order as `neighbours`, with no call per cell.
+    const { table, stride } = neighbourTable;
+    while (head < tail) {
+      const base = queue[head++] * stride;
+      for (let s = base, end = base + stride; s < end; s++) {
+        const j = table[s];
+        if (j < 0 || queued[j] || cells[j] !== from || (mask && mask[j])) continue;
+        queued[j] = 1;
+        queue[tail++] = j;
+      }
+    }
+  } else if (neighbours) {
+    while (head < tail) neighbours(queue[head++], visit);
+  } else {
+    while (head < tail) {
+      const i = queue[head++];
+      const c = i % cols;
+      if (c > 0) visit(i - 1);
+      if (c < cols - 1) visit(i + 1);
+      if (i >= cols) visit(i - cols);
+      if (i + cols < n) visit(i + cols);
+    }
   }
   // Every queued cell holds `from` (≠ color) and is unlocked, so each is in the patch once.
   const index = queue.slice(0, tail);
@@ -243,7 +278,7 @@ export function applyTool(grid: Grid, op: ToolOp, options: PaintOptions = {}): P
       return paintCells(grid, op.cells, EMPTY, options, false);
     case "fill":
       if (!isCell(grid, op.at) || !(op.color === EMPTY || isPaletteIndex(op.color))) return EMPTY_PATCH;
-      return fill(grid, op.at, op.color, mask);
+      return fill(grid, op.at, op.color, mask, options.neighbours, options.neighbourTable);
     case "line":
     case "rect":
     case "ellipse": {

@@ -1,13 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "~/components/ui/badge";
 import { Separator } from "~/components/ui/separator";
+import { stitchRules } from "~/lib/beading/stitches";
+import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { PaletteSwatch } from "./palette-swatch";
-import type { DesignStats, DesignStitch, PaletteView } from "./types";
+import type { DesignStats, PaletteView } from "./types";
 
 /**
  * Plan §3.12 stats panel ("Materials"): size, beads, need against stock per colour, and thread.
  * Every estimate shows "≈"; unknown beads per gram shows "–" with a hint.
+ * Grid stitches show "columns × rows" as a beader counts rows (peyote: 2 × grid rows). Peyote and brick show
+ * one needle-thread total and, under it, how many 1.5 m working lengths that is.
  */
 export function StatsPanel({
   stats,
@@ -18,7 +22,8 @@ export function StatsPanel({
 }: {
   stats: DesignStats;
   palette: PaletteView[];
-  stitch: DesignStitch;
+  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  stitch: Stitch;
   cols: number;
   rows: number;
 }) {
@@ -26,11 +31,12 @@ export function StatsPanel({
   const lang = i18n.language;
   const n = (v: number, d = 1) => formatNumber(v, lang, d);
   const used = stats.colors.filter((c) => c.count > 0);
+  const rules = stitchRules(stitch, cols, rows);
 
   return (
     <div className="flex flex-col gap-5 text-sm">
       <Section title={t("designs.stats.size")}>
-        {stitch === "loom" && <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows })} />}
+        {rules.kind === "grid" && <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows: rules.chartRowCount })} />}
         <Row label={t("designs.stats.finishedLength")} value={`≈ ${n(stats.finishedLengthMm / 10)} cm`} strong />
         <Row label={t("designs.stats.beadworkLength")} value={`≈ ${n(stats.beadworkLengthMm / 10)} cm`} />
         <Row label={t("designs.stats.width")} value={`≈ ${n(stats.widthMm)} mm`} />
@@ -87,6 +93,13 @@ export function StatsPanel({
           <>
             <Row label={t("designs.stats.warps")} value={t("designs.stats.warpsValue", { count: stats.thread.warps.count, each: n(stats.thread.warps.eachCm, 0) })} />
             <Row label={t("designs.stats.weft")} value={`≈ ${n(stats.thread.weftCm ?? 0, 0)} cm`} />
+          </>
+        ) : stats.thread.kind === "needle" ? (
+          <>
+            <Row label={t("designs.stats.threadNeedle")} value={`≈ ${n(stats.thread.totalCm, 0)} cm`} />
+            <dd className="col-span-2 -mt-1 text-right text-xs text-muted-foreground tabular-nums">
+              {t("designs.stats.threadLengths", countParams(stats.thread.threads ?? 1, lang))}
+            </dd>
           </>
         ) : (
           <Row label={t(`designs.stats.${stats.thread.kind === "elastic" ? "elastic" : "wire"}`)} value={`≈ ${n(stats.thread.totalCm, 0)} cm`} />

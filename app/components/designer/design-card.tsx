@@ -25,6 +25,8 @@ import {
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber } from "~/lib/format";
 import { designBeadKey } from "~/lib/beading/sizing";
+import { stitchRules } from "~/lib/beading/stitches";
+import { toDesignStitch } from "~/lib/domain";
 import { DesignPreview } from "./design-preview";
 import type { DesignListItem } from "./types";
 
@@ -48,8 +50,11 @@ export function DesignCard({
   const href = `/designs/${design.id}`;
   const beadKey = designBeadKey(design.beadSize, design.beadShape);
   const bead = beadKey ? t(`designs.bead.${beadKey}`) : design.beadSize;
-  const stitch = design.stitch === "stringing" ? "stringing" : "loom";
-  const length = formatNumber(Math.round(design.finishedLengthMm / 5) / 2, i18n.language, 1);
+  const stitch = toDesignStitch(design.stitch);
+  // Rows as a beader counts them (peyote: 2 per grid row); null for a strand, which shows no size.
+  const rules = stitchRules(stitch, design.cols, design.rows);
+  const chartRows = rules.kind === "grid" ? rules.chartRowCount : null;
+  const length = formatNumber(design.finishedLengthMm / 10, i18n.language, 1);
 
   return (
     <Card className="relative h-full gap-0 overflow-hidden py-0 transition-shadow has-[[data-card-link]:hover]:ring-foreground/25">
@@ -66,10 +71,10 @@ export function DesignCard({
             {design.name}
           </Link>
           <span className="truncate text-xs text-muted-foreground">
-            {t(`designs.stitch.${design.stitch}`)} · {bead}
+            {t(`designs.stitch.${stitch}`)} · {bead}
           </span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">
-            {design.stitch === "loom" && <>{t("designs.list.size", { cols: design.cols, rows: design.rows })} · </>}
+            {chartRows != null && <>{t("designs.list.size", { cols: design.cols, rows: chartRows })} · </>}
             {t("designs.list.length", { length })}
           </span>
           <span className="mt-1.5 truncate text-xs text-muted-foreground">

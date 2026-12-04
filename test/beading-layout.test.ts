@@ -3,7 +3,7 @@
  * Pure module. Sizes are in mm.
  */
 import { describe, expect, it } from "vitest";
-import { stitchLayout } from "~/lib/beading/layout";
+import { stitchLayout } from "~/lib/beading/stitches";
 
 const centre = (b: { x: number; y: number; w: number; h: number }) => [b.x + b.w / 2, b.y + b.h / 2] as const;
 

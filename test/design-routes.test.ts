@@ -775,3 +775,79 @@ describe("2b: /designs loader with ?collection=", () => {
     expect(res.location).toMatch(/^\/login/);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Phase 3a: peyote and brick (plan docs/plans/beadbrush-parity-phase-3a.md §3.7, §6 "test/design-routes.test.ts", G14).
+// The design-new and design-save routes did not change in 3a; these pin that the widened stitch enum and the
+// cols >= minCols(stitch) rule reach the user as a redirect or a 400 with the field.
+describe("3a: peyote and brick through the routes", () => {
+  const create = async (u: U, fields: Record<string, string>) => {
+    const { action } = await routeModule("design-new");
+    return call(() => action({ request: post("/designs/new", { intent: "create", ...fields }), params: {}, context: sessionFor(u.id) }));
+  };
+  const count = (u: U) => u.inv.designs.list({ limit: 24, offset: 0 }).then((r) => r.total);
+  const base = { name: "Peyote cuff", bead: "cyl-11", cols: "10", rows: "10", claspMm: "10" };
+
+  it("POST /designs/new with peyote -> redirect to the new design's editor; stored as peyote, owned by the caller only", async () => {
+    const res = await create(alice, { ...base, stitch: "peyote" });
+    expect(isRedirect(res), `status ${res.status}`).toBe(true);
+    const id = /^\/designs\/([^/?]+)$/.exec(res.location ?? "")?.[1];
+    expect(id, `redirect to /designs/:id, got ${res.location}`).toBeTruthy();
+    expect(await alice.inv.designs.get(id!)).toMatchObject({ stitch: "peyote", cols: 10, rows: 10, beadShape: "cylinder", userId: alice.id });
+    expect(await bob.inv.designs.get(id!)).toBeNull();
+  });
+
+  it("near miss: POST /designs/new with brick and cols 2 -> redirect, stored as brick", async () => {
+    const res = await create(alice, { ...base, stitch: "brick", cols: "2" });
+    expect(isRedirect(res), `status ${res.status}`).toBe(true);
+    expect(await alice.inv.designs.get(res.location!.split("/")[2])).toMatchObject({ stitch: "brick", cols: 2 });
+  });
+
+  it("POST /designs/new with brick and cols 1 -> 400 with errors.cols; nothing created", async () => {
+    const res = await create(alice, { ...base, stitch: "brick", cols: "1" });
+    expect(res.status).toBe(400);
+    const errors = (res.data as { errors?: Record<string, unknown> }).errors;
+    expect(errors?.cols, `errors: ${JSON.stringify(errors)}`).toBeTruthy();
+    expect(await count(alice)).toBe(0);
+  });
+
+  it("POST /designs/new with peyote and cols 1 -> 400 with errors.cols; nothing created", async () => {
+    const res = await create(alice, { ...base, stitch: "peyote", cols: "1" });
+    expect(res.status).toBe(400);
+    expect((res.data as { errors?: Record<string, unknown> }).errors?.cols).toBeTruthy();
+    expect(await count(alice)).toBe(0);
+  });
+
+  it('POST /designs/new with an unknown stitch ("kite") -> 400; nothing created', async () => {
+    const res = await create(alice, { ...base, stitch: "kite" });
+    expect(res.status).toBe(400);
+    expect(await count(alice)).toBe(0);
+  });
+
+  it("save route: a peyote save with cols 1 -> 400 { error: 'invalid', field: 'cols' }; nothing changes", async () => {
+    const d = await alice.inv.designs.create(designCreateSchema.parse({ ...base, stitch: "peyote", cols: 4, rows: 3 }));
+    const { action } = await routeModule("design-save");
+    const request = new Request(`http://localhost/designs/${d.id}/save`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ revision: d.revision, cols: 1, rows: 3, grid: "...", mask: null, palette: [] }),
+    });
+    const res = await call(() => action({ request, params: { id: d.id }, context: sessionFor(alice.id) }));
+    expect(res.status).toBe(400);
+    expect(res.data).toMatchObject({ error: "invalid", field: "cols" });
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ cols: 4, rows: 3, revision: d.revision });
+  });
+
+  it("save route: user B saving user A's peyote design -> 404; A's design is unchanged", async () => {
+    const d = await alice.inv.designs.create(designCreateSchema.parse({ ...base, stitch: "peyote", cols: 4, rows: 3 }));
+    const { action } = await routeModule("design-save");
+    const request = new Request(`http://localhost/designs/${d.id}/save`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body4x3(d.revision)),
+    });
+    const res = await call(() => action({ request, params: { id: d.id }, context: sessionFor(bob.id) }));
+    expect(res.status).toBe(404);
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ grid: "............", revision: d.revision });
+  });
+});

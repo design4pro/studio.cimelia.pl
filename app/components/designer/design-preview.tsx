@@ -1,7 +1,8 @@
 import { type CSSProperties, useId, useMemo } from "react";
 import { GRID_ALPHABET } from "~/lib/beading/grid";
+import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
-import type { DesignStitch, Preview } from "./types";
+import type { Preview } from "./types";
 
 /** Beads per line when a strand is drawn coiled. */
 const STRAND_WRAP = 24;
@@ -11,6 +12,12 @@ const STRAND_WRAP = 24;
 const ACROSS = 20;
 /** Along the work a cell is about 1.35 times its width (D / H for 11/0 beads). */
 const ALONG = 27;
+/**
+ * Peyote and brick: a bead's diameter (D) is 28 rather than 27, so the half-bead stagger is a whole number (14).
+ * Across the work a peyote bead is still ACROSS (its hole runs across); a brick bead turns, so it is STAGGER_D
+ * across and ACROSS along.
+ */
+const STAGGER_D = 28;
 /** Distance between two strand lines: a bead plus the space between lines. */
 const LINE_PITCH = 43;
 /** Space between a bead and the edge of its cell, on each side. */
@@ -24,6 +31,10 @@ const EDGE = 1.5;
  * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).
  * A loom bracelet is drawn lying down: its rows run left to right, so a long, narrow band fills a wide tile.
  * A strand is drawn as a few lines of beads, like a coiled string.
+ * Peyote and brick keep their half-bead stagger, by the preview's own column (peyote) or row (brick) parity:
+ * odd peyote columns sit half a bead further along the band, odd brick rows half a bead further across it.
+ * Their empty beads are drawn one by one in `--bead-empty` (no outline), so the zig-zag edge shows instead of
+ * a filled background rectangle.
  *
  * Plan §3.13: one `<path>` per colour (at most 62 plus the background), never one element per cell.
  * Each bead is a small rectangle with a same-colour stroke and round joins. The stroke grows it to its full
@@ -38,13 +49,14 @@ export function DesignPreview({
   className,
 }: {
   preview: Preview;
-  stitch: DesignStitch;
+  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  stitch: Stitch;
   /** Round beads get round corners; cylinders stay squarer. */
   round?: boolean;
   className?: string;
 }) {
   const r = round ? RADIUS.round : RADIUS.cylinder;
-  const { width, height, paths } = useMemo(() => buildPaths(preview, stitch, r), [preview, stitch, r]);
+  const { width, height, paths, empty } = useMemo(() => buildPaths(preview, stitch, r), [preview, stitch, r]);
   const beadsId = `design-preview-${useId().replace(/[^\w-]/g, "")}`;
   const edge = { "--bead-fill": "none", "--bead-stroke": "var(--swatch-edge)", "--bead-stroke-width": r * 2 + EDGE * 2 } as CSSProperties;
 
@@ -55,7 +67,8 @@ export function DesignPreview({
       aria-hidden
       className={cn("block max-h-full max-w-full", className)}
     >
-      {stitch !== "stringing" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
+      {stitch === "loom" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
+      {empty && <path d={empty} strokeLinejoin="round" style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: r * 2 }} />}
       <use href={`#${beadsId}`} style={edge} />
       <g id={beadsId} strokeLinejoin="round">
         {paths.map((p) => (
@@ -70,7 +83,7 @@ export function DesignPreview({
   );
 }
 
-function buildPaths(preview: Preview, stitch: DesignStitch, r: number) {
+function buildPaths(preview: Preview, stitch: Stitch, r: number) {
   const n = preview.rows * preview.cols;
   // Each bead is drawn as its box shrunk by GAP + r on every side; the stroke (width 2r) adds r back.
   const inset = GAP + r;
@@ -87,6 +100,28 @@ function buildPaths(preview: Preview, stitch: DesignStitch, r: number) {
     beadW = ACROSS;
     beadH = ALONG;
     place = (i) => [(i % wrap) * ACROSS, Math.floor(i / wrap) * LINE_PITCH];
+  } else if (stitch === "peyote") {
+    // Transposed like loom; odd preview columns sit half a bead further along (x).
+    const half = preview.cols > 1 ? STAGGER_D / 2 : 0;
+    width = Math.max(1, preview.rows) * STAGGER_D + half;
+    height = Math.max(1, preview.cols) * ACROSS;
+    beadW = STAGGER_D;
+    beadH = ACROSS;
+    place = (i) => {
+      const c = i % preview.cols;
+      return [Math.floor(i / preview.cols) * STAGGER_D + (c % 2 === 1 ? half : 0), c * ACROSS];
+    };
+  } else if (stitch === "brick") {
+    // Transposed; a brick bead's hole runs along the band. Odd preview rows sit half a bead further across (y).
+    const half = preview.rows > 1 ? STAGGER_D / 2 : 0;
+    width = Math.max(1, preview.rows) * ACROSS;
+    height = Math.max(1, preview.cols) * STAGGER_D + half;
+    beadW = ACROSS;
+    beadH = STAGGER_D;
+    place = (i) => {
+      const k = Math.floor(i / preview.cols);
+      return [k * ACROSS, (i % preview.cols) * STAGGER_D + (k % 2 === 1 ? half : 0)];
+    };
   } else {
     // Transposed: preview row → x, preview column → y.
     width = Math.max(1, preview.rows) * ALONG;
@@ -100,9 +135,17 @@ function buildPaths(preview: Preview, stitch: DesignStitch, r: number) {
   const h = Math.max(0, beadH - 2 * inset);
   const bead = `h${w}v${h}h${-w}z`;
   const byColor = new Map<number, string[]>();
+  const staggered = stitch === "peyote" || stitch === "brick";
+  let empty = "";
   for (let i = 0; i < n; i++) {
     const index = GRID_ALPHABET.indexOf(preview.cells[i] ?? ".");
-    if (index < 0 || !preview.colors[index]) continue;
+    if (index < 0 || !preview.colors[index]) {
+      if (staggered) {
+        const [x, y] = place(i);
+        empty += `M${x + inset} ${y + inset}${bead}`;
+      }
+      continue;
+    }
     const [x, y] = place(i);
     let parts = byColor.get(index);
     if (!parts) byColor.set(index, (parts = []));
@@ -110,5 +153,5 @@ function buildPaths(preview: Preview, stitch: DesignStitch, r: number) {
   }
 
   const paths = [...byColor].map(([index, parts]) => ({ index, fill: preview.colors[index], d: parts.join("") }));
-  return { width, height, paths };
+  return { width, height, paths, empty };
 }

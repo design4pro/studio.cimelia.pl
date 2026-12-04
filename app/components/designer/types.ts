@@ -10,7 +10,7 @@ export type { BeadShapeForDesign, Cord, DesignStitch } from "~/lib/domain";
 export { DESIGN_BEAD_KEYS } from "~/lib/beading/sizing";
 export type { DesignBeadKey, SizePlan, SizeProblem } from "~/lib/beading/sizing";
 export type { Preview } from "~/lib/beading/preview";
-export type { BeadBox, StitchLayout } from "~/lib/beading/layout";
+export type { BeadBox, StitchLayout } from "~/lib/beading/stitches";
 export type { ThreadEstimate } from "~/lib/beading/thread";
 export type { ColorStat, DesignStats } from "~/lib/beading/stats";
 export type { DesignDoc, PaletteView } from "~/server/inventory/designs";

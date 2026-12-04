@@ -8,7 +8,8 @@ import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import type { Cord, DesignStitch, Stitch } from "~/lib/domain";
+import { minCols } from "~/lib/beading/stitches";
+import { toDesignStitch, type Cord, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
@@ -49,11 +50,6 @@ export type DesignSummary = Pick<
   finishedLengthMm: number;
 };
 
-/** Phase 2 designs are loom or stringing; the column type also allows the Phase 3 stitches. */
-export function designStitch(stitch: Stitch): DesignStitch {
-  return stitch === "stringing" ? "stringing" : "loom";
-}
-
 /** Parses with `schema`; a failure becomes InventoryError("invalid") naming the first field. */
 function parseOrInvalid<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const parsed = schema.safeParse(input);
@@ -81,7 +77,7 @@ function beadworkLength(
     return { beadsPerGram: g ? g.beadsPerGram : geometry.beadsPerGram, lengthMm: g?.lengthMm ?? null, stock: null };
   });
   return designStats({
-    stitch: designStitch(d.stitch),
+    stitch: toDesignStitch(d.stitch),
     cord: d.cord,
     cols: d.cols,
     rows: d.rows,
@@ -238,16 +234,21 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
 
   /**
    * Replaces size, grid, mask and palette if `input.revision` is still current. The size may change (a resize in
-   * the editor) within the schema's limits; a stringing design keeps one column. Stitch, bead size and bead shape
-   * never change here.
+   * the editor) within the schema's limits; a stringing design keeps one column, peyote and brick keep at least
+   * minCols. Stitch, bead size and bead shape never change here.
    */
   async function save(id: string, input: DesignSaveInput): Promise<{ revision: string; updatedAt: Date }> {
     // 1. Shape, alphabet, index range, uniqueness, caps.
     const v = parseOrInvalid(designSaveSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    if (designStitch(current.stitch) === "stringing" && v.cols !== 1) {
+    // The stitch comes from the stored row, never from input: a save cannot change it.
+    const stitch = toDesignStitch(current.stitch);
+    if (stitch === "stringing" && v.cols !== 1) {
       throw new InventoryError("invalid", "A stringing design has one column", "cols");
+    }
+    if (v.cols < minCols(stitch)) {
+      throw new InventoryError("invalid", `At least ${minCols(stitch)} columns`, "cols");
     }
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
 
@@ -325,7 +326,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     if (v.wristCm !== undefined) values.wristCm = v.wristCm;
     if (v.easeCm !== undefined) values.easeCm = v.easeCm;
     if (v.claspMm !== undefined) values.claspMm = v.claspMm;
-    if (v.cord !== undefined) values.cord = designStitch(current.stitch) === "stringing" ? v.cord : null;
+    if (v.cord !== undefined) values.cord = toDesignStitch(current.stitch) === "stringing" ? v.cord : null;
     if (Object.keys(values).length === 0) return current;
     const [row] = await db
       .update(design)
