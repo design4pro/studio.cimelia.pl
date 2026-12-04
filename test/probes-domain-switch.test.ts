@@ -25,7 +25,17 @@ import { describe, expect, it } from "vitest";
 import { buildAuthOptions, MCP_PATH } from "~/server/auth-options";
 import { createDb } from "~/server/db/client";
 import * as schema from "~/server/db/schema";
-import { cookieHeader, deleteConsentRow, issueToken, postForm, postJson, postSettings } from "./oauth-fixtures";
+import { afterTokenCheck } from "~/server/mcp/handler";
+import {
+  cookieHeader,
+  deleteConsentRow,
+  issueToken,
+  makeAuth as makeAppAuth,
+  postForm,
+  postJson,
+  postSettings,
+  refresh as refreshVia,
+} from "./oauth-fixtures";
 
 const INVENTORY = "https://inventory.example.test";
 const STUDIO = "https://studio.example.test";
@@ -347,8 +357,10 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect(r.status).toBe(200);
     const ui = await userinfoOnStudio(r.body.access_token!);
     log("T10b userinfo with the refreshed old token", ui);
-    // Observed: the auditor's S9 guess holds. The token's aud is inventory /mcp (U6), but userinfo does not
-    // check the audience, so the old grant keeps reading the user's name and email after the switch.
+    // Observed: the auditor's S9 guess holds. The token's aud includes inventory /mcp (U6). Userinfo does check
+    // the audience, but only that each value other than its own userinfo URL is a known oauth_resource row
+    // (isAudienceClaimAllowed in @better-auth/oauth-provider). The inventory /mcp row stays in the shared D1,
+    // so the check passes and the old grant keeps reading the user's name and email after the switch.
     expect(ui).toEqual({ status: 200, keys: ["email", "email_verified", "name", "sub"] });
   });
 
@@ -390,6 +402,66 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect(replay.status).toBe(400);
     expect(replay.body.error).toBe("invalid_grant");
     expect(replay.body.refresh_token).toBeUndefined();
+  });
+
+  it("U20 (observed): WITH the app's token hook, a no-resource refresh of an inventory-era grant → 200 (iss studio, aud [inventory /mcp, studio userinfo]); studio /mcp 401, studio userinfo 200; resource=studio → 400 invalid_target", async () => {
+    // Plan studio-domain-switch rev 4, §3.17 / §7.1 U20 / step 4.13. Unlike U6 and T10b above (bare library),
+    // both configs here carry the app's token hook: `makeAuth` from oauth-fixtures.ts = buildAuthOptions +
+    // grantHooks(inventory(db, userId).connectedApps), as app/server/auth.ts builds it. Studio /mcp is the
+    // app's handler shape: requireMcpAuth + afterTokenCheck (the real consent check) with resource studio /mcp.
+    const inv = { auth: makeAppAuth(INVENTORY), base: INVENTORY };
+    const studio = { auth: makeAppAuth(STUDIO, { trustedOrigins: [INVENTORY] }), base: STUDIO };
+    const g = await issueToken(inv);
+    expect(g.refreshToken, "offline_access should give a refresh token").toBeTruthy();
+    expect(jwtClaims(g.accessToken).iss).toBe(`${INVENTORY}/api/auth`);
+
+    // With resource = studio /mcp: refused before the hook matters (the grant is bound to inventory /mcp).
+    const withResource = await refreshVia(studio, g.clientId, g.refreshToken!, `${STUDIO}${MCP_PATH}`);
+    log("U20 refresh resource=studio", withResource.status, withResource.body.error);
+    expect(withResource.status).toBe(400);
+    expect(withResource.body.error).toBe("invalid_target");
+    expect(withResource.body.access_token).toBeUndefined();
+
+    // With no resource: the hook sees a JWT whose sub/azp have a live consent, so the answer goes out.
+    const noResource = await refreshVia(studio, g.clientId, g.refreshToken!);
+    log("U20 refresh no resource", noResource.status, noResource.body.error);
+    expect(noResource.status).toBe(200);
+    const c = jwtClaims(noResource.body.access_token!);
+    log("U20 new token claims", { iss: c.iss, aud: c.aud });
+    expect(c.iss).toBe(`${STUDIO}/api/auth`);
+    // Observed: aud is [inventory /mcp, studio userinfo] (openid scope adds the issuer's userinfo endpoint).
+    // It names no studio /mcp, which is why studio /mcp refuses it below.
+    expect(c.aud).toEqual([`${INVENTORY}${MCP_PATH}`, `${STUDIO}/api/auth/oauth2/userinfo`]);
+    expect(noResource.body.refresh_token).toBeTruthy();
+
+    // Studio /mcp refuses it (audience), before the consent check runs.
+    const mcpAuth = { resource: `${STUDIO}${MCP_PATH}` };
+    const mcp = await requireMcpAuth(studio.auth as AnyAuth, afterTokenCheck(mcpAuth, STUDIO), mcpAuth)(
+      callMcp(STUDIO, noResource.body.access_token!),
+    );
+    log("U20 studio /mcp", mcp.status, mcp.headers.get("www-authenticate"));
+    expect(mcp.status).toBe(401);
+
+    // Studio userinfo: 200 with name and email, as T10b without the hook. Its audience check
+    // (isAudienceClaimAllowed) only requires each aud value other than studio userinfo to be a known
+    // oauth_resource row, and the inventory /mcp row stays in the shared D1.
+    const ui = await studio.auth.handler(
+      new Request(`${STUDIO}/api/auth/oauth2/userinfo`, { headers: { authorization: `Bearer ${noResource.body.access_token}` } }),
+    );
+    const uiKeys = Object.keys((await ui.json()) as object).sort();
+    log("U20 studio userinfo", ui.status, uiKeys);
+    expect({ status: ui.status, keys: uiKeys }).toEqual({ status: 200, keys: ["email", "email_verified", "name", "sub"] });
+
+    // Control that the hook is live on this studio config: with the consent row gone, the same (rotated)
+    // refresh token is refused by the hook (400 invalid_grant "access revoked"). The bare library would
+    // answer 200 here (T10b candidate-fix probe: it never reads consents).
+    await deleteConsentRow(g.userId, g.clientId);
+    const noConsent = await refreshVia(studio, g.clientId, noResource.body.refresh_token!);
+    log("U20 control: refresh with consent gone", noConsent.status, noConsent.body.error, noConsent.body.error_description);
+    expect(noConsent.status).toBe(400);
+    expect(noConsent.body.error).toBe("invalid_grant");
+    expect(noConsent.body.error_description).toBe("access revoked");
+    expect(noConsent.body.access_token).toBeUndefined();
   });
 
   it("T10b candidate fix (probe of the library, not the shipped fix): marking the user's refresh tokens for the client revoked ends the refresh (400 invalid_grant)", async () => {
