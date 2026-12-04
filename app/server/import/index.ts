@@ -39,7 +39,7 @@ export async function importFromUrl(raw: string): Promise<ImportedProduct> {
 async function fetchPage(raw: string, signal: AbortSignal) {
   const { response: res, url } = await safeFetch(raw, {
     headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; CimeliaStudio/1.0; +https://inventory.cimelia.pl)",
+      "User-Agent": "Mozilla/5.0 (compatible; CimeliaStudio/1.0; +https://studio.cimelia.pl)",
       Accept: "text/html,application/xhtml+xml",
       "Accept-Language": "pl,en;q=0.8",
     },

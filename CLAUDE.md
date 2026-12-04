@@ -2,7 +2,7 @@
 
 The full feature list, MCP setup and deploy steps are in `README.md`. Team rules are in `../CLAUDE.md`. Run scripts from the project root with `pnpm --dir studio <script>`.
 
-- **Domain:** target `studio.cimelia.pl`. Until the domain switch is deployed, the live app is at `inventory.cimelia.pl`, and the Worker, D1 database and R2 bucket keep their `cimelia-inventory` names (see `wrangler.jsonc`).
+- **Domain:** the live app is at `studio.cimelia.pl`. `inventory.cimelia.pl` and the `workers.dev` host answer with a 308 to studio (`REDIRECT_HOSTS`, `app/server/hosts.ts`). The Worker, D1 database and R2 bucket keep their `cimelia-inventory` names (see `wrangler.jsonc`).
 - **Stack:** React Router 8 (framework mode, SSR) on Cloudflare Workers, Vite 8 + `@cloudflare/vite-plugin`, D1 + Drizzle, R2 (`IMAGES`), Better Auth (email/password, JWT, OAuth provider, MCP plugin), `@modelcontextprotocol/server`, shadcn/ui (Radix + Base UI, lucide) on Tailwind v4 (tokens are in `app/app.css`, there is no tailwind config), i18next en/pl, zod 4.
 - **Entry:** `workers/app.ts` runs, in order: the 308 for old hosts (`REDIRECT_HOSTS`, `app/server/hosts.ts`), the 403 for a write from another origin (`app/server/origin-check.ts`), the CORS preflight for `/mcp` and `/.well-known`, the body-size check (`app/server/body-limit.ts`), then `/mcp`, `/.well-known`, `/api/auth` and React Router.
 - **Service layer:** `app/server/inventory/*`. It is shared by the UI routes and the MCP tools (`app/server/mcp/`). Put business logic here, not in routes or tools.

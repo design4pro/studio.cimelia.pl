@@ -446,7 +446,7 @@ describe("safeFetch, plan §6 cases added in review loop 3", () => {
 describe("importFromUrl, plan §6 cases added in review loop 3", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("sends a User-Agent that names +https://inventory.cimelia.pl", async () => {
+  it("sends a User-Agent that names +https://studio.cimelia.pl", async () => {
     const seen: Headers[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push(new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)));
@@ -454,7 +454,7 @@ describe("importFromUrl, plan §6 cases added in review loop 3", () => {
     }) as typeof fetch);
     await importFromUrl(PUBLIC_PAGE);
     expect(seen).toHaveLength(1);
-    expect(seen[0].get("user-agent")).toContain("+https://inventory.cimelia.pl");
+    expect(seen[0].get("user-agent")).toContain("+https://studio.cimelia.pl");
   });
 
   it("rejects an endless page with exactly 'The page is too large'", async () => {
