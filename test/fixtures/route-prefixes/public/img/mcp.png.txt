@@ -1,0 +1,1 @@
+Fixture for test/route-prefixes.test.ts (T9): a nested file whose name starts with mcp is fine (its first segment is img).

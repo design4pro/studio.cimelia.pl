@@ -1,0 +1,1 @@
+Fixture for test/route-prefixes.test.ts (T9): a public/robots.txt would be served as a static asset, past the Worker.

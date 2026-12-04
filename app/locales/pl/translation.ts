@@ -3,6 +3,10 @@ import type { TranslationShape } from "../types";
 
 const pl = {
   app: { name: "Cimelia Studio", tagline: "Twoje materiały do biżuterii w jednym miejscu" },
+  staging: {
+    badge: "Wersja testowa",
+    badgeDescription: "To testowa kopia Cimelia Studio z osobnymi danymi. Zmiany wprowadzone tutaj nie wpływają na właściwą aplikację pod adresem studio.cimelia.pl.",
+  },
   ui: {
     close: "Zamknij",
     toggleSidebar: "Pokaż lub ukryj menu",

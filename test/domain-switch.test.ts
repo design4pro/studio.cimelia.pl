@@ -307,6 +307,15 @@ describe("security audit: writes from another origin are refused (403) outside /
     expect(res.status).toBe(403);
   });
 
+  it("T4 (plan studio-staging §3.5, R3): POST /logout with Origin: https://preview-studio.cimelia.pl → 403", async () => {
+    // Staging is same-site with production, so a form posted from staging carries production's Lax cookie.
+    const STAGING_ORIGIN = "https://preview-studio.cimelia.pl";
+    const res = await callWorker(new Request(`${CANONICAL}/logout`, { method: "POST", headers: { origin: STAGING_ORIGIN } }));
+    expect(res.status).toBe(403);
+    const prefs = await callWorker(sizedPost(`${CANONICAL}/preferences`, { origin: STAGING_ORIGIN }, "theme=dark", FORM));
+    expect(prefs.status).toBe(403);
+  });
+
   it("PUT, PATCH and DELETE from another origin → 403 too; POST /preferences → 403", async () => {
     for (const method of ["PUT", "PATCH", "DELETE"]) {
       const res = await callWorker(new Request(`${CANONICAL}/logout`, { method, headers: { origin: SAME_SITE } }));

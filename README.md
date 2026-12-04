@@ -66,14 +66,14 @@ Tools: `search_items`, `get_item`, `create_item`, `update_item`, `adjust_stock`,
 These steps create real Cloudflare resources:
 
 ```bash
-pnpm exec wrangler d1 create cimelia-inventory        # put the database_id into wrangler.jsonc
-pnpm exec wrangler r2 bucket create cimelia-inventory-images
-pnpm exec wrangler secret put BETTER_AUTH_SECRET
-pnpm db:migrate:remote
-pnpm run deploy
+# From the app root. Call wrangler directly: under pnpm 11, pnpm exec/run reinstall first.
+env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler d1 create cimelia-inventory --env-file /dev/null --env production   # put the database_id into wrangler.jsonc
+env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler r2 bucket create cimelia-inventory-images --env-file /dev/null --env production
+env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler secret put BETTER_AUTH_SECRET --env-file /dev/null --env production
+env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler d1 migrations apply cimelia-inventory --remote --env-file /dev/null --config wrangler.jsonc --env production
 ```
 
-The D1 database, R2 bucket and secret already exist; later deploys only need `pnpm db:migrate:remote` (when there are new migrations) and `pnpm run deploy`.
+For staging, use `--env staging` and the names in `env.staging` of `wrangler.jsonc`. The D1 database, R2 bucket and secret already exist. Deploys run in GitHub Actions (`.github/workflows/deploy.yml`): merging into `develop` deploys staging, merging into `main` deploys production. The workflow applies pending D1 migrations before each upload. After first-time setup, do not apply remote migrations by hand: outside the workflow, run them only as a row of the staging runbook (`docs/deploy/studio-staging-runbook.md` in the parent cimelia.pl folder), with the user's yes. To check a build locally, use `pnpm build:staging` or `pnpm build:production`.
 
 ### Domain
 

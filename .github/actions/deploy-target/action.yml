@@ -1,0 +1,276 @@
+name: deploy-target
+description: >-
+  Deploy one Studio target (staging or production) from the build artifact of this run.
+  Plan docs/plans/studio-staging.md §3.6, App. A1.2. List L.
+  Runs only node .github/scripts/*.mjs and ./node_modules/.bin/wrangler. The only pnpm command is the
+  token-free install. Every wrangler line is
+  `env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler ... --env <target> --env-file /dev/null` (D19, P34, P5b).
+  `--env-file /dev/null` replaces wrangler's default .env, .env.local, .env.<env> and .env.<env>.local loading
+  (wrangler 4.170.0: `args["env-file"] ?? getDefaultEnvFiles(args.env)`), so no file in the checkout can set
+  CLOUDFLARE_API_BASE_URL, HTTPS_PROXY, NODE_TLS_REJECT_UNAUTHORIZED or WRANGLER_LOG (audit B1). The option is a
+  yargs array: keep it after every positional argument, or it swallows them.
+  Cloudflare credentials are mapped into env only on the steps that run wrangler.
+  The caller checks out only the list-L paths (sparse, non-cone), persist-credentials false, fetch-depth 0 for
+  production; the identity check refuses .env*, wrangler.json, wrangler.toml and tracked node_modules/.
+
+inputs:
+  target:
+    description: staging or production. A literal in the caller.
+    required: true
+  cloudflare-api-token:
+    description: The environment's CLOUDFLARE_API_TOKEN (per-Worker Workers Editor + D1 Edit, D16).
+    required: true
+  cloudflare-account-id:
+    description: The environment's CLOUDFLARE_ACCOUNT_ID.
+    required: true
+  github-token:
+    description: github.token, for the stale-commit read and (production) the staged gate's Actions reads.
+    required: true
+  release-merger:
+    description: vars.RELEASE_MERGER (production only).
+    required: false
+    default: ""
+
+outputs:
+  deployed:
+    description: "true only when this run uploaded and deployed a version and the smoke check passed."
+    value: ${{ steps.done.outputs.deployed }}
+  version-id:
+    description: The deployed version id.
+    value: ${{ steps.upload.outputs.version-id }}
+  previous-version:
+    description: The version that was active before this deploy (rollback target), or "unknown".
+    value: ${{ steps.prev.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    # Node only; no cache of any kind in a deploy job (P34). The automatic package-manager cache is off too.
+    - name: setup node (no cache)
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    # 1. Resolve: the target must match the pushed ref. Exports the row of the target table.
+    - name: resolve
+      id: resolve
+      shell: bash
+      env:
+        TARGET_INPUT: ${{ inputs.target }}
+        REF: ${{ github.ref }}
+      run: node .github/scripts/wrangler-config-check.mjs resolve "$TARGET_INPUT" "$REF" >> "$GITHUB_OUTPUT"
+
+    # 2. Stale-commit skip: if the branch has moved on, the newer run deploys. skip stays "true" unless the
+    #    read succeeds and matches, so every later step (if: skip == 'false') fails closed.
+    - name: stale-commit skip
+      id: stale
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        BRANCH: ${{ steps.resolve.outputs.branch }}
+      run: |
+        tip=$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)
+        if [ "$tip" = "$GITHUB_SHA" ]; then
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::$BRANCH is at $tip; this run is for $GITHUB_SHA. Skipped: the newer run deploys."
+        fi
+
+    # 3. Install with no token, no lifecycle scripts, no pnpmfile, no cache, a fresh store (P34).
+    - name: setup pnpm (no install, no cache)
+      if: steps.stale.outputs.skip == 'false'
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        version: 11
+
+    - name: install (no token, no scripts, no pnpmfile)
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      run: |
+        test -z "${CLOUDFLARE_API_TOKEN:-}" || { echo "::error::a token must not reach the install"; exit 1; }
+        pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --store-dir "$RUNNER_TEMP/pnpm-store"
+
+    # 4. Staged gate, production only, before any remote step (App. A1.3).
+    - name: staged gate
+      if: steps.stale.outputs.skip == 'false' && steps.resolve.outputs.target == 'production'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        ACTOR: ${{ github.actor }}
+        TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        RELEASE_MERGER: ${{ inputs.release-merger }}
+      run: node .github/scripts/staged-gate.mjs
+
+    # 5. Source config check for the target.
+    - name: source config check
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/wrangler-config-check.mjs source "$TARGET"
+
+    # 6. Download this run's artifact outside the checkout (P35: pinned v8.0.2; a bump needs P35 rechecked).
+    - name: download artifact
+      if: steps.stale.outputs.skip == 'false'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: build-${{ steps.resolve.outputs.target }}
+        path: ${{ runner.temp }}/artifact
+
+    # 7. Place: path allow-list, no symlinks, no _headers/_redirects; writes the redirect and staging's _headers.
+    - name: place artifact
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/wrangler-config-check.mjs place "$TARGET" "$RUNNER_TEMP/artifact"
+
+    # 8. Identity and key check (App. A1.4), then the required secrets.
+    - name: identity check
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/wrangler-config-check.mjs identity "$TARGET"
+
+    - name: wrangler secret list
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler secret list --env "$TARGET" --env-file /dev/null --format json > "$RUNNER_TEMP/secret-list.json"
+
+    - name: required secrets check
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/wrangler-config-check.mjs secrets-check "$TARGET" "$RUNNER_TEMP/secret-list.json"
+
+    # 9. Record the active version, the rollback target (P27). A failed read is a warning, not a stop.
+    - name: wrangler deployments list
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler deployments list --env "$TARGET" --env-file /dev/null --json > "$RUNNER_TEMP/deployments.json" || { echo "::warning::deployments list failed; rollback target unknown"; echo "[]" > "$RUNNER_TEMP/deployments.json"; }
+
+    - name: previous version
+      id: prev
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      run: echo "version=$(node .github/scripts/wrangler-config-check.mjs prev-version "$RUNNER_TEMP/deployments.json")" >> "$GITHUB_OUTPUT"
+
+    # 10. Pending migrations and the guard (P5b, P19).
+    - name: wrangler d1 migrations list
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        DB_NAME: ${{ steps.resolve.outputs.db_name }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler d1 migrations list "$DB_NAME" --remote --env "$TARGET" --env-file /dev/null > "$RUNNER_TEMP/migrations-list.txt"
+
+    - name: migration guard
+      id: pending
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      run: |
+        cat "$RUNNER_TEMP/migrations-list.txt"
+        node .github/scripts/pending-migrations.mjs "$RUNNER_TEMP/migrations-list.txt" > "$RUNNER_TEMP/pending.txt"
+        mapfile -t pending < "$RUNNER_TEMP/pending.txt"
+        node .github/scripts/migration-guard.mjs migrations "${pending[@]}"
+        { echo "files<<EOF"; if [ "${#pending[@]}" -gt 0 ]; then printf '%s\n' "${pending[@]}"; else echo none; fi; echo "EOF"; } >> "$GITHUB_OUTPUT"
+
+    # 11. Migrations always run before the upload.
+    - name: wrangler d1 migrations apply
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        DB_NAME: ${{ steps.resolve.outputs.db_name }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler d1 migrations apply "$DB_NAME" --remote --env "$TARGET" --env-file /dev/null
+
+    # 12. Identity check again; nothing sits between it and the upload (A2 rule 4).
+    - name: identity check before upload
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/wrangler-config-check.mjs identity "$TARGET"
+
+    # 13. Upload. Wrangler follows the redirect and refuses a target mismatch itself (P20c).
+    #     The id is read from the version-upload line of the output file; the reader runs without the token.
+    - name: wrangler versions upload
+      id: upload
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        WRANGLER_OUTPUT_FILE_DIRECTORY: ${{ runner.temp }}/wrangler-upload-output
+      run: |
+        rm -rf "$WRANGLER_OUTPUT_FILE_DIRECTORY" && mkdir -p "$WRANGLER_OUTPUT_FILE_DIRECTORY"
+        env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler versions upload --env "$TARGET" --env-file /dev/null --message "$GITHUB_SHA"
+        id=$(env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID node .github/scripts/wrangler-config-check.mjs version-id "$WRANGLER_OUTPUT_FILE_DIRECTORY")
+        echo "version-id=$id" >> "$GITHUB_OUTPUT"
+
+    # 14. Deploy that version at 100%. Changes no routes, custom domains or workers.dev (P20c, P30, D16).
+    - name: wrangler versions deploy
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        VERSION_ID: ${{ steps.upload.outputs.version-id }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler versions deploy "$VERSION_ID@100%" --env "$TARGET" --env-file /dev/null --yes --message "$GITHUB_SHA"
+
+    # 15. Smoke check (App. A1.6), no token.
+    - name: smoke check
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+      run: node .github/scripts/smoke.mjs "$TARGET"
+
+    - name: done
+      id: done
+      if: steps.stale.outputs.skip == 'false'
+      shell: bash
+      run: echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+    # 16. Summary, with the rollback command (plan §9 Y13; needs the user's yes, D1 is not rolled back).
+    - name: summary
+      if: always()
+      shell: bash
+      env:
+        TARGET: ${{ steps.resolve.outputs.target }}
+        SKIP: ${{ steps.stale.outputs.skip }}
+        PREV: ${{ steps.prev.outputs.version }}
+        NEW: ${{ steps.upload.outputs.version-id }}
+        FILES: ${{ steps.pending.outputs.files }}
+        DEPLOYED: ${{ steps.done.outputs.deployed }}
+      run: |
+        if [ "$DEPLOYED" = "true" ]; then state="deployed"; elif [ "$SKIP" = "true" ]; then state="skipped"; else state="not deployed"; fi
+        {
+          echo "## Deploy ${TARGET:-unresolved}: $state"
+          echo "- Commit: \`$GITHUB_SHA\`"
+          if [ "$SKIP" = "true" ]; then echo "- Skipped: the branch moved on; the newer run deploys."; fi
+          echo "- Pending migrations at start: ${FILES:-unknown}"
+          echo "- New version: \`${NEW:-none}\`"
+          echo "- Previous version (rollback target, code only; D1 is not rolled back): \`${PREV:-unknown}\`"
+          echo "- Rollback needs the user's yes: docs/deploy/studio-staging-runbook.md, row Y13, with this id and --env ${TARGET:-<target>}."
+        } >> "$GITHUB_STEP_SUMMARY"

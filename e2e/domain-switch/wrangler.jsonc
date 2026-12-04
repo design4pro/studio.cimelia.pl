@@ -16,7 +16,10 @@
 	"compatibility_date": "2026-11-29",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "../../workers/app.ts",
+	// APP_ENV (plan docs/plans/studio-staging.md §3.4): required since the staging work; without it every request
+	// fails (fail closed). This harness is production mode. Staging-mode rows use e2e/staging/ instead.
 	"vars": {
+		"APP_ENV": "production",
 		"BETTER_AUTH_URL": "http://localhost:5281",
 		"AUTH_EXTRA_ORIGINS": "",
 		"REDIRECT_HOSTS": ""

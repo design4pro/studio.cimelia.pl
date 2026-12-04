@@ -1,0 +1,41 @@
+/**
+ * LOCAL SMOKE ONLY (plan docs/plans/studio-staging.md §3.4, §6.3 rows L1 to L9). A staging-mode server on
+ * http://localhost:5184 with the local Access stub (e2e/staging/access-stub.mjs) on 127.0.0.1:5185. Never deployed:
+ * no routes, no workers_dev, and the real wrangler.jsonc is untouched.
+ *
+ * ACCESS_TEAM_DOMAIN is the loopback stub form `127.0.0.1:<port>`. parseAppEnv accepts it only on loopback, and
+ * access-jwt.ts then uses http:// for the certs URL and the expected `iss`. T1 forbids this form in the real config.
+ *
+ * Why a config in its own folder (same reason as e2e/domain-switch/wrangler.jsonc): wrangler reads a local secrets
+ * file next to the config and, when one exists, never reads process env. This folder has none, so with
+ * `secrets.required` set wrangler takes BETTER_AUTH_SECRET and the keys listed in `vars` from process env.
+ * e2e/staging/dev.sh sets them to the same values as below, plus a throwaway auth secret.
+ *
+ * D1 and R2 state live in e2e/.tmp/staging-state (git-ignored), apart from the user's local database. The ids are
+ * local placeholders; nothing here names a remote resource.
+ */
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "cimelia-inventory-e2e-staging",
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "../../workers/app.ts",
+	"vars": {
+		"APP_ENV": "staging",
+		"BETTER_AUTH_URL": "http://localhost:5184",
+		"AUTH_EXTRA_ORIGINS": "",
+		"REDIRECT_HOSTS": "",
+		"ACCESS_TEAM_DOMAIN": "127.0.0.1:5185",
+		"ACCESS_AUD": "e2e-staging-aud-0000"
+	},
+	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "cimelia-studio-staging",
+			"database_id": "00000000-0000-4000-8000-00000000e2e5",
+			"migrations_dir": "../../migrations"
+		}
+	],
+	"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "cimelia-studio-staging-images-e2e" }]
+}

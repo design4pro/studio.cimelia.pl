@@ -1,0 +1,24 @@
+# List L: pipeline paths (plan docs/plans/studio-staging.md §3.10, D14). The user always merges a PR into
+# develop that touches any of these; agents never do (Q7). Read by the release-pr job
+# (.github/scripts/release-pr-body.mjs) and the merge wrapper (.claude/scripts/merge-into-develop.sh).
+# One glob per line, relative to the studio repo root: ** = any number of path segments, * = within one segment.
+.github/**
+wrangler.jsonc
+# Files wrangler would read before wrangler.jsonc or as env (audit B1). The deploy job never checks them out and
+# the identity check refuses them; listed so the release PR flags any that appear.
+.env*
+**/.env*
+wrangler.json
+wrangler.toml
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.npmrc
+.pnpmfile.cjs
+vite.config.ts
+vitest.config.ts
+react-router.config.ts
+migrations/**
+test/deploy-*.test.ts
+e2e/staging/probes/**
+e2e/staging/setup/**
