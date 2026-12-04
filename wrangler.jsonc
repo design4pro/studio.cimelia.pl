@@ -18,7 +18,10 @@
 	// Deploy B: BETTER_AUTH_URL "https://studio.cimelia.pl", AUTH_EXTRA_ORIGINS "",
 	//   REDIRECT_HOSTS "inventory.cimelia.pl,cimelia-inventory.design4pro.workers.dev".
 	//   Rollback from B: `wrangler rollback 95636287` (A + revoke fix), never 86065bd5.
+	// APP_ENV (plan docs/plans/studio-staging.md §3.3, §3.4): "production" or "staging", exactly. Anything else,
+	// missing included, makes every request fail (fail closed). The top level is production.
 	"vars": {
+		"APP_ENV": "production",
 		"BETTER_AUTH_URL": "https://studio.cimelia.pl",
 		"AUTH_EXTRA_ORIGINS": "",
 		"REDIRECT_HOSTS": "inventory.cimelia.pl,cimelia-inventory.design4pro.workers.dev"
@@ -51,5 +54,74 @@
 	],
 	"workers_dev": true,
 	// No per-version preview hosts: they would serve the app outside BETTER_AUTH_URL and REDIRECT_HOSTS.
-	"preview_urls": false
+	"preview_urls": false,
+	// Deploy targets (plan docs/plans/studio-staging.md §3.2, §3.3, D10). The top level above stays the production
+	// config for local dev, tests and type generation. Builds pick a target with CLOUDFLARE_ENV=production|staging
+	// (`build:production`, `build:staging`); every remote wrangler command names `--env production` or
+	// `--env staging`. `name`, `vars`, `secrets`, `d1_databases` and `r2_buckets` are not inherited, so each
+	// environment declares every key itself.
+	"env": {
+		"production": {
+			// Must equal the top level on every key below (test/wrangler-config.test.ts). "name" is required:
+			// without it the Worker would be "cimelia-inventory-production".
+			"name": "cimelia-inventory",
+			"vars": {
+				"APP_ENV": "production",
+				"BETTER_AUTH_URL": "https://studio.cimelia.pl",
+				"AUTH_EXTRA_ORIGINS": "",
+				"REDIRECT_HOSTS": "inventory.cimelia.pl,cimelia-inventory.design4pro.workers.dev"
+			},
+			"secrets": {
+				"required": ["BETTER_AUTH_SECRET"]
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "cimelia-inventory",
+					"database_id": "05c0a961-c0ff-4c19-a34d-f433ce7bee49",
+					"migrations_dir": "migrations"
+				}
+			],
+			"r2_buckets": [
+				{ "binding": "IMAGES", "bucket_name": "cimelia-inventory-images" }
+			],
+			"routes": [
+				{ "pattern": "inventory.cimelia.pl", "custom_domain": true },
+				{ "pattern": "studio.cimelia.pl", "custom_domain": true }
+			],
+			"workers_dev": true,
+			"preview_urls": false
+		},
+		"staging": {
+			// No "name": deploys as "cimelia-inventory-staging". Behind Cloudflare Access (plan §3.7). The Access team
+			// domain and AUD tag are identifiers, not secrets. Own D1, R2 and auth secret; never production data.
+			"vars": {
+				"APP_ENV": "staging",
+				"BETTER_AUTH_URL": "https://preview-studio.cimelia.pl",
+				"AUTH_EXTRA_ORIGINS": "",
+				"REDIRECT_HOSTS": "",
+				"ACCESS_TEAM_DOMAIN": "design4pro.cloudflareaccess.com",
+				"ACCESS_AUD": "d9f2f2aefdc4dbfcc4cf418c7943038f6cf4338bb87e21f03a881965107d8054"
+			},
+			"secrets": {
+				"required": ["BETTER_AUTH_SECRET"]
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "cimelia-studio-staging",
+					"database_id": "7861f049-6500-4fa8-a74d-4dff53240fa7",
+					"migrations_dir": "migrations"
+				}
+			],
+			"r2_buckets": [
+				{ "binding": "IMAGES", "bucket_name": "cimelia-studio-staging-images" }
+			],
+			"routes": [
+				{ "pattern": "preview-studio.cimelia.pl", "custom_domain": true }
+			],
+			"workers_dev": false,
+			"preview_urls": false
+		}
+	}
 }

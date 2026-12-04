@@ -1,26 +1,35 @@
 name: CI
 
+# Pull requests, and the `check` job of deploy.yml (workflow_call). Install, typecheck, test; no deploy.
+# The job id and name stay `check`: the develop ruleset requires that check (plan docs/plans/studio-staging.md
+# App. A7, Y2). Push runs on main were dropped: deploy.yml runs this on every develop and main push. List L.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
+permissions:
+  contents: read
+
+# Cancel superseded PR runs only. When called from deploy.yml, github.* is the caller's, and a deploy run is
+# never cancelled.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm

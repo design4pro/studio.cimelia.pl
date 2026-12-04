@@ -5,8 +5,10 @@ import { renderToReadableStream } from "react-dom/server";
 import { createInstance, type i18n } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { DEFAULT_LOCALE } from "./lib/domain";
+import { StagingContext } from "./lib/staging";
 import resources from "./locales";
 import { getInstance } from "./middleware/i18next";
+import { getAppEnv } from "./server/app-env";
 
 /**
  * Used when the request has no i18next instance. When no route matches (an unknown URL), React Router skips
@@ -52,9 +54,11 @@ export default async function handleRequest(
   const userAgent = request.headers.get("user-agent");
 
   const body = await renderToReadableStream(
-    <I18nextProvider i18n={i18nFor(loadContext)}>
-      <ServerRouter context={routerContext} url={request.url} />
-    </I18nextProvider>,
+    <StagingContext value={getAppEnv().kind === "staging"}>
+      <I18nextProvider i18n={i18nFor(loadContext)}>
+        <ServerRouter context={routerContext} url={request.url} />
+      </I18nextProvider>
+    </StagingContext>,
     {
       signal: AbortSignal.timeout(streamTimeout + 1000),
       onError(error: unknown) {

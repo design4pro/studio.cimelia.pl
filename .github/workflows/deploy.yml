@@ -1,0 +1,240 @@
+name: Deploy
+
+# A merge into develop deploys staging (https://preview-studio.cimelia.pl) and opens or updates the develop -> main
+# release PR. The user's merge of that PR into main deploys production (https://studio.cimelia.pl) at once: the merge
+# is the yes (D1). Plan docs/plans/studio-staging.md §3.6 and App. A1, A2 in the parent folder. List L.
+# - build runs the app code with no environment and no secrets, and uploads build/ as an artifact (D15).
+# - deploy-staging and deploy-production run only .github/scripts/*.mjs and wrangler, through deploy-target.
+# - No other trigger, no contents: write anywhere (A2 rules 2 and 3). Repo paths come from github.repository.
+on:
+  push:
+    branches: [develop, main]
+
+permissions: {}
+
+# One run per branch at a time, never cancelled (migrations may be mid-flight). GitHub keeps at most one pending
+# run per group; the stale-commit skip and the staged gate make a skipped intermediate push safe.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: check
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: build
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+
+      # The pnpm cache is allowed here: this job holds no token (App. A1.1).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: install
+        run: pnpm install --frozen-lockfile
+
+      - name: clean
+        run: rm -rf build .wrangler/deploy
+
+      # The only two places CLOUDFLARE_ENV is set (A2 rule 5). The build records the target (D10, P1).
+      - name: build staging
+        if: github.ref == 'refs/heads/develop'
+        run: CLOUDFLARE_ENV=staging pnpm exec react-router build
+
+      - name: build production
+        if: github.ref == 'refs/heads/main'
+        run: CLOUDFLARE_ENV=production pnpm exec react-router build
+
+      # The vite plugin writes a secrets file into build/server/ when a declared secret is in the build
+      # environment (P33). This job has none, so this should never fire. Prints only the count.
+      - name: secrets-file check
+        run: |
+          n=$(find build -name '.dev.vars*' | wc -l | tr -d ' ')
+          if [ "$n" != "0" ]; then echo "::error::build/ holds $n secrets file(s); nothing is uploaded"; exit 1; fi
+          echo "no secrets file under build/"
+
+      - name: upload build-staging
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-staging
+          path: build/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: upload build-production
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-production
+          path: build/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy-staging:
+    name: deploy-staging
+    if: github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: https://preview-studio.cimelia.pl
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
+      version-id: ${{ steps.deploy.outputs.version-id }}
+    steps:
+      # Only the list-L paths the deploy needs (audit B1): no app code, and no .env*, wrangler.json or
+      # wrangler.toml can reach the working directory. Non-cone, so root files are not added implicitly.
+      # Keep this list equal to the one in deploy-production.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /wrangler.jsonc
+            /package.json
+            /pnpm-lock.yaml
+            /pnpm-workspace.yaml
+            /.npmrc
+            /migrations/
+
+      - name: deploy-target
+        id: deploy
+        uses: ./.github/actions/deploy-target
+        with:
+          target: staging
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ github.token }}
+
+      # The staged gate reads this step's conclusion (App. A1.3 condition 4): it is "success" only when the
+      # action really deployed, and "skipped" on a stale-commit skip. Keep the name.
+      - name: deployed
+        if: steps.deploy.outputs.deployed == 'true'
+        env:
+          VERSION_ID: ${{ steps.deploy.outputs.version-id }}
+        run: echo "staging deployed $GITHUB_SHA as version $VERSION_ID"
+
+  deploy-production:
+    name: deploy-production
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://studio.cimelia.pl
+    permissions:
+      contents: read
+      actions: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      # Full history: the staged gate needs HEAD^2 and origin/develop (sparse limits the working tree only).
+      # Only the list-L paths the deploy needs (audit B1); keep this list equal to the one in deploy-staging.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /wrangler.jsonc
+            /package.json
+            /pnpm-lock.yaml
+            /pnpm-workspace.yaml
+            /.npmrc
+            /migrations/
+
+      - name: deploy-target
+        id: deploy
+        uses: ./.github/actions/deploy-target
+        with:
+          target: production
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ github.token }}
+          release-merger: ${{ vars.RELEASE_MERGER }}
+
+      - name: deployed
+        if: steps.deploy.outputs.deployed == 'true'
+        env:
+          VERSION_ID: ${{ steps.deploy.outputs.version-id }}
+        run: echo "production deployed $GITHUB_SHA as version $VERSION_ID"
+
+  release-pr:
+    name: release-pr
+    if: github.ref == 'refs/heads/develop' && needs.deploy-staging.outputs.deployed == 'true'
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: release PR body
+        id: body
+        env:
+          VERSION_ID: ${{ needs.deploy-staging.outputs.version-id }}
+        run: |
+          ahead=$(git rev-list --count "origin/main..$GITHUB_SHA")
+          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
+          if [ "$ahead" = "0" ]; then echo "develop has nothing that main lacks; no release PR."; exit 0; fi
+          git diff --name-only origin/main "$GITHUB_SHA" > "$RUNNER_TEMP/changed.txt"
+          git log --format=%s "origin/main..$GITHUB_SHA" > "$RUNNER_TEMP/subjects.txt"
+          node .github/scripts/release-pr-body.mjs "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/subjects.txt" \
+            "$VERSION_ID" "https://preview-studio.cimelia.pl" > "$RUNNER_TEMP/release-pr-body.md"
+          cat "$RUNNER_TEMP/release-pr-body.md"
+
+      # Opens the PR, or updates the body of the open one (D3, D11, P28). Never merges: no job holds contents: write.
+      - name: open or update the release PR
+        if: steps.body.outputs.ahead != '0'
+        run: |
+          n=$(gh pr list --base main --head develop --state open --json number --jq '.[0].number // empty')
+          if [ -z "$n" ]; then
+            gh pr create --base main --head develop --title "Release: develop to main" --body-file "$RUNNER_TEMP/release-pr-body.md"
+          else
+            gh pr edit "$n" --body-file "$RUNNER_TEMP/release-pr-body.md"
+          fi
