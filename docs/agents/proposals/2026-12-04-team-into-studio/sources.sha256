@@ -1,0 +1,6 @@
+960d127d44751e30f2fa378e2df2b907f8daba8525cfdaea6d297d07fd07e24f  CLAUDE.md
+e70940118b75061b3117b138805c3cec18103e8b38a379169a1fdff6ff20d803  studio/CLAUDE.md
+ce4b49df6044f1ecd6651ac9aaad27775804cad9c4b6384163ef9d611bdce1af  .claude/settings.json
+69f8c8b5e27c0b9eae7c4c6f52c8664feb4d21fee240c9c774d8aaadef5257dd  .claude/hooks/guard-secrets.py
+0dacab0ecd6c4e657a969b881352b3f3f9baf9556c602c15fb662a37002cd74b  .claude/hooks/restrict-paths.sh
+7cb213a31c1da0c767b6b4840cde061bb346e9c135112af2a8115a26a4f04dd2  .claude/hooks/verifier-gate.py
