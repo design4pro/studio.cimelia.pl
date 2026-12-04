@@ -48,7 +48,7 @@ app/locales/{en,pl}/        translations
 
 ## Connecting an AI agent (MCP)
 
-The MCP URL is `https://studio.cimelia.pl/mcp`. It is also shown in **Settings**. A connector added with the old `https://inventory.cimelia.pl/mcp` URL stops working: remove it (`claude mcp remove cimelia`) and add it again with the studio URL.
+The MCP URL is `https://studio.cimelia.pl/mcp`. It is also shown in **Settings**. A connector added with the old `https://inventory.cimelia.pl/mcp` URL stops working. First Disconnect the old entry in **Settings → Connected apps**. Then remove the connector (`claude mcp remove cimelia`) and add it again with the studio URL.
 
 - **Claude Code:**
   ```bash
