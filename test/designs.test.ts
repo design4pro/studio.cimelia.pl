@@ -131,12 +131,13 @@ describe("create", () => {
     expect(a.revision).not.toBe(b.revision);
   });
 
-  it("the service refuses stringing with cols != 1, 30 001+ cells and an unknown bead key, even without the schema", async () => {
+  it("the service refuses stringing with cols != 1, 30 001+ cells, an unknown bead key and an unknown stitch, even without the schema", async () => {
     const raw = (extra: Record<string, unknown>) => ({ name: "x", stitch: "loom", bead: "round-11", cols: 10, rows: 10, ...extra }) as never;
     await expectRefused(alice.inv.designs.create(raw({ stitch: "stringing", cols: 2 })));
     await expectRefused(alice.inv.designs.create(raw({ cols: 150, rows: 201 })));
     await expectRefused(alice.inv.designs.create(raw({ bead: "round-12" })));
-    await expectRefused(alice.inv.designs.create(raw({ stitch: "peyote" })));
+    // Phase 3a (§3.7) accepts peyote and brick, so the stitch refusal uses a stitch that is not one of the four.
+    await expectRefused(alice.inv.designs.create(raw({ stitch: "kite" })));
     expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
   });
 
@@ -905,5 +906,147 @@ describe("2b collections and the collection filter (B11, R21)", () => {
     await bob.inv.designs.create(loomInput({ collection: "Bob only" }));
     const r = await alice.inv.designs.list(designFilterSchema.parse({ collection: "Bob only" }));
     expect(r.total).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 3a: peyote and brick (plan docs/plans/beadbrush-parity-phase-3a.md §3.7, §6 "test/designs.test.ts", G14, G15).
+
+/** Generic Cylinder 11/0 geometry (plan §3.6 example): D 1.6 mm, H 1.3 mm. Literals, not recomputed. */
+const D_CYL11 = 1.6;
+const H_CYL11 = 1.3;
+
+describe("3a: peyote and brick designs (G14)", () => {
+  const stitchInput = (stitch: "peyote" | "brick", extra: Record<string, unknown> = {}) =>
+    designCreateSchema.parse({ name: `${stitch} cuff`, stitch, bead: "cyl-11", cols: 10, rows: 10, claspMm: "10", ...extra });
+  const raw = (extra: Record<string, unknown>) => ({ name: "x", stitch: "peyote", bead: "cyl-11", cols: 10, rows: 10, ...extra }) as never;
+
+  it("creates a peyote design and reads it back with stitch peyote (get and list; P6: no migration)", async () => {
+    const d = await alice.inv.designs.create(stitchInput("peyote"));
+    expect(d).toMatchObject({ stitch: "peyote", beadSize: "11/0", beadShape: "cylinder", cols: 10, rows: 10 });
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "peyote", cols: 10, rows: 10, grid: ".".repeat(100) });
+    const [s] = (await alice.inv.designs.list(designFilterSchema.parse({}))).designs;
+    expect(s).toMatchObject({ id: d.id, stitch: "peyote" });
+  });
+
+  it("creates a brick design and reads it back with stitch brick", async () => {
+    const d = await alice.inv.designs.create(stitchInput("brick"));
+    expect(d).toMatchObject({ stitch: "brick", cols: 10, rows: 10 });
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "brick" });
+  });
+
+  it("create with cols 1 -> invalid, field cols, for peyote and brick (service without the schema); nothing is stored", async () => {
+    for (const stitch of ["peyote", "brick"]) {
+      await expectCode(alice.inv.designs.create(raw({ stitch, cols: 1 })), "invalid", "cols");
+    }
+    expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+  });
+
+  it("the schema refuses cols 1 for peyote and brick on the cols path; near miss: cols 2 passes", () => {
+    for (const stitch of ["peyote", "brick"]) {
+      const r = designCreateSchema.safeParse({ name: "x", stitch, bead: "cyl-11", cols: 1, rows: 10 });
+      expect(r.success, stitch).toBe(false);
+      expect(r.error!.issues.map((i) => i.path.join("."))).toContain("cols");
+      expect(designCreateSchema.safeParse({ name: "x", stitch, bead: "cyl-11", cols: 2, rows: 10 }).success, `${stitch} cols 2`).toBe(true);
+    }
+  });
+
+  it("near miss: loom keeps cols 1 (minCols is per stitch)", async () => {
+    const d = await alice.inv.designs.create(loomInput({ cols: 1, rows: 5 }));
+    expect(d).toMatchObject({ stitch: "loom", cols: 1 });
+  });
+
+  it('an unknown stitch ("kite") is refused by the schema and by the service; near miss "Peyote" (case) too', async () => {
+    for (const stitch of ["kite", "Peyote", "peyote "]) {
+      expect(designCreateSchema.safeParse({ name: "x", stitch, bead: "cyl-11", cols: 10, rows: 10 }).success, stitch).toBe(false);
+      await expectRefused(alice.inv.designs.create(raw({ stitch })));
+    }
+    expect((await alice.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+  });
+
+  it("save with cols 1 -> invalid, field cols, for peyote and brick; nothing changes", async () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      const d = await alice.inv.designs.create(stitchInput(stitch, { cols: 4, rows: 3 }));
+      await expectCode(alice.inv.designs.save(d.id, body(d, { cols: 1, rows: 3 })), "invalid", "cols");
+      expect(await alice.inv.designs.get(d.id), stitch).toMatchObject({ cols: 4, rows: 3, revision: d.revision });
+    }
+  });
+
+  it("near miss: save with cols 2 on peyote and brick is accepted", async () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      const d = await alice.inv.designs.create(stitchInput(stitch, { cols: 4, rows: 3 }));
+      await alice.inv.designs.save(d.id, body(d, { cols: 2, rows: 3 }));
+      expect(await alice.inv.designs.get(d.id), stitch).toMatchObject({ stitch, cols: 2, rows: 3 });
+    }
+  });
+
+  it("save of a 10 × 10 peyote (cylinder 11/0) stores beadworkLengthMm = rows·D + D/2 = 16.8", async () => {
+    const d = await alice.inv.designs.create(stitchInput("peyote"));
+    await alice.inv.designs.save(d.id, body(d, { grid: gridStr("00", 100), palette: [custom("A")] }));
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc.beadworkLengthMm).toBeCloseTo(16.8, 6);
+    expect(doc.beadworkLengthMm).toBeCloseTo(10 * D_CYL11 + D_CYL11 / 2, 6);
+    // Near miss: not the loom length rows·D = 16.
+    expect(doc.beadworkLengthMm).not.toBeCloseTo(10 * D_CYL11, 3);
+    const [s] = (await alice.inv.designs.list(designFilterSchema.parse({}))).designs;
+    expect(s.finishedLengthMm).toBeCloseTo(16.8 + 10, 6);
+  });
+
+  it("save of a 10 × 10 brick (cylinder 11/0) stores beadworkLengthMm = rows·H = 13", async () => {
+    const d = await alice.inv.designs.create(stitchInput("brick"));
+    await alice.inv.designs.save(d.id, body(d, { grid: gridStr("00", 100), palette: [custom("A")] }));
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc.beadworkLengthMm).toBeCloseTo(13, 6);
+    expect(doc.beadworkLengthMm).toBeCloseTo(10 * H_CYL11, 6);
+    expect(doc.beadworkLengthMm).not.toBeCloseTo(10 * D_CYL11, 3);
+  });
+
+  it("a new peyote design already stores the peyote length (create uses the real stitch too)", async () => {
+    const d = await alice.inv.designs.create(stitchInput("peyote"));
+    expect(d.beadworkLengthMm).toBeCloseTo(16.8, 6);
+  });
+
+  it("a save never changes the stitch: a peyote body carrying stitch loom stays peyote", async () => {
+    const d = await alice.inv.designs.create(stitchInput("peyote", { cols: 4, rows: 3 }));
+    await alice.inv.designs.save(d.id, { ...(body(d) as object), stitch: "loom" } as never);
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "peyote" });
+  });
+
+  it("duplicate keeps the stitch (peyote and brick), grid and stored length", async () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      const d = await alice.inv.designs.create(stitchInput(stitch, { cols: 4, rows: 3 }));
+      await alice.inv.designs.save(d.id, body(d, { grid: gridStr("0", 12), palette: [custom("A")] }));
+      const src = (await alice.inv.designs.get(d.id))!;
+      const copy = await alice.inv.designs.duplicate(d.id, `${stitch} copy`);
+      expect(copy, stitch).toMatchObject({ stitch, cols: 4, rows: 3, grid: src.grid, userId: alice.id });
+      expect(copy.beadworkLengthMm).toBeCloseTo(src.beadworkLengthMm, 6);
+    }
+  });
+
+  it("user B cannot get, save, duplicate or remove user A's peyote design; A's design is unchanged", async () => {
+    const d = await alice.inv.designs.create(stitchInput("peyote", { cols: 4, rows: 3 }));
+    await alice.inv.designs.save(d.id, body(d, { grid: gridStr("0", 12), palette: [custom("A")] }));
+    const rev = (await alice.inv.designs.revision(d.id))!;
+
+    expect(await bob.inv.designs.get(d.id)).toBeNull();
+    await expectCode(bob.inv.designs.save(d.id, body({ ...d, revision: rev }, { grid: gridStr("00", 12), palette: [custom("A")] })), "not_found");
+    // Also with a size that the peyote rules would refuse: not_found, not a field error that confirms the row exists.
+    await expectCode(bob.inv.designs.save(d.id, body({ ...d, revision: rev }, { cols: 1, rows: 3 })), "not_found");
+    await expectCode(bob.inv.designs.duplicate(d.id, "stolen"), "not_found");
+    await expectCode(bob.inv.designs.remove(d.id), "not_found");
+
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "peyote", grid: gridStr("0", 12), revision: rev });
+    expect((await bob.inv.designs.list(designFilterSchema.parse({}))).total).toBe(0);
+  });
+});
+
+describe("3a: loom and stringing stored lengths unchanged (G15)", () => {
+  it("loom 10 × 10 round 11/0 still stores rows·D = 21 after a save; stringing still stores the beads' lengths", async () => {
+    const l = await alice.inv.designs.create(loomInput({ cols: 10, rows: 10 }));
+    await alice.inv.designs.save(l.id, body(l, { grid: gridStr("0", 100), palette: [custom("A")] }));
+    expect((await alice.inv.designs.get(l.id))!.beadworkLengthMm).toBeCloseTo(10 * D11, 6);
+    const s = await alice.inv.designs.create(stringInput({ rows: 4 }));
+    await alice.inv.designs.save(s.id, body(s, { grid: "00..", palette: [custom("A")] }));
+    expect((await alice.inv.designs.get(s.id))!.beadworkLengthMm).toBeCloseTo(2 * H11, 6);
   });
 });

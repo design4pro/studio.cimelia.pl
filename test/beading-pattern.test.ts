@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { createGrid, EMPTY, type Grid } from "~/lib/beading/grid";
 import { applyPatch, applyTool, cellsBetween, eyedropper, type Patch, type PaintOptions, type ToolOp } from "~/lib/beading/pattern";
+import { stitchRules } from "~/lib/beading/stitches";
 
 function gridOf(cols: number, rows: number, cells: number[]): Grid {
   const g = createGrid(cols, rows);
@@ -658,5 +659,65 @@ describe("eyedropper", () => {
     expect(eyedropper(g, 4)).toBe(5);
     expect(eyedropper(g, 1)).toBe(EMPTY);
     expect(eyedropper(g, 5)).toBe(EMPTY);
+  });
+});
+
+// ─── Phase 3a (plan docs/plans/beadbrush-parity-phase-3a.md §3.5; §6 "test/beading-pattern.test.ts"; G7, G10) ──
+// Written red first in step 3a.2. `neighbours` is what the reducer passes: stitchRules(...).forEachNeighbour.
+describe("fill with `neighbours` (peyote and brick, 3a)", () => {
+  const filled = (p: Patch) => [...p.index].sort((a, b) => a - b);
+  const nb = (stitch: "peyote" | "brick", cols: number, rows: number): PaintOptions => ({
+    neighbours: stitchRules(stitch, cols, rows).forEachNeighbour,
+  });
+
+  // Peyote 4 × 3, cells k·4 + c. Odd columns sit half a bead lower, so cell 5 (c1 k1) touches cell 8 (c0 k2).
+  it("peyote: joins through the offset neighbour (5 → 8), which a 4-neighbour fill would not", () => {
+    const g = gridOf(4, 3, [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }, nb("peyote", 4, 3)))).toEqual([5, 8]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }))).toEqual([5]); // without neighbours: 2b path
+  });
+
+  it("peyote near miss: 5 (c1 k1) and 0 (c0 k0) do not touch, so the fill stops", () => {
+    const g = gridOf(4, 3, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }, nb("peyote", 4, 3)))).toEqual([5]);
+  });
+
+  // Brick 4 × 3. Odd rows sit half a bead right, so cell 5 (c1 k1) touches cell 2 (c2 k0).
+  it("brick: joins through the offset neighbour (5 → 2), which a 4-neighbour fill would not", () => {
+    const g = gridOf(4, 3, [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }, nb("brick", 4, 3)))).toEqual([2, 5]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }))).toEqual([5]);
+  });
+
+  it("brick near miss: 5 (c1 k1) and 0 (c0 k0) do not touch, so the fill stops", () => {
+    const g = gridOf(4, 3, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }, nb("brick", 4, 3)))).toEqual([5]);
+  });
+
+  it("peyote: a fill still stops at a locked cell", () => {
+    // 5, 8 and 9 have colour 1; lock 8.
+    const g = gridOf(4, 3, [0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0]);
+    const mask = new Uint8Array(12);
+    mask[8] = 1;
+    // 5 joins 9 (same column, below) and 8 (offset); 8 is locked, so only 5 and 9 change.
+    expect(filled(applyTool(g, { tool: "fill", at: 5, color: 2 }, { ...nb("peyote", 4, 3), mask }))).toEqual([5, 9]);
+  });
+
+  it("a full empty 150 × 200 peyote grid fills every cell with neighbours (no recursion)", () => {
+    const g = createGrid(150, 200);
+    const p = applyTool(g, { tool: "fill", at: 7575, color: 3 }, nb("peyote", 150, 200));
+    expect(p.index.length).toBe(30000);
+  });
+});
+
+describe("mirror on peyote stays in grid space (§3.5, G10)", () => {
+  it("6 × 4 peyote: pencil at (c, k) with h and v maps c ↔ 5 − c and k ↔ 3 − k", () => {
+    const g = createGrid(6, 4);
+    // cell 7 = c1 k1 → c4 k1 = 10, c1 k2 = 13, c4 k2 = 16
+    const p = applyTool(g, { tool: "pencil", cells: [7], color: 0 }, { symmetry: { h: true, v: true } });
+    expect([...p.index].sort((a, b) => a - b)).toEqual([7, 10, 13, 16]);
+    // cell 0 = c0 k0 → 5, 18, 23
+    const q = applyTool(g, { tool: "pencil", cells: [0], color: 0 }, { symmetry: { h: true, v: true } });
+    expect([...q.index].sort((a, b) => a - b)).toEqual([0, 5, 18, 23]);
   });
 });

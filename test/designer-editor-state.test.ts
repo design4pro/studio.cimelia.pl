@@ -843,3 +843,169 @@ describe("2b: implementer choices where the plan is silent", () => {
     expect([...e.before, ...e.after].every((v) => v === 0 || v === 1)).toBe(true);
   });
 });
+
+// =============================================================================================
+// Phase 3a: peyote and brick in the editor (plan docs/plans/beadbrush-parity-phase-3a.md §3.5, §6
+// "test/designer-editor-state.test.ts", G7, G8, G9). Cell i is row floor(i / cols), column i % cols.
+// A refused action returns the same state object: no history entry, no version change.
+// =============================================================================================
+
+describe("3a: initEditor keeps the stored stitch", () => {
+  it("peyote and brick stay peyote and brick (2b mapped them to loom); loom and stringing unchanged", () => {
+    for (const stitch of ["peyote", "brick", "loom"]) expect(initEditor(makeDoc({ stitch })).stitch).toBe(stitch);
+    expect(initEditor(makeDoc({ stitch: "stringing", cols: 1, rows: 4 })).stitch).toBe("stringing");
+  });
+
+  it('near miss: an unknown stored stitch ("kite", "Peyote") opens as loom', () => {
+    for (const stitch of ["kite", "Peyote"]) expect(initEditor(makeDoc({ stitch })).stitch, stitch).toBe("loom");
+  });
+});
+
+describe("3a: fill follows the stitch's neighbours (G7)", () => {
+  const filled = (stitch: string, grid: string) =>
+    stroke(
+      run(initEditor(makeDoc({ stitch, cols: 4, rows: 3, grid, palette: [customColor("A"), customColor("B", "#0000ff", "blue")] })), tool("fill"), {
+        type: "setColor",
+        index: 1,
+      }),
+      [5],
+    );
+
+  it("peyote 4 × 3: fill from 5 joins 8 through the lower offset neighbour (not a 4-neighbour), as one undo step", () => {
+    // Colour 0 at cells 0, 5, 8. Peyote neighbours of 5: {1, 4, 6, 8, 9, 10}; 0 is not one (near miss).
+    const s = filled("peyote", "0....0..0...");
+    expect(cells(s)).toEqual([0, -1, -1, -1, -1, 1, -1, -1, 1, -1, -1, -1]);
+    expect(s.undo).toHaveLength(1);
+    expect(cells(run(s, { type: "undo" }))).toEqual([0, -1, -1, -1, -1, 0, -1, -1, 0, -1, -1, -1]);
+  });
+
+  it("brick 4 × 3: fill from 5 joins 2 through the upper offset neighbour; 0 is not a neighbour (near miss)", () => {
+    // Brick neighbours of 5: {1, 2, 4, 6, 9, 10}.
+    const s = filled("brick", "0.0..0......");
+    expect(cells(s)).toEqual([0, -1, 1, -1, -1, 1, -1, -1, -1, -1, -1, -1]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("near miss: loom with the same grids fills only cell 5 (4 neighbours, unchanged)", () => {
+    expect(cells(filled("loom", "0....0..0..."))).toEqual([0, -1, -1, -1, -1, 1, -1, -1, 0, -1, -1, -1]);
+    expect(cells(filled("loom", "0.0..0......"))).toEqual([0, -1, 0, -1, -1, 1, -1, -1, -1, -1, -1, -1]);
+  });
+});
+
+describe("3a: resize keeps the stagger (G8)", () => {
+  const edges = (e: Partial<Record<"top" | "bottom" | "left" | "right", number>>) => ({ top: 0, bottom: 0, left: 0, right: 0, ...e });
+  /** 4 × 3 with colour 0 at cell 5 (row 1, column 1). */
+  const doc4x3 = (stitch: string) => initEditor(makeDoc({ stitch, cols: 4, rows: 3, grid: ".....0......", palette: [customColor("A")] }));
+  const size = (s: EditorState) => [s.doc.grid.cols, s.doc.grid.rows];
+
+  it("peyote: an odd change on the left edge (+1, −1) is refused: same state, no history", () => {
+    for (const left of [1, -1]) {
+      const before = doc4x3("peyote");
+      const s = run(before, A({ type: "resize", edges: edges({ left }) }));
+      expect(s, `left ${left}`).toBe(before);
+      expect(s.undo).toHaveLength(0);
+    }
+  });
+
+  it("peyote: left +2 and −2 are allowed; +2 moves cell (1,1) to (1,3), so its column parity is kept", () => {
+    const wider = run(doc4x3("peyote"), A({ type: "resize", edges: edges({ left: 2 }) }));
+    expect(size(wider)).toEqual([6, 3]);
+    expect(cells(wider).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([1 * 6 + 3]);
+    expect(wider.undo).toHaveLength(1);
+    expect(size(run(doc4x3("peyote"), A({ type: "resize", edges: edges({ left: -2 }) })))).toEqual([2, 3]);
+  });
+
+  it("near miss: peyote accepts an odd change on the other edges (right +1, top +1, bottom −1)", () => {
+    expect(size(run(doc4x3("peyote"), A({ type: "resize", edges: edges({ right: 1 }) })))).toEqual([5, 3]);
+    expect(size(run(doc4x3("peyote"), A({ type: "resize", edges: edges({ top: 1 }) })))).toEqual([4, 4]);
+    expect(size(run(doc4x3("peyote"), A({ type: "resize", edges: edges({ bottom: -1 }) })))).toEqual([4, 2]);
+  });
+
+  it("peyote: a resize that leaves 1 column is refused (minCols 2), even on the right edge", () => {
+    const before = doc4x3("peyote");
+    expect(run(before, A({ type: "resize", edges: edges({ right: -3 }) }))).toBe(before);
+  });
+
+  it("brick: an odd change on the top edge (+1, −1) is refused: same state, no history", () => {
+    for (const top of [1, -1]) {
+      const before = doc4x3("brick");
+      const s = run(before, A({ type: "resize", edges: edges({ top }) }));
+      expect(s, `top ${top}`).toBe(before);
+      expect(s.undo).toHaveLength(0);
+    }
+  });
+
+  it("brick: top +2 and −2 are allowed; +2 moves cell (1,1) to (3,1), so its row parity is kept", () => {
+    const taller = run(doc4x3("brick"), A({ type: "resize", edges: edges({ top: 2 }) }));
+    expect(size(taller)).toEqual([4, 5]);
+    expect(cells(taller).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([3 * 4 + 1]);
+    expect(size(run(doc4x3("brick"), A({ type: "resize", edges: edges({ top: -2 }) })))).toEqual([4, 1]);
+  });
+
+  it("near miss: brick accepts an odd change on the other edges (bottom +1, left +1, right −1)", () => {
+    expect(size(run(doc4x3("brick"), A({ type: "resize", edges: edges({ bottom: 1 }) })))).toEqual([4, 4]);
+    expect(size(run(doc4x3("brick"), A({ type: "resize", edges: edges({ left: 1 }) })))).toEqual([5, 3]);
+    expect(size(run(doc4x3("brick"), A({ type: "resize", edges: edges({ right: -1 }) })))).toEqual([3, 3]);
+  });
+});
+
+describe("3a: brick paste and repeat keep row parity (G9)", () => {
+  /** 4 × 6, colour 0 on row 1 (cells 4–7). */
+  const six = (stitch: string) =>
+    initEditor(makeDoc({ stitch, cols: 4, rows: 6, grid: "...." + "0000" + ".".repeat(16), palette: [customColor("A")] }));
+  const rowOf0 = (s: EditorState) => [...new Set(cells(s).flatMap((v, i) => (v === 0 ? [Math.floor(i / 4)] : [])))];
+  const copied = (stitch: string, top: number, bottom = top) =>
+    run(six(stitch), A({ type: "select", rows: { top, bottom } }), A({ type: "copy" }));
+
+  it("copy stores the first copied row as fromRow", () => {
+    expect((copied("brick", 1).clipboard as { fromRow?: number } | null)?.fromRow).toBe(1);
+    expect((copied("loom", 2, 4).clipboard as { fromRow?: number } | null)?.fromRow).toBe(2);
+  });
+
+  it("brick: paste at an odd distance from the copied row is refused (row 1 -> rows 2, 4, 0): same state, no history", () => {
+    // Distances +1, +3, −1. Rows 2 and 4 are even, so a rule on the target row alone would let them through.
+    for (const atRow of [2, 4, 0]) {
+      const before = copied("brick", 1);
+      const s = run(before, A({ type: "paste", atRow }));
+      expect(s, `atRow ${atRow}`).toBe(before);
+      expect(s.undo).toHaveLength(0);
+    }
+  });
+
+  it("brick: paste at an even distance is allowed (row 1 -> row 3, odd target row; and -> row 5)", () => {
+    for (const atRow of [3, 5]) {
+      const s = run(copied("brick", 1), A({ type: "paste", atRow }));
+      expect(rowOf0(s), `atRow ${atRow}`).toEqual([1, atRow]);
+      expect(s.undo).toHaveLength(1);
+    }
+  });
+
+  it("near miss: loom and peyote paste at an odd distance as in 2b", () => {
+    for (const stitch of ["loom", "peyote"]) {
+      const s = run(copied(stitch, 1), A({ type: "paste", atRow: 2 }));
+      expect(rowOf0(s), stitch).toEqual([1, 2]);
+    }
+  });
+
+  it("brick: repeat of an odd-height selection (1 row, 3 rows) is refused: same state, no history", () => {
+    for (const bottom of [1, 3]) {
+      const before = run(six("brick"), A({ type: "select", rows: { top: 1, bottom } }));
+      const s = run(before, A({ type: "repeat", times: 1 }));
+      expect(s, `height ${bottom}`).toBe(before);
+      expect(s.undo).toHaveLength(0);
+    }
+  });
+
+  it("brick: repeat of a 2-row selection is allowed (rows 1–2 copied to rows 3–4)", () => {
+    const s = run(six("brick"), A({ type: "select", rows: { top: 1, bottom: 2 } }), A({ type: "repeat", times: 1 }));
+    expect(rowOf0(s)).toEqual([1, 3]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("near miss: loom and peyote repeat a 1-row selection as in 2b", () => {
+    for (const stitch of ["loom", "peyote"]) {
+      const s = run(six(stitch), A({ type: "select", rows: { top: 1, bottom: 1 } }), A({ type: "repeat", times: 1 }));
+      expect(rowOf0(s), stitch).toEqual([1, 2]);
+    }
+  });
+});

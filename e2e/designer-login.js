@@ -21,19 +21,31 @@ async (page) => {
   const BASE = 'http://localhost:<PORT>';
   const TRUSTED_ORIGIN = 'http://localhost:<AUTH_PORT>';
   const LABEL = '<label>'; // e.g. 'tester-2b'
-  const MODES = []; // any of 'beads', 'usage', 'big', 'small', 'fill500' (see designer-2a-seed.mjs)
+  const MODES = []; // any of 'beads', 'usage', 'big', 'small', 'fill500'; 3a: 'peyote6x4', 'peyote7x4', 'brick5x3', 'bigPeyote', 'bigBrick', 'wordPeyote' (see designer-2a-seed.mjs)
   const LOCALE = null; // 'en' | 'pl' | null
   const VIEWPORT = { width: 1280, height: 800 }; // only used when the context is created here
+  // PREVIEW: true on a production preview build (`vite preview`). Its Worker trusts only the BETTER_AUTH_URL baked
+  // into the built wrangler.json (the production origin), so TRUSTED_ORIGIN must be exactly PREVIEW_ORIGIN. It is
+  // only the value of the Origin header: every request still goes to the local BASE, never to that host. The
+  // preview does not serve /e2e/, so the seed module is routed in from the repo (SEED_FILE, relative to the cwd).
+  const PREVIEW = false;
+  const PREVIEW_ORIGIN = 'https://studio.cimelia.pl'; // BETTER_AUTH_URL in wrangler.jsonc
+  const SEED_FILE = 'studio/e2e/designer-2a-seed.mjs';
   // ──────────────────────────────────────────────────────────────────────────────────────────────────
   if ([BASE, TRUSTED_ORIGIN, LABEL].some((v) => v.includes('<'))) throw new Error('designer-login.js: fill the SET ME block first');
   const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-  if (!LOCAL.test(BASE) || !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('BASE and TRUSTED_ORIGIN must be local origins');
+  if (!LOCAL.test(BASE)) throw new Error('BASE must be a local origin');
+  if (PREVIEW ? TRUSTED_ORIGIN !== PREVIEW_ORIGIN : !LOCAL.test(TRUSTED_ORIGIN)) throw new Error('TRUSTED_ORIGIN must be a local origin (or PREVIEW_ORIGIN with PREVIEW = true)');
 
   const browser = page.context().browser();
   let ctx = browser.contexts().find((c) => c.__e2eLabel === LABEL);
   if (!ctx) {
     ctx = await browser.newContext({ viewport: VIEWPORT });
     ctx.__e2eLabel = LABEL;
+  }
+  if (PREVIEW && !ctx.__e2eSeedRouted) {
+    await ctx.route(BASE + '/e2e/designer-2a-seed.mjs', (route) => route.fulfill({ path: SEED_FILE, contentType: 'text/javascript' }));
+    ctx.__e2eSeedRouted = true;
   }
   const p = ctx.pages()[0] ?? (await ctx.newPage());
   await p.goto(BASE + '/login');

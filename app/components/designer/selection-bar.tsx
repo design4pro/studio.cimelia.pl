@@ -8,8 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
+import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
-import type { DesignStitch } from "./types";
 
 /** The most copies one "Repeat" makes; the reducer cuts off anything past the last row anyway. */
 const MAX_TIMES = 999;
@@ -17,9 +17,17 @@ const MAX_TIMES = 999;
 export type SelectionBarProps = {
   /** Selected rows, both included, 0-based (`state.selection`). Shown 1-based. */
   selection: { top: number; bottom: number };
-  stitch: DesignStitch;
+  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  stitch: Stitch;
   /** Something has been copied (`state.clipboard` is set). */
   canPaste: boolean;
+  /**
+   * Brick only: Paste would move rows by an odd number (`!rules.rowShiftAllowed(pasteRow − clipboard.fromRow)`),
+   * which flips the stagger. Disables Paste and shows `designs.selection.brickRowPairs` above the buttons.
+   */
+  pasteBlocked?: boolean;
+  /** Brick only: the selection is an odd number of rows high (`!rules.rowShiftAllowed(height)`). Same effect on Repeat. */
+  repeatBlocked?: boolean;
   onCopy: () => void;
   /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
   onPaste: () => void;
@@ -32,8 +40,21 @@ export type SelectionBarProps = {
  * The selection bar (plan §3.15.7): shows while rows are selected, floating over the bottom of the canvas.
  * "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Below sm the buttons are icons with
  * tooltips; every button is 44 × 44 px on touch.
+ * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
+ * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
  */
-export function SelectionBar({ selection, stitch, canPaste, onCopy, onPaste, onRepeat, onClear, className }: SelectionBarProps) {
+export function SelectionBar({
+  selection,
+  stitch,
+  canPaste,
+  pasteBlocked = false,
+  repeatBlocked = false,
+  onCopy,
+  onPaste,
+  onRepeat,
+  onClear,
+  className,
+}: SelectionBarProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const range = {
@@ -41,13 +62,22 @@ export function SelectionBar({ selection, stitch, canPaste, onCopy, onPaste, onR
     to: formatNumber(selection.bottom + 1, lang, 0),
   };
   const title = stitch === "stringing" ? t("designs.editor.selection.beads", range) : t("designs.editor.selection.rows", range);
+  const hintId = useId();
+  const blocked = pasteBlocked || repeatBlocked;
 
   return (
     <div
-      role="toolbar"
-      aria-label={t("designs.editor.selection.label")}
-      className={cn("flex max-w-full items-center gap-1 rounded-xl bg-popover py-1 pr-1 pl-3 text-popover-foreground shadow-md ring-1 ring-foreground/10", className)}
+      className={cn(
+        "flex max-w-full flex-col rounded-xl bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+        className,
+      )}
     >
+      {blocked && (
+        <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {t("designs.selection.brickRowPairs")}
+        </p>
+      )}
+      <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
       <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
         {title}
       </span>
@@ -55,10 +85,15 @@ export function SelectionBar({ selection, stitch, canPaste, onCopy, onPaste, onR
       <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
         <CopyIcon />
       </BarAction>
-      <BarAction label={t("designs.editor.selection.paste")} onClick={onPaste} disabled={!canPaste}>
+      <BarAction
+        label={t("designs.editor.selection.paste")}
+        onClick={onPaste}
+        disabled={!canPaste || pasteBlocked}
+        aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
+      >
         <ClipboardPasteIcon />
       </BarAction>
-      <RepeatAction onRepeat={onRepeat} />
+      <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
       <Tooltip>
         <TooltipTrigger asChild>
@@ -68,6 +103,7 @@ export function SelectionBar({ selection, stitch, canPaste, onCopy, onPaste, onR
         </TooltipTrigger>
         <TooltipContent side="top">{t("designs.editor.selection.clear")}</TooltipContent>
       </Tooltip>
+      </div>
     </div>
   );
 }
@@ -92,8 +128,8 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
   );
 }
 
-/** "Repeat": a small popover asking how many times, with − and + steppers. */
-function RepeatAction({ onRepeat }: { onRepeat: (times: number) => void }) {
+/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row-pair rule. */
+function RepeatAction({ onRepeat, disabled = false, describedBy }: { onRepeat: (times: number) => void; disabled?: boolean; describedBy?: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("1");
@@ -114,12 +150,15 @@ function RepeatAction({ onRepeat }: { onRepeat: (times: number) => void }) {
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label}>
-              <Repeat2Icon />
-              <span className="hidden sm:inline">{label}</span>
-            </Button>
-          </PopoverTrigger>
+          {/* A disabled button gets no pointer events, so the tooltip is on a wrapper. */}
+          <span className="inline-flex">
+            <PopoverTrigger asChild>
+              <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label} disabled={disabled} aria-describedby={describedBy}>
+                <Repeat2Icon />
+                <span className="hidden sm:inline">{label}</span>
+              </Button>
+            </PopoverTrigger>
+          </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="sm:hidden">
           {label}

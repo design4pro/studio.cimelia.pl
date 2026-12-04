@@ -4,6 +4,7 @@ import {
   DropletIcon,
   EllipsisVerticalIcon,
   KeyboardIcon,
+  ListOrderedIcon,
   MoveHorizontalIcon,
   PaletteIcon,
   PlusIcon,
@@ -48,13 +49,23 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
-import { stitchLayout } from "~/lib/beading/layout";
+import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { NO_COLOR_HEX } from "~/lib/beading/palette";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
-import { editorReducer, gradientColor2, initEditor, INITIAL_ZOOM, pasteRow, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
+import {
+  editorReducer,
+  gradientColor2,
+  initEditor,
+  INITIAL_ZOOM,
+  pasteRow,
+  rulesFor,
+  type EditorAction,
+  type EditorState,
+} from "~/lib/designer/editor-state";
 import { useAutosave } from "~/lib/designer/use-autosave";
+import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
@@ -67,6 +78,7 @@ import { SettingsDialog } from "./settings-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
+import { WordChartDialog } from "./word-chart-dialog";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
 export type DesignEditorProps = {
@@ -82,6 +94,9 @@ export type DesignEditorProps = {
   /** "Reload" in the conflict banner: navigate to the same URL with `?reload=<n>` so the editor remounts. */
   onReload: () => void;
 };
+
+/** Cells passed to the closed word chart dialog (it builds nothing while closed). */
+const NO_CELLS = new Int8Array(0);
 
 /** 100 % zoom in the top bar: the editor's starting zoom, in CSS px per mm. */
 const ZOOM_BASE = INITIAL_ZOOM;
@@ -183,7 +198,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const { status, flush, overwrite, leave } = useAutosave({ designId: design.id, state, dispatch });
   // `leave` is a new object each render; its functions are stable. Memos below depend on the parts.
   const { open: leaveOpen, confirm: confirmLeave, cancel: cancelLeave } = leave;
-  const stitch = design.stitch === "stringing" ? "stringing" : "loom";
+  // The same mapping initEditor uses, so the reducer's rules and the view agree.
+  const stitch = toDesignStitch(design.stitch);
   const meta = { name: design.name, collection: design.collection };
   const palette = state.doc.palette;
 
@@ -195,6 +211,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resizeOpen, setResizeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [wordChartOpen, setWordChartOpen] = useState(false);
   const [view, setView] = useState<GridView>("color");
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
@@ -203,6 +220,24 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     () => stitchLayout({ stitch, cols, rows, beadW: geometry.beadW, beadH: geometry.beadH }),
     [stitch, cols, rows, geometry.beadW, geometry.beadH],
   );
+  // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
+  const rules = rulesFor(state);
+  const isGrid = layout.kind === "grid";
+  /** Rows as a beader counts them (peyote: 2 per grid row). */
+  const chartRows = rules.chartRowCount;
+  // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
+  const mirrorOffset =
+    (state.symmetry.h && mirrorHalfBeadOff(stitch, cols, rows, "h")) ||
+    (state.symmetry.v && mirrorHalfBeadOff(stitch, cols, rows, "v"));
+
+  // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
+  // one; back to that default when a resize makes the picked one invalid (peyote column parity).
+  const [corner, setCorner] = useState<Corner>(() => rules.startCorners[0] ?? "top-left");
+  const defaultCorner = rules.startCorners[0] ?? "top-left";
+  const cornerValid = rules.startCorners.length === 0 || rules.startCorners.includes(corner);
+  useEffect(() => {
+    if (!cornerValid) setCorner(defaultCorner);
+  }, [cornerValid, defaultCorner]);
 
   // Panels read a deferred copy, so counting 30 000 cells never delays the next painted bead.
   const deferred = useDeferredValue(state.doc);
@@ -266,7 +301,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     if (cursor == null) return "";
     const v = state.doc.grid.cells[cursor];
     const color = v >= 0 && v < palette.length ? palette[v].label : t("designs.editor.cursorEmpty");
-    return stitch === "loom"
+    return isGrid
       ? t("designs.editor.cursorCell", { row: Math.floor(cursor / cols) + 1, col: (cursor % cols) + 1, color })
       : t("designs.editor.cursorBead", { n: cursor + 1, color });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- announce per cursor event only
@@ -276,6 +311,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const selection = state.selection;
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
   const buttonPasteRow = pasteRow("button", null, selection);
+  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger (the reducer refuses it too).
+  const pasteBlocked = !!state.clipboard && buttonPasteRow >= 0 && !rules.rowShiftAllowed(buttonPasteRow - state.clipboard.fromRow);
+  const repeatBlocked = !!selection && !rules.rowShiftAllowed(selection.bottom - selection.top + 1);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts });
 
@@ -330,7 +368,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, []);
 
   const canvasLabel =
-    stitch === "loom" ? t("designs.editor.canvas", { cols, rows }) : t("designs.editor.canvasStrand", { rows });
+    isGrid ? t("designs.editor.canvas", { cols, rows: chartRows }) : t("designs.editor.canvasStrand", { rows });
   // From the deferred stats, so the summary never delays a painted bead.
   const counted = (count: number) => countParams(count, i18n.language);
   const gridSummary = t("designs.editor.gridSummary", {
@@ -405,7 +443,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
             <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
               {t(`designs.stitch.${stitch}`)} · {beadLabel}
-              {stitch === "loom" && <> · {t("designs.list.size", { cols, rows })}</>}
+              {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
             </span>
           </button>
           <SaveStatusIndicator status={status} className="shrink" />
@@ -442,6 +480,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               <TypeIcon />
             </ViewItem>
           </ToggleGroup>
+          <IconButton label={t("designs.editor.wordChart")} onClick={() => setWordChartOpen(true)}>
+            <ListOrderedIcon />
+          </IconButton>
           <IconButton label={t("designs.editor.shortcuts.title")} aria-keyshortcuts="?" onClick={openShortcuts}>
             <KeyboardIcon />
           </IconButton>
@@ -486,6 +527,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuGroup className="lg:hidden">
+              <DropdownMenuItem onSelect={() => setWordChartOpen(true)}>
+                <ListOrderedIcon />
+                {t("designs.editor.wordChart")}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={openShortcuts}>
                 <KeyboardIcon />
                 {t("designs.editor.shortcuts.title")}
@@ -504,7 +549,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
       </>
     ),
-    [meta.name, status, state.undo.length, state.redo.length, zoomPercent, fitWidth, beadLabel, stitch, cols, rows, view, openShortcuts, duplicate, dispatch, t],
+    [meta.name, status, state.undo.length, state.redo.length, zoomPercent, fitWidth, beadLabel, stitch, isGrid, cols, chartRows, view, openShortcuts, duplicate, dispatch, t],
   );
 
   const onTool = useCallback((tool: EditorTool) => dispatch({ type: "setTool", tool }), [dispatch]);
@@ -516,7 +561,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const options = {
     symmetry: state.symmetry,
     onSymmetry,
-    mirrorH: stitch === "loom",
+    mirrorH: isGrid,
     shapeFilled: state.shapeFilled,
     onShapeFilled,
     palette,
@@ -607,6 +652,26 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [sheetOpen, panels, meta.name, pickerOpen, customOpen, settingsOpen, resizeOpen, shortcutsOpen, stitch, cols, rows, deleteOpen, leaveOpen, confirmLeave, cancelLeave, design, picker, addedIds, addBead, onSettings, remove, dispatch, t],
   );
 
+  // Its own memo: it reads the cells only while open, so a stroke with the dialog closed does not re-render it.
+  const chartCells = wordChartOpen ? state.doc.grid.cells : NO_CELLS;
+  const wordChartDialog = useMemo(
+    () => (
+      <WordChartDialog
+        open={wordChartOpen}
+        onOpenChange={setWordChartOpen}
+        name={meta.name}
+        stitch={stitch}
+        cols={cols}
+        rows={rows}
+        cells={chartCells}
+        palette={palette}
+        corner={corner}
+        onCornerChange={setCorner}
+      />
+    ),
+    [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],
+  );
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -638,7 +703,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             cells={state.doc.grid.cells}
             colors={colors}
             pxPerMm={state.zoom}
-            guideEvery={stitch === "loom" ? 10 : 0}
+            guideEvery={isGrid ? 10 : 0}
             disabled={needsMoreColors(state.tool, palette.length)}
             onStroke={onStroke}
             label={canvasLabel}
@@ -650,21 +715,27 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             mask={state.doc.mask}
             symbols={symbols}
             selection={selection}
-            gridCols={cols}
           />
           {/* The cursor's cell, read after each cursor move or paint. A new key per announcement, so a repeat is read too. */}
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty) && (
+          {(selection || paletteEmpty || mirrorOffset) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
+              {mirrorOffset && (
+                <p role="status" className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+                  {t("designs.editor.mirrorOffsetHint")}
+                </p>
+              )}
               {selection && (
                 <SelectionBar
                   className="pointer-events-auto"
                   selection={selection}
                   stitch={stitch}
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
+                  pasteBlocked={pasteBlocked}
+                  repeatBlocked={repeatBlocked}
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
@@ -702,6 +773,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
       {bottomBar}
       {overlays}
+      {wordChartDialog}
     </div>
   );
 }

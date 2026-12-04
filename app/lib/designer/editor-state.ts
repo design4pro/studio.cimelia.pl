@@ -15,7 +15,8 @@ import {
 } from "~/lib/beading/grid";
 import { isSymbol, nextSymbol } from "~/lib/beading/palette";
 import { applyPatch, applyTool, cellsBetween, concatPatches, EMPTY_PATCH, eyedropper, type Patch, type ToolOp } from "~/lib/beading/pattern";
-import type { DesignStitch } from "~/lib/domain";
+import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
+import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import type { DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
 
@@ -45,6 +46,9 @@ export type NewPaletteView = PaletteView extends infer P ? (P extends PaletteVie
 /** Rows, both included. */
 export type RowRange = { top: number; bottom: number };
 
+/** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
+export type RowClipboard = Grid & { fromRow: number };
+
 type DocSnapshot = { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
 export type HistoryEntry =
   | { kind: "cells"; patch: Patch }
@@ -54,7 +58,7 @@ export type HistoryEntry =
 
 export type EditorState = {
   doc: { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
-  /** From the design; never changes. Stringing designs keep one column. */
+  /** From the design; never changes. Stringing designs keep one column; resize, paste and repeat follow its rules. */
   stitch: DesignStitch;
   tool: EditorTool;
   /** The painting tool the eyedropper goes back to (pencil until another one is picked). */
@@ -70,7 +74,7 @@ export type EditorState = {
   /** Selected rows. Not saved. */
   selection: RowRange | null;
   /** Full-width rows copied with `copy`. The editor's own, never the system clipboard. */
-  clipboard: Grid | null;
+  clipboard: RowClipboard | null;
   /**
    * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
    * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
@@ -129,7 +133,7 @@ export function initEditor(design: DesignDoc): EditorState {
   const grid = decodeGrid(design.grid, design.cols, design.rows, palette.length) ?? createGrid(design.cols, design.rows);
   return {
     doc: { grid, mask: decodeMask(design.mask, design.cols * design.rows), palette },
-    stitch: design.stitch === "stringing" ? "stringing" : "loom",
+    stitch: toDesignStitch(design.stitch),
     tool: "pencil",
     lastPaintTool: "pencil",
     color: palette.length ? 0 : -1,
@@ -160,6 +164,32 @@ export function pasteRow(from: "shortcut" | "button", cursorRow: number | null, 
 /** version !== savedVersion */
 export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
+}
+
+/** The last rules built, reused while stitch, cols and rows stay the same (the reducer asks on every fill). */
+let rulesMemo: StitchRules | null = null;
+
+/** The stitch's grid rules for the current grid size (plan beadbrush-parity-phase-3a §3.5). */
+export function rulesFor(state: Pick<EditorState, "stitch" | "doc">): StitchRules {
+  const { stitch } = state;
+  const { cols, rows } = state.doc.grid;
+  const m = rulesMemo;
+  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m;
+  rulesMemo = stitchRules(stitch, cols, rows);
+  return rulesMemo;
+}
+
+/** Fill's neighbour table for the last (stitch, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
+let tableMemo: { stitch: EditorState["stitch"]; cols: number; rows: number; table: Int32Array | null } | null = null;
+
+/** Peyote and brick: the cached neighbour table for the current grid size; null for loom and stringing. */
+function neighbourTableFor(state: Pick<EditorState, "stitch" | "doc">): Int32Array | null {
+  const { stitch } = state;
+  const { cols, rows } = state.doc.grid;
+  const m = tableMemo;
+  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m.table;
+  tableMemo = { stitch, cols, rows, table: neighbourTable(stitch, cols, rows) };
+  return tableMemo.table;
 }
 
 const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
@@ -365,7 +395,17 @@ function startStroke(state: EditorState, cell: number): EditorState {
   }
   if (tool === "fill") {
     if (!inGrid || base.color < 0) return base;
-    return commitCells(base, applyTool(doc.grid, { tool: "fill", at: cell, color: base.color }, { mask: doc.mask }));
+    // Fill follows touching beads: 6 neighbours on peyote and brick (from the cached table), 4 on loom (plan §3.5).
+    const { forEachNeighbour } = rulesFor(base);
+    const table = neighbourTableFor(base);
+    return commitCells(
+      base,
+      applyTool(
+        doc.grid,
+        { tool: "fill", at: cell, color: base.color },
+        { mask: doc.mask, neighbours: forEachNeighbour, neighbourTable: table ? { table, stride: NEIGHBOUR_STRIDE } : undefined },
+      ),
+    );
   }
 
   // Tools that need a colour start no stroke without one.
@@ -472,25 +512,30 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!sel) return state;
       const { cols, cells } = state.doc.grid;
       const rows = sel.bottom - sel.top + 1;
-      return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols) } };
+      return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols), fromRow: sel.top } };
     }
     case "paste": {
       const { clipboard } = state;
       const { grid, mask } = state.doc;
       if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
+      // Brick: rows moved by an odd distance would flip their stagger.
+      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow)) return state;
       return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard }, { mask }));
     }
     case "repeat": {
       const sel = state.selection;
       if (state.stroke || !sel) return state;
+      // Every copy is shifted by a multiple of the selection height h, so h decides.
+      if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1)) return state;
       const { grid, mask } = state.doc;
       return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times }, { mask }));
     }
     case "resize": {
       if (state.stroke) return state;
       const { edges } = action;
-      if (state.stitch === "stringing" && (edges.left !== 0 || edges.right !== 0)) return state;
       if (edges.top === 0 && edges.bottom === 0 && edges.left === 0 && edges.right === 0) return state;
+      // Stringing keeps one column; peyote (left edge) and brick (top edge) move by pairs so the stagger stays.
+      if (!rulesFor(state).resizeAllowed(edges)) return state;
       const { grid, mask } = state.doc;
       let after: DocSnapshot;
       try {

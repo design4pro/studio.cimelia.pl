@@ -153,3 +153,57 @@ describe("threadEstimate (A5)", () => {
     expect(threadEstimate({ stitch: "stringing", cord: "wire", cols: 1, rows: 100, beadworkLengthMm: 150, widthMm: 2.1 }).totalCm).toBe(35);
   });
 });
+
+// ─── Phase 3a (plan docs/plans/beadbrush-parity-phase-3a.md §3.6; §6 "test/beading-sizing.test.ts"; G2, G5) ──
+// Written red first in step 3a.2. Cylinder 11/0 (Delica row): D 1.6 mm, H 1.3 mm. Wrist 16, ease 1.5, clasp 10:
+// target beadwork 165 mm. Expected values are the plan's worked example.
+describe("planSize: peyote and brick (3a)", () => {
+  const wrist = { mode: "wrist" as const, bead: "cyl-11" as const, wristCm: 16, easeCm: 1.5, claspMm: 10 };
+
+  it("peyote, wrist, 10 columns: rows 103, beadwork 165.6 mm, finished 175.6 mm, width 13 mm", () => {
+    const p = planSize({ ...wrist, stitch: "peyote", cols: 10 });
+    expect(p).toMatchObject({ cols: 10, rows: 103, problem: null });
+    expect(p.beadworkLengthMm).toBeCloseTo(165.6, 9);
+    expect(p.finishedLengthMm).toBeCloseTo(175.6, 9);
+    expect(p.widthMm).toBeCloseTo(13, 9);
+  });
+
+  it("peyote, wrist, width 13 mm: 10 columns", () => {
+    expect(planSize({ ...wrist, stitch: "peyote", widthMm: 13 })).toMatchObject({ cols: 10, rows: 103 });
+  });
+
+  it("brick, wrist, 10 columns: rows 127, beadwork 165.1 mm, width 16.8 mm", () => {
+    const p = planSize({ ...wrist, stitch: "brick", cols: 10 });
+    expect(p).toMatchObject({ cols: 10, rows: 127, problem: null });
+    expect(p.beadworkLengthMm).toBeCloseTo(165.1, 9);
+    expect(p.finishedLengthMm).toBeCloseTo(175.1, 9);
+    expect(p.widthMm).toBeCloseTo(16.8, 9);
+  });
+
+  it("brick, wrist, width 17 mm: 10 columns, round((17 − 0.8) / 1.6) (not 11, as round(17 / 1.6) would give)", () => {
+    expect(planSize({ ...wrist, stitch: "brick", widthMm: 17 }).cols).toBe(10);
+    // Second point: (18.4 − 0.8) / 1.6 = 11; without the half-bead it would be round(11.5) = 12.
+    expect(planSize({ ...wrist, stitch: "brick", widthMm: 18.4 }).cols).toBe(11);
+  });
+
+  it("count mode keeps grid rows: peyote 10 × 10 → beadwork 16.8 mm, width 13; brick 10 × 10 → 13 mm, width 16.8", () => {
+    const p = planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 10, rows: 10 });
+    expect(p).toMatchObject({ cols: 10, rows: 10, problem: null });
+    expect(p.beadworkLengthMm).toBeCloseTo(16.8, 9);
+    expect(p.widthMm).toBeCloseTo(13, 9);
+    const b = planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 10, rows: 10 });
+    expect(b).toMatchObject({ cols: 10, rows: 10, problem: null });
+    expect(b.beadworkLengthMm).toBeCloseTo(13, 9);
+    expect(b.widthMm).toBeCloseTo(16.8, 9);
+  });
+
+  it("too_small for 1 column on peyote and brick (count and wrist); near miss: 2 columns is fine", () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      expect(planSize({ mode: "count", stitch, bead: "cyl-11", cols: 1, rows: 10 }).problem, stitch).toBe("too_small");
+      expect(planSize({ ...wrist, stitch, cols: 1 }).problem, stitch).toBe("too_small");
+      expect(planSize({ mode: "count", stitch, bead: "cyl-11", cols: 2, rows: 10 }).problem, stitch).toBeNull();
+    }
+    // Loom keeps 1 column as valid (near miss for the new rule).
+    expect(planSize({ mode: "count", stitch: "loom", bead: "cyl-11", cols: 1, rows: 10 }).problem).toBeNull();
+  });
+});

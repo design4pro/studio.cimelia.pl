@@ -11,7 +11,7 @@
  * - cellRect is in device px on the visible canvas: (css - scroll) * dpr, edges snapped to whole pixels.
  */
 import { describe, expect, it } from "vitest";
-import { stitchLayout } from "~/lib/beading/layout";
+import { stitchLayout } from "~/lib/beading/stitches";
 import { designBeadGeometry } from "~/lib/beading/sizing";
 import {
   backingSize,
@@ -384,6 +384,47 @@ describe("cursorStep (§3.15.2): the keyboard cell cursor", () => {
       expect(cursorStep(one, 5, "down")).toBe(5);
       expect(cursorStep(one, 5, "up")).toBe(5);
       expect(cursorStep(one, 5, "right")).toBe(6);
+    });
+  });
+});
+
+// Phase 3a (plan docs/plans/beadbrush-parity-phase-3a.md §3.8; §6 "test/designer-canvas-view.test.ts"; G13).
+// Written red first in step 3a.2. cursorStep must use layout.cols and layout.kind, not infer them from width ÷ box(0).w.
+describe("cursorStep on peyote and brick (3a, G13)", () => {
+  describe("brick 10 × 4", () => {
+    // Width = 10·D + D/2, so width ÷ D = 10.5: the old inference reads 11 columns.
+    const brick = stitchLayout({ stitch: "brick", cols: 10, rows: 4, beadW: 1.3, beadH: 1.6 });
+
+    it("right from the last column stays put (near miss: the old inference would step to 10, the next row)", () => {
+      expect(cursorStep(brick, 9, "right")).toBe(9);
+      expect(cursorStep(brick, 19, "right")).toBe(19);
+    });
+    it("left from the first column stays put", () => {
+      expect(cursorStep(brick, 10, "left")).toBe(10);
+    });
+    it("up and down move one grid row (10 cells)", () => {
+      expect(cursorStep(brick, 15, "up")).toBe(5);
+      expect(cursorStep(brick, 15, "down")).toBe(25);
+      expect(cursorStep(brick, 35, "down")).toBe(35);
+      expect(cursorStep(brick, 5, "up")).toBe(5);
+    });
+    it("one step left and right inside a row", () => {
+      expect(cursorStep(brick, 15, "left")).toBe(14);
+      expect(cursorStep(brick, 15, "right")).toBe(16);
+    });
+  });
+
+  describe("peyote 6 × 4", () => {
+    const peyote = stitchLayout({ stitch: "peyote", cols: 6, rows: 4, beadW: 1.3, beadH: 1.6 });
+
+    it("moves one grid step and never leaves the grid", () => {
+      expect(cursorStep(peyote, 5, "right")).toBe(5);
+      expect(cursorStep(peyote, 6, "left")).toBe(6);
+      expect(cursorStep(peyote, 7, "right")).toBe(8);
+      expect(cursorStep(peyote, 7, "down")).toBe(13);
+      expect(cursorStep(peyote, 7, "up")).toBe(1);
+      expect(cursorStep(peyote, 1, "up")).toBe(1);
+      expect(cursorStep(peyote, 23, "down")).toBe(23);
     });
   });
 });

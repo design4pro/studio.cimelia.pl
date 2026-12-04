@@ -3,12 +3,12 @@
 // is tested in workerd.
 //
 // Coordinates:
-// - layout: mm, from ~/lib/beading/layout.
+// - layout: mm, from ~/lib/beading/stitches.
 // - drawing: CSS px from the top-left corner of the `[data-grid-drawing]` element, which is the whole
 //   drawing plus FRAME_PAD on every side. The beads start at (FRAME_PAD, FRAME_PAD).
 // - canvas: device px on the visible canvas, whose top-left corner is the frame's visible top-left
 //   corner, i.e. drawing point (scrollLeft, scrollTop).
-import type { StitchLayout } from "~/lib/beading/layout";
+import type { StitchLayout } from "~/lib/beading/stitches";
 
 /** CSS px per mm. */
 export const MIN_ZOOM = 1;
@@ -122,27 +122,26 @@ export function cursorKeyDir(e: { key: string; altKey: boolean; ctrlKey: boolean
   return Object.hasOwn(ARROWS, e.key) ? ARROWS[e.key] : null;
 }
 
-/** True when cell j exists in the layout (its box's centre hits it). */
+/** True when cell j exists in the layout. */
 function hasCell(layout: StitchLayout, j: number): boolean {
-  if (!Number.isInteger(j) || j < 0) return false;
-  const b = layout.box(j);
-  return layout.cellAt(b.x + b.w / 2, b.y + b.h / 2) === j;
+  return Number.isInteger(j) && j >= 0 && j < layout.cols * layout.rows;
 }
 
 /**
- * The keyboard cell cursor's next cell (plan §3.15.2); the same cell when the move would leave the design.
- * - Loom: one cell in that direction. At an edge it stays put (the last column never wraps to the next row).
+ * The keyboard cell cursor's next cell (plan §3.15.2; beadbrush-parity-phase-3a §3.8); the same cell when the
+ * move would leave the design.
+ * - Grid stitches (loom, peyote, brick): one step in grid space (column ± 1, grid row ± 1). At an edge it
+ *   stays put (the last column never wraps to the next row).
  * - Stringing: left and right go to the bead before and after, across line breaks. Up and down go to the bead
  *   drawn above or below (± wrap), and stay put past the first or last bead.
  *
- * Works from the layout alone: cells per drawn line = width ÷ bead width, and a layout whose lines are drawn
- * apart (the stringing line gap) is a strand. A layout with one drawn line behaves the same either way.
+ * Reads `layout.kind` and `layout.cols`; only a strand's beads per drawn line come from the drawing (width ÷
+ * bead width, every strand bead being the same width).
  */
 export function cursorStep(layout: StitchLayout, cell: number, dir: CursorDir): number {
   if (!hasCell(layout, cell)) return cell;
-  const first = layout.box(0);
-  const perLine = Math.max(1, Math.round(layout.width / first.w));
-  const strand = hasCell(layout, perLine) && layout.box(perLine).y > first.y + first.h + 1e-9;
+  const strand = layout.kind === "strand";
+  const perLine = strand ? Math.max(1, Math.round(layout.width / layout.box(0).w)) : Math.max(1, layout.cols);
   const col = cell % perLine;
   let next = cell;
   if (dir === "up") next = cell - perLine;

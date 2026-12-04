@@ -1,8 +1,9 @@
 // The one function the stats ("Materials") panel calls, and the server on create and save to store
 // `beadwork_length_mm` (plan bead-designer-phase-2 §3.6). Same function, same number. Pure.
-import type { Cord, DesignStitch } from "~/lib/domain";
+import type { Cord, Stitch } from "~/lib/domain";
 import { beadsToGrams } from "./geometry";
 import { countColors, type Grid } from "./grid";
+import { stitchLayout } from "./stitches";
 import { threadEstimate, type ThreadEstimate } from "./thread";
 
 export type ColorStat = {
@@ -36,13 +37,15 @@ export type StatsPaletteEntry = {
 };
 
 /**
- * Rules: grams per colour with beadsToGrams. Loom length = rows × D (beadH). Stringing length = the sum of
- * H over the filled cells, each colour's own H when known, else the design's (beadW); empty cells are not
- * beads. Width: loom cols × H, stringing D. Finished length = beadwork + clasp (null counts as 0).
+ * Rules: grams per colour with beadsToGrams. Loom, peyote and brick: length and width are the finished
+ * beadwork's from `stitchLayout` (loom rows × D and cols × H; peyote rows × D + D/2 and cols × H; brick
+ * rows × H and cols × D + D/2). Stringing length = the sum of H over the filled cells, each colour's own H
+ * when known, else the design's (beadW); empty cells are not beads; width D. Finished length = beadwork +
+ * clasp (null counts as 0).
  * Stock: a gram item is compared with grams, a pieces item with the count.
  */
 export function designStats(input: {
-  stitch: DesignStitch;
+  stitch: Stitch;
   cord: Cord | null;
   cols: number;
   rows: number;
@@ -76,8 +79,9 @@ export function designStats(input: {
     return { index, count, grams, stock, stockState };
   });
 
-  const beadworkLengthMm = stitch === "stringing" ? stringLength : input.rows * design.beadH;
-  const widthMm = stitch === "stringing" ? design.beadH : input.cols * design.beadW;
+  const layout = stitchLayout({ stitch, cols: input.cols, rows: input.rows, beadW: design.beadW, beadH: design.beadH });
+  const beadworkLengthMm = layout.kind === "grid" ? layout.lengthMm : stringLength;
+  const widthMm = layout.widthMm;
   return {
     colors,
     totalBeads,

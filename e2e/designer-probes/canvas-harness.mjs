@@ -9,7 +9,7 @@ import { createElement as h, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { GridCanvas } from "/app/components/designer/grid-canvas.tsx";
-import { stitchLayout } from "/app/lib/beading/layout.ts";
+import { stitchLayout } from "/app/lib/beading/stitches/index.ts";
 import { probe } from "/app/components/designer/perf-probe.ts";
 
 const COLORS = ["#c0392b", "#2980b9", "#27ae60"];

@@ -37,11 +37,17 @@ export type MovementReason = (typeof MOVEMENT_REASONS)[number];
 export const CURRENCIES = ["PLN", "EUR", "USD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-/** Every stitch, for labels. Phase 2 designs accept only DESIGN_STITCHES. */
+/** Every stitch, for labels. */
 export const STITCHES = ["loom", "peyote", "brick", "stringing"] as const;
 export type Stitch = (typeof STITCHES)[number];
-export const DESIGN_STITCHES = ["loom", "stringing"] as const;
+/** Stitches a design can have (Phase 3a: peyote and brick are 1-drop, flat). */
+export const DESIGN_STITCHES = ["loom", "peyote", "brick", "stringing"] as const;
 export type DesignStitch = (typeof DESIGN_STITCHES)[number];
+
+/** The stored stitch when it is a design stitch, else "loom" (the `stitch` column is unconstrained text). */
+export function toDesignStitch(value: string): DesignStitch {
+  return (DESIGN_STITCHES as readonly string[]).includes(value) ? (value as DesignStitch) : "loom";
+}
 
 /** Bead shapes a design grid can use: cylinder = Delica-type beads. */
 export const BEAD_SHAPES_FOR_DESIGN = ["round", "cylinder"] as const;
