@@ -21,3 +21,12 @@ worker-configuration.d.ts
 
 # e2e smoke-run screenshots: evidence stays local, never committed
 /e2e/evidence/
+
+# Agent team: personal Claude Code files and local evidence (docs/plans/move-team-into-studio.md §3.6)
+.claude/settings.local.json
+CLAUDE.local.md
+/.claude/agent-memory-local/
+/.playwright-mcp/
+/docs/design/**/*.png
+__pycache__/
+*.pyc
