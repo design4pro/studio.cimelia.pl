@@ -212,6 +212,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [resizeOpen, setResizeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
+  // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
+  const wordChartOpenerRef = useRef<HTMLElement | null>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<GridView>("color");
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
@@ -480,7 +483,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               <TypeIcon />
             </ViewItem>
           </ToggleGroup>
-          <IconButton label={t("designs.editor.wordChart")} onClick={() => setWordChartOpen(true)}>
+          <IconButton
+            label={t("designs.editor.wordChart")}
+            onClick={(e) => {
+              wordChartOpenerRef.current = e.currentTarget;
+              setWordChartOpen(true);
+            }}
+          >
             <ListOrderedIcon />
           </IconButton>
           <IconButton label={t("designs.editor.shortcuts.title")} aria-keyshortcuts="?" onClick={openShortcuts}>
@@ -491,7 +500,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("designs.editor.more")}>
+            <Button ref={moreTriggerRef} variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("designs.editor.more")}>
               <EllipsisVerticalIcon />
             </Button>
           </DropdownMenuTrigger>
@@ -527,7 +536,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuGroup className="lg:hidden">
-              <DropdownMenuItem onSelect={() => setWordChartOpen(true)}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  wordChartOpenerRef.current = moreTriggerRef.current;
+                  setWordChartOpen(true);
+                }}
+              >
                 <ListOrderedIcon />
                 {t("designs.editor.wordChart")}
               </DropdownMenuItem>
@@ -667,6 +681,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         palette={palette}
         corner={corner}
         onCornerChange={setCorner}
+        returnFocusRef={wordChartOpenerRef}
       />
     ),
     [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],

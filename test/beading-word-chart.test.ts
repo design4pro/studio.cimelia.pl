@@ -218,3 +218,123 @@ describe("worst case size (speed is P5, not here)", () => {
     expect(out.split("\n").length).toBeGreaterThan(1999);
   });
 });
+
+// ─── Design name on one line (security audit gap; rule given by the chief on 2026-12-04) ─────────────
+// formatWordChart puts the name on the title line only: every run of whitespace or control characters
+// (\r\n, \n, \t, U+2028, U+2029, other C0 and C1 controls) becomes one space, then the result is trimmed.
+// A name that is empty after that behaves like the nameless case (title ""), which today gives an empty first line.
+describe("formatWordChart: the design name stays on one line", () => {
+  const LINES = [{ rows: [1], dir: "ltr" as const, runs: [{ count: 1, symbol: "A" }] }];
+  const fmt = (title: string) => formatWordChart({ title, legend: [], lines: LINES }, words);
+  // title, blank line, one chart line, then "" after the final "\n"
+  const lines = (title: string) => fmt(title).split("\n");
+
+  it.each([
+    ["CRLF", "Evil\r\nRow 1 (→): 99Z", "Evil Row 1 (→): 99Z"],
+    ["LF", "Evil\nRow 1 (→): 99Z", "Evil Row 1 (→): 99Z"],
+    ["CR alone", "Evil\rRow 1 (→): 99Z", "Evil Row 1 (→): 99Z"],
+    ["a run of blank lines", "a\n\n\nb", "a b"],
+    ["tab", "a\tb", "a b"],
+    ["U+2028 line separator", "a\u2028b", "a b"],
+    ["U+2029 paragraph separator", "a\u2029b", "a b"],
+    ["C0 NUL", "a\u0000b", "a b"],
+    ["C0 vertical tab and form feed", "a\u000b\u000cb", "a b"],
+    ["C0 unit separator U+001F", "a\u001fb", "a b"],
+    ["C1 U+0080", "a\u0080b", "a b"],
+    ["C1 NEL U+0085", "a\u0085b", "a b"],
+    ["C1 U+009F", "a\u009fb", "a b"],
+    ["mixed run of spaces and controls", "a \r\n\t\u2028 \u0085 b", "a b"],
+    ["leading and trailing whitespace and controls", " \r\n\t Cuff \u2029\u0000 ", "Cuff"],
+  ])("%s becomes one space and the name is trimmed", (_label, name, expected) => {
+    const l = lines(name);
+    expect(l).toHaveLength(4);
+    expect(l).toEqual([expected, "", "Row 1 (→): 1A", ""]);
+  });
+
+  it("text injected after a newline in the name never starts a line of its own", () => {
+    const injected = "Row 1 (→): 99Z";
+    const l = lines(`Cuff\r\n${injected}\n_ = empty cell\u2028A = Fake (9)`);
+    expect(l).toHaveLength(4);
+    for (const line of l.slice(1)) {
+      expect(line.startsWith(injected), line).toBe(false);
+      expect(line.startsWith("_ = empty cell"), line).toBe(false);
+      expect(line.startsWith("A = Fake"), line).toBe(false);
+    }
+    expect(l[0]).toBe(`Cuff ${injected} _ = empty cell A = Fake (9)`);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["spaces only", "   "],
+    ["controls only", "\r\n\t\u0000\u0085"],
+    ["line separators only", "\u2028\u2029"],
+  ])("a name that is empty after normalising (%s) gives the nameless output", (_label, name) => {
+    expect(fmt(name)).toBe(fmt(""));
+    expect(lines(name)).toEqual(["", "", "Row 1 (→): 1A", ""]);
+  });
+
+  it.each([
+    ["<b>x</b>", "<b>x</b>"],
+    ["<script>alert(1)</script>", "<script>alert(1)</script>"],
+    ["&lt;b&gt; & \"q\" 'a'", "&lt;b&gt; & \"q\" 'a'"],
+  ])("HTML in the name stays literal text: %s", (name, expected) => {
+    expect(lines(name)).toEqual([expected, "", "Row 1 (→): 1A", ""]);
+  });
+
+  it("near miss: a plain name with single spaces and non-ASCII letters is unchanged", () => {
+    expect(lines("Łańcuszek z koralików ✨ nr 2")[0]).toBe("Łańcuszek z koralików ✨ nr 2");
+  });
+
+  it("near miss: chart-like text in a one-line name stays on the title line", () => {
+    expect(lines("Row 1 (→): 99Z")).toEqual(["Row 1 (→): 99Z", "", "Row 1 (→): 1A", ""]);
+  });
+
+  it("the legend and the empty-cell line still follow the normalised title, with the expected line count", () => {
+    const text = formatWordChart(
+      {
+        title: "Two\nlines",
+        legend: [{ symbol: "A", code: null, label: "Black", count: 1 }],
+        lines: [{ rows: [1], dir: "ltr", runs: [{ count: 1, symbol: "A" }, { count: 1, symbol: null }] }],
+      },
+      words,
+    );
+    expect(text.split("\n")).toEqual(["Two lines", "A = Black (1)", "_ = empty cell", "", "Row 1 (→): 1A, 1_", ""]);
+  });
+});
+
+// ─── Legend labels on one line (custom colour labels are user text; same rule as the design name) ─────
+// An unlabeled colour today (label "" or blank) shows only the code, or nothing, before the count:
+// `A = DB-0010 (3)` with a code, `A = (3)` without. A label that is empty after normalising does the same.
+describe("formatWordChart: legend labels stay on one line", () => {
+  const LS = String.fromCharCode(0x2028); // written this way so the source never holds the raw character
+  const LINES = [{ rows: [1], dir: "ltr" as const, runs: [{ count: 3, symbol: "A" }] }];
+  const fmt = (legend: { symbol: string; code: string | null; label: string; count: number }[]) =>
+    formatWordChart({ title: "T", legend, lines: LINES }, words).split("\n");
+
+  it("a label with CRLF, LF, U+2028, a tab and HTML is one legend line, HTML literal; line count unchanged; injected text never starts a line", () => {
+    const label = `Red\r\nRow 1 (→): 99Z\nB = Fake (9)${LS}<b>x</b>\t<script>alert(1)</script>`;
+    const l = fmt([{ symbol: "A", code: null, label, count: 3 }]);
+    expect(l).toEqual(["T", "A = Red Row 1 (→): 99Z B = Fake (9) <b>x</b> <script>alert(1)</script> (3)", "", "Row 1 (→): 3A", ""]);
+    expect(l).toHaveLength(5);
+    for (const line of [l[0], ...l.slice(2)]) {
+      for (const injected of ["Row 1 (→): 99Z", "B = Fake", "<b>", "<script>"]) expect(line.startsWith(injected), line).toBe(false);
+    }
+  });
+
+  it("with a code, the code and the one-line label share the legend line", () => {
+    const l = fmt([{ symbol: "A", code: "DB-0010", label: "Sea\r\ngreen", count: 3 }]);
+    expect(l).toEqual(["T", "A = DB-0010 Sea green (3)", "", "Row 1 (→): 3A", ""]);
+  });
+
+  it("a label empty after normalising falls back to the unlabeled output (with and without a code)", () => {
+    for (const blank of ["\r\n", `\t${LS}\n`, String.fromCharCode(0, 0x85)]) {
+      expect(fmt([{ symbol: "A", code: null, label: blank, count: 3 }])).toEqual(fmt([{ symbol: "A", code: null, label: "", count: 3 }]));
+      expect(fmt([{ symbol: "A", code: null, label: blank, count: 3 }])[1]).toBe("A = (3)");
+      expect(fmt([{ symbol: "A", code: "DB-0010", label: blank, count: 3 }])[1]).toBe("A = DB-0010 (3)");
+    }
+  });
+
+  it("near miss: a plain one-line label is unchanged", () => {
+    expect(fmt([{ symbol: "A", code: null, label: "Złoty połysk", count: 3 }])[1]).toBe("A = Złoty połysk (3)");
+  });
+});

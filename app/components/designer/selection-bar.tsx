@@ -17,7 +17,7 @@ const MAX_TIMES = 999;
 export type SelectionBarProps = {
   /** Selected rows, both included, 0-based (`state.selection`). Shown 1-based. */
   selection: { top: number; bottom: number };
-  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** Something has been copied (`state.clipboard` is set). */
   canPaste: boolean;

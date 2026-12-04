@@ -50,7 +50,7 @@ function check(stitch: Stitch, cols: number, rows: number, countText: string, ed
 export type ResizeDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Any stitch; `Stitch` so it accepts peyote and brick before domain's `DesignStitch` widens (3a.4). */
+  /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** The current size, from `state.doc.grid` (not the loader's design, which is stale after a resize). */
   cols: number;
