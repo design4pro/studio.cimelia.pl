@@ -13,7 +13,7 @@ hooks:
     - matcher: "Edit|Write|MultiEdit|NotebookEdit"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh .claude/agents/ .claude/skills/ .claude/agent-memory/improver/ CLAUDE.md studio/CLAUDE.md docs/agents/"
+          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh .claude/agents/ .claude/skills/ .claude/agent-memory/improver/ CLAUDE.md docs/agents/"
 ---
 
 You make the cimelia.pl agent team better over time, based on evidence from real work.

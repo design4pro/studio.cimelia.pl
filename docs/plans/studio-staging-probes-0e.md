@@ -1,6 +1,6 @@
 # Staging plan rev 4, step 0e: desk probe results
 
-By `researcher`, 2026-12-04. Read-only: Cloudflare docs, GitHub docs, installed `studio/node_modules/wrangler` (4.170.0), the bundled `actions/download-artifact` v8.0.2 source, and read-only `gh api` GETs. Probe IDs and wording are the plan's §7.1. The planner merges these into the plan.
+By `researcher`, 2026-12-04. Read-only: Cloudflare docs, GitHub docs, installed `node_modules/wrangler` (4.170.0), the bundled `actions/download-artifact` v8.0.2 source, and read-only `gh api` GETs. Probe IDs and wording are the plan's §7.1. The planner merges these into the plan.
 
 ## Summary
 
@@ -26,7 +26,7 @@ Nothing blocks a step. One ordering note for the planner: Y6 (`secret put --env 
 - Bindings: "You do not need separate permissions on the bound resources to deploy the Worker." So D1 Edit is only for `d1 migrations list/apply`, as the plan assumes.
 - Limitations (same page): "Creating a new Worker requires Workers Admin because per-Worker permissions can only apply to Workers that already exist." Also: "Custom Domains do not currently support per-Worker roles. Support is planned." So Y14 (user attaches the domain) is required, not just preferred.
 - Changelog 2026-09-15 (https://developers.cloudflare.com/changelog/post/2026-09-15-granular-worker-permissions/): scope "Specified Workers" is set under Manage Account > Account API Tokens.
-- Wrangler source confirms neither command touches zones: `versions upload` POSTs `${workerUrl}/versions` (`studio/node_modules/wrangler/wrangler-dist/cli.js:71091`, inside `versionsUpload` at :70956) and prints that triggers "must be applied with" `wrangler triggers deploy` (:71186-71192); `versions deploy` POSTs `/accounts/{id}/workers/scripts/{name}/deployments` (`createDeployment$1`, :62318-62331). All calls are account-scoped `/accounts/...` paths; the only other read is the Worker's subdomain status (:71176) for the preview URL line.
+- Wrangler source confirms neither command touches zones: `versions upload` POSTs `${workerUrl}/versions` (`node_modules/wrangler/wrangler-dist/cli.js:71091`, inside `versionsUpload` at :70956) and prints that triggers "must be applied with" `wrangler triggers deploy` (:71186-71192); `versions deploy` POSTs `/accounts/{id}/workers/scripts/{name}/deployments` (`createDeployment$1`, :62318-62331). All calls are account-scoped `/accounts/...` paths; the only other read is the Worker's subdomain status (:71176) for the preview URL line.
 - **Not confirmed by doc:** `wrangler secret list` and `wrangler deployments list` are not in the command table. The Editor role text ("Can read, update, deploy ... settings, schedules, versions, deployments") covers them by description. Y10 shows them in practice.
 
 **Plan change:** Y8 says "Account API tokens" already; add "the staging Worker must already exist (after Y6)". Keep `CLOUDFLARE_ACCOUNT_ID` in each environment (it is).
@@ -42,7 +42,7 @@ Nothing blocks a step. One ordering note for the planner: Y6 (`secret put --env 
 
 **Do not use `ctx.access` instead.** https://developers.cloudflare.com/workers/configuration/cloudflare-access/ (dateModified 2026-11-02), ctx.access limitations: with Static Assets the internal router does not pass `ctx.access` to the user Worker, and the Cloudflare Vite plugin can add `assets` to the generated config. Studio builds with the Vite plugin, so the manual header check (D17) is the right choice.
 
-**Side finding (not a probe):** requests that match a static asset in `build/client` are served without invoking the Worker, so `withAppEnv` does not add `X-Robots-Tag` or check the JWT on them. Access at the edge still covers them (unless a Bypass path matches). If the planner wants the noindex header on assets too, use a `_headers` file in staging or `assets.run_worker_first`; otherwise note it in §3.4. Neither `public/robots.txt` nor an `assets` key exists today (`studio/wrangler.jsonc`, `studio/public/` holds only `favicon.ico`), so `/robots.txt` does reach the Worker.
+**Side finding (not a probe):** requests that match a static asset in `build/client` are served without invoking the Worker, so `withAppEnv` does not add `X-Robots-Tag` or check the JWT on them. Access at the edge still covers them (unless a Bypass path matches). If the planner wants the noindex header on assets too, use a `_headers` file in staging or `assets.run_worker_first`; otherwise note it in §3.4. Neither `public/robots.txt` nor an `assets` key exists today (`wrangler.jsonc`, `public/` holds only `favicon.ico`), so `/robots.txt` does reach the Worker.
 
 ## P35: `actions/download-artifact` refuses traversal, makes no symlinks
 

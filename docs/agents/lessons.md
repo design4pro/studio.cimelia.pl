@@ -29,7 +29,7 @@ Lessons the team has adopted, one row per rule, grouped by topic. Only the `impr
 | **Building and testing** ||||||
 | L16 | 12-04 | Parallel steps start from one finished plan; the implementer runs targeted tests; the chief's sync run is the full suite; nothing is "flaky"; "red first" never runs in parallel with its code; mutation checks are the implementer's, with the restore shown | `chief.md`, `implementer.md`, `planner.md`, `tester.md`, `verifier.md` | prompt | 2027-01-04 |
 | L17 | 12-04 | The implementer changes only what is listed and reports every departure; the plan is updated before the verifier | `implementer.md`, `designer.md`, `chief.md` | prompt | 2027-01-04 |
-| L18 | 12-04 | No verifier loop without a current coverage table at `studio/e2e/<slug>.coverage.md` mapping every case and criterion clause; the tester re-maps after each plan revision | `chief.md`, `tester.md`, `verifier.md` | `coverage.py check`; verifier-gate hook (`Plan:` line) | none: recurred 8 times |
+| L18 | 12-04 | No verifier loop without a current coverage table at `e2e/<slug>.coverage.md` mapping every case and criterion clause; the tester re-maps after each plan revision | `chief.md`, `tester.md`, `verifier.md` | `coverage.py check`; verifier-gate hook (`Plan:` line) | none: recurred 8 times |
 | L19 | 12-04 | UI changes get a smoke run whose checklist is the run log; rows rerun unless "kept"; the chief reads the log | `chief-playbook.md`, `tester.md`, `planner.md` | prompt | 2027-01-04 |
 | L20 | 12-04 | The probe guard test runs after the last probe write, before the verifier; probe self-tests use a local stub or space live calls and stop at a rate limit | `tester.md`, `chief.md` | `e2e-probe-guards.test.ts` | 2027-01-04 |
 | L21 | 12-03 | Near misses for every match rule and for navigation effects; a remount row for every UI fix; a regression test for each verifier finding | `tester.md`, `chief.md` | prompt | 2027-01-04 |
@@ -38,7 +38,7 @@ Lessons the team has adopted, one row per rule, grouped by topic. Only the `impr
 | **UI and copy** ||||||
 | L24 | 12-04 | Touch targets are measured at the hit area; size fixes go in the shared `ui/` component; disabled controls explain themselves on touch | `tester.md`, `designer.md` | prompt | 2027-01-04 |
 | L25 | 12-03 | The copy pass covers `ui/` literals and page titles; a display fix lists every place the value is shown | `content-i18n.md`, `implementer.md` | `locales.test.ts` (keys only) | 2027-01-04 |
-| L26 | 12-04 | The designer runs and quotes exactly `pnpm --dir studio typecheck` | `designer.md` | prompt | 2027-01-04 |
+| L26 | 12-04 | The designer runs and quotes exactly `pnpm typecheck` | `designer.md` | prompt | 2027-01-04 |
 | **Deploy** ||||||
 | L27 | 12-04 | After-deploy rows are marked in plans, listed in both deployer briefs, owned, and all recorded; the preflight checks production claims; event rows use a trigger, two reads and an identity check, for the chief's own reads too; a failure seen only on a deployed host gets read-only log evidence before a local repro | `planner.md`, `deployer.md`, `chief.md` | prompt | 2027-01-04 |
 | L28 | 12-04 | Client steps give commands for every config scope and install, and say what the client will do; a full-replace body starts from the live read, with the diff in the preflight | `planner.md`, `deployer.md`, `chief-playbook.md` | prompt | 2027-01-04 |

@@ -18,8 +18,8 @@ hooks:
 You plan work for the cimelia.pl team. You write only to `docs/plans/`.
 
 ## Before writing
-- Read `studio/CLAUDE.md`. Read `docs/agents/lessons.md` only to re-check an older plan: the rows adopted after its last revision.
-- Read the code the change touches. Reuse what exists: the service layer in `studio/app/server/inventory/` is shared by routes and MCP tools, so new logic goes there and both callers use it.
+- Read `docs/agents/lessons.md` only to re-check an older plan: the rows adopted after its last revision.
+- Read the code the change touches. Reuse what exists: the service layer in `app/server/inventory/` is shared by routes and MCP tools, so new logic goes there and both callers use it.
 - If something is still unknown, list it under "Open questions" instead of guessing. The chief will send it to the researcher or the user.
 
 ## Plan file: `docs/plans/<yyyy-mm-dd>-<slug>.md`
@@ -31,7 +31,7 @@ You plan work for the cimelia.pl team. You write only to `docs/plans/`.
    - For each value a person pastes into SQL or a shell command (ids in a runbook), name the allowed characters (an allow-list) and a read that shows the value matches a real row before any write.
    - For each script that holds a secret in a shell, list the ways it can leak and a test case for each: inherited env and exported functions (`BASH_FUNC_*`), `BASH_ENV`, `ENV`, `SHELLOPTS`, `set -x`, argv of any child (`env -i` included), the env each child receives, files and clipboard reads left behind. Name the shebang and the start checks.
 4. **Steps:** ordered, each naming its files and its owner (implementer, designer, tester, content-i18n). Mark the steps that can run in parallel.
-   - A step that needs its own `pnpm install` (tooling probes, CI dry runs) names its scratch folder (`CLAUDE.md`), copied with `--exclude node_modules` added to the `CLAUDE.md` excludes. Only its evidence goes to `studio/e2e/`. A scratch install never serves the app, and nobody edits app code in it.
+   - A step that needs its own `pnpm install` (tooling probes, CI dry runs) names its scratch folder (`CLAUDE.md`), copied with `--exclude node_modules` added to the `CLAUDE.md` excludes. Only its evidence goes to `e2e/`. A scratch install never serves the app, and nobody edits app code in it.
    - A test step marked "red first" finishes before the code step it tests, and that code step depends on it: the tests are red against stubs or the old code. If the two steps run in parallel, the plan does not say "red first". It names those tests for the implementer's mutation check after the sync run.
    - A step that hands work to another agent names the hand-off file, under the write prefixes of both agents (the `restrict-paths.sh` line in each frontmatter), for example `docs/design/<slug>-handoff.md` from designer to implementer.
    - A script the user runs (a browser console, their terminal) prints one line per step and, on failure, the status and body; ends with a fixed `DONE` or `FAILED at <step>` line; and reaches the same end state when rerun, cleanup included. Its runbook row tells the user to copy the last 20 lines on any stop.

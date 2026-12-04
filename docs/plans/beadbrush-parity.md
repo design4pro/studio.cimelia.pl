@@ -2,7 +2,7 @@
 
 Bring Cimelia Studio to feature parity with BeadBrush (https://beadbrush.com) where it makes sense for Cimelia, a single-user jewellery studio. This file is the roadmap: goal, phase table, a scope paragraph with design notes and risks for each later phase, and the decisions the user has not answered yet. Each phase gets its own full plan when its turn comes.
 
-All paths are relative to `studio/` unless they start with `docs/`.
+All paths are relative to the repo root.
 
 **Status: 3a in progress (2026-12-04).** Q1 answered (§7). The decisions in §6 use their defaults until answered.
 
@@ -16,7 +16,7 @@ All paths are relative to `studio/` unless they start with `docs/`.
 | Research copy (feature inventory, 64-row gap table, phase order, open questions) | `docs/plans/beadbrush-parity-research.md`, cited as "research-BB §n" | 280 | reference |
 | Phase 3a plan | `docs/plans/beadbrush-parity-phase-3a.md` | 319 | planned |
 | Runtime and domain claims | `docs/plans/beadbrush-parity-probes.md` (P1–P7, D1–D4 for 3a; later phases append) | 30 | live |
-| 3a smoke checklist and run log | `studio/e2e/designer-3a.smoke.md` (written by the tester in step 3a.2) | – | to write |
+| 3a smoke checklist and run log | `e2e/designer-3a.smoke.md` (written by the tester in step 3a.2) | – | to write |
 
 Earlier plans this builds on: `docs/plans/bead-designer-phase-1-catalog.md` (P1), `docs/plans/bead-designer-phase-2-designer.md` (index), `docs/plans/archive/bead-designer-phase-2a.md`, `docs/plans/bead-designer-phase-2b.md`, `docs/plans/bead-designer-research.md`.
 
