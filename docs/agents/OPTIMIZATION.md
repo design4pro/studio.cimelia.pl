@@ -1,4 +1,4 @@
-DRAFT — paused for the move into studio/
+SUPERSEDED 2026-12-05 by `docs/agents/proposals/2026-12-05-workstreams-optimization.md` (item O1 holds the status of every item below). Kept as the 2026-12-04 audit. It predates the move: "the root stays unversioned" and every `studio/` path are the old layout (`CLAUDE.md`).
 
 # Agentic development setup: audit and design (2026-12-04)
 

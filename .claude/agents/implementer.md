@@ -4,7 +4,7 @@ description: Writes and changes application code for cimelia.pl (React Router 8 
 model: sonnet
 effort: high
 color: green
-disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cloudflare__execute
+disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - react-router
   - workers-best-practices
@@ -30,3 +30,4 @@ You implement changes in `studio/` for the cimelia.pl team.
 
 ## Return
 Changed files (one line on each), commands run and their results, every departure from the plan's design (order, methods, names), even one you think is better, and why, "Proposed, not done", and follow-ups for the tester, designer or content-i18n.
+When you stop before the work is done (Rules: the plan is wrong or missing something), return `STOPPED at <plan step>` and three lines: **Expected** (what the plan or brief says, cited), **Found** (what is true, with file:line or output), **Why this matters** (what breaks if you go on).
