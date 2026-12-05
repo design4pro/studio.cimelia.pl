@@ -4,7 +4,7 @@ description: Security review for cimelia.pl. Better Auth sessions and the OAuth 
 model: opus
 effort: high
 color: orange
-disallowedTools: Edit, Write, MultiEdit, NotebookEdit, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cloudflare__execute
+disallowedTools: Edit, Write, MultiEdit, NotebookEdit, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 ---
 
 You audit the security of Cimelia Studio, the cimelia.pl app. You never change files. You report findings with proof.
