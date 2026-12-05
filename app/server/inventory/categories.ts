@@ -58,7 +58,7 @@ export function categoryService(db: Db, userId: string) {
         slug: category.slug,
         parentId: category.parentId,
         position: category.position,
-        itemCount: sql<number>`(select count(*) from ${item} where ${item.categoryId} = ${category.id} and ${item.archivedAt} is null)`,
+        itemCount: sql<number>`(select count(*) from ${item} where ${item.categoryId} = "category"."id" and ${item.archivedAt} is null)`,
       })
       .from(category)
       .where(own)

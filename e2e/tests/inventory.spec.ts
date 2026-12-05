@@ -45,11 +45,8 @@ test("create a category and a location, add an item, find it and open its detail
   await expect(page.getByRole("link", { name: itemName })).toBeVisible();
 });
 
-// APP BUG: the itemCount subquery in app/server/inventory/categories.ts:61 and app/server/inventory/locations.ts:14
-// compares unqualified columns, so it counts 0 for every category and location. Remove test.fail once it is fixed.
 for (const kind of ["category", "location"] as const) {
   test(`the ${kind} list counts the items filed under it`, async ({ page }) => {
-    test.fail(true, `${kind} itemCount is always 0`);
     await signUp(page);
     const id = uid();
     const label = kind === "category" ? `Cat ${id}` : `Box ${id}`;

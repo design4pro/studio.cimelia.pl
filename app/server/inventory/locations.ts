@@ -11,7 +11,7 @@ export function locationService(db: Db, userId: string) {
           id: location.id,
           name: location.name,
           description: location.description,
-          itemCount: sql<number>`(select count(*) from ${item} where ${item.locationId} = ${location.id} and ${item.archivedAt} is null)`,
+          itemCount: sql<number>`(select count(*) from ${item} where ${item.locationId} = "location"."id" and ${item.archivedAt} is null)`,
         })
         .from(location)
         .where(own)
