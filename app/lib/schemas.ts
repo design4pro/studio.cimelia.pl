@@ -18,8 +18,7 @@ import {
 
 // Form fields arrive as strings; empty strings mean "not set".
 const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
-const optText = (max = 200) =>
-  z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
+const optText = (max = 200) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
 // "2,5" and "2.5" both parse as 2.5 (Polish decimal comma).
 const toNumber = (v: unknown) => {
   const e = emptyToNull(v);
@@ -27,9 +26,16 @@ const toNumber = (v: unknown) => {
 };
 const optNumber = () => z.preprocess(toNumber, z.number().finite().nonnegative().nullable().optional());
 // Only http(s) links: a stored "javascript:" or "data:" URL would end up in an <a href>.
-const optHttpUrl = () => z.preprocess(emptyToNull, z.url({ protocol: /^https?$/ }).max(2000).nullable().optional());
-const optEnum = <T extends readonly [string, ...string[]]>(values: T) =>
-  z.preprocess(emptyToNull, z.enum(values).nullable().optional());
+const optHttpUrl = () =>
+  z.preprocess(
+    emptyToNull,
+    z
+      .url({ protocol: /^https?$/ })
+      .max(2000)
+      .nullable()
+      .optional(),
+  );
+const optEnum = <T extends readonly [string, ...string[]]>(values: T) => z.preprocess(emptyToNull, z.enum(values).nullable().optional());
 
 export const itemInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -62,7 +68,10 @@ export const itemInputSchema = z.object({
     .preprocess(
       (v) =>
         typeof v === "string"
-          ? v.split(",").map((t) => t.trim()).filter(Boolean)
+          ? v
+              .split(",")
+              .map((t) => t.trim())
+              .filter(Boolean)
           : v,
       z.array(z.string().trim().min(1).max(40)).max(30),
     )
@@ -74,7 +83,10 @@ export const itemUpdateSchema = itemInputSchema.partial();
 export type ItemUpdate = z.infer<typeof itemUpdateSchema>;
 
 export const adjustStockSchema = z.object({
-  delta: z.coerce.number().finite().refine((n) => n !== 0, "Delta must not be zero"),
+  delta: z.coerce
+    .number()
+    .finite()
+    .refine((n) => n !== 0, "Delta must not be zero"),
   reason: z.enum(MOVEMENT_REASONS),
   note: optText(500),
 });
@@ -97,8 +109,7 @@ export const itemFilterSchema = z.object({
 export type ItemFilter = z.infer<typeof itemFilterSchema>;
 
 /** A positive number up to `max` (geometry overrides: 0 would break the gram converters). Accepts "2,5". */
-const optPositive = (max: number) =>
-  z.preprocess(toNumber, z.number().finite().positive().max(max).nullable().optional());
+const optPositive = (max: number) => z.preprocess(toNumber, z.number().finite().positive().max(max).nullable().optional());
 
 // No imageKey: a bead's photo is set only through beads.setImage (the image / removeImage intents)
 // and inside the service (saveImported, addToStock), never from form or tool input.
@@ -172,11 +183,9 @@ export const locationInputSchema = z.object({
 // preview, beadworkLengthMm, the hex/code/label copies of bead entries, timestamps) are in none of them.
 
 /** A non-negative number up to `max`. Accepts "2,5". */
-const optNumberMax = (max: number) =>
-  z.preprocess(toNumber, z.number().finite().nonnegative().max(max).nullable().optional());
+const optNumberMax = (max: number) => z.preprocess(toNumber, z.number().finite().nonnegative().max(max).nullable().optional());
 /** A whole number in [min, max]. Accepts form strings ("12"). */
-const intIn = (min: number, max: number) =>
-  z.preprocess((v) => toNumber(v) ?? undefined, z.number().int().min(min).max(max));
+const intIn = (min: number, max: number) => z.preprocess((v) => toNumber(v) ?? undefined, z.number().int().min(min).max(max));
 
 /** Fields of the create form a user may also change later in settings. */
 const designSettingsFields = {
@@ -251,7 +260,10 @@ export const designSaveSchema = z
     revision: z.string().min(1).max(64),
     cols: z.number().int().min(1).max(MAX_COLS),
     rows: z.number().int().min(1).max(MAX_ROWS),
-    grid: z.string().max(MAX_CELLS).regex(/^[.0-9A-Za-z]*$/),
+    grid: z
+      .string()
+      .max(MAX_CELLS)
+      .regex(/^[.0-9A-Za-z]*$/),
     /** Locked cells, 6 per character in base64url (plan §3.15.1): at most ceil(30 000 / 6) = 5 000 characters. */
     mask: z
       .string()

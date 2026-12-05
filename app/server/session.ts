@@ -1,9 +1,4 @@
-import {
-  createContext,
-  redirect,
-  type MiddlewareFunction,
-  type RouterContextProvider,
-} from "react-router";
+import { createContext, redirect, type MiddlewareFunction, type RouterContextProvider } from "react-router";
 import { getAuth, type AuthSession } from "./auth";
 
 /** Session resolved once per request by the root middleware (null when signed out). */

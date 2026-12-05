@@ -80,19 +80,12 @@ describe("restockReport: whole report", () => {
 
   it("T3 totals follow PLN, EUR, USD order whatever the input order", () => {
     const base = { m: 5, q: 4, size: 10, price: 1 };
-    const report = restockReport([
-      input({ ...base, cur: "USD" }),
-      input({ ...base, cur: "EUR" }),
-      input({ ...base, cur: "PLN" }),
-    ]);
+    const report = restockReport([input({ ...base, cur: "USD" }), input({ ...base, cur: "EUR" }), input({ ...base, cur: "PLN" })]);
     expect(report.totals.map((t) => t.currency)).toEqual(["PLN", "EUR", "USD"]);
   });
 
   it("T4 totals add cents, not floats (0.1 + 0.2 is exactly 0.3)", () => {
-    const report = restockReport([
-      input({ m: 5, q: 4, size: 10, price: 0.1 }),
-      input({ m: 5, q: 4, size: 10, price: 0.2 }),
-    ]);
+    const report = restockReport([input({ m: 5, q: 4, size: 10, price: 0.1 }), input({ m: 5, q: 4, size: 10, price: 0.2 })]);
     expect(report.totals).toHaveLength(1);
     expect(report.totals[0].amount).toBe(0.3);
   });

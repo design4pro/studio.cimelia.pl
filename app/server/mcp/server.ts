@@ -125,11 +125,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     },
     ({ id, manufacturerCode, brand }) =>
       guard(async () => {
-        const item = id
-          ? await inv.items.get(id)
-          : manufacturerCode
-            ? await inv.items.findByCode(manufacturerCode, brand)
-            : null;
+        const item = id ? await inv.items.get(id) : manufacturerCode ? await inv.items.findByCode(manufacturerCode, brand) : null;
         if (!item) throw new InventoryError("not_found", "Item not found");
         const history = await inv.items.movements(item.id, 20);
         return {
@@ -163,8 +159,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       inputSchema: z.object({ id: z.string(), ...z.object(itemFields).partial().shape }),
       annotations: { idempotentHint: true },
     },
-    ({ id, ...fields }) =>
-      guard(async () => serializeItem(await inv.items.update(id, itemUpdateSchema.parse(fields)), baseUrl)),
+    ({ id, ...fields }) => guard(async () => serializeItem(await inv.items.update(id, itemUpdateSchema.parse(fields)), baseUrl)),
   );
 
   server.registerTool(
@@ -218,9 +213,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       guard(async () => {
         const product = await importFromUrl(url);
         if (!save) {
-          const existing = product.manufacturerCode
-            ? await inv.items.findByCode(product.manufacturerCode, product.brand)
-            : null;
+          const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
           return {
             product,
             suggestedCategoryId: await suggestCategoryId(inv, product),

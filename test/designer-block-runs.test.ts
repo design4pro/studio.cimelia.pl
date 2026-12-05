@@ -17,21 +17,56 @@ describe("isBlock", () => {
 
 describe("blockRuns", () => {
   it("joins touching same-value blocks in a row into one run", () => {
-    expect(run([[0, 0, 2, 3, 1], [2, 0, 3, 3, 1], [5, 0, 2, 3, 1]]).runs.get(1)).toEqual([0, 0, 7, 3]);
+    expect(
+      run([
+        [0, 0, 2, 3, 1],
+        [2, 0, 3, 3, 1],
+        [5, 0, 2, 3, 1],
+      ]).runs.get(1),
+    ).toEqual([0, 0, 7, 3]);
   });
   it("starts a new run when the value changes", () => {
-    const r = run([[0, 0, 2, 2, 1], [2, 0, 2, 2, 2], [4, 0, 2, 2, 1]]);
+    const r = run([
+      [0, 0, 2, 2, 1],
+      [2, 0, 2, 2, 2],
+      [4, 0, 2, 2, 1],
+    ]);
     expect(r.runs.get(1)).toEqual([0, 0, 2, 2, 4, 0, 2, 2]);
     expect(r.runs.get(2)).toEqual([2, 0, 2, 2]);
   });
   it("does not join across a gap, an overlap, a new row or a height change", () => {
-    expect(run([[0, 0, 2, 2, 1], [3, 0, 2, 2, 1]]).runs.get(1)).toEqual([0, 0, 2, 2, 3, 0, 2, 2]);
-    expect(run([[0, 0, 2, 2, 1], [1, 0, 2, 2, 1]]).runs.get(1)).toEqual([0, 0, 2, 2, 1, 0, 2, 2]);
-    expect(run([[0, 0, 2, 2, 1], [2, 2, 2, 2, 1]]).runs.get(1)).toEqual([0, 0, 2, 2, 2, 2, 2, 2]);
-    expect(run([[0, 0, 2, 2, 1], [2, 0, 2, 3, 1]]).runs.get(1)).toEqual([0, 0, 2, 2, 2, 0, 2, 3]);
+    expect(
+      run([
+        [0, 0, 2, 2, 1],
+        [3, 0, 2, 2, 1],
+      ]).runs.get(1),
+    ).toEqual([0, 0, 2, 2, 3, 0, 2, 2]);
+    expect(
+      run([
+        [0, 0, 2, 2, 1],
+        [1, 0, 2, 2, 1],
+      ]).runs.get(1),
+    ).toEqual([0, 0, 2, 2, 1, 0, 2, 2]);
+    expect(
+      run([
+        [0, 0, 2, 2, 1],
+        [2, 2, 2, 2, 1],
+      ]).runs.get(1),
+    ).toEqual([0, 0, 2, 2, 2, 2, 2, 2]);
+    expect(
+      run([
+        [0, 0, 2, 2, 1],
+        [2, 0, 2, 3, 1],
+      ]).runs.get(1),
+    ).toEqual([0, 0, 2, 2, 2, 0, 2, 3]);
   });
   it("returns sprite-sized beads by position and breaks the run around them", () => {
-    const r = run([[0, 0, 3, 3, 1], [3, 0, 4, 4, 1], [7, 0, 3, 3, 1], [10, 0, 3, 3, 1]]);
+    const r = run([
+      [0, 0, 3, 3, 1],
+      [3, 0, 4, 4, 1],
+      [7, 0, 3, 3, 1],
+      [10, 0, 3, 3, 1],
+    ]);
     expect(r.sprites).toEqual([1]);
     expect(r.runs.get(1)).toEqual([0, 0, 3, 3, 7, 0, 6, 3]);
   });
@@ -52,8 +87,10 @@ describe("columnRuns", () => {
   it("joins same-colour beads down a column into one copy, and a second column at the same heights reuses the atlas", () => {
     // Column x=0: three 10 × 10 beads from y=100; column x=10: two beads from y=100. All value 1.
     const r = cols([
-      [0, 100, 10, 10, 1], [10, 100, 10, 10, 1],
-      [0, 110, 10, 10, 1], [10, 110, 10, 10, 1],
+      [0, 100, 10, 10, 1],
+      [10, 100, 10, 10, 1],
+      [0, 110, 10, 10, 1],
+      [10, 110, 10, 10, 1],
       [0, 120, 10, 10, 1],
     ]);
     expect(r).toEqual({
@@ -67,16 +104,38 @@ describe("columnRuns", () => {
 
   it("does not join a column across a colour change or a gap (near misses), and draws one-bead runs on their own", () => {
     // Value change: y=0 value 1, y=10 value 2.
-    expect(cols([[0, 0, 10, 10, 1], [0, 10, 10, 10, 2]])).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
+    expect(
+      cols([
+        [0, 0, 10, 10, 1],
+        [0, 10, 10, 10, 2],
+      ]),
+    ).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
     // Gap: the second bead starts at y=12, not where the first ends (y=10).
-    expect(cols([[0, 0, 10, 10, 1], [0, 12, 10, 10, 1]])).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
+    expect(
+      cols([
+        [0, 0, 10, 10, 1],
+        [0, 12, 10, 10, 1],
+      ]),
+    ).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
     // Width change at the same x.
-    expect(cols([[0, 0, 10, 10, 1], [0, 10, 11, 10, 1]])).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
+    expect(
+      cols([
+        [0, 0, 10, 10, 1],
+        [0, 10, 11, 10, 1],
+      ]),
+    ).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
   });
 
   it("only looks at the given sprite positions", () => {
     // Position 1 sits between 0 and 2 but is not a sprite: 0 and 2 still touch (0 + 10 = 10) and join.
-    const r = cols([[0, 0, 10, 10, 1], [10, 0, 2, 2, 1], [0, 10, 10, 10, 1]], [0, 2]);
+    const r = cols(
+      [
+        [0, 0, 10, 10, 1],
+        [10, 0, 2, 2, 1],
+        [0, 10, 10, 10, 1],
+      ],
+      [0, 2],
+    );
     expect(r.copies).toEqual([0, 0, 10, 20, 0, 0]);
     expect(r.stamps).toEqual([0, 0, 0, 2, 0, 10]);
     expect(r.singles).toEqual([]);
@@ -85,21 +144,20 @@ describe("columnRuns", () => {
   it("peyote stagger: columns half a bead down get the second lane, and every column reuses its lane", () => {
     // Even columns x=0, 20 start at y=0; odd columns x=10, 30 start half a bead (5 px) down. All 10 × 10, value 1.
     const r = cols([
-      [0, 0, 10, 10, 1], [20, 0, 10, 10, 1],
-      [10, 5, 10, 10, 1], [30, 5, 10, 10, 1],
-      [0, 10, 10, 10, 1], [20, 10, 10, 10, 1],
-      [10, 15, 10, 10, 1], [30, 15, 10, 10, 1],
+      [0, 0, 10, 10, 1],
+      [20, 0, 10, 10, 1],
+      [10, 5, 10, 10, 1],
+      [30, 5, 10, 10, 1],
+      [0, 10, 10, 10, 1],
+      [20, 10, 10, 10, 1],
+      [10, 15, 10, 10, 1],
+      [30, 15, 10, 10, 1],
     ]);
     expect(r).toEqual({
       width: 20,
       height: 25,
       stamps: [0, 0, 0, 4, 0, 10, 2, 10, 5, 6, 10, 15],
-      copies: [
-        0, 0, 10, 20, 0, 0,
-        0, 0, 10, 20, 20, 0,
-        10, 5, 10, 20, 10, 5,
-        10, 5, 10, 20, 30, 5,
-      ],
+      copies: [0, 0, 10, 20, 0, 0, 0, 0, 10, 20, 20, 0, 10, 5, 10, 20, 10, 5, 10, 5, 10, 20, 30, 5],
       singles: [],
     });
   });
@@ -108,7 +166,8 @@ describe("columnRuns", () => {
     // x=0: 10-high beads from y=0 (lane 1). x=20: 7-high beads from y=0, clash with lane 1 (lane 2).
     // x=10: 10-high beads from y=5 clash with both, and there are already 2 lanes: drawn bead by bead.
     const r = cols([
-      [0, 0, 10, 10, 1], [20, 0, 10, 7, 1],
+      [0, 0, 10, 10, 1],
+      [20, 0, 10, 7, 1],
       [10, 5, 10, 10, 1],
       [20, 7, 10, 7, 1],
       [0, 10, 10, 10, 1],
@@ -124,7 +183,12 @@ describe("columnRuns", () => {
   });
 
   it("gives each colour its own lanes", () => {
-    const r = cols([[0, 0, 10, 10, 1], [10, 0, 10, 10, 2], [0, 10, 10, 10, 1], [10, 10, 10, 10, 2]]);
+    const r = cols([
+      [0, 0, 10, 10, 1],
+      [10, 0, 10, 10, 2],
+      [0, 10, 10, 10, 1],
+      [10, 10, 10, 10, 2],
+    ]);
     expect(r.width).toBe(20);
     expect(r.copies).toEqual([0, 0, 10, 20, 0, 0, 10, 0, 10, 20, 10, 0]);
     expect(r.singles).toEqual([]);
@@ -132,15 +196,30 @@ describe("columnRuns", () => {
 
   it("caps the atlas at 2048 px wide: a lane that would go past it is drawn bead by bead", () => {
     // Two colours, 1500 px wide beads: the second lane would make the atlas 3000 px wide.
-    const over = cols([[0, 0, 1500, 10, 1], [1500, 0, 1500, 10, 2], [0, 10, 1500, 10, 1], [1500, 10, 1500, 10, 2]]);
+    const over = cols([
+      [0, 0, 1500, 10, 1],
+      [1500, 0, 1500, 10, 2],
+      [0, 10, 1500, 10, 1],
+      [1500, 10, 1500, 10, 2],
+    ]);
     expect(over).toEqual({ width: 1500, height: 20, stamps: [0, 0, 0, 2, 0, 10], copies: [0, 0, 1500, 20, 0, 0], singles: [1, 3] });
     // Near miss: 1024 + 1024 is exactly 2048, which still fits.
-    const at = cols([[0, 0, 1024, 10, 1], [1024, 0, 1024, 10, 2], [0, 10, 1024, 10, 1], [1024, 10, 1024, 10, 2]]);
+    const at = cols([
+      [0, 0, 1024, 10, 1],
+      [1024, 0, 1024, 10, 2],
+      [0, 10, 1024, 10, 1],
+      [1024, 10, 1024, 10, 2],
+    ]);
     expect(at.width).toBe(2048);
     expect(at.copies).toEqual([0, 0, 1024, 20, 0, 0, 1024, 0, 1024, 20, 1024, 0]);
     expect(at.singles).toEqual([]);
     // One bead wider than the cap on its own.
-    expect(cols([[0, 0, 2049, 10, 1], [0, 10, 2049, 10, 1]])).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
+    expect(
+      cols([
+        [0, 0, 2049, 10, 1],
+        [0, 10, 2049, 10, 1],
+      ]),
+    ).toEqual({ width: 0, height: 0, stamps: [], copies: [], singles: [0, 1] });
   });
 
   it("handles no beads", () => {

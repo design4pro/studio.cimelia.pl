@@ -26,9 +26,7 @@ describe("DESIGN_BEADS", () => {
       "cyl-10": { beadSize: "10/0", beadShape: "cylinder" },
       "cyl-8": { beadSize: "8/0", beadShape: "cylinder" },
     });
-    expect(Object.keys(DESIGN_BEADS).sort()).toEqual(
-      ["cyl-10", "cyl-11", "cyl-8", "round-11", "round-15", "round-6", "round-8"].sort(),
-    );
+    expect(Object.keys(DESIGN_BEADS).sort()).toEqual(["cyl-10", "cyl-11", "cyl-8", "round-11", "round-15", "round-6", "round-8"].sort());
   });
 
   it("every key resolves to non-null D and H in the geometry table", () => {
@@ -88,7 +86,11 @@ describe("planSize (A4)", () => {
   });
 
   it("count mode keeps the given columns and rows (stringing forces one column)", () => {
-    expect(planSize({ mode: "count", stitch: "loom", bead: "cyl-11", cols: 12, rows: 80 })).toMatchObject({ cols: 12, rows: 80, problem: null });
+    expect(planSize({ mode: "count", stitch: "loom", bead: "cyl-11", cols: 12, rows: 80 })).toMatchObject({
+      cols: 12,
+      rows: 80,
+      problem: null,
+    });
     expect(planSize({ mode: "count", stitch: "stringing", bead: "round-8", cols: 1, rows: 60 })).toMatchObject({ cols: 1, rows: 60 });
   });
 });
@@ -116,9 +118,9 @@ describe("planSize problems, with a near miss just inside each limit", () => {
   it("too_small: 0 rows or 0 columns, or a wrist shorter than the clasp", () => {
     expect(count(10, 0)).toBe("too_small");
     expect(count(0, 10)).toBe("too_small");
-    expect(
-      planSize({ mode: "wrist", stitch: "loom", bead: "round-11", wristCm: 0.5, easeCm: 0, claspMm: 10, cols: 10 }).problem,
-    ).toBe("too_small");
+    expect(planSize({ mode: "wrist", stitch: "loom", bead: "round-11", wristCm: 0.5, easeCm: 0, claspMm: 10, cols: 10 }).problem).toBe(
+      "too_small",
+    );
     expect(count(1, 1)).toBeNull();
   });
 

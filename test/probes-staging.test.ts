@@ -8,7 +8,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-describe("P3: the test config is the top level of wrangler.jsonc (vitest.config.ts environment \"\")", () => {
+describe('P3: the test config is the top level of wrangler.jsonc (vitest.config.ts environment "")', () => {
   // e2e/staging/probes/p3-vitest-env.sh runs this test with CLOUDFLARE_ENV=staging exported: with the pin it passes;
   // in a control copy without the pin it must fail (that is what P3 found before the pin).
   it("APP_ENV is production and no Access var is bound, whatever CLOUDFLARE_ENV says", () => {

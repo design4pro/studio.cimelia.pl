@@ -9,7 +9,10 @@ import { seedDefaultCategories } from "~/server/inventory/categories";
 const db = createDb(env.DB);
 
 async function makeUser(id: string) {
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return inventory(db, id);
 }
 

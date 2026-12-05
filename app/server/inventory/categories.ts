@@ -4,15 +4,17 @@ import type { Db } from "../db/client";
 import { category, item } from "../db/schema";
 
 export function slugify(value: string) {
-  return value
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ł/g, "l")
-    .replace(/Ł/g, "L")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 60) || "category";
+  return (
+    value
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/ł/g, "l")
+      .replace(/Ł/g, "L")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 60) || "category"
+  );
 }
 
 type Seed = { name: string; children?: string[] };
@@ -40,9 +42,7 @@ export async function seedDefaultCategories(db: Db, userId: string, locale: Loca
   DEFAULT_CATEGORIES[locale].forEach((seed, i) => {
     const parentId = crypto.randomUUID();
     rows.push({ id: parentId, userId, name: seed.name, slug: slugify(seed.name), position: i });
-    seed.children?.forEach((child, j) =>
-      rows.push({ userId, parentId, name: child, slug: slugify(child), position: j }),
-    );
+    seed.children?.forEach((child, j) => rows.push({ userId, parentId, name: child, slug: slugify(child), position: j }));
   });
   await db.insert(category).values(rows);
 }
@@ -81,7 +81,10 @@ export function categoryService(db: Db, userId: string) {
   async function assertParent(parentId: string | null | undefined, selfId?: string) {
     if (!parentId) return null;
     if (parentId === selfId) throw new Error("A category cannot be its own parent");
-    const [parent] = await db.select().from(category).where(and(own, eq(category.id, parentId)));
+    const [parent] = await db
+      .select()
+      .from(category)
+      .where(and(own, eq(category.id, parentId)));
     if (!parent) throw new Error("Parent category not found");
     return parent.id;
   }
@@ -107,10 +110,16 @@ export function categoryService(db: Db, userId: string) {
     },
     async remove(id: string) {
       // Children move up to the deleted category's parent; items become uncategorized.
-      const [row] = await db.select().from(category).where(and(own, eq(category.id, id)));
+      const [row] = await db
+        .select()
+        .from(category)
+        .where(and(own, eq(category.id, id)));
       if (!row) return false;
       await db.batch([
-        db.update(category).set({ parentId: row.parentId }).where(and(own, eq(category.parentId, id))),
+        db
+          .update(category)
+          .set({ parentId: row.parentId })
+          .where(and(own, eq(category.parentId, id))),
         db.delete(category).where(and(own, eq(category.id, id))),
       ]);
       return true;

@@ -15,7 +15,7 @@ import resources from "~/locales";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
-import { type ImportedProduct, ImportError, importFromUrl } from "~/server/import";
+import { ImportError, importFromUrl } from "~/server/import";
 import { parseProductPage } from "~/server/import/parse";
 import { storeImage } from "~/server/images";
 import { inventory } from "~/server/inventory";
@@ -30,16 +30,18 @@ const importMock = vi.mocked(importFromUrl);
 
 const db = createDb(env.DB);
 const URL_ = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
 );
 /** ImportError with the §3.13 constructor (code, message, status?). */
 const CodedImportError = ImportError as unknown as new (code: string, message: string, status?: number) => ImportError;
 
 async function makeUser(prefix: string) {
   const id = `${prefix}-${crypto.randomUUID()}`;
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return { id, inv: inventory(db, id) };
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
@@ -68,7 +70,11 @@ async function call(fn: () => Promise<unknown>): Promise<Out> {
   }
   if (out && typeof out === "object" && "init" in out && "data" in out) {
     const d = out as { data: unknown; init: { status?: number; headers?: HeadersInit } | null };
-    return { status: d.init?.status ?? 200, data: d.data as Out["data"], location: d.init?.headers ? new Headers(d.init.headers).get("location") : null };
+    return {
+      status: d.init?.status ?? 200,
+      data: d.data as Out["data"],
+      location: d.init?.headers ? new Headers(d.init.headers).get("location") : null,
+    };
   }
   return { status: 200, data: out as Out["data"], location: null };
 }
@@ -98,7 +104,8 @@ async function routeModule(name: "catalog" | "catalog-new" | "catalog-bead" | "c
 }
 
 const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
-const item = (extra: Record<string, unknown> = {}) => itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
+const item = (extra: Record<string, unknown> = {}) =>
+  itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
 
 /** Test setup: gives a bead a photo directly in D1 (imageKey is not writable through create/update input). */
 async function withPhoto<T extends { id: string }>(b: T, key: string) {
@@ -170,7 +177,10 @@ describe("/catalog/new action", () => {
       ok: true,
       preview: { url: URL_, existingBead: null, matchingItem: { id: it1.id } },
     });
-    expect((res.data as { preview: { draft: Record<string, unknown> } }).preview.draft).toMatchObject({ manufacturerCode: "TR-08-8", sizeLabel: "8/0" });
+    expect((res.data as { preview: { draft: Record<string, unknown> } }).preview.draft).toMatchObject({
+      manufacturerCode: "TR-08-8",
+      sizeLabel: "8/0",
+    });
     expect(importMock).toHaveBeenCalledWith(URL_);
     expect((await alice.inv.beads.search({ limit: 200, offset: 0 })).total).toBe(0);
   });
@@ -178,12 +188,19 @@ describe("/catalog/new action", () => {
   it("saveImport: re-fetches the page, applies edits, copies the shop image (never a form URL), redirects to ?sample=1", async () => {
     const product = parseProductPage(royalStone, URL_);
     importMock.mockResolvedValue(product);
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((async () =>
-      new Response(PNG.slice(), { status: 200, headers: { "content-type": "image/png" } })) as typeof fetch);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        (async () => new Response(PNG.slice(), { status: 200, headers: { "content-type": "image/png" } })) as typeof fetch,
+      );
     const res = await newAction(alice, {
       intent: "saveImport",
       url: URL_,
-      ...Object.fromEntries(Object.entries({ ...product, name: "My cobalt" }).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, String(v)])),
+      ...Object.fromEntries(
+        Object.entries({ ...product, name: "My cobalt" })
+          .filter(([, v]) => typeof v === "string" || typeof v === "number")
+          .map(([k, v]) => [k, String(v)]),
+      ),
       imageUrl: "https://evil.example/x.png",
       importImageUrl: "https://evil.example/y.png",
       imageKey: `users/${bob.id}/stolen.png`,
@@ -201,7 +218,14 @@ describe("/catalog/new action", () => {
   });
 
   it("create: redirects to /catalog/:id; a duplicate answers 409 with the existing bead", async () => {
-    const res = await newAction(alice, { intent: "create", name: "Manual bead", brand: "TOHO", manufacturerCode: "TR-08-8", unit: "g", diameterMm: "2,5" });
+    const res = await newAction(alice, {
+      intent: "create",
+      name: "Manual bead",
+      brand: "TOHO",
+      manufacturerCode: "TR-08-8",
+      unit: "g",
+      diameterMm: "2,5",
+    });
     const id = /^\/catalog\/([^/?]+)$/.exec(res.location ?? "")?.[1];
     expect(id, `redirect to /catalog/:id, got ${res.location}`).toBeTruthy();
     expect(await alice.inv.beads.get(id!)).toMatchObject({ name: "Manual bead", diameterMm: 2.5 });
@@ -267,7 +291,9 @@ describe("/catalog/:id action: every intent in the §3.8 table", () => {
 
   it("geometry: an out-of-range value -> 400", async () => {
     const b = await alice.inv.beads.create(bead());
-    expect((await beadAction(alice, b.id, { intent: "geometry", diameterMm: "0", lengthMm: "", holeMm: "", beadsPerGram: "" })).status).toBe(400);
+    expect(
+      (await beadAction(alice, b.id, { intent: "geometry", diameterMm: "0", lengthMm: "", holeMm: "", beadsPerGram: "" })).status,
+    ).toBe(400);
   });
 
   it("image and removeImage: store a photo under the user's prefix, then remove it from the bead and R2", async () => {
@@ -423,7 +449,8 @@ describe("/catalog loader and action", () => {
   it("action addToStock returns { itemId, created }; a second call returns created false", async () => {
     const { action } = await routeModule("catalog");
     const b = await alice.inv.beads.create(bead({ packageSize: "10" }));
-    const run = (u: U) => call(() => action({ request: post("/catalog", { intent: "addToStock", id: b.id }), params: {}, context: sessionFor(u.id) }));
+    const run = (u: U) =>
+      call(() => action({ request: post("/catalog", { intent: "addToStock", id: b.id }), params: {}, context: sessionFor(u.id) }));
     const first = await run(alice);
     expect(first.data).toMatchObject({ created: true, itemId: expect.any(String) });
     const second = await run(alice);
@@ -431,7 +458,9 @@ describe("/catalog loader and action", () => {
 
     // Bob cannot add Alice's bead to his stock.
     const other = await alice.inv.beads.create(bead({ name: "Unstocked" }));
-    const bobRes = await call(() => action({ request: post("/catalog", { intent: "addToStock", id: other.id }), params: {}, context: sessionFor(bob.id) }));
+    const bobRes = await call(() =>
+      action({ request: post("/catalog", { intent: "addToStock", id: other.id }), params: {}, context: sessionFor(bob.id) }),
+    );
     expect(bobRes.status).toBeGreaterThanOrEqual(400);
     expect((await bob.inv.items.search({ limit: 200, offset: 0 })).total).toBe(0);
     expect((await alice.inv.beads.get(other.id))?.stock).toBeNull();
@@ -478,7 +507,8 @@ describe("item page shows the catalog bead (acceptance 33)", () => {
     const b = await alice.inv.beads.create(bead({ brand: "TOHO", manufacturerCode: "TR-08-8", colorHex: "#0047ab" }));
     const linked = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8" }));
     const plain = await alice.inv.items.create(item({ name: "Plain", manufacturerCode: "P-1" }));
-    const load = (id: string) => call(() => loader({ request: new Request(`http://localhost/items/${id}`), params: { id }, context: sessionFor(alice.id) }));
+    const load = (id: string) =>
+      call(() => loader({ request: new Request(`http://localhost/items/${id}`), params: { id }, context: sessionFor(alice.id) }));
     expect((await load(linked.id)).data).toMatchObject({
       bead: { id: b.id, name: b.name, colorHex: "#0047ab", imageKey: null, manufacturerCode: "TR-08-8" },
     });
@@ -492,7 +522,9 @@ describe("prototype handover and fetch rules (acceptance 16, 30, 33)", () => {
 
   it("components/catalog/mock-data.ts is gone and nothing imports it", () => {
     expect(Object.keys(appSources).filter((p) => p.endsWith("/components/catalog/mock-data.ts"))).toEqual([]);
-    const importers = Object.entries(appSources).filter(([, src]) => /from\s+["'][^"']*catalog\/mock-data["']/.test(src)).map(([p]) => p);
+    const importers = Object.entries(appSources)
+      .filter(([, src]) => /from\s+["'][^"']*catalog\/mock-data["']/.test(src))
+      .map(([p]) => p);
     expect(importers).toEqual([]);
   });
 
@@ -604,7 +636,11 @@ describe("fix round: routes", () => {
     const itemKey = await storeImage(alice.id, PNG.slice());
     const { action } = await routeModule("catalog-new");
     const res = await call(() =>
-      action({ request: post("/catalog/new", { intent: "create", name: "From the form", unit: "g", imageKey: itemKey }), params: {}, context: sessionFor(alice.id) }),
+      action({
+        request: post("/catalog/new", { intent: "create", name: "From the form", unit: "g", imageKey: itemKey }),
+        params: {},
+        context: sessionFor(alice.id),
+      }),
     );
     expect(res.location).toMatch(/^\/catalog\/[^/?]+/);
     const id = res.location!.split("/")[2].split("?")[0];
@@ -614,7 +650,13 @@ describe("fix round: routes", () => {
   it("fix 6: a duplicate manufacturerCode on update -> errors.manufacturerCode = ['duplicate'], no English message", async () => {
     await alice.inv.beads.create(bead({ name: "First", brand: "TOHO", manufacturerCode: "TR-08-8" }));
     const second = await alice.inv.beads.create(bead({ name: "Second", brand: "TOHO", manufacturerCode: "TR-08-9" }));
-    const res = await beadAction(alice, second.id, { intent: "update", name: "Second", unit: "g", brand: "TOHO", manufacturerCode: "tr-08-8" });
+    const res = await beadAction(alice, second.id, {
+      intent: "update",
+      name: "Second",
+      unit: "g",
+      brand: "TOHO",
+      manufacturerCode: "tr-08-8",
+    });
     expect([400, 409]).toContain(res.status);
     expect((res.data as { errors?: Record<string, unknown> }).errors?.manufacturerCode).toEqual(["duplicate"]);
     expect((await alice.inv.beads.get(second.id))?.manufacturerCode).toBe("TR-08-9");
@@ -632,7 +674,8 @@ describe("fix round: routes", () => {
   });
 
   it.each(["en", "pl"] as const)("fix 6: %s has catalog.errors.{not_found,duplicate,invalid,insufficient_stock,already_linked}", (lang) => {
-    const errors = (resources[lang].translation as Record<string, unknown> & { catalog?: { errors?: Record<string, unknown> } }).catalog?.errors;
+    const errors = (resources[lang].translation as Record<string, unknown> & { catalog?: { errors?: Record<string, unknown> } }).catalog
+      ?.errors;
     for (const code of ["not_found", "duplicate", "invalid", "insufficient_stock", "already_linked"]) {
       const msg = errors?.[code];
       expect(typeof msg, `${lang} catalog.errors.${code}`).toBe("string");
@@ -642,7 +685,10 @@ describe("fix round: routes", () => {
 });
 
 describe("fix 5: every db.update( / db.delete( in beads.ts is scoped by userId", () => {
-  const sources = import.meta.glob("../app/server/inventory/beads.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const sources = import.meta.glob("../app/server/inventory/beads.ts", { query: "?raw", import: "default", eager: true }) as Record<
+    string,
+    string
+  >;
 
   /** For each `db.update(` / `db.delete(` call, the argument text of the `.where(...)` that follows it (null if none). */
   function writeWheres(src: string): { at: number; call: string; where: string | null }[] {
@@ -700,7 +746,14 @@ describe("Phase 2: /catalog/:id delete while a design uses the bead", () => {
   /** A design of `u` named `name` whose palette holds the bead (saved through the service). */
   async function designUsing(u: U, beadId: string, name: string) {
     const d = await u.inv.designs.create(designCreateSchema.parse({ name, stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
-    await u.inv.designs.save(d.id, { revision: d.revision, cols: 2, rows: 1, grid: "0.", mask: null, palette: [{ kind: "bead", beadId, symbol: "A" }] } as never);
+    await u.inv.designs.save(d.id, {
+      revision: d.revision,
+      cols: 2,
+      rows: 1,
+      grid: "0.",
+      mask: null,
+      palette: [{ kind: "bead", beadId, symbol: "A" }],
+    } as never);
     return d;
   }
   /** Writes a palette straight into D1, skipping the save checks (for another user's JSON). */
@@ -739,7 +792,9 @@ describe("Phase 2: /catalog/:id delete while a design uses the bead", () => {
 
   it("isolation: a design of Bob's whose JSON names Alice's bead does not block Alice's delete", async () => {
     const b = await alice.inv.beads.create(bead());
-    const bobs = await bob.inv.designs.create(designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
+    const bobs = await bob.inv.designs.create(
+      designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }),
+    );
     await writePalette(bobs.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#000000", code: null, label: "x" }]);
     const res = await beadAction(alice, b.id, { intent: "delete" });
     expect(res.location).toBe("/catalog");
@@ -749,7 +804,9 @@ describe("Phase 2: /catalog/:id delete while a design uses the bead", () => {
   it("near miss: a design using bead X does not block deleting a bead whose id starts with X's id", async () => {
     const x = await alice.inv.beads.create(bead({ name: "X" }));
     const longer = `${x.id}-2`;
-    await env.DB.prepare("INSERT INTO bead (id, user_id, name, created_at, updated_at) SELECT ?, user_id, 'X prime', created_at, updated_at FROM bead WHERE id = ?")
+    await env.DB.prepare(
+      "INSERT INTO bead (id, user_id, name, created_at, updated_at) SELECT ?, user_id, 'X prime', created_at, updated_at FROM bead WHERE id = ?",
+    )
       .bind(longer, x.id)
       .run();
     expect(await alice.inv.beads.get(longer)).not.toBeNull(); // precondition: the prefixed bead exists
@@ -774,7 +831,9 @@ describe("Phase 2: /catalog/:id delete while a design uses the bead", () => {
       await designUsing(alice, b.id, n);
       await new Promise((r) => setTimeout(r, 5));
     }
-    const bobs = await bob.inv.designs.create(designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }));
+    const bobs = await bob.inv.designs.create(
+      designCreateSchema.parse({ name: "Bob's", stitch: "loom", bead: "round-11", cols: 2, rows: 1 }),
+    );
     await writePalette(bobs.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#000000", code: null, label: "x" }]);
     const res = await load(alice, b.id);
     expect(res.status).toBe(200);

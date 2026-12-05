@@ -75,46 +75,46 @@ export function DesignListView({ designs, total, limit, onDuplicate, onDelete, c
       ) : (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Form method="get" role="search" className="w-full sm:max-w-xs">
-            <InputGroup className="pointer-coarse:h-11">
-              <InputGroupAddon>
-                <SearchIcon />
-              </InputGroupAddon>
-              {/* The input itself is the tap target: 44 px on touch, centred over the group's 1 px border. */}
-              <InputGroupInput
-                className="pointer-coarse:h-11"
-                type="search"
-                name="q"
-                defaultValue={q}
-                key={q}
-                aria-label={t("designs.list.search")}
-                placeholder={t("designs.list.searchPlaceholder")}
-              />
-            </InputGroup>
-            {/* Keep the collection filter when searching. */}
-            {collection && <input type="hidden" name="collection" value={collection} />}
-          </Form>
-          {options.length > 0 && (
-            <Select value={collection ?? ALL} onValueChange={setCollection}>
-              <SelectTrigger aria-label={t("designs.list.collection")} className="w-full sm:w-56">
-                <FolderIcon className="text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                <SelectGroup>
-                  <SelectItem value={ALL}>{t("designs.list.allCollections")}</SelectItem>
-                </SelectGroup>
-                <SelectSeparator />
-                <SelectGroup>
-                  {options.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          )}
+            <Form method="get" role="search" className="w-full sm:max-w-xs">
+              <InputGroup className="pointer-coarse:h-11">
+                <InputGroupAddon>
+                  <SearchIcon />
+                </InputGroupAddon>
+                {/* The input itself is the tap target: 44 px on touch, centred over the group's 1 px border. */}
+                <InputGroupInput
+                  className="pointer-coarse:h-11"
+                  type="search"
+                  name="q"
+                  defaultValue={q}
+                  key={q}
+                  aria-label={t("designs.list.search")}
+                  placeholder={t("designs.list.searchPlaceholder")}
+                />
+              </InputGroup>
+              {/* Keep the collection filter when searching. */}
+              {collection && <input type="hidden" name="collection" value={collection} />}
+            </Form>
+            {options.length > 0 && (
+              <Select value={collection ?? ALL} onValueChange={setCollection}>
+                <SelectTrigger aria-label={t("designs.list.collection")} className="w-full sm:w-56">
+                  <FolderIcon className="text-muted-foreground" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  <SelectGroup>
+                    <SelectItem value={ALL}>{t("designs.list.allCollections")}</SelectItem>
+                  </SelectGroup>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    {options.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {designs.length === 0 ? (

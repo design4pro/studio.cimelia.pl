@@ -14,7 +14,10 @@ import royalStoneProduct from "./fixtures/royal-stone-toho-round-8-0-cobalt.html
 
 describe("assertImportableUrl allows shop links by domain name", () => {
   it.each([
-    ["https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html", "royal-stone.pl"],
+    [
+      "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html",
+      "royal-stone.pl",
+    ],
     ["https://cdn.royal-stone.pl/img/p/24581.jpg", "cdn.royal-stone.pl"],
     ["http://shop.example/product.html", "shop.example"],
     ["https://ROYAL-STONE.PL/x", "royal-stone.pl"],
@@ -185,8 +188,14 @@ function recordingNetwork(routes: Record<string, () => Response>) {
   return { calls, spy };
 }
 
-const ok = (body = "ok") => () => new Response(body, { status: 200, headers: { "content-type": "text/html" } });
-const redirectTo = (location: string, status = 302) => () => new Response(null, { status, headers: { Location: location } });
+const ok =
+  (body = "ok") =>
+  () =>
+    new Response(body, { status: 200, headers: { "content-type": "text/html" } });
+const redirectTo =
+  (location: string, status = 302) =>
+  () =>
+    new Response(null, { status, headers: { Location: location } });
 
 describe("safeFetch follows redirects by hand", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -341,8 +350,7 @@ describe("callers cap the body", () => {
   it("importFromUrl rejects an oversize Content-Length with ImportError without reading", async () => {
     const { stream, meter } = meteredBody(64 * CHUNK);
     recordingNetwork({
-      [PUBLIC_PAGE]: () =>
-        new Response(stream, { headers: { "content-type": "text/html", "content-length": String(PAGE_CAP + 1) } }),
+      [PUBLIC_PAGE]: () => new Response(stream, { headers: { "content-type": "text/html", "content-length": String(PAGE_CAP + 1) } }),
     });
     await expect(importFromUrl(PUBLIC_PAGE)).rejects.toBeInstanceOf(ImportError);
     expect(meter.pulled).toBe(0);
@@ -359,8 +367,7 @@ describe("callers cap the body", () => {
   it("storeRemoteImage rejects an oversize Content-Length with ImageError without reading", async () => {
     const { stream, meter } = meteredBody(64 * CHUNK);
     recordingNetwork({
-      [PUBLIC_IMAGE]: () =>
-        new Response(stream, { headers: { "content-type": "image/jpeg", "content-length": String(IMAGE_CAP + 1) } }),
+      [PUBLIC_IMAGE]: () => new Response(stream, { headers: { "content-type": "image/jpeg", "content-length": String(IMAGE_CAP + 1) } }),
     });
     await expect(storeRemoteImage("user-a", PUBLIC_IMAGE)).rejects.toBeInstanceOf(ImageError);
     expect(meter.pulled).toBe(0);
@@ -708,8 +715,10 @@ describe("ImportError codes", () => {
   });
 
   describe("importFromUrl", () => {
-    const html = (body: BodyInit | null, init: ResponseInit = {}) => () =>
-      new Response(body, { status: 200, ...init, headers: { "content-type": "text/html; charset=utf-8", ...(init.headers ?? {}) } });
+    const html =
+      (body: BodyInit | null, init: ResponseInit = {}) =>
+      () =>
+        new Response(body, { status: 200, ...init, headers: { "content-type": "text/html; charset=utf-8", ...(init.headers ?? {}) } });
 
     it("a 404 page -> http_status with status 404", async () => {
       recordingNetwork({ [PUBLIC_PAGE]: () => new Response("gone", { status: 404, headers: { "content-type": "text/html" } }) });
@@ -733,7 +742,8 @@ describe("ImportError codes", () => {
     it("an oversize Content-Length -> too_large", async () => {
       const { stream } = meteredBody(64 * CHUNK);
       recordingNetwork({
-        [PUBLIC_PAGE]: () => new Response(stream, { headers: { "content-type": "text/html", "content-length": String(3 * 1024 * 1024 + 1) } }),
+        [PUBLIC_PAGE]: () =>
+          new Response(stream, { headers: { "content-type": "text/html", "content-length": String(3 * 1024 * 1024 + 1) } }),
       });
       expectImportError(await caught(() => importFromUrl(PUBLIC_PAGE)), "too_large", "The page is too large");
     });
@@ -756,13 +766,15 @@ describe("ImportError codes", () => {
 
     it("headers that never arrive -> timeout (no raw TimeoutError escapes)", async () => {
       fastTimeouts();
-      vi.spyOn(globalThis, "fetch").mockImplementation(((_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_, reject) => {
-          const signal = init?.signal;
-          if (!signal) return; // never settles: the test then hangs, which outcome() reports
-          if (signal.aborted) return reject(signal.reason);
-          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        })) as typeof fetch);
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        ((_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_, reject) => {
+            const signal = init?.signal;
+            if (!signal) return; // never settles: the test then hangs, which outcome() reports
+            if (signal.aborted) return reject(signal.reason);
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          })) as typeof fetch,
+      );
       const res = await outcome(importFromUrl(PUBLIC_PAGE));
       expect(res, "importFromUrl must pass its signal to fetch and give up").not.toBe(HUNG);
       expect(res).toMatchObject({ status: "rejected" });
@@ -790,7 +802,8 @@ describe("ImportError codes", () => {
     it("a too-large image is still ImageError('Image is too large')", async () => {
       const { stream } = meteredBody(64 * CHUNK);
       recordingNetwork({
-        [PUBLIC_IMAGE]: () => new Response(stream, { headers: { "content-type": "image/jpeg", "content-length": String(5 * 1024 * 1024 + 1) } }),
+        [PUBLIC_IMAGE]: () =>
+          new Response(stream, { headers: { "content-type": "image/jpeg", "content-length": String(5 * 1024 * 1024 + 1) } }),
       });
       const e = await caught(() => storeRemoteImage("user-a", PUBLIC_IMAGE));
       expect(e).toBeInstanceOf(ImageError);
@@ -854,17 +867,18 @@ describe("importFromUrl: the shop's 'noproduct' page -> no_product", () => {
     expectImportError(await caught(() => importFromUrl(url)), "no_product", "No product found on this page");
   });
 
-  it.each([
-    "https://royal-stone.pl/casino-products/x.html",
-    "https://royal-stone.pl/mono-product-x.html",
-  ])("URL rule: 'no-product' inside a word does not count, %s still imports", async (url) => {
-    fakeNetwork({ [url]: htmlPage(productHtml) });
-    const product = await importFromUrl(url);
-    expect(product.name).toBe("Miyuki Delica 11/0 DB-0010 Black 5g");
-  });
+  it.each(["https://royal-stone.pl/casino-products/x.html", "https://royal-stone.pl/mono-product-x.html"])(
+    "URL rule: 'no-product' inside a word does not count, %s still imports",
+    async (url) => {
+      fakeNetwork({ [url]: htmlPage(productHtml) });
+      const product = await importFromUrl(url);
+      expect(product.name).toBe("Miyuki Delica 11/0 DB-0010 Black 5g");
+    },
+  );
 
   it("control: the real product fixture behind a redirect still imports", async () => {
-    const canonical = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
+    const canonical =
+      "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
     fakeNetwork({ [PRODUCT]: redirectTo(canonical, 301), [canonical]: htmlPage(royalStoneProduct) });
     const product = await importFromUrl(PRODUCT);
     expect(product).toMatchObject({ brand: "TOHO", manufacturerCode: "TR-08-8" });

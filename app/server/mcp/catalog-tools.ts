@@ -71,7 +71,12 @@ export function catalogTools(inv: Inventory, baseUrl: string, deps = { fetchProd
           product,
           existingBead: existingBead ? serializeBead(existingBead, baseUrl) : null,
           matchingItem: matchingItem
-            ? { id: matchingItem.id, name: matchingItem.name, manufacturerCode: matchingItem.manufacturerCode, appUrl: `${baseUrl}/items/${matchingItem.id}` }
+            ? {
+                id: matchingItem.id,
+                name: matchingItem.name,
+                manufacturerCode: matchingItem.manufacturerCode,
+                appUrl: `${baseUrl}/items/${matchingItem.id}`,
+              }
             : null,
         };
       }

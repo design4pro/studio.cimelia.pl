@@ -1,12 +1,5 @@
 import { sql } from "drizzle-orm";
-import {
-  index,
-  integer,
-  real,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PaletteEntry } from "~/lib/beading/palette";
 import type { Preview } from "~/lib/beading/preview";
 import type {
@@ -26,15 +19,16 @@ import { user } from "./auth-schema";
 
 export * from "./auth-schema";
 
-const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
 const userId = () =>
   text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" });
 const timestamps = {
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -104,9 +98,7 @@ export const bead = sqliteTable(
   (t) => [
     index("bead_user_name_idx").on(t.userId, t.name),
     index("bead_user_archived_idx").on(t.userId, t.archivedAt),
-    uniqueIndex("bead_user_brand_code_uq")
-      .on(t.userId, t.brand, t.manufacturerCode)
-      .where(sql`${t.manufacturerCode} is not null`),
+    uniqueIndex("bead_user_brand_code_uq").on(t.userId, t.brand, t.manufacturerCode).where(sql`${t.manufacturerCode} is not null`),
   ],
 );
 
@@ -148,12 +140,8 @@ export const item = sqliteTable(
   (t) => [
     index("item_user_idx").on(t.userId, t.archivedAt),
     index("item_user_category_idx").on(t.userId, t.categoryId),
-    uniqueIndex("item_user_brand_code_uq")
-      .on(t.userId, t.brand, t.manufacturerCode)
-      .where(sql`${t.manufacturerCode} is not null`),
-    uniqueIndex("item_user_bead_uq")
-      .on(t.userId, t.beadId)
-      .where(sql`${t.beadId} is not null`),
+    uniqueIndex("item_user_brand_code_uq").on(t.userId, t.brand, t.manufacturerCode).where(sql`${t.manufacturerCode} is not null`),
+    uniqueIndex("item_user_bead_uq").on(t.userId, t.beadId).where(sql`${t.beadId} is not null`),
   ],
 );
 
@@ -205,10 +193,7 @@ export const design = sqliteTable(
     collection: text("collection"),
     ...timestamps,
   },
-  (t) => [
-    index("design_user_updated_idx").on(t.userId, t.updatedAt),
-    index("design_user_collection_idx").on(t.userId, t.collection),
-  ],
+  (t) => [index("design_user_updated_idx").on(t.userId, t.updatedAt), index("design_user_collection_idx").on(t.userId, t.collection)],
 );
 
 export type Bead = typeof bead.$inferSelect;

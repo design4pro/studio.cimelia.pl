@@ -1,11 +1,4 @@
-import {
-  ArrowDownToLineIcon,
-  ArrowLeftToLineIcon,
-  ArrowRightToLineIcon,
-  ArrowUpToLineIcon,
-  MinusIcon,
-  PlusIcon,
-} from "lucide-react";
+import { ArrowDownToLineIcon, ArrowLeftToLineIcon, ArrowRightToLineIcon, ArrowUpToLineIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -89,7 +82,13 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
   const pairs = edge === paired;
   const pairHint = stitch === "peyote" ? t("designs.resize.peyotePairs") : t("designs.resize.brickPairs");
   const rowsEdge = edge === "top" || edge === "bottom";
-  const countLabel = strand ? t("designs.editor.resize.countBeads") : rowsEdge ? (stitch === "peyote" ? t("designs.resize.countRowPairs") : t("designs.editor.resize.countRows")) : t("designs.editor.resize.countCols");
+  const countLabel = strand
+    ? t("designs.editor.resize.countBeads")
+    : rowsEdge
+      ? stitch === "peyote"
+        ? t("designs.resize.countRowPairs")
+        : t("designs.editor.resize.countRows")
+      : t("designs.editor.resize.countCols");
   const message =
     problem === "count"
       ? t("designs.editor.resize.countInvalid")
@@ -145,7 +144,9 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
         >
           <DialogHeader>
             <DialogTitle>{t("designs.editor.resize.title")}</DialogTitle>
-            <DialogDescription>{t(strand ? "designs.editor.resize.descriptionStrand" : "designs.editor.resize.description")}</DialogDescription>
+            <DialogDescription>
+              {t(strand ? "designs.editor.resize.descriptionStrand" : "designs.editor.resize.description")}
+            </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <FieldSet>
@@ -213,7 +214,12 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                   className="text-center tabular-nums"
                 />
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
+                  <InputGroupButton
+                    size="icon-xs"
+                    className="tap-target"
+                    aria-label={t("designs.editor.resize.increase")}
+                    onClick={() => step(1)}
+                  >
                     <PlusIcon />
                   </InputGroupButton>
                 </InputGroupAddon>
@@ -227,7 +233,9 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
               <FieldError className="text-sm">{message}</FieldError>
             ) : (
               <>
-                <span className="text-xs text-muted-foreground">{t(strand ? "designs.editor.resize.summaryStrand" : "designs.editor.resize.summary")}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t(strand ? "designs.editor.resize.summaryStrand" : "designs.editor.resize.summary")}
+                </span>
                 <span className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
                   <span className="text-muted-foreground">{size(cols, rows)}</span>
                   <span aria-hidden className="text-muted-foreground">

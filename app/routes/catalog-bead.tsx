@@ -119,7 +119,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     }
   } catch (e) {
     // `in_use`: a design uses the bead, so delete is refused (409); the page offers Archive instead.
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : e.code === "in_use" ? 409 : 400 });
+    if (e instanceof InventoryError)
+      return data({ error: e.code }, { status: e.code === "not_found" ? 404 : e.code === "in_use" ? 409 : 400 });
     if (e instanceof ImageError) return data({ error: "invalid" }, { status: 400 });
     throw e;
   }

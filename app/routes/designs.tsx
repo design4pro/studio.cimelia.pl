@@ -66,7 +66,9 @@ export default function Designs({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data || !("error" in fetcher.data)) return;
     const { error } = fetcher.data;
-    toast.error(t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"));
+    toast.error(
+      t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"),
+    );
   }, [fetcher.state, fetcher.data, t]);
 
   const onDuplicate = (d: DesignListItem) =>

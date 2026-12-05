@@ -91,7 +91,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   }
 
   async function getRow(id: string) {
-    const [row] = await db.select().from(bead).where(and(own, eq(bead.id, id)));
+    const [row] = await db
+      .select()
+      .from(bead)
+      .where(and(own, eq(bead.id, id)));
     return row ?? null;
   }
 
@@ -132,7 +135,11 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   async function findByCode(code: string, brand?: string | null) {
     const conds = [own, eq(sql`lower(${bead.manufacturerCode})`, code.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
-    const [row] = await db.select().from(bead).where(and(...conds)).limit(1);
+    const [row] = await db
+      .select()
+      .from(bead)
+      .where(and(...conds))
+      .limit(1);
     return row ?? null;
   }
 
@@ -158,7 +165,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       throw new InventoryError("duplicate", `A bead with code ${values.manufacturerCode} already exists`);
     }
     const id = crypto.randomUUID();
-    const insertBead = db.insert(bead).values({ ...values, unit: values.unit ?? "g", imageKey, id, userId }).returning();
+    const insertBead = db
+      .insert(bead)
+      .values({ ...values, unit: values.unit ?? "g", imageKey, id, userId })
+      .returning();
     const match = await unlinkedItemFor(values.manufacturerCode, values.brand);
     try {
       if (!match) {
@@ -167,7 +177,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       }
       const [[row]] = await db.batch([
         insertBead,
-        db.update(item).set({ beadId: id }).where(and(eq(item.userId, userId), eq(item.id, match.id), isNull(item.beadId))),
+        db
+          .update(item)
+          .set({ beadId: id })
+          .where(and(eq(item.userId, userId), eq(item.id, match.id), isNull(item.beadId))),
       ]);
       return { bead: row, linkedItemId: match.id };
     } catch (e) {
@@ -216,9 +229,19 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   /** Brands and sizes of all the user's beads (archived included, for "Show archived"), and the archived count. */
   async function facets() {
     const [brands, sizes, [{ archivedCount }]] = await Promise.all([
-      db.selectDistinct({ v: bead.brand }).from(bead).where(and(own, isNotNull(bead.brand))).orderBy(asc(bead.brand)),
-      db.selectDistinct({ v: bead.sizeLabel }).from(bead).where(and(own, isNotNull(bead.sizeLabel))),
-      db.select({ archivedCount: sql<number>`count(*)` }).from(bead).where(and(own, isNotNull(bead.archivedAt))),
+      db
+        .selectDistinct({ v: bead.brand })
+        .from(bead)
+        .where(and(own, isNotNull(bead.brand)))
+        .orderBy(asc(bead.brand)),
+      db
+        .selectDistinct({ v: bead.sizeLabel })
+        .from(bead)
+        .where(and(own, isNotNull(bead.sizeLabel))),
+      db
+        .select({ archivedCount: sql<number>`count(*)` })
+        .from(bead)
+        .where(and(own, isNotNull(bead.archivedAt))),
     ]);
     return {
       brands: brands.map((r) => r.v!),
@@ -242,7 +265,11 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       if (clash && clash.id !== id) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
     }
     if (Object.keys(values).length === 0) return current;
-    const [row] = await db.update(bead).set(values).where(and(own, eq(bead.id, id))).returning();
+    const [row] = await db
+      .update(bead)
+      .set(values)
+      .where(and(own, eq(bead.id, id)))
+      .returning();
     return row;
   }
 
@@ -254,7 +281,11 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     assertImage(imageKey);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
-    const [row] = await db.update(bead).set({ imageKey }).where(and(own, eq(bead.id, id))).returning();
+    const [row] = await db
+      .update(bead)
+      .set({ imageKey })
+      .where(and(own, eq(bead.id, id)))
+      .returning();
     if (!row) throw new InventoryError("not_found", "Bead not found");
     return { bead: row, previousImageKey: current.imageKey };
   }
@@ -404,7 +435,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     if (!(await getRow(id))) throw new InventoryError("not_found", "Bead not found");
     const alreadyLinked = () => new InventoryError("already_linked", "This item is linked to another bead", "itemId");
     if (itemId === null) {
-      await db.update(item).set({ beadId: null }).where(and(eq(item.userId, userId), eq(item.beadId, id)));
+      await db
+        .update(item)
+        .set({ beadId: null })
+        .where(and(eq(item.userId, userId), eq(item.beadId, id)));
       return (await get(id))!;
     }
     const target = await items.get(itemId);
@@ -448,9 +482,7 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     const text = q?.trim();
     if (text) {
       const pattern = `%${escapeLike(text)}%`;
-      conds.push(
-        or(sql`${item.name} like ${pattern} escape '\\'`, sql`${item.manufacturerCode} like ${pattern} escape '\\'`)!,
-      );
+      conds.push(or(sql`${item.name} like ${pattern} escape '\\'`, sql`${item.manufacturerCode} like ${pattern} escape '\\'`)!);
     }
     return db
       .select({ id: item.id, name: item.name, manufacturerCode: item.manufacturerCode, imageKey: item.imageKey })

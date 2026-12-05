@@ -70,7 +70,10 @@ export function formatWordChart(
   const out: string[] = [oneLine(input.title)];
   for (const l of input.legend) {
     // Code and label are user text (catalog bead, custom colour): one line each, like the name. Empty ones drop out.
-    const name = [l.code, l.label].map((s) => (s == null ? "" : oneLine(s))).filter((s) => s !== "").join(" ");
+    const name = [l.code, l.label]
+      .map((s) => (s == null ? "" : oneLine(s)))
+      .filter((s) => s !== "")
+      .join(" ");
     out.push(`${l.symbol} = ${name ? `${name} ` : ""}(${l.count})`.trimEnd());
   }
   if (input.lines.some((line) => line.runs.some((x) => x.symbol === null))) out.push(words.empty.trimEnd());

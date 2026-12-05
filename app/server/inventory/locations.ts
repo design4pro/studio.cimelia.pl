@@ -33,7 +33,10 @@ export function locationService(db: Db, userId: string) {
       return row ?? null;
     },
     async remove(id: string) {
-      const res = await db.delete(location).where(and(own, eq(location.id, id))).returning({ id: location.id });
+      const res = await db
+        .delete(location)
+        .where(and(own, eq(location.id, id)))
+        .returning({ id: location.id });
       return res.length > 0;
     },
   };

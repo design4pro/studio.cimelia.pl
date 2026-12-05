@@ -30,9 +30,7 @@ async function makeKey(kid: string) {
 async function token(key: Awaited<ReturnType<typeof makeKey>>, teamDomain = TEAM) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(JSON.stringify({ alg: "RS256", kid: key.kid, typ: "JWT" }));
-  const body = b64url(
-    JSON.stringify({ aud: [AUD], iss: teamOrigin(teamDomain), iat: now, nbf: now, exp: now + 86400, type: "app" }),
-  );
+  const body = b64url(JSON.stringify({ aud: [AUD], iss: teamOrigin(teamDomain), iat: now, nbf: now, exp: now + 86400, type: "app" }));
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key.privateKey, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64url(new Uint8Array(sig))}`;
 }
@@ -89,9 +87,7 @@ describe("certs cache (10 minutes per isolate, failures never cached)", () => {
 
   it("a failed fetch is not cached: the next request fetches again and passes", async () => {
     const key = await makeKey("k1");
-    const fetchCerts = vi
-      .fn(async (_url: string): Promise<unknown> => ({ keys: [key.jwk] }))
-      .mockRejectedValueOnce(new Error("network"));
+    const fetchCerts = vi.fn(async (_url: string): Promise<unknown> => ({ keys: [key.jwk] })).mockRejectedValueOnce(new Error("network"));
     const jwt = await token(key);
     expect(await verifyAccessJwt(request(jwt), access, fetchCerts)).toBe(false);
     expect(await verifyAccessJwt(request(jwt), access, fetchCerts)).toBe(true);
@@ -200,16 +196,12 @@ describe("unknown-kid refetch throttle (at most one forced refetch per 30 s per 
     const other = { teamDomain: "other.cloudflareaccess.com", aud: AUD };
     const otherKnown = await makeKey("other-known");
     // Same fetcher: it serves otherKnown for the other team's URL.
-    fetchCerts.mockImplementation(async (url: string) =>
-      url.includes("other.") ? { keys: [otherKnown.jwk] } : { keys: [] },
-    );
+    fetchCerts.mockImplementation(async (url: string) => (url.includes("other.") ? { keys: [otherKnown.jwk] } : { keys: [] }));
     now.mockReturnValue(t0 + 500);
     expect(await verifyAccessJwt(request(await token(otherKnown, other.teamDomain)), other, fetchCerts)).toBe(true);
     expect(fetchCerts).toHaveBeenCalledTimes(3);
     now.mockReturnValue(t0 + 1000);
-    expect(
-      await verifyAccessJwt(request(await token(await makeKey("unknown-5"), other.teamDomain)), other, fetchCerts),
-    ).toBe(false);
+    expect(await verifyAccessJwt(request(await token(await makeKey("unknown-5"), other.teamDomain)), other, fetchCerts)).toBe(false);
     expect(fetchCerts).toHaveBeenCalledTimes(4);
     expect(fetchCerts).toHaveBeenLastCalledWith("https://other.cloudflareaccess.com/cdn-cgi/access/certs");
   });
@@ -228,9 +220,7 @@ describe("default fetcher (fetchAccessCerts)", () => {
 
   it("refuses a body over 64 KiB, declared or streamed without a length", async () => {
     const big = "x".repeat(64 * 1024 + 1);
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(big, { headers: { "Content-Length": String(big.length) } }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(big, { headers: { "Content-Length": String(big.length) } }));
     await expect(fetchAccessCerts("https://c.cloudflareaccess.com/cdn-cgi/access/certs")).rejects.toThrow(/too large/);
 
     const stream = new ReadableStream<Uint8Array>({

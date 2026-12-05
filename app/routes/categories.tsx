@@ -107,7 +107,11 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
                   <CategoryForm categories={categories} category={cat} onDone={() => setEditing(null)} />
                 </div>
               ) : (
-                <div key={cat.id} className="flex items-center gap-2 border-b py-2 last:border-b-0" style={{ paddingLeft: `${depth * 1.5}rem` }}>
+                <div
+                  key={cat.id}
+                  className="flex items-center gap-2 border-b py-2 last:border-b-0"
+                  style={{ paddingLeft: `${depth * 1.5}rem` }}
+                >
                   <Link to={`/?categoryId=${cat.id}`} className="font-medium hover:underline">
                     {cat.name}
                   </Link>
@@ -116,7 +120,11 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
                     <Button variant="ghost" size="icon-sm" aria-label={t("categories.rename")} onClick={() => setEditing(cat.id)}>
                       <PencilIcon />
                     </Button>
-                    <ConfirmDelete id={cat.id} label={t("categories.delete")} description={t("categories.deleteConfirm", { name: cat.name })} />
+                    <ConfirmDelete
+                      id={cat.id}
+                      label={t("categories.delete")}
+                      description={t("categories.deleteConfirm", { name: cat.name })}
+                    />
                   </div>
                 </div>
               ),

@@ -153,7 +153,7 @@ describe("unknown URLs answer 404, not 500", () => {
       expect(res.text).toContain("<html");
     });
 
-    it("near miss: a matched route keeps the per-request locale: /login with Accept-Language pl -> lang=\"pl\"", async () => {
+    it('near miss: a matched route keeps the per-request locale: /login with Accept-Language pl -> lang="pl"', async () => {
       const res = await get("/login", undefined, { "accept-language": "pl" });
       expect(res.status, res.text.slice(0, 300)).toBe(200);
       expect(res.text).toMatch(/<html[^>]*\slang="pl"/);

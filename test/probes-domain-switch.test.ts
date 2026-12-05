@@ -61,9 +61,7 @@ function newCreds() {
 
 async function signUp(auth: AnyAuth, host: string) {
   const creds = newCreds();
-  const res = await auth.handler(
-    postJson(`${host}/api/auth/sign-up/email`, { name: "Probe", ...creds }, { origin: host }),
-  );
+  const res = await auth.handler(postJson(`${host}/api/auth/sign-up/email`, { name: "Probe", ...creds }, { origin: host }));
   return { creds, res };
 }
 
@@ -75,13 +73,9 @@ describe("U1 + U3 (T7): baseURL inventory, studio trusted; auth on studio URLs w
     const { creds, res: up } = await signUp(auth, STUDIO);
     const inn = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
     const cookie = cookieHeader(inn);
-    const session = await auth.handler(
-      new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie } }),
-    );
+    const session = await auth.handler(new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie } }));
     const sessionBody = (await session.json()) as { user?: { email?: string } } | null;
-    const out = await auth.handler(
-      postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie }),
-    );
+    const out = await auth.handler(postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie }));
     log("U1 statuses", { signUp: up.status, signIn: inn.status, getSession: session.status, signOut: out.status });
 
     expect(up.status).toBe(200);
@@ -90,7 +84,10 @@ describe("U1 + U3 (T7): baseURL inventory, studio trusted; auth on studio URLs w
     expect(sessionBody?.user?.email).toBe(creds.email);
     expect(out.status).toBe(200);
     // Sign-out deletes the session row: the old session_token alone no longer yields a session.
-    const tokenOnly = cookie.split("; ").filter((c) => c.includes("session_token=")).join("; ");
+    const tokenOnly = cookie
+      .split("; ")
+      .filter((c) => c.includes("session_token="))
+      .join("; ");
     const after = await auth.handler(new Request(`${STUDIO}/api/auth/get-session`, { headers: { cookie: tokenOnly } }));
     expect(await after.json()).toBeNull();
     // Recorded, not a domain-switch effect: a client that keeps the old signed session_data cookie
@@ -105,12 +102,17 @@ describe("U1 + U3 (T7): baseURL inventory, studio trusted; auth on studio URLs w
   it("U3: every Set-Cookie on studio sign-up, sign-in and sign-out has the __Secure- prefix, Secure, and no Domain", async () => {
     const { creds, res: up } = await signUp(auth, STUDIO);
     const inn = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { origin: STUDIO }));
-    const out = await auth.handler(
-      postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie: cookieHeader(inn) }),
-    );
-    for (const [step, res] of [["sign-up", up], ["sign-in", inn], ["sign-out", out]] as const) {
+    const out = await auth.handler(postJson(`${STUDIO}/api/auth/sign-out`, {}, { origin: STUDIO, cookie: cookieHeader(inn) }));
+    for (const [step, res] of [
+      ["sign-up", up],
+      ["sign-in", inn],
+      ["sign-out", out],
+    ] as const) {
       const cookies = res.headers.getSetCookie();
-      log(`U3 ${step} cookie names/attrs`, cookies.map((c) => c.replace(/=[^;]*/, "=<v>")));
+      log(
+        `U3 ${step} cookie names/attrs`,
+        cookies.map((c) => c.replace(/=[^;]*/, "=<v>")),
+      );
       expect(cookies.length).toBeGreaterThan(0);
       for (const c of cookies) {
         expect(c.startsWith("__Secure-")).toBe(true);
@@ -183,9 +185,7 @@ describe("U2 (T8): an untrusted Origin is refused before the password is checked
 
   it("U2 (boundary, recorded): Referer alone is checked when Origin is missing", async () => {
     const { creds } = await signUp(auth, STUDIO);
-    const bad = await auth.handler(
-      postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { referer: "https://www.example.test/page" }),
-    );
+    const bad = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { referer: "https://www.example.test/page" }));
     const good = await auth.handler(postJson(`${STUDIO}/api/auth/sign-in/email`, creds, { referer: `${STUDIO}/login` }));
     log("U2 referer: untrusted", bad.status, "| trusted", good.status);
     expect(bad.status).toBe(403);
@@ -285,7 +285,10 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect(refreshToken, "offline_access should give a refresh token").toBeTruthy();
 
     const attempts: Record<string, { status: number; error?: string; studioMcp?: number }> = {};
-    for (const [label, resource] of [["resource=studio", `${STUDIO}${MCP_PATH}`], ["no resource", undefined]] as const) {
+    for (const [label, resource] of [
+      ["resource=studio", `${STUDIO}${MCP_PATH}`],
+      ["no resource", undefined],
+    ] as const) {
       const fields: Record<string, string> = { grant_type: "refresh_token", refresh_token: refreshToken!, client_id: clientId };
       if (resource) fields.resource = resource;
       const res = await after.handler(postForm(`${STUDIO}/api/auth/oauth2/token`, fields));
@@ -320,16 +323,17 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     return { status: res.status, body };
   };
   const userinfoOnStudio = async (token: string) => {
-    const res = await after.handler(
-      new Request(`${STUDIO}/api/auth/oauth2/userinfo`, { headers: { authorization: `Bearer ${token}` } }),
-    );
+    const res = await after.handler(new Request(`${STUDIO}/api/auth/oauth2/userinfo`, { headers: { authorization: `Bearer ${token}` } }));
     const text = await res.text();
     let keys: string[] = [];
-    try { keys = Object.keys(JSON.parse(text) as object).sort(); } catch { /* not JSON */ }
+    try {
+      keys = Object.keys(JSON.parse(text) as object).sort();
+    } catch {
+      /* not JSON */
+    }
     return { status: res.status, keys };
   };
-  const userIdOf = async (email: string) =>
-    (await createDb(env.DB).select().from(schema.user).where(eq(schema.user.email, email)))[0]!.id;
+  const userIdOf = async (email: string) => (await createDb(env.DB).select().from(schema.user).where(eq(schema.user.email, email)))[0]!.id;
   /** Settings → Disconnect through the real Settings action (app/routes/settings.tsx), signed in as the
    *  token's user; the consent id comes from that user's own consent row. */
   async function revokeLikeSettings(creds: { email: string; password: string }, clientId: string) {
@@ -437,9 +441,11 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
 
     // Studio /mcp refuses it (audience), before the consent check runs.
     const mcpAuth = { resource: `${STUDIO}${MCP_PATH}` };
-    const mcp = await requireMcpAuth(studio.auth as AnyAuth, afterTokenCheck(mcpAuth, STUDIO), mcpAuth)(
-      callMcp(STUDIO, noResource.body.access_token!),
-    );
+    const mcp = await requireMcpAuth(
+      studio.auth as AnyAuth,
+      afterTokenCheck(mcpAuth, STUDIO),
+      mcpAuth,
+    )(callMcp(STUDIO, noResource.body.access_token!));
     log("U20 studio /mcp", mcp.status, mcp.headers.get("www-authenticate"));
     expect(mcp.status).toBe(401);
 
@@ -477,7 +483,13 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     await db
       .update(schema.oauthRefreshToken)
       .set({ revoked: new Date() })
-      .where(and(eq(schema.oauthRefreshToken.userId, ownerId), eq(schema.oauthRefreshToken.clientId, clientId), isNull(schema.oauthRefreshToken.revoked)));
+      .where(
+        and(
+          eq(schema.oauthRefreshToken.userId, ownerId),
+          eq(schema.oauthRefreshToken.clientId, clientId),
+          isNull(schema.oauthRefreshToken.revoked),
+        ),
+      );
     const after = await refreshOnStudio(clientId, first.body.refresh_token!);
     log("T10b candidate fix refresh", after.status, after.body.error);
     expect(after.status).toBe(400);
@@ -487,7 +499,6 @@ describe("U5 + U6 (T10): a token issued under inventory, presented after the swi
     expect((await refreshOnStudio(other.clientId, other.refreshToken!)).status).toBe(200);
   });
 });
-
 
 // ---------------------------------------------------------------------------------------------
 describe("U14 (T2/T3 inputs): workerd's URL parser on the paths a redirect would copy", () => {

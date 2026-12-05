@@ -19,7 +19,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { verifyAccessJwt } from "~/server/access-jwt";
 import { getAppEnv, withAppEnv } from "~/server/app-env";
-import { ACCESS, STAGING, certsFetcher, makeKey, mint, withJwt } from "./access-fixtures";
+import { type ACCESS, STAGING, certsFetcher, makeKey, mint, withJwt } from "./access-fixtures";
 
 vi.mock("virtual:react-router/server-build", async () => {
   const root = await import("~/root");
@@ -34,11 +34,21 @@ vi.mock("virtual:react-router/server-build", async () => {
     root: { id: "root", path: "", module: { middleware: root.middleware, loader: root.loader } },
     "routes/login": { id: "routes/login", parentId: "root", path: "login", module: { loader: login.loader, action: login.action } },
     "routes/signup": { id: "routes/signup", parentId: "root", path: "signup", module: { loader: signup.loader, action: signup.action } },
-    "routes/oauth-consent": { id: "routes/oauth-consent", parentId: "root", path: "oauth/consent", module: { loader: consent.loader, action: consent.action } },
+    "routes/oauth-consent": {
+      id: "routes/oauth-consent",
+      parentId: "root",
+      path: "oauth/consent",
+      module: { loader: consent.loader, action: consent.action },
+    },
     "routes/images": { id: "routes/images", parentId: "root", path: "images/*", module: { loader: images.loader } },
     "routes/app-layout": { id: "routes/app-layout", parentId: "root", module: { middleware: layout.middleware } },
     "routes/inventory": { id: "routes/inventory", parentId: "routes/app-layout", index: true, module: { loader: home.loader } },
-    "routes/locations": { id: "routes/locations", parentId: "routes/app-layout", path: "locations", module: { loader: locations.loader, action: locations.action } },
+    "routes/locations": {
+      id: "routes/locations",
+      parentId: "routes/app-layout",
+      path: "locations",
+      module: { loader: locations.loader, action: locations.action },
+    },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
@@ -157,8 +167,14 @@ describe("T3 staging entry (real handlers behind withAppEnv; A5, A23)", async ()
     ["GET /locations.data", () => new Request(`${CANONICAL}/locations.data`)],
     ["GET /_.data", () => new Request(`${CANONICAL}/_.data`)],
     ["GET /api/auth/get-session", () => new Request(`${CANONICAL}/api/auth/get-session`)],
-    ["POST /api/auth/sign-in/email", () => json(`${CANONICAL}/api/auth/sign-in/email`, { email: "a@example.test", password: "x" }, { origin: CANONICAL })],
-    ["POST /api/auth/sign-up/email", () => json(`${CANONICAL}/api/auth/sign-up/email`, { email: "a@example.test", password: "x", name: "a" }, { origin: CANONICAL })],
+    [
+      "POST /api/auth/sign-in/email",
+      () => json(`${CANONICAL}/api/auth/sign-in/email`, { email: "a@example.test", password: "x" }, { origin: CANONICAL }),
+    ],
+    [
+      "POST /api/auth/sign-up/email",
+      () => json(`${CANONICAL}/api/auth/sign-up/email`, { email: "a@example.test", password: "x", name: "a" }, { origin: CANONICAL }),
+    ],
     ["GET /api/auth/oauth2/authorize", () => new Request(`${CANONICAL}/api/auth/oauth2/authorize?client_id=x&response_type=code`)],
     ["GET /oauth/consent", () => new Request(`${CANONICAL}/oauth/consent?client_id=x`)],
     ["GET /images/<key>", () => new Request(`${CANONICAL}/images/someone/photo.webp`)],
@@ -186,20 +202,36 @@ describe("T3 staging entry (real handlers behind withAppEnv; A5, A23)", async ()
   it.each<[string, () => Request, (res: Response) => Promise<void> | void]>([
     // The mocked build mounts the login module without its component, so React Router answers with the loader's
     // data: proof that the request reached the route.
-    ["GET /login → 200 from the login loader", () => withJwt(`${CANONICAL}/login`, jwt), async (res) => {
-      expect(res.status).toBe(200);
-      expect(await res.json()).toHaveProperty("next");
-    }],
-    ["GET / (signed out) → the app's own 302 to /login", () => withJwt(`${CANONICAL}/`, jwt), (res) => {
-      expect(res.status).toBe(302);
-      expect(res.headers.get("location")).toMatch(/\/login/);
-    }],
-    ["GET /login.data → the data response", () => withJwt(`${CANONICAL}/login.data`, jwt), (res) => {
-      expect(res.status).toBe(200);
-    }],
-    ["GET /mcpx → the router's 404, not the 403", () => withJwt(`${CANONICAL}/mcpx`, jwt), (res) => {
-      expect(res.status).toBe(404);
-    }],
+    [
+      "GET /login → 200 from the login loader",
+      () => withJwt(`${CANONICAL}/login`, jwt),
+      async (res) => {
+        expect(res.status).toBe(200);
+        expect(await res.json()).toHaveProperty("next");
+      },
+    ],
+    [
+      "GET / (signed out) → the app's own 302 to /login",
+      () => withJwt(`${CANONICAL}/`, jwt),
+      (res) => {
+        expect(res.status).toBe(302);
+        expect(res.headers.get("location")).toMatch(/\/login/);
+      },
+    ],
+    [
+      "GET /login.data → the data response",
+      () => withJwt(`${CANONICAL}/login.data`, jwt),
+      (res) => {
+        expect(res.status).toBe(200);
+      },
+    ],
+    [
+      "GET /mcpx → the router's 404, not the 403",
+      () => withJwt(`${CANONICAL}/mcpx`, jwt),
+      (res) => {
+        expect(res.status).toBe(404);
+      },
+    ],
   ])("with a valid JWT: %s, with X-Robots-Tag", async (_label, make, check) => {
     const res = await staging(make());
     await check(res);
@@ -207,15 +239,47 @@ describe("T3 staging entry (real handlers behind withAppEnv; A5, A23)", async ()
   });
 
   it.each<[string, () => Request, number[]]>([
-    ["POST /mcp → 401 with WWW-Authenticate (Bearer, no cookie)", () => json(`${CANONICAL}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/list" }), [401]],
-    ["GET /.well-known/oauth-protected-resource/mcp → 200", () => new Request(`${CANONICAL}/.well-known/oauth-protected-resource/mcp`), [200]],
-    ["GET /.well-known/oauth-authorization-server/api/auth → 200", () => new Request(`${CANONICAL}/.well-known/oauth-authorization-server/api/auth`), [200]],
+    [
+      "POST /mcp → 401 with WWW-Authenticate (Bearer, no cookie)",
+      () => json(`${CANONICAL}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      [401],
+    ],
+    [
+      "GET /.well-known/oauth-protected-resource/mcp → 200",
+      () => new Request(`${CANONICAL}/.well-known/oauth-protected-resource/mcp`),
+      [200],
+    ],
+    [
+      "GET /.well-known/oauth-authorization-server/api/auth → 200",
+      () => new Request(`${CANONICAL}/.well-known/oauth-authorization-server/api/auth`),
+      [200],
+    ],
     ["GET /api/auth/jwks → 200", () => new Request(`${CANONICAL}/api/auth/jwks`), [200]],
-    ["POST /api/auth/oauth2/token (bad grant) → Better Auth's own error", () => form(`${CANONICAL}/api/auth/oauth2/token`, "grant_type=authorization_code&code=nope&client_id=nope"), [400, 401]],
-    ["POST /api/auth/oauth2/register (empty body) → Better Auth's own answer", () => json(`${CANONICAL}/api/auth/oauth2/register`, {}), [400, 401]],
-    ["POST /api/auth/oauth2/revoke (unknown client) → Better Auth's own answer", () => form(`${CANONICAL}/api/auth/oauth2/revoke`, "token=nope&client_id=nope"), [200, 400, 401]],
+    [
+      "POST /api/auth/oauth2/token (bad grant) → Better Auth's own error",
+      () => form(`${CANONICAL}/api/auth/oauth2/token`, "grant_type=authorization_code&code=nope&client_id=nope"),
+      [400, 401],
+    ],
+    [
+      "POST /api/auth/oauth2/register (empty body) → Better Auth's own answer",
+      () => json(`${CANONICAL}/api/auth/oauth2/register`, {}),
+      [400, 401],
+    ],
+    [
+      "POST /api/auth/oauth2/revoke (unknown client) → Better Auth's own answer",
+      () => form(`${CANONICAL}/api/auth/oauth2/revoke`, "token=nope&client_id=nope"),
+      [200, 400, 401],
+    ],
     ["GET /robots.txt → disallow-all", () => new Request(`${CANONICAL}/robots.txt`), [200]],
-    ["OPTIONS /mcp (CORS preflight) → 204", () => new Request(`${CANONICAL}/mcp`, { method: "OPTIONS", headers: { origin: "https://inspector.example.test", "access-control-request-method": "POST" } }), [204]],
+    [
+      "OPTIONS /mcp (CORS preflight) → 204",
+      () =>
+        new Request(`${CANONICAL}/mcp`, {
+          method: "OPTIONS",
+          headers: { origin: "https://inspector.example.test", "access-control-request-method": "POST" },
+        }),
+      [204],
+    ],
     ["GET a legacy host /mcp → 308 (bypass path, then the redirect)", () => new Request(`${LEGACY}/mcp`), [308]],
   ])("without a JWT, the bypass passes: %s, with X-Robots-Tag", async (_label, make, statuses) => {
     const res = await staging(make());

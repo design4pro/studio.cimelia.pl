@@ -53,7 +53,8 @@ describe("neighbourTable equals forEachNeighbour, in order (peyote and brick, 2 
           const got = slots.filter((j) => j >= 0);
           expect(got, `${stitch} ${cols}×${rows} cell ${i}`).toEqual(want);
           // Unused slots are -1 (and only -1): a 0 in an empty slot would join every bead to cell 0.
-          for (const j of slots) expect(j === -1 || (j >= 0 && j < cols * rows), `${stitch} ${cols}×${rows} cell ${i} slot ${j}`).toBe(true);
+          for (const j of slots)
+            expect(j === -1 || (j >= 0 && j < cols * rows), `${stitch} ${cols}×${rows} cell ${i} slot ${j}`).toBe(true);
           expect(slots.filter((j) => j < 0).length, `${stitch} ${cols}×${rows} cell ${i} empty slots`).toBe(NEIGHBOUR_STRIDE - want.length);
         }
       }

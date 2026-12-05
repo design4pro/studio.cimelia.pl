@@ -19,14 +19,16 @@ const db = createDb(env.DB);
 const URL_ = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
 
 /** 1x1 transparent PNG. */
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
 );
 
 async function makeUser(prefix: string) {
   const id = `${prefix}-${crypto.randomUUID()}`;
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return { id, inv: inventory(db, id) };
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
@@ -34,7 +36,8 @@ type U = Awaited<ReturnType<typeof makeUser>>;
 const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
 const cobalt = (extra: Record<string, unknown> = {}) =>
   bead({ brand: "TOHO", series: "Round", manufacturerCode: "TR-08-8", sizeLabel: "8/0", ...extra });
-const item = (extra: Record<string, unknown> = {}) => itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
+const item = (extra: Record<string, unknown> = {}) =>
+  itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
 const page = { limit: 60, offset: 0 } as const;
 
 /**
@@ -165,13 +168,41 @@ describe("findByCode", () => {
 describe("search", () => {
   async function seed(u: U) {
     const a = await u.inv.beads.create(
-      bead({ name: "Alpha cobalt", brand: "TOHO", series: "Round", manufacturerCode: "TR-08-8", sizeLabel: "8/0", finish: "transparent", colorFamily: "blue", colorName: "Transparent Cobalt", shape: "round" }),
+      bead({
+        name: "Alpha cobalt",
+        brand: "TOHO",
+        series: "Round",
+        manufacturerCode: "TR-08-8",
+        sizeLabel: "8/0",
+        finish: "transparent",
+        colorFamily: "blue",
+        colorName: "Transparent Cobalt",
+        shape: "round",
+      }),
     );
     const b = await u.inv.beads.create(
-      bead({ name: "Beta black", brand: "Miyuki", manufacturerCode: "DB-0010", sizeLabel: "11/0", finish: "opaque", colorFamily: "black", colorName: "Black", shape: "cylinder" }),
+      bead({
+        name: "Beta black",
+        brand: "Miyuki",
+        manufacturerCode: "DB-0010",
+        sizeLabel: "11/0",
+        finish: "opaque",
+        colorFamily: "black",
+        colorName: "Black",
+        shape: "cylinder",
+      }),
     );
     const c = await u.inv.beads.create(
-      bead({ name: "Gamma gold", brand: "Miyuki", manufacturerCode: "DB-0031", sizeLabel: "11/0", finish: "metallic", colorFamily: "gold", colorName: "24kt Gold", shape: "cylinder" }),
+      bead({
+        name: "Gamma gold",
+        brand: "Miyuki",
+        manufacturerCode: "DB-0031",
+        sizeLabel: "11/0",
+        finish: "metallic",
+        colorFamily: "gold",
+        colorName: "24kt Gold",
+        shape: "cylinder",
+      }),
     );
     return { a, b, c };
   }
@@ -333,7 +364,9 @@ describe("update", () => {
     const other = await alice.inv.beads.create(cobalt({ name: "Other", manufacturerCode: "TR-08-9" }));
     await expectCode(alice.inv.beads.update(other.id, { manufacturerCode: "tr-08-8" }), "duplicate");
     // Saving a bead with its own code is not a clash.
-    await expect(alice.inv.beads.update(other.id, { manufacturerCode: "TR-08-9", name: "Renamed" })).resolves.toMatchObject({ name: "Renamed" });
+    await expect(alice.inv.beads.update(other.id, { manufacturerCode: "TR-08-9", name: "Renamed" })).resolves.toMatchObject({
+      name: "Renamed",
+    });
   });
 });
 
@@ -555,7 +588,10 @@ describe("auto-link by brand + code (acceptance 12)", () => {
 describe("addToStock (acceptance 13)", () => {
   it("case 3: creates one linked item with the package quantity, one purchase, and its own photo copy", async () => {
     const key = await storeImage(alice.id, PNG.slice());
-    const b = await withPhoto(await alice.inv.beads.create(cobalt({ packageSize: "10", diameterMm: "3.1", holeMm: "1", price: "4,30", currency: "PLN" })), key);
+    const b = await withPhoto(
+      await alice.inv.beads.create(cobalt({ packageSize: "10", diameterMm: "3.1", holeMm: "1", price: "4,30", currency: "PLN" })),
+      key,
+    );
     const { created, item: it1 } = await alice.inv.beads.addToStock(b.id);
     expect(created).toBe(true);
     expect(it1).toMatchObject({
@@ -747,7 +783,6 @@ describe("cross-user isolation (acceptance 9)", () => {
   });
 });
 
-
 // ---------------------------------------------------------------------------------------------
 // Phase 1 fix round (decided changes 1–4). Each test names the change it pins.
 // ---------------------------------------------------------------------------------------------
@@ -776,7 +811,7 @@ describe("fix 1: items.update ignores beadId", () => {
     await alice.inv.beads.linkItem(b.id, linked.id);
     const other = await alice.inv.items.create(item({ name: "Other" }));
     await alice.inv.items.update(other.id, { name: "Other 2", beadId: b.id } as ItemUpdateArg);
-    expect((await alice.inv.items.get(other.id))).toMatchObject({ name: "Other 2", beadId: null });
+    expect(await alice.inv.items.get(other.id)).toMatchObject({ name: "Other 2", beadId: null });
     expect((await alice.inv.items.get(linked.id))?.beadId).toBe(b.id);
   });
 
@@ -874,12 +909,10 @@ describe("fix 3: imageKey is not writable through bead input", () => {
 
   it("Bob cannot point his bead at Alice's photo through input", async () => {
     const aliceKey = await storeImage(alice.id, PNG.slice());
-    const b = await bob.inv.beads
-      .create({ ...bead(), imageKey: aliceKey } as BeadCreateArg)
-      .catch((e: unknown) => {
-        expect(e).toBeInstanceOf(InventoryError);
-        return null;
-      });
+    const b = await bob.inv.beads.create({ ...bead(), imageKey: aliceKey } as BeadCreateArg).catch((e: unknown) => {
+      expect(e).toBeInstanceOf(InventoryError);
+      return null;
+    });
     if (b) expect((await bob.inv.beads.get(b.id))?.imageKey).toBeNull();
     expect(await env.IMAGES.head(aliceKey)).not.toBeNull();
   });
@@ -902,7 +935,6 @@ describe("fix 4: sourceUrl accepts only http and https", () => {
   it.each(schemas)("%s accepts http and https links, and an empty value", (_name, parse) => {
     for (const u of ["http://royal-stone.pl/x.html", URL_, ""]) expect(parse(u).success, u).toBe(true);
   });
-
 });
 
 describe("verifier loop 1: concurrent creates of the same bead", () => {
@@ -916,7 +948,9 @@ describe("verifier loop 1: concurrent creates of the same bead", () => {
 
   it("two creates with the same brand + code at once: one bead, the other rejects with duplicate (no raw D1 error)", async () => {
     // Both calls pass the findByCode pre-check before either inserts; only bead_user_brand_code_uq can refuse.
-    await expectOneWinner(await Promise.allSettled([alice.inv.beads.create(cobalt({ name: "First" })), alice.inv.beads.create(cobalt({ name: "Second" }))]));
+    await expectOneWinner(
+      await Promise.allSettled([alice.inv.beads.create(cobalt({ name: "First" })), alice.inv.beads.create(cobalt({ name: "Second" }))]),
+    );
   });
 
   // DEFERRED (coordinator decision, Phase 1 verifier loop 1). Follow-up: "case-insensitive unique index for
@@ -962,8 +996,18 @@ describe("Phase 2: delete blocked while a design uses the bead", () => {
     const symbols = ["A", "B", "C", "D"];
     const d = await u.inv.designs.create(loom({ name, cols: Math.max(2, beadIds.length) }));
     const cells = Math.max(2, beadIds.length);
-    const grid = beadIds.map((_, i) => String(i)).join("").padEnd(cells, ".");
-    await u.inv.designs.save(d.id, { revision: d.revision, cols: cells, rows: 1, grid, mask: null, palette: beadIds.map((id, i) => beadRef(id, symbols[i])) } as never);
+    const grid = beadIds
+      .map((_, i) => String(i))
+      .join("")
+      .padEnd(cells, ".");
+    await u.inv.designs.save(d.id, {
+      revision: d.revision,
+      cols: cells,
+      rows: 1,
+      grid,
+      mask: null,
+      palette: beadIds.map((id, i) => beadRef(id, symbols[i])),
+    } as never);
     return d;
   }
   /** Writes a palette straight into D1, skipping the save checks (for another user's JSON). */
@@ -1046,7 +1090,9 @@ describe("Phase 2: delete blocked while a design uses the bead", () => {
     const bobsDesign = await bob.inv.designs.create(loom());
     await writePalette(bobsDesign.id, [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#112233", code: null, label: "x" }]);
     // The JSON really is there, under Bob (read straight from D1, not through a service).
-    const row = await env.DB.prepare("SELECT user_id, palette FROM design WHERE id = ?").bind(bobsDesign.id).first<{ user_id: string; palette: string }>();
+    const row = await env.DB.prepare("SELECT user_id, palette FROM design WHERE id = ?")
+      .bind(bobsDesign.id)
+      .first<{ user_id: string; palette: string }>();
     expect(row).toMatchObject({ user_id: bob.id });
     expect(row!.palette).toContain(b.id);
     expect((await alice.inv.beads.usage(b.id)).count).toBe(0);

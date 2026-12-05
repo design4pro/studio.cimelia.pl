@@ -125,8 +125,14 @@ const api = {
       handlerP50: pct(state.moves, 50),
       handlerP95: pct(state.moves, 95),
       handlerMax: pct(state.moves, 100),
-      renderP50: pct(state.frames.map((f) => f.renderMs), 50),
-      renderP95: pct(state.frames.map((f) => f.renderMs), 95),
+      renderP50: pct(
+        state.frames.map((f) => f.renderMs),
+        50,
+      ),
+      renderP95: pct(
+        state.frames.map((f) => f.renderMs),
+        95,
+      ),
       frameWorkP50: pct(work, 50),
       frameWorkP95: pct(work, 95),
       frameWorkMax: pct(work, 100),

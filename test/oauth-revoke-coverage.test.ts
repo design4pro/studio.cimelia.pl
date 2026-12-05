@@ -106,7 +106,10 @@ describe("AC2 DPoP: Access-Control-Expose-Headers and Content-Type match the lib
     // Both straight from the handler (no withCors), so the Expose header is the challenge's own.
     const lib = await handleMcp(callMcp(CANONICAL, "not-a-token", "DPoP", { ...MCP_ACCEPT, dpop: proof }));
     const ours = unauthorized(callMcp(CANONICAL, "not-a-token", "DPoP", { dpop: proof }), { resource: RESOURCE }, "access revoked");
-    log("AC2 DPoP expose", { lib: lib.headers.get("access-control-expose-headers"), ours: ours.headers.get("access-control-expose-headers") });
+    log("AC2 DPoP expose", {
+      lib: lib.headers.get("access-control-expose-headers"),
+      ours: ours.headers.get("access-control-expose-headers"),
+    });
     expect(lib.status).toBe(401);
     expect(ours.status).toBe(lib.status);
     expect(ours.headers.get("content-type")).toBe("application/json");

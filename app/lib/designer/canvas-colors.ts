@@ -13,7 +13,10 @@ export const CANVAS_TOKEN_FALLBACKS: CanvasTokens = {
 
 const NUM = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?`;
 const HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const RGB_RE = new RegExp(String.raw`^rgba?\(\s*${NUM}%?(?:\s*,\s*|\s+)${NUM}%?(?:\s*,\s*|\s+)${NUM}%?(?:\s*(?:,|\/)\s*${NUM}%?)?\s*\)$`, "i");
+const RGB_RE = new RegExp(
+  String.raw`^rgba?\(\s*${NUM}%?(?:\s*,\s*|\s+)${NUM}%?(?:\s*,\s*|\s+)${NUM}%?(?:\s*(?:,|\/)\s*${NUM}%?)?\s*\)$`,
+  "i",
+);
 const OKLCH_RE = new RegExp(
   String.raw`^oklch\(\s*(${NUM}%?|none)\s+(${NUM}%?|none)\s+(${NUM}(?:deg)?|none)\s*(?:\/\s*(${NUM}%?|none)\s*)?\)$`,
   "i",

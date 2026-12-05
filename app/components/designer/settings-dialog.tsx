@@ -49,12 +49,36 @@ export function SettingsDialog({
             </Field>
             <Field>
               <FieldLabel htmlFor="settings-collection">{t("designs.settings.collection")}</FieldLabel>
-              <Input id="settings-collection" name="collection" defaultValue={design.collection ?? ""} maxLength={80} className="pointer-coarse:h-11" />
+              <Input
+                id="settings-collection"
+                name="collection"
+                defaultValue={design.collection ?? ""}
+                maxLength={80}
+                className="pointer-coarse:h-11"
+              />
             </Field>
             <div className="grid gap-5 sm:grid-cols-3">
-              <Unit id="settings-wrist" name="wristCm" label={t("designs.settings.wrist")} unit="cm" value={formatDecimalInput(design.wristCm, lang)} />
-              <Unit id="settings-ease" name="easeCm" label={t("designs.settings.ease")} unit="cm" value={formatDecimalInput(design.easeCm, lang)} />
-              <Unit id="settings-clasp" name="claspMm" label={t("designs.settings.clasp")} unit="mm" value={formatDecimalInput(design.claspMm, lang)} />
+              <Unit
+                id="settings-wrist"
+                name="wristCm"
+                label={t("designs.settings.wrist")}
+                unit="cm"
+                value={formatDecimalInput(design.wristCm, lang)}
+              />
+              <Unit
+                id="settings-ease"
+                name="easeCm"
+                label={t("designs.settings.ease")}
+                unit="cm"
+                value={formatDecimalInput(design.easeCm, lang)}
+              />
+              <Unit
+                id="settings-clasp"
+                name="claspMm"
+                label={t("designs.settings.clasp")}
+                unit="mm"
+                value={formatDecimalInput(design.claspMm, lang)}
+              />
             </div>
             {design.stitch === "stringing" && (
               <Field>

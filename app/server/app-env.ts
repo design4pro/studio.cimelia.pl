@@ -23,9 +23,7 @@ export function parseAppEnv(vars: { APP_ENV?: string; ACCESS_TEAM_DOMAIN?: strin
 
   const teamDomain = vars.ACCESS_TEAM_DOMAIN;
   if (teamDomain === undefined || !(TEAM_DOMAIN.test(teamDomain) || LOOPBACK_STUB.test(teamDomain))) {
-    throw new AppEnvError(
-      `ACCESS_TEAM_DOMAIN: must be <team>.cloudflareaccess.com (${JSON.stringify(teamDomain)})`,
-    );
+    throw new AppEnvError(`ACCESS_TEAM_DOMAIN: must be <team>.cloudflareaccess.com (${JSON.stringify(teamDomain)})`);
   }
   const aud = vars.ACCESS_AUD;
   if (aud === undefined || !/^\S+$/.test(aud)) {

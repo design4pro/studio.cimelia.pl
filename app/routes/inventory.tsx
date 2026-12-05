@@ -71,9 +71,11 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
       />
       <div className="flex flex-wrap items-center gap-2">
         <Form method="get" className="min-w-56 flex-1" onChange={(e) => submit(e.currentTarget, { replace: true })}>
-          {[...params].filter(([k]) => k !== "q" && k !== "limit").map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
+          {[...params]
+            .filter(([k]) => k !== "q" && k !== "limit")
+            .map(([k, v]) => (
+              <input key={k} type="hidden" name={k} value={v} />
+            ))}
           <InputGroup>
             <InputGroupAddon>
               <SearchIcon />

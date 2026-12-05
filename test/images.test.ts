@@ -16,19 +16,20 @@ import { sessionContext } from "~/server/session";
 const db = createDb(env.DB);
 
 async function makeUser(id: string) {
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return inventory(db, id);
 }
 
 /** 1x1 transparent PNG. */
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
 );
 /** Smallest JPEG shape: SOI + JFIF APP0 + EOI. Enough for a magic-byte check. */
 const JPEG = new Uint8Array([
-  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
-  0xff, 0xd9,
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
 ]);
 const HTML = new TextEncoder().encode("<!doctype html><html><script>alert(document.cookie)</script></html>");
 
@@ -235,8 +236,8 @@ const WEBP = new Uint8Array([
 ]);
 /** ISO BMFF ftyp box with major brand avif. */
 const AVIF = new Uint8Array([
-  0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00, 0x61, 0x76, 0x69, 0x66,
-  0x6d, 0x69, 0x66, 0x31, 0x6d, 0x69, 0x61, 0x66,
+  0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00, 0x61, 0x76, 0x69, 0x66, 0x6d, 0x69, 0x66,
+  0x31, 0x6d, 0x69, 0x61, 0x66,
 ]);
 const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
@@ -299,7 +300,9 @@ describe("storeRemoteImage, plan §6 cases added in review loop 3", () => {
 
   it("maps HTTP 404 to ImageError and writes nothing to R2", async () => {
     const owner = `404-${crypto.randomUUID()}`;
-    vi.spyOn(globalThis, "fetch").mockImplementation((async () => new Response(PNG, { status: 404, headers: { "content-type": "image/png" } })) as typeof fetch);
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (async () => new Response(PNG, { status: 404, headers: { "content-type": "image/png" } })) as typeof fetch,
+    );
     await expect(storeRemoteImage(owner, IMAGE_URL)).rejects.toBeInstanceOf(ImageError);
     expect(await objectsUnder(owner)).toHaveLength(0);
   });
@@ -444,7 +447,10 @@ function sessionFor(userId: string) {
   return context;
 }
 
-type ActionOut = { data: { errors?: Record<string, unknown>; values?: Record<string, unknown>; error?: string; ok?: boolean }; init: { status?: number } | null };
+type ActionOut = {
+  data: { errors?: Record<string, unknown>; values?: Record<string, unknown>; error?: string; ok?: boolean };
+  init: { status?: number } | null;
+};
 
 /** Calls an action and normalises the result: a thrown Response (redirect) or data() or a plain object. */
 async function runAction(fn: () => Promise<unknown>): Promise<ActionOut> {

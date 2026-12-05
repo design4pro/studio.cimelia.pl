@@ -29,7 +29,10 @@ const db = createDb(env.DB);
 
 async function makeUser(prefix: string) {
   const id = `${prefix}-${crypto.randomUUID()}`;
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return { id, inv: inventory(db, id) };
 }
 
@@ -82,7 +85,11 @@ async function renderBoth(owner: Awaited<ReturnType<typeof makeUser>>, designId:
     palette: [],
   });
   const materials = renderToString(
-    createElement(I18nextProvider, { i18n }, createElement(StatsPanel, { stats, palette: [], stitch: "peyote", cols: doc.cols, rows: doc.rows })),
+    createElement(
+      I18nextProvider,
+      { i18n },
+      createElement(StatsPanel, { stats, palette: [], stitch: "peyote", cols: doc.cols, rows: doc.rows }),
+    ),
   );
   return { card: text(card), materials: text(materials) };
 }

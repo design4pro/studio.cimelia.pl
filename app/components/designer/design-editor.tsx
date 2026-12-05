@@ -230,8 +230,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
   const mirrorOffset =
-    (state.symmetry.h && mirrorHalfBeadOff(stitch, cols, rows, "h")) ||
-    (state.symmetry.v && mirrorHalfBeadOff(stitch, cols, rows, "v"));
+    (state.symmetry.h && mirrorHalfBeadOff(stitch, cols, rows, "h")) || (state.symmetry.v && mirrorHalfBeadOff(stitch, cols, rows, "v"));
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -370,8 +369,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     setSheetOpen(true);
   }, []);
 
-  const canvasLabel =
-    isGrid ? t("designs.editor.canvas", { cols, rows: chartRows }) : t("designs.editor.canvasStrand", { rows });
+  const canvasLabel = isGrid ? t("designs.editor.canvas", { cols, rows: chartRows }) : t("designs.editor.canvasStrand", { rows });
   // From the deferred stats, so the summary never delays a painted bead.
   const counted = (count: number) => countParams(count, i18n.language);
   const gridSummary = t("designs.editor.gridSummary", {
@@ -390,180 +388,207 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // each pointer move).
   const panels = useMemo(
     () => (
-    <Tabs value={panel} onValueChange={(v) => setPanel(v as Panel)} className="flex min-h-0 flex-1 flex-col gap-0">
-      <div className="px-4 pt-3 pb-3">
-        <TabsList className="w-full">
-          <TabsTrigger value="palette" className="tap-target">
-            {t("designs.editor.palette")}
-          </TabsTrigger>
-          <TabsTrigger value="stats" className="tap-target">
-            {t("designs.editor.stats")}
-          </TabsTrigger>
-        </TabsList>
-      </div>
-      <TabsContent value="palette" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <PalettePanel
-          palette={palette}
-          stats={stats.colors}
-          active={state.color}
-          designSize={design.beadSize}
-          onSelect={(index) => dispatch({ type: "setColor", index })}
-          onRemove={(index) => dispatch({ type: "removeColor", index })}
-          onAddBead={() => setPickerOpen(true)}
-          onAddCustom={() => setCustomOpen(true)}
-          onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
-        />
-      </TabsContent>
-      <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={deferred.grid.cols} rows={deferred.grid.rows} />
-      </TabsContent>
-    </Tabs>
-      ),
+      <Tabs value={panel} onValueChange={(v) => setPanel(v as Panel)} className="flex min-h-0 flex-1 flex-col gap-0">
+        <div className="px-4 pt-3 pb-3">
+          <TabsList className="w-full">
+            <TabsTrigger value="palette" className="tap-target">
+              {t("designs.editor.palette")}
+            </TabsTrigger>
+            <TabsTrigger value="stats" className="tap-target">
+              {t("designs.editor.stats")}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="palette" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <PalettePanel
+            palette={palette}
+            stats={stats.colors}
+            active={state.color}
+            designSize={design.beadSize}
+            onSelect={(index) => dispatch({ type: "setColor", index })}
+            onRemove={(index) => dispatch({ type: "removeColor", index })}
+            onAddBead={() => setPickerOpen(true)}
+            onAddCustom={() => setCustomOpen(true)}
+            onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
+          />
+        </TabsContent>
+        <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={deferred.grid.cols} rows={deferred.grid.rows} />
+        </TabsContent>
+      </Tabs>
+    ),
     [panel, palette, state.color, stats, deferred.palette, deferred.grid.cols, deferred.grid.rows, design.beadSize, stitch, dispatch, t],
   );
 
   const topBar = useMemo(
     () => (
       <>
-      {/* Top bar */}
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="tap-target shrink-0" asChild>
-              <Link to="/designs" aria-label={t("designs.editor.back")}>
-                <ArrowLeftIcon />
-              </Link>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("designs.editor.back")}</TooltipContent>
-        </Tooltip>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="tap-target flex min-w-0 flex-col items-start justify-center rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
-            <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
-              {t(`designs.stitch.${stitch}`)} · {beadLabel}
-              {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
+        {/* Top bar */}
+        <div className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" className="tap-target shrink-0" asChild>
+                <Link to="/designs" aria-label={t("designs.editor.back")}>
+                  <ArrowLeftIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("designs.editor.back")}</TooltipContent>
+          </Tooltip>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="tap-target flex min-w-0 flex-col items-start justify-center rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
+              <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
+                {t(`designs.stitch.${stitch}`)} · {beadLabel}
+                {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
+              </span>
+            </button>
+            <SaveStatusIndicator status={status} className="shrink" />
+          </div>
+
+          <IconButton label={t("designs.editor.undo")} onClick={() => dispatch({ type: "undo" })} disabled={state.undo.length === 0}>
+            <Undo2Icon />
+          </IconButton>
+          <IconButton label={t("designs.editor.redo")} onClick={() => dispatch({ type: "redo" })} disabled={state.redo.length === 0}>
+            <Redo2Icon />
+          </IconButton>
+
+          <div className="hidden items-center gap-0.5 lg:flex">
+            <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
+            <IconButton label={t("designs.editor.zoomOut")} onClick={() => dispatch({ type: "zoom", to: "out" })}>
+              <ZoomOutIcon />
+            </IconButton>
+            <span className="w-12 text-center text-xs text-muted-foreground tabular-nums" aria-live="polite">
+              <span className="sr-only">{t("designs.editor.zoomLevel", { percent: zoomPercent })}</span>
+              <span aria-hidden>{zoomPercent}%</span>
             </span>
-          </button>
-          <SaveStatusIndicator status={status} className="shrink" />
-        </div>
-
-        <IconButton label={t("designs.editor.undo")} onClick={() => dispatch({ type: "undo" })} disabled={state.undo.length === 0}>
-          <Undo2Icon />
-        </IconButton>
-        <IconButton label={t("designs.editor.redo")} onClick={() => dispatch({ type: "redo" })} disabled={state.redo.length === 0}>
-          <Redo2Icon />
-        </IconButton>
-
-        <div className="hidden items-center gap-0.5 lg:flex">
-          <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
-          <IconButton label={t("designs.editor.zoomOut")} onClick={() => dispatch({ type: "zoom", to: "out" })}>
-            <ZoomOutIcon />
-          </IconButton>
-          <span className="w-12 text-center text-xs text-muted-foreground tabular-nums" aria-live="polite">
-            <span className="sr-only">{t("designs.editor.zoomLevel", { percent: zoomPercent })}</span>
-            <span aria-hidden>{zoomPercent}%</span>
-          </span>
-          <IconButton label={t("designs.editor.zoomIn")} onClick={() => dispatch({ type: "zoom", to: "in" })}>
-            <ZoomInIcon />
-          </IconButton>
-          <IconButton label={t("designs.editor.zoomFit")} onClick={fitWidth}>
-            <MoveHorizontalIcon />
-          </IconButton>
-          <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
-          <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as GridView)} aria-label={t("designs.editor.view")}>
-            <ViewItem value="color" label={t("designs.editor.viewColor")}>
-              <DropletIcon />
-            </ViewItem>
-            <ViewItem value="symbol" label={t("designs.editor.viewSymbol")}>
-              <TypeIcon />
-            </ViewItem>
-          </ToggleGroup>
-          <IconButton
-            label={t("designs.editor.wordChart")}
-            onClick={(e) => {
-              wordChartOpenerRef.current = e.currentTarget;
-              setWordChartOpen(true);
-            }}
-          >
-            <ListOrderedIcon />
-          </IconButton>
-          <IconButton label={t("designs.editor.shortcuts.title")} aria-keyshortcuts="?" onClick={openShortcuts}>
-            <KeyboardIcon />
-          </IconButton>
-          <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
-        </div>
-
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button ref={moreTriggerRef} variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("designs.editor.more")}>
-              <EllipsisVerticalIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
-                <SettingsIcon />
-                {t("designs.editor.settings")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={fitWidth} className="lg:hidden">
-                <MoveHorizontalIcon />
-                {t("designs.editor.zoomFit")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setResizeOpen(true)}>
-                <ScalingIcon />
-                {t("designs.editor.resizeGrid")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={duplicate}>
-                <CopyIcon />
-                {t("designs.list.duplicate")}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            {/* Below lg the view toggle and the shortcuts help live here; at lg and up they are in the bar. */}
-            <DropdownMenuSeparator className="lg:hidden" />
-            <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="lg:hidden">
-              <DropdownMenuRadioItem value="color">
+            <IconButton label={t("designs.editor.zoomIn")} onClick={() => dispatch({ type: "zoom", to: "in" })}>
+              <ZoomInIcon />
+            </IconButton>
+            <IconButton label={t("designs.editor.zoomFit")} onClick={fitWidth}>
+              <MoveHorizontalIcon />
+            </IconButton>
+            <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
+            <ToggleGroup
+              type="single"
+              value={view}
+              onValueChange={(v) => v && setView(v as GridView)}
+              aria-label={t("designs.editor.view")}
+            >
+              <ViewItem value="color" label={t("designs.editor.viewColor")}>
                 <DropletIcon />
-                {t("designs.editor.viewColor")}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="symbol">
+              </ViewItem>
+              <ViewItem value="symbol" label={t("designs.editor.viewSymbol")}>
                 <TypeIcon />
-                {t("designs.editor.viewSymbol")}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuGroup className="lg:hidden">
-              <DropdownMenuItem
-                onSelect={() => {
-                  wordChartOpenerRef.current = moreTriggerRef.current;
-                  setWordChartOpen(true);
-                }}
-              >
-                <ListOrderedIcon />
-                {t("designs.editor.wordChart")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={openShortcuts}>
-                <KeyboardIcon />
-                {t("designs.editor.shortcuts.title")}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
-                <Trash2Icon />
-                {t("designs.list.delete")}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+              </ViewItem>
+            </ToggleGroup>
+            <IconButton
+              label={t("designs.editor.wordChart")}
+              onClick={(e) => {
+                wordChartOpenerRef.current = e.currentTarget;
+                setWordChartOpen(true);
+              }}
+            >
+              <ListOrderedIcon />
+            </IconButton>
+            <IconButton label={t("designs.editor.shortcuts.title")} aria-keyshortcuts="?" onClick={openShortcuts}>
+              <KeyboardIcon />
+            </IconButton>
+            <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
+          </div>
 
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={moreTriggerRef}
+                variant="ghost"
+                size="icon"
+                className="tap-target shrink-0"
+                aria-label={t("designs.editor.more")}
+              >
+                <EllipsisVerticalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+                  <SettingsIcon />
+                  {t("designs.editor.settings")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={fitWidth} className="lg:hidden">
+                  <MoveHorizontalIcon />
+                  {t("designs.editor.zoomFit")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setResizeOpen(true)}>
+                  <ScalingIcon />
+                  {t("designs.editor.resizeGrid")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={duplicate}>
+                  <CopyIcon />
+                  {t("designs.list.duplicate")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {/* Below lg the view toggle and the shortcuts help live here; at lg and up they are in the bar. */}
+              <DropdownMenuSeparator className="lg:hidden" />
+              <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="lg:hidden">
+                <DropdownMenuRadioItem value="color">
+                  <DropletIcon />
+                  {t("designs.editor.viewColor")}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="symbol">
+                  <TypeIcon />
+                  {t("designs.editor.viewSymbol")}
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuGroup className="lg:hidden">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    wordChartOpenerRef.current = moreTriggerRef.current;
+                    setWordChartOpen(true);
+                  }}
+                >
+                  <ListOrderedIcon />
+                  {t("designs.editor.wordChart")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openShortcuts}>
+                  <KeyboardIcon />
+                  {t("designs.editor.shortcuts.title")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+                  <Trash2Icon />
+                  {t("designs.list.delete")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </>
     ),
-    [meta.name, status, state.undo.length, state.redo.length, zoomPercent, fitWidth, beadLabel, stitch, isGrid, cols, chartRows, view, openShortcuts, duplicate, dispatch, t],
+    [
+      meta.name,
+      status,
+      state.undo.length,
+      state.redo.length,
+      zoomPercent,
+      fitWidth,
+      beadLabel,
+      stitch,
+      isGrid,
+      cols,
+      chartRows,
+      view,
+      openShortcuts,
+      duplicate,
+      dispatch,
+      t,
+    ],
   );
 
   const onTool = useCallback((tool: EditorTool) => dispatch({ type: "setTool", tool }), [dispatch]);
@@ -583,87 +608,155 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     onColor2,
   };
   const toolRail = useMemo(
-    () => <ToolBar placement="rail" tool={state.tool} colorCount={palette.length} active={active} onTool={onTool} onPanel={setPanel} onZoom={onZoom} {...options} />,
+    () => (
+      <ToolBar
+        placement="rail"
+        tool={state.tool}
+        colorCount={palette.length}
+        active={active}
+        onTool={onTool}
+        onPanel={setPanel}
+        onZoom={onZoom}
+        {...options}
+      />
+    ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `options` is listed by its parts
-    [state.tool, active, onTool, onZoom, state.symmetry, state.shapeFilled, state.color, state.color2, palette, stitch, onSymmetry, onShapeFilled, onColor2],
+    [
+      state.tool,
+      active,
+      onTool,
+      onZoom,
+      state.symmetry,
+      state.shapeFilled,
+      state.color,
+      state.color2,
+      palette,
+      stitch,
+      onSymmetry,
+      onShapeFilled,
+      onColor2,
+    ],
   );
 
   const bottomBar = useMemo(
-    () => <ToolBar placement="bottom" tool={state.tool} colorCount={palette.length} active={active} onTool={onTool} onPanel={openPanel} onZoom={onZoom} {...options} />,
+    () => (
+      <ToolBar
+        placement="bottom"
+        tool={state.tool}
+        colorCount={palette.length}
+        active={active}
+        onTool={onTool}
+        onPanel={openPanel}
+        onZoom={onZoom}
+        {...options}
+      />
+    ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `options` is listed by its parts
-    [state.tool, active, onTool, onZoom, openPanel, state.symmetry, state.shapeFilled, state.color, state.color2, palette, stitch, onSymmetry, onShapeFilled, onColor2],
+    [
+      state.tool,
+      active,
+      onTool,
+      onZoom,
+      openPanel,
+      state.symmetry,
+      state.shapeFilled,
+      state.color,
+      state.color2,
+      palette,
+      stitch,
+      onSymmetry,
+      onShapeFilled,
+      onColor2,
+    ],
   );
 
   const overlays = useMemo(
     () => (
       <>
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden">
-          <SheetHeader className="sr-only">
-            <SheetTitle>{t("designs.editor.panels")}</SheetTitle>
-            <SheetDescription>{meta.name}</SheetDescription>
-          </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col pt-8">{panels}</div>
-        </SheetContent>
-      </Sheet>
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden">
+            <SheetHeader className="sr-only">
+              <SheetTitle>{t("designs.editor.panels")}</SheetTitle>
+              <SheetDescription>{meta.name}</SheetDescription>
+            </SheetHeader>
+            <div className="flex min-h-0 flex-1 flex-col pt-8">{panels}</div>
+          </SheetContent>
+        </Sheet>
 
-      <BeadPickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        designSize={design.beadSize}
-        sizes={picker.sizes}
-        results={picker.results}
-        addedIds={addedIds}
-        onSearch={picker.onSearch}
-        onAdd={addBead}
-      />
-      <CustomColorDialog
-        open={customOpen}
-        onOpenChange={setCustomOpen}
-        onAdd={({ hex, label }) =>
-          dispatch({ type: "addColor", entry: { kind: "custom", hex, label, bead: null } })
-        }
-      />
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        design={design}
-        onSubmit={onSettings}
-      />
-      <ResizeDialog
-        open={resizeOpen}
-        onOpenChange={setResizeOpen}
-        stitch={stitch}
-        cols={cols}
-        rows={rows}
-        onApply={(edges) => dispatch({ type: "resize", edges })}
-      />
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("designs.list.deleteDescription", { name: meta.name })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" className="tap-target" onClick={remove}>
-              {t("designs.list.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <LeaveDialog
-        open={leaveOpen}
-        onStay={cancelLeave}
-        onLeave={() => {
-          probe.r7("proceedAfterLeave");
-          confirmLeave();
-        }}
-      />
+        <BeadPickerDialog
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          designSize={design.beadSize}
+          sizes={picker.sizes}
+          results={picker.results}
+          addedIds={addedIds}
+          onSearch={picker.onSearch}
+          onAdd={addBead}
+        />
+        <CustomColorDialog
+          open={customOpen}
+          onOpenChange={setCustomOpen}
+          onAdd={({ hex, label }) => dispatch({ type: "addColor", entry: { kind: "custom", hex, label, bead: null } })}
+        />
+        <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} design={design} onSubmit={onSettings} />
+        <ResizeDialog
+          open={resizeOpen}
+          onOpenChange={setResizeOpen}
+          stitch={stitch}
+          cols={cols}
+          rows={rows}
+          onApply={(edges) => dispatch({ type: "resize", edges })}
+        />
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("designs.list.deleteDescription", { name: meta.name })}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" className="tap-target" onClick={remove}>
+                {t("designs.list.delete")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <LeaveDialog
+          open={leaveOpen}
+          onStay={cancelLeave}
+          onLeave={() => {
+            probe.r7("proceedAfterLeave");
+            confirmLeave();
+          }}
+        />
       </>
     ),
-    [sheetOpen, panels, meta.name, pickerOpen, customOpen, settingsOpen, resizeOpen, shortcutsOpen, stitch, cols, rows, deleteOpen, leaveOpen, confirmLeave, cancelLeave, design, picker, addedIds, addBead, onSettings, remove, dispatch, t],
+    [
+      sheetOpen,
+      panels,
+      meta.name,
+      pickerOpen,
+      customOpen,
+      settingsOpen,
+      resizeOpen,
+      shortcutsOpen,
+      stitch,
+      cols,
+      rows,
+      deleteOpen,
+      leaveOpen,
+      confirmLeave,
+      cancelLeave,
+      design,
+      picker,
+      addedIds,
+      addBead,
+      onSettings,
+      remove,
+      dispatch,
+      t,
+    ],
   );
 
   // Its own memo: it reads the cells only while open, so a stroke with the dialog closed does not re-render it.
@@ -739,7 +832,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
               {mirrorOffset && (
-                <p role="status" className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+                <p
+                  role="status"
+                  className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
+                >
                   {t("designs.editor.mirrorOffsetHint")}
                 </p>
               )}

@@ -82,9 +82,7 @@ export async function saveImported(
 ) {
   const packages = opts.packages ?? 1;
   const quantity = (product.packageSize ?? 1) * packages;
-  const existing = product.manufacturerCode
-    ? await inv.items.findByCode(product.manufacturerCode, product.brand)
-    : null;
+  const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
   if (existing) {
     const { item } = await inv.items.adjustStock(existing.id, {
       delta: quantity,
