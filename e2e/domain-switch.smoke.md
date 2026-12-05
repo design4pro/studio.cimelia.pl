@@ -36,7 +36,7 @@ This file is the checklist and the run log. Each row gets its result as soon as 
   copies run from `e2e/.tmp/`.
 - **Evidence:** `e2e/evidence/domain-switch/` (git-ignored). The path is relative to the Playwright MCP server's cwd
   (the project root). Probe: a `page.screenshot({ path })` call inside `browser_run_code_unsafe` wrote the file and
-  returned no image. That settles the open probe in `docs/agents/browser-checks.md`.
+  returned no image.
 
 ### Rows
 

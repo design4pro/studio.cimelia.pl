@@ -645,7 +645,7 @@ The guard reported protected parents for the real directory: bead, category, ite
    1. Ask `planner` for a plan.
    2. Keep the real SQL outside `migrations/`, in `docs/deploy/manual-migrations/NNNN_<name>.sql`.
    3. Test it on a copy of the data, checking child row counts before and after, as the D1 page advises.
-   4. Run it with the user's yes (`pnpm --dir studio exec wrangler d1 execute cimelia-inventory --remote --file ...`). A rebuild is one multi-statement file, so `--file` stays here, unlike the one-statement `--remote --json --command` form of `docs/plans/oauth-revoke-tokens.md` §3.10. Per `docs/plans/probes.md` T1, `--file` goes through D1's import API: with no terminal attached (or with `--json`) it starts at once with no confirmation prompt, it blocks other queries while it runs, and it prints only totals, no rows. So check child row counts before and after with separate read queries, each with `--remote --json --command`. **Warning:** while `--file` runs, the database cannot serve other queries (T1), so the app's requests fail or stall for that time (`unverified`). Pick a quiet time to run it.
+   4. Run it with the user's yes (`pnpm --dir studio exec wrangler d1 execute cimelia-inventory --remote --file ...`). A rebuild is one multi-statement file, so `--file` stays here, unlike the one-statement `--remote --json --command` form of `docs/plans/oauth-revoke-tokens.md` §3.10. `--file` goes through D1's import API: with no terminal attached (or with `--json`) it starts at once with no confirmation prompt, it blocks other queries while it runs, and it prints only totals, no rows. So check child row counts before and after with separate read queries, each with `--remote --json --command`. **Warning:** while `--file` runs, the database cannot serve other queries, so the app's requests fail or stall for that time (`unverified`). Pick a quiet time to run it.
    5. Commit the Drizzle-generated `migrations/NNNN_<name>.sql` with its body replaced by a comment that points to the manual file, **and the statement `SELECT 1;`**. A comment alone is not enough: the guard fails on an empty or comment-only file. Auto-deploy then records the file in `d1_migrations` as a harmless no-op, and the CI guard passes on it for good.
 
    A `SELECT 1`-only migration applies. Verified by the loop 3 local probe: `wrangler d1 migrations apply --local` and vitest `applyD1Migrations` both applied the no-op file.
@@ -787,13 +787,13 @@ Agents push and open PRs as the bot. You approve as code owner, then merge. GitH
 Recorded on purpose. The user accepts these with the merge of the auto-deploy PR.
 - **Install scripts can change what runs with the token.** `pnpm install` runs dependency lifecycle scripts (for example `postinstall: wrangler types`, plus any in transitive packages) without the token. They can still rewrite files in `node_modules/`, including wrangler itself, which later runs with the token. Mitigations: the frozen lockfile, `pnpm-lock.yaml` and `package.json` under CODEOWNERS, and no PR-writable cache. A compromised published package would still get through.
 - **Workers Scripts: Edit and D1: Edit are account-wide.** Cloudflare's token permissions for Workers scripts and D1 have no per-Worker or per-database scope ([permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) lists them as Account scope). A leaked token could change or delete any Worker or D1 database in the Cimelia account, not only `cimelia-inventory`. Mitigations: the token never reaches install or build, the expiry date, and keeping unrelated production resources out of this account.
-- **The bot's Write role can merge an approved PR.** GitHub rulesets cannot limit who presses Merge once approvals and checks pass (`unverified`). Mitigations: approvals are dismissed on any new push, and the team rule plus a hook bar agents from `gh pr merge`.
+- **The bot's Write role can merge an approved PR.** GitHub rulesets cannot limit who presses Merge once approvals and checks pass (`unverified`). Mitigations: approvals are dismissed on any new push, and the team rule bars agents from `gh pr merge`.
 - **N2: your own `gh` login stays on this machine** (user decision: "Accept the risk").
   - Your account is the only code owner, and its `gh` credentials remain in your default `gh` config and keyring. An agent on this machine can bypass the bot by using them, for example:
     - `gh api` with your login, without `GH_CONFIG_DIR`;
     - overriding `GH_CONFIG_DIR` or `GH_TOKEN`.
   - Such an agent could approve, or approve and merge, a PR as you, and that PR deploys to production.
-  - So the Code Owners gate holds against the bot **only while agents use the bot login**. That is enforced by convention (team rules, the `GH_CONFIG_DIR` setting, hooks that block `gh pr review --approve` and `gh pr merge`), not technically. A hook can be sidestepped by any command shape it does not match.
+  - So the Code Owners gate holds against the bot **only while agents use the bot login**. That is enforced by convention (team rules and the `GH_CONFIG_DIR` setting), not technically.
 - **The smoke check is shallow.** A logic bug that still returns the expected status codes deploys. The deployer's manual read-only checks in phase `record` remain the backstop.
 
 ## 7. The A2 rename (studio.cimelia.pl) under auto-deploy
@@ -839,7 +839,7 @@ The host logic is code in Deploy A (`app/server/hosts.ts`, read from three `vars
 - Because PR B changes `.github/workflows/`, it needs the Code Owners review (4d).
 - Rollback of B: `wrangler rollback <Deploy A version id>` brings back the A vars (both hosts serve, issuer inventory, no redirect).
 
-## 8. Team-rule changes needed (list only; the improver proposes the wording)
+## 8. Team-rule changes needed (a list; the wording is applied by hand)
 - **Root `CLAUDE.md`, production-actions rule:**
   - Merging to `studio` `main` is a production action (deploy plus remote migrations).
   - No merge or push to `main` without a yes.
@@ -852,10 +852,9 @@ The host logic is code in Deploy A (`app/server/hosts.ts`, read from three `vars
   - Phase `record` (named `execute` until 2026-12-04) = watch the Deploy run, then the full manual smoke check, reads only.
   - Rollback still needs a yes.
 - **`.claude/agents/chief.md`:**
-  - Deploy pipeline: preflight on the PR → the user's yes to merge → watch the Deploy run → smoke check → retro.
+  - Deploy pipeline: preflight on the PR → the user's yes to merge → watch the Deploy run → smoke check.
   - The production-actions rule names merging to `main`.
   - Cascade-parent rebuilds go through the planner and a manual migration with a yes.
 - **`.claude/agents/tester.md` / plan:** the guard fixtures in 2e. The `SELECT 1`-only migration probe is done: per the chief, it was verified locally with wrangler `--local` and vitest `applyD1Migrations`.
 - **Bot account:** every agent that writes to GitHub (`implementer` commits, the chief or `deployer` opening PRs) works as `cimelia-bot`. Set `GH_CONFIG_DIR=$HOME/.config/gh-cimelia-bot` in the project settings `env`, use the git config from 4e, never approve, never merge.
 - **Hand-run migrations:** rule 3 (manual SQL in `docs/deploy/manual-migrations/`, a `SELECT 1` no-op in `migrations/`) goes into `CLAUDE.md`'s schema-change rule.
-- **Hooks:** block `gh pr merge`, `gh pr review --approve` and `git push` to `main` for agents.

@@ -1,8 +1,6 @@
 # Cimelia Studio
 
-Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio**, and the agent team that builds it. On disk it is the `studio/` folder of the brand folder `cimelia.pl/`, which also keeps `dns-cimelia-pl.md` and the git worktrees in `.worktrees/`.
-
-Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipelines and lessons: `docs/agents/README.md`. Plans: `docs/plans/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
+Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio**, and the agent team that builds it (`.claude/agents/`, overview in `docs/agents/README.md`). Sessions start as `chief`. Plans: `docs/plans/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
 
 ## App
 
@@ -16,11 +14,13 @@ Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipel
 
 ## Commands
 
-pnpm only (never npm or yarn). Run scripts from the repo root: `pnpm <script>`. Done = `pnpm typecheck` and `pnpm test` both pass.
+pnpm only (never npm or yarn), from the repo root. Done = `pnpm typecheck` and `pnpm test` pass. Lint (`pnpm lint`) and e2e (`pnpm test:e2e`) are not set up yet; once those scripts exist, they are part of done too.
 
 ```
+pnpm lint
 pnpm typecheck
 pnpm test                  # Vitest in workerd
+pnpm test:e2e              # Playwright
 pnpm dev                   # http://localhost:5173; needs .dev.vars and pnpm db:migrate:local
 pnpm db:migrate:local
 pnpm db:generate           # after editing app/server/db/schema.ts
@@ -31,14 +31,9 @@ wrangler secret ...        # production: the user's yes first
 
 ## Rules for every task
 
-- **One session changes this checkout at a time.** If a `pnpm` script fails with a store or `node_modules` path you did not expect, stop and report it. Do not reinstall.
-- Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list, test for or print them. To copy the app somewhere, use `rsync --exclude '.dev.vars*' --exclude '.env*'`. `.claude/hooks/guard-secrets.py` (Bash) and `.claude/hooks/guard-secret-paths.py` (file tools) enforce this.
-- **A denial means stop.** If a tool call or command is denied or blocked by a hook, do not look for another way to reach the same target. Stop and report what was denied and why you needed it.
-- **The user's constraints in a brief override your own checklist.** If a brief says, for example, "no remote commands", skip any checklist step that would break it, and report that step as not run.
-
-<important if="you are reading a retro, deploy record, proposal or finished plan written before 2026-12-04">
-Those files use the old layout, where the team lived in the brand folder: there `studio/X` means `X` here, `pnpm --dir studio <script>` means `pnpm <script>`, and `git -C studio` means `git`.
-</important>
+- Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print them. When a tool call is denied, stop and report what was denied and why you needed it.
+- The user's limits in a brief override an agent's own habits.
+- If a `pnpm` script fails with a store or `node_modules` path you did not expect, stop and report it; do not reinstall.
 
 <important if="you are adding or changing business logic used by a UI route or an MCP tool">
 Put it in the service layer (`app/server/inventory/*`), not in routes or tools.
@@ -49,25 +44,17 @@ Every DB query on user data is scoped by `userId`. No exceptions, including MCP 
 </important>
 
 <important if="you are adding or changing UI strings">
-Every UI string goes into both `app/locales/en` and `app/locales/pl` (the `locales.test.ts` test checks key parity). Polish copy must read as native Polish.
+Every UI string goes into both `app/locales/en` and `app/locales/pl` (`locales.test.ts` checks key parity). Polish copy must read as native Polish.
 </important>
 
 <important if="you are changing the DB schema or migrations">
 Edit `app/server/db/schema.ts`, then run `pnpm db:generate`. Never hand-edit applied migrations.
 </important>
 
-<important if="you are about to run an install, build or probe that needs its own node_modules">
-Run it in a scratch folder outside this project (`../../cimelia-scratch/<slug>/` from this checkout, with its own `--store-dir`), never inside the repo.
-</important>
-
-<important if="a spec, plan, brief, test or code you write depends on how workerd, the URL parser or a library behaves">
-**Probe runtime behaviour before you rely on it.** This covers URL normalisation, request framing such as Content-Length, header handling and error types. Cite a probe: a test run in workerd, or the docs, quoted. Until then, mark the claim `unverified`. The chief gets each `unverified` claim probed (usually by `tester`) before code that depends on it is written.
-</important>
-
-<important if="you are about to run a production action: pnpm run deploy, pnpm db:migrate:remote, wrangler secret, git push, or anything in Cloudflare that changes state">
+<important if="you are about to run a production action: pnpm run deploy, pnpm db:migrate:remote, wrangler secret, git push, a merge, or anything in Cloudflare that changes state">
 It needs the user's explicit yes in chat, every time.
 </important>
 
 <important if="you are working on CI, branches, pull requests, merges or deploys">
-`.github/workflows/ci.yml` runs typecheck, tests and the team checks on every PR, and as the `check` job of `.github/workflows/deploy.yml`, so a red check also blocks deploys. Deploys are automatic: a merge into `develop` deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR; a merge into `main` deploys production (https://studio.cimelia.pl) at once, and only a tree that staging deployed. Only the user merges into `main`; that merge is the production yes.
+`.github/workflows/ci.yml` runs the checks on every PR (today typecheck and tests), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
 </important>

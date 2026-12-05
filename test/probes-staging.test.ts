@@ -1,8 +1,7 @@
 /**
  * T6, the probes that run inside workerd (plan docs/plans/studio-staging.md §6.1, §6.2, §7.1). Each `describe`
  * names its probe ID. The shell probes live in e2e/staging/probes/ (p3-vitest-env.sh, p46-headers.sh,
- * p47-place.sh) and run outside studio/ (§6.2); the coverage file e2e/studio-staging.coverage.md lists which
- * probes are still to be written as tests.
+ * p47-place.sh) and run outside studio/ (§6.2).
  *
  * P32 (workerd's URL parser resolves `\` and `%2e%2e` before the bypass decision) is pinned in test/app-env.test.ts.
  */
