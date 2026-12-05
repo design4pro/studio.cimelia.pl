@@ -87,3 +87,13 @@ Proposal `docs/agents/proposals/2026-12-02-recurring-retro-lessons.md` was appli
 - **Hook blocks a verification grep naming secrets files: 4x (R14 tester, R15 deployer, verifier, retro itself).** Brief criterion "no secrets-file name" invites it. Agents stopped correctly. Check at R16 whether chief.md/deployer.md now say "verify by reading + leak_check.py, never a grep for the names".
 - R15 held: 3-loop stop, yes per label S1-S4, Events rule two reads (MS19), L18 coverage gate, home-path scrub.
 - New facts: `gh pr view --json files` caps at 100; staging 302 to Cloudflare Access for unauthenticated GET; PR body commit table lacks K6 SHA.
+
+## R16 (`docs/retro/2026-12-05-workstreams-batches-1-2.md`, team change, batches 1-2 + CI, PR #14)
+- Retros now use L-ids in Recurring (lessons_lint --stale counts them) and classes `brief`/`plan`/`assumption`/`tool`/`agent` in the rework table (metrics.py counts `brief`). Metrics rows must start with a number ("Verifier loops", "Total tokens"); findings row as "loop N: X major, Y minor;" so metrics.py parses majors. Verify with metrics.py after writing.
+- Token figures: transcript queue-operation records carry `<usage>subagent_tokens/duration_ms</usage>` per run; a resumed agent's figure is cumulative context.
+- **Wrong path in a brief: 4x (R6, R8, R15, R16).** R16 form: chief retyped a verifier finding's paths (dropped `probes/`) right after B1 landed. B1/L12 cover plan "writes where" only; candidate "relay findings verbatim".
+- **Resume past 150k (L30) broken: R11 watch, R16 five resumes 156k-243k; 9 runs >150k.** Candidate: a check (B2/R1 hook) not a prompt rule.
+- **Auditor after verifier for a security control (R16):** hygiene.py passed 2 verifier loops, then 3 medium audit findings used loop 3. R4 had auditor before verifier (good). Candidate: auditor parallel with loop 1.
+- **Shell quoting in the chief's own loops (R16 2x) extends the paste-wrap family (R14, R15).** Candidate: `team_checks.py` runner.
+- Stale gate command in a brief within one pipeline (R16: leak_check --repo after S1 moved the baseline to hygiene.py). Watch.
+- R16 held: L4, L31, L33, L17/I1 first use, L39/E1, L18, L2.
