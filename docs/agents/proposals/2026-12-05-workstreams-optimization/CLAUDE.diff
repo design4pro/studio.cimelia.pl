@@ -1,0 +1,9 @@
+# CLAUDE.md hunks: Needs the user directly (item U4). Apply only on the user's own word.
+# Independent of U1 (docs/agents/proposals/2026-12-05-team-move-retros/U1-claude-md.diff); both touch different lines.
+
+=== CLAUDE.md line 5
+-Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipelines and lessons: `docs/agents/README.md`. Plans: `docs/plans/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
++Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipelines and lessons: `docs/agents/README.md`. Plans: `docs/plans/`. Run records: `docs/runs/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
+
+=== CLAUDE.md, Working rules, after "- **The user's constraints in a brief override your own checklist.** …"
++- **A brief that lacks a field your role needs** (`docs/agents/briefs.md`) gets `STATUS: blocked — missing <field>` back, before any work. Never guess a path, a plan section or a check.

@@ -211,9 +211,11 @@ class MoveTool(Base):
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "docs/plans/.gitkeep")))
 
     def test_mu2_skip_list(self):
-        for p in (".dev.vars*", ".env*", ".DS_Store"):
+        for p in (".dev.vars*", ".env*", ".DS_Store", "__pycache__", "*.pyc"):
             self.assertIn(p, mt.SKIP)
         put(self.brand, "docs/agents/x.skipme", "skip me")
+        put(self.brand, "docs/agents/tools/__pycache__/x.cpython-314.pyc", "bytes")
+        put(self.brand, "docs/agents/tools/y.pyc", "bytes")
         saved = list(mt.SKIP)
         mt.SKIP.append("*.skipme")
         try:
@@ -222,6 +224,8 @@ class MoveTool(Base):
             mt.SKIP[:] = saved
         self.assertFalse(os.path.exists(os.path.join(self.repo, "docs/agents/x.skipme")))
         self.assertFalse(os.path.exists(os.path.join(self.repo, "docs/.DS_Store")))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "docs/agents/tools/__pycache__")))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "docs/agents/tools/y.pyc")))
 
     def test_mu3_rules_and_near_misses(self):
         rows = {

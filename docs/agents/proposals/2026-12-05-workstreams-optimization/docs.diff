@@ -1,0 +1,19 @@
+# Docs hunks (improver prefix docs/agents/) for docs/agents/proposals/2026-12-05-workstreams-optimization.md
+
+=== docs/agents/OPTIMIZATION.md — O1 (batch 1), line 1
+-DRAFT — paused for the move into studio/
++SUPERSEDED 2026-12-05 by `docs/agents/proposals/2026-12-05-workstreams-optimization.md` (item O1 holds the status of every item below). Kept as the 2026-12-04 audit. It predates the move: "the root stays unversioned" and every `studio/` path are the old layout (`CLAUDE.md`).
+
+=== docs/agents/README.md — O1 (batch 1), line 26
+-Write paths are enforced by `.claude/hooks/restrict-paths.sh` (a PreToolUse hook in each agent's frontmatter) for the Edit and Write tools only; Bash is not checked. Production commands need the user's yes in chat (`CLAUDE.md`). `.claude/settings.json` has no `ask` list yet (H1 of `docs/agents/proposals/2026-12-04-consolidated.md`, open).
++Write paths are enforced by `.claude/hooks/restrict-paths.sh` (a PreToolUse hook in each agent's frontmatter) for the Edit and Write tools only; Bash is not checked. Production commands need the user's yes in chat (`CLAUDE.md`). `.claude/settings.json` `ask` holds the 16 write tools of `cimelia` and `cimelia-preview` and Playwright's `browser_file_upload` (`lessons.md` L34); production Bash commands have no `ask` rule yet (OPTIMIZATION H6, open).
+
+=== docs/agents/README.md — B1, C1 (batch 1), Files list, after the `chief-playbook.md` line
+ - `docs/agents/chief-playbook.md`: the chief's branch procedures
++- `docs/agents/briefs.md`: brief fields per role; `docs/agents/checks.md`: check ids the briefs name
++- `docs/agents/templates/`: plan and run-record templates
+ - `docs/agents/browser-checks.md`: rules for any agent that opens a browser
+
+=== docs/agents/README.md — R1 (batch 3), Files list, after the `docs/retro/` line
+ - `docs/retro/`: retrospectives
++- `docs/runs/<slug>/`: the run record (briefs, returns, loop count, findings), written by `.claude/hooks/run-ledger.py`; git-ignored

@@ -1,6 +1,6 @@
 # Proposal 2026-12-05: lessons from the team-move retros
 
-Status: proposed, not applied; committed with the team-move close-out PR. Phase `propose` (playbook §Team change).
+Status: applied 2026-12-05 (H config parts by the implementer; U1 with the user). Approved by the user's "apply all". Phase `apply` (playbook §Team change).
 
 Sources:
 - **S6** = `docs/retro/2026-12-05-team-into-studio-step6.md` (§5 rework, §6 candidates 1–8, §7).
@@ -267,7 +267,7 @@ if any(isinstance(ti.get(k), str) and bad(ti[k]) for k in keys):
     print("Blocked: secrets files are off limits (CLAUDE.md). Stop and report what you needed.", file=sys.stderr)
     sys.exit(2)
 ```
-  `unverified`: the hook relies on PreToolUse input carrying `tool_name` and on exit 2 blocking the call. The other team hooks rely on the same input shape, but this claim has no probe row of its own. MH17 and one live blocked Read close it.
+  `unverified`: the hook relies on PreToolUse input carrying `tool_name` and on exit 2 blocking the call. The other team hooks rely on the same input shape, but this claim has no probe row of its own. MH17 and one live blocked Read close it. Closed 2026-12-05: see Apply record.
 - `.claude/settings.json`, `hooks.PreToolUse`, a new entry after the `Bash` entry:
 ```diff
         {
@@ -287,6 +287,25 @@ if any(isinstance(ti.get(k), str) and bad(ti[k]) for k in keys):
           "matcher": "Agent",
 ```
 - **Test part (improver):** `test_team_hooks.py` MH11 adds the expected entry. A new MH17 pipes `{"tool_name": ..., "tool_input": ...}` to the hook and checks the results. Blocked: `{"file_path": "/x/.worktrees/w/.dev.vars"}`, `{"file_path": "../a/.env.local"}`, Glob `{"pattern": "**/.env*"}`, Grep `{"pattern": "x", "path": "../w/.dev.vars"}`. Allowed (near misses): `{"file_path": "app/env.ts"}`, `{"file_path": "docs/dev.vars.md"}`, Grep `{"pattern": "process.env"}`, Glob `{"pattern": "**/*.ts"}`. The test strings are built by concatenation, as in the hook tests.
+- **Departures in the shipped fix (verifier loop 1 on the apply):** the hook differs from the candidate above in three ways (findings 1–3). Each has MH17 regression cases, written before the fix: 5 subtests failed against the old hook (2 template, 2 upper-case, 1 bad JSON).
+  - Finding 1: any path part ending in `.example` is skipped. This is looser than `guard-secrets.py`, which skips only the two exact template names. The tracked secrets template is one that agents edit.
+  - Finding 2: the match ignores case, because macOS disks are case-insensitive.
+  - Finding 3: malformed JSON on stdin is blocked (exit 2, fail closed).
+  - Finding 5 (a test change, not a hook change): MH17 also has blocked cases for Edit and Write (`file_path`), NotebookEdit (`notebook_path`) and Grep's `glob`.
+- **Limits (finding 3), for the `security-auditor` to judge next:**
+  - The hook checks only the argument strings, never the results. A wide Glob can still list secrets-file names.
+  - Grep over hidden files is `unverified`.
+  - MCP tools that read local files are not in the matcher: `mcp__playwright__browser_file_upload`, `mcp__claude-artifacts__publish_files`, and claude-in-chrome `file_upload` and `upload_image`.
+- **Security fixes after the `security-auditor` run (no blocker, 3 majors).** As before, the MH17 regression cases came first and were red against the hook (9 subtests), and the implementer fixes the hook after them:
+  - Audit finding 2 (major): Grep's `glob` is reverse-matched. Sample secrets names are tested against the glob's last part, so `*`, `*.vars` and `.e?v*` are blocked, and any glob with `{` is blocked. `*.ts` is still allowed. Glob's own `pattern` stays forward-only, because the auditor accepts that it can list names.
+  - Audit finding 3 (major): names are case-folded, so `ſ` (U+017F) counts as `s`.
+  - Audit finding 4 (minor): the path is resolved with `os.path.realpath`, so a harmless-named symlink to a secrets file is blocked.
+  - Audit finding 5 (minor): input of the wrong shape is blocked (fail closed): a top-level `[]`, and a path key that is not a string.
+  - Audit finding 1 (major) is H4.
+- **Later (not in this apply):**
+  - Audit finding 6: the pins in H2 do not pin their transitive deps. Re-review by 2027-01-05.
+  - `mcp__claude-artifacts__publish_files` and claude-in-chrome `file_upload` and `upload_image` stay outside the matcher. None of them is auto-allowed, so each call is still asked.
+  - (c) The `.example` skip is looser than `guard-secrets.py`'s. Align the two hooks in a later item.
 - **Lessons:** L1, Enforced by: add `guard-secret-paths.py` (MH17).
 
 ### H2. Pin the `@latest` MCP servers (S6-8, first half)
@@ -300,6 +319,7 @@ if any(isinstance(ti.get(k), str) and bad(ti[k]) for k in keys):
 +      "args": ["-y", "@playwright/mcp@0.0.86", "--headless", "--isolated"]
 ```
 - `unverified`: whether a changed `args` asks for project MCP approval again. After the change, run `claude mcp list` in `studio/` and check that both servers show Connected.
+- **Checked 2026-12-05 18:33:** the chief ran `claude mcp list` in `studio/`. `shadcn@4.23.1` and `@playwright/mcp@0.0.86` both showed Connected, and the chief saw no re-approval prompt.
 - **Test part (improver):** MH12 adds:
 ```diff
 +         for name, s in servers.items():
@@ -316,6 +336,24 @@ if any(isinstance(ti.get(k), str) and bad(ti[k]) for k in keys):
 
 ---
 
+### H4. Playwright's risky tools are asked in the main session and denied to subagents (audit finding 1)
+- **Problem.** `mcp__playwright__browser_run_code_unsafe` runs code, and `mcp__playwright__browser_file_upload` reads local files. Both sit under the `allow` rule `mcp__playwright__*`, so any agent can call them without a prompt.
+- **Decision.** The user chose "Ask instead of deny" in chat on 2026-12-05.
+- **Config part (implementer):** add both tools to `.claude/settings.json` `permissions.ask`, after the 16 `cimelia` and `cimelia-preview` write tools. `allow` keeps `mcp__playwright__*`. `unverified`: whether an `ask` rule overrides a wider `allow` rule in Claude Code. The planner adds a probe row for it.
+- **Revised 2026-12-05.** The user first chose "Ask instead of deny", before seeing that the browser checks depend on `browser_run_code_unsafe` (`docs/agents/browser-checks.md`, `e2e/designer-login.js`). After seeing that cost, the user chose "Split by need (Recommended)".
+- **Agent part (improver, applied):**
+  - `browser_file_upload` is in `disallowedTools` of all 11 subagents.
+  - `browser_run_code_unsafe` is in `disallowedTools` of 8 subagents. The 3 browser workers (tester, designer, verifier) keep it.
+  - Main-session `ask` keeps both tools. (Superseded by the third revision below.)
+- **Revised again 2026-12-05.** `permissions.ask` may apply to subagents too (`unverified`, `docs/plans/probes.md` T36). If it does, then with run-code in `ask`, every browser call by the tester, designer and verifier would prompt, and a background run's prompt may never reach the user (T36 b, `unverified`). The user chose "Drop run-code from ask (Recommended)". The state now:
+  - `browser_run_code_unsafe` is not in `ask`. It is allowed through `mcp__playwright__*` for the tester, designer and verifier, and it stays in `disallowedTools` of the other 8.
+  - `browser_file_upload` stays in `ask` and in the `disallowedTools` of all 11.
+- **Test part (improver, applied):** a `PLAYWRIGHT_RISKY` list. MH11 checks that `ask` equals `CIMELIA_WRITES + PREVIEW_WRITES + [FILE_UPLOAD]`, and MH13 checks that every subagent denies `browser_file_upload`, and that `browser_run_code_unsafe` is denied exactly to the subagents outside `BROWSER_WORKERS`.
+- **Later:** in the 3 browser workers, run-code can reach local files through the Playwright server process. This risk remains, and a later item should judge it.
+- **Lessons:** L34.
+
+---
+
 ## Probe rows (a record: these rows now exist in `docs/plans/probes.md` rev 5)
 
 The planner added T28–T30 in probes.md rev 5. The table below summarises them, and `probes.md` is the source: if the two differ, `probes.md` is right. The decoy-name probe for T28 is this proposal's suggestion for closing M1.
@@ -326,7 +364,7 @@ The planner added T28–T30 in probes.md rev 5. The table below summarises them,
 | T29 | `gh pr view --json files` returns at most 100 files | probed (live, one observation: exactly 100 entries on PR #10, which has more than 140 changed files) | S79 §5.8. Probe: compare with `git diff --name-only <base>...<head> \| wc -l` and `gh api --paginate repos/design4pro/studio.cimelia.pl/pulls/10/files --jq length` | `deployer.md` (A11) | deployer |
 | T30 | `https://preview-studio.cimelia.pl/` answers an unauthenticated GET with a 302 to Cloudflare Access, so a staging smoke check that a page loads needs sign-in | probed (live, MS19) | S79 §5.8, §6.7 | `deployer.md` record smoke checks; future staging smoke rows | deployer |
 
-The planner also marks the `gh` flags at plan line 387 as probed by MS18 and MS19 (S79 §4). That belongs to plan rev 5, which is out of scope here.
+The `gh` flags at plan line 387 are marked probed by MS18 and MS19 (S79 §4) in plan rev 5 (T32).
 
 ---
 
@@ -340,6 +378,7 @@ The planner also marks the `gh` flags at plan line 387 as probed by MS18 and MS1
 + - **Probe runtime behaviour before you rely on it.** A spec, plan, brief or test that depends on how workerd, the URL parser, a library, Claude Code, git or `gh` behaves (URL normalisation, request framing such as Content-Length, header handling, error types, a slash command, a permission glob, what `git status` shows) cites a probe: ...
 ```
 - **Lessons:** L9 (Lives in already names `CLAUDE.md`).
+- **Diff for the user:** `docs/agents/proposals/2026-12-05-team-move-retros/U1-claude-md.diff` (`git apply` checks clean on 2026-12-05). It also names `guard-secret-paths.py` in the secrets bullet, for the file tools (verifier loop 3, minor 9). At the chief's request it also drops the intro's mention of `dns-cimelia-pl.md` and of `.worktrees/` holding the git worktrees: the user removed both from the brand folder.
 
 ---
 
@@ -370,4 +409,21 @@ The planner also marks the `gh` flags at plan line 387 as probed by MS18 and MS1
 
 ## Lessons rows touched on apply
 
-Amended: L1 (A1, A5, A9, T2, H1), L2 (A4), L8 (A7), L9 (A8, U1), L12 (A1, A2, A3), L14 (H2), L18 (A3), L19 (A6), L33 (T1, T3), L34 (A12, H3). New: L36 (A10, Team process), L37 (A11, Deploy). Each amended prompt-only row gets "Review by" 2027-01-05. Sources go to `lessons-log.md` as S6 and S79 with their section numbers.
+Amended: L1 (A1, A5, A9, T2, H1), L2 (A4), L4 (H3: "Enforced by" names settings `ask`), L8 (A7), L9 (A8, U1), L12 (A1, A2, A3), L14 (H2), L18 (A3), L19 (A6), L33 (T1, T3), L34 (A12, H3). New: L36 (A10, Team process), L37 (A11, Deploy). Each amended prompt-only row gets "Review by" 2027-01-05. Sources go to `lessons-log.md` as S6 and S79 with their section numbers.
+
+## Apply record
+
+T3 mutation runs, 2026-12-05: the `implementer`, in place, alone, after the user's yes in chat ("Yes, run T3 (a)–(d)"). One mutation at a time. Each was restored, and the restored file's `shasum -a 256` matched its baseline (all four match).
+
+- (a) `move_team.py`: `"__pycache__"` removed from `SKIP`. `test_move_team.py`: `test_mu2_skip_list` FAIL (18 ran, failures=1, skipped=1). As expected.
+- (b) `restrict-paths.sh`: `exit 0` after `set -euo pipefail`. `test_team_hooks.py`: `test_mh2_blocked_with_message`, `test_mh4_near_misses_blocked` (5 subcases), `test_mh5_relative_path`, `test_mh6_no_path_and_notebook_path` FAIL (failures=8).
+- (c) `verifier-gate.py`: `sys.exit(0)` after `import sys`. `test_mh8_no_table_blocks` and `test_mh9_table_age_and_check` FAIL, `test_mh10_probe_guard_runs_in_root` ERROR (failures=2, errors=1).
+- (d) `guard-secrets.py`: `sys.exit(0)` after `import sys`. `test_mh16_guard_secrets_cases` FAIL (failures=1). As expected.
+- After restore: `test_team_hooks.py` 18 OK; `test_move_team.py` 18 OK (skipped=1).
+- Later, `test_team_hooks.py` grew from 18 to 22 tests, with the MH17 cases from verifier loop 1 on the apply (see H1).
+
+Differences from T3's expectation:
+- MH5 and MH6 in (b), and MH10 in (c), also went red. That is extra coverage, not a problem.
+- **Open gap:** MH3 (`test_mh3_worktree_checked_as_repo_path`) did not go red in (b). It asserts only an allow (exit 0), so no assertion in it depends on the hook blocking. The test is not changed now; a later item should give it a blocking near miss.
+
+H1 live check, 2026-12-05: the chief's Read of a decoy, non-existent file with a secrets-style name in the session scratchpad (outside the project folder) was blocked by `guard-secret-paths.py` with its own message. That closes H1's `unverified` note on `tool_name` and exit 2. T28 (the scope of the `deny` globs) stays `unverified`, because the hook answered first.

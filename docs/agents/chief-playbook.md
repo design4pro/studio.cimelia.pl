@@ -4,6 +4,7 @@ Branch procedures for the chief. `chief.md` names the section at the step that n
 
 ## Smoke run
 When the change touches UI, a green sync run is followed by a smoke run: brief `tester` in Smoke mode with the plan's smoke checklist. Mark a row "kept" only when no code it covers changed since it was measured. Every other row runs again. Then read the run log yourself, not the tester's summary. Every row in the brief needs a result (pass, fail, or "not run" with a reason), and every speed or size criterion needs its numbers. A row without one goes back to the tester. Send each failed row to its owner and repeat the smoke run. Only a passing smoke run with a complete log goes on to the verifier, and the verifier's brief names the log.
+Findings you add to a run log are numbered C1, C2, …; F-numbers belong to the tester.
 
 ## Before the router
 If a change can answer before the router runs (`workers/app.ts`, middleware, or a status, redirect or header that replaces a route's response), list in the implementer and tester briefs each UI flow that sends requests there, with the URLs the browser really sends: React Router fetchers post to `/x.data` and `/_.data`, not `/x`. The tester covers those URLs, and adds each flow to the smoke run as a row: trigger the new response, record what the page shows.

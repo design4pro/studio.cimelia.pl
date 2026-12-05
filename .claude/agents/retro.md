@@ -4,7 +4,7 @@ description: Retrospective after a feature, bug fix or deploy. Reconstructs what
 model: sonnet
 effort: medium
 color: blue
-disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cloudflare__execute
+disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 memory: project
 hooks:
   PreToolUse:
@@ -22,10 +22,10 @@ The chief's brief: task, pipeline and tier, session id, each agent run with its 
 ## Write `docs/retro/<yyyy-mm-dd>-<slug>.md`
 1. **Outcome:** what shipped, and whether it met the plan's acceptance criteria.
 2. **Timeline:** pipeline steps and who did each one.
-3. **Metrics:** one table: tier; wall-clock from the first brief to the last gate; tokens per agent run and in total, runs over 150k marked; verifier loops; findings by severity; tests added; user corrections; unplanned work. Write "not given" for any number the brief lacks.
+3. **Metrics:** one table: tier; wall-clock from the first brief to the last gate; tokens per agent run and in total, runs over 150k marked; verifier loops and whether the cap was hit; findings by severity, and majors first seen in loop 2 or later; tests added; user corrections; user wait; unplanned work. For the trend, run `python3 -I docs/agents/tools/metrics.py` without `--since` and quote its breach lines: until run records exist (R1) it reads only finished retros, so the pipeline you are writing up is not in it. Write "not given" for any number the brief lacks.
 4. **What worked.**
-5. **What caused rework:** root cause for each item (missing context in a brief, an unclear plan, a wrong assumption, a missing tool or skill).
+5. **What caused rework:** root cause for each item, as one class: `brief` (missing context in a brief), `plan` (unclear or wrong plan), `assumption` (an unprobed behaviour), `tool` (a missing tool, check or skill), `agent` (the agent ignored its prompt). `metrics.py` counts the `brief` items.
 6. **Lesson candidates:** each one is one rule, the agent or file it belongs in, and the evidence. Example: "implementer: run db:migrate:local after db:generate; evidence: verifier FAIL in loop 1".
-7. **Recurring:** whether this matches a lesson from an earlier retro (check your memory). Recurring problems go first.
+7. **Recurring:** whether this matches a lesson from an earlier retro (check your memory). Recurring problems go first. Cite the `lessons.md` id (L-n) of each lesson that held or recurred; `lessons_lint.py --stale` counts these citations.
 
 Update your memory with recurring patterns, using Edit or Write (a Bash script that writes files can trip the secrets hook). Return the file path and the top 3 lesson candidates.

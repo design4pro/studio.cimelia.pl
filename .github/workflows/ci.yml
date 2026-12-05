@@ -21,9 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Full history: plan_lint.py and hygiene.py diff against origin/develop and need its merge base
+      # (docs/agents/proposals/2026-12-05-workstreams-optimization/ci-lines.md §1; claims C1, C7, C8 unverified).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -45,7 +48,12 @@ jobs:
 
       # Team map and hook tests (docs/plans/move-team-into-studio.md K4, MV9). python3 and jq come with
       # ubuntu-latest (docs/plans/probes.md T27). deploy.yml calls this job, so a failure here also blocks a deploy.
+      # Lines 3-6: ci-lines.md §2. Their git behaviour in CI (claims C1-C10, §5) is unverified until the first PR run.
       - name: Team checks
         run: |
           python3 -I docs/agents/tools/team_map.py --check
           python3 -I docs/agents/tools/test_team_hooks.py
+          python3 -I docs/agents/tools/test_team_tools.py
+          python3 -I docs/agents/tools/lessons_lint.py
+          python3 -I docs/agents/tools/plan_lint.py --changed --base origin/develop
+          python3 -I docs/agents/tools/hygiene.py --base origin/develop
