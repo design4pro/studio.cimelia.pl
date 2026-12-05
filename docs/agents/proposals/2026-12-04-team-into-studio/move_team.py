@@ -70,7 +70,7 @@ COMMIT_AGENT_MEMORY = True   # Q8: False adds /.claude/agent-memory/ to .gitigno
 BASES = ("develop", "main")  # Q4: `--base` must be one of these
 BASE = "develop"             # Q4, decided 2026-12-04: the PR base and the default of --base
 
-SKIP = [".dev.vars*", ".env*", ".DS_Store"]  # the rsync excludes of CLAUDE.md, plus Finder files
+SKIP = [".dev.vars*", ".env*", ".DS_Store", "__pycache__", "*.pyc"]  # the rsync excludes of CLAUDE.md, Finder files, Python caches (F5)
 PACKAGE_NAME = "cimelia-studio"
 README = "docs/agents/README.md"
 TEAM_MAP = "docs/agents/tools/team_map.py"
