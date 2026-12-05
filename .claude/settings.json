@@ -21,7 +21,16 @@
       "mcp__cimelia__create_location",
       "mcp__cimelia__import_from_url",
       "mcp__cimelia__import_to_catalog",
-      "mcp__cimelia__update_item"
+      "mcp__cimelia__update_item",
+      "mcp__cimelia-preview__adjust_stock",
+      "mcp__cimelia-preview__archive_item",
+      "mcp__cimelia-preview__create_category",
+      "mcp__cimelia-preview__create_item",
+      "mcp__cimelia-preview__create_location",
+      "mcp__cimelia-preview__import_from_url",
+      "mcp__cimelia-preview__import_to_catalog",
+      "mcp__cimelia-preview__update_item",
+      "mcp__playwright__browser_file_upload"
     ],
     "deny": [
       "Read(**/.dev.vars)",
@@ -40,6 +49,15 @@
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-secrets.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-secret-paths.py"
           }
         ]
       },
