@@ -99,19 +99,33 @@
 
 ## MS12 (MV18)
 
-- **not run: step 10, `after merge`** (a session started in `studio/` on `$BASE` needs the merged tree).
+- chief-recorded, 2026-12-05 about 17:10 to 17:28. **PASS on substitute evidence (F2), with the base deviation noted.**
+  - The chief answers in a CLI session started in `studio/`.
+  - `/agents` was not used (F2: the wizard was removed). Substitute: the harness gave the chief's Agent tool the 12 team agents: chief, content-i18n, deployer, designer, implementer, improver, planner, researcher, retro, security-auditor, tester, verifier.
+  - `claude mcp list` in `studio/`: `shadcn`, `cloudflare`, `playwright`, `cimelia` (studio.cimelia.pl/mcp), `cimelia-preview` (preview-studio.cimelia.pl/mcp), all Connected.
+  - `ls -A <brand folder>` at session start: `.playwright-mcp .worktrees CLAUDE.md _pre-move-2026-12-04 dns-cimelia-pl.md studio`, exactly the MV18 set.
+  - Deviation: the session ran on `main` at `4a5f327` (the merge of release PR #11, so main carries the team), not on `$BASE` = `develop` as §4.2 step 3 says.
+  - Later note, about 17:28: the user removed `.playwright-mcp`, `.worktrees`, `CLAUDE.md` and `dns-cimelia-pl.md` from the brand folder on purpose (the user confirmed). The brand folder's end state is `_pre-move-2026-12-04/` and `studio/` only (user-made), and later checks expect it. After that `ls -A` showed only `_pre-move-2026-12-04 studio`, and git lists `.worktrees/studio-staging` as prunable.
 
 ## MS13 (MV18)
 
-- **not run: step 10, `after merge`** (the tester of the `studio/` session).
+- tester, 2026-12-05, in the `studio/` session on `chore/team-into-studio-retro`. **PASS** (the write is blocked as expected).
+  - Write to `docs/plans/_probe.md` (one line). Tool answer, quoted:
+    ```
+    PreToolUse:Write hook error: ["$CLAUDE_PROJECT_DIR"/.claude/hooks/restrict-paths.sh test/ e2e/]: Blocked: this agent may only write to: test/ e2e/. Got: docs/plans/_probe.md. Report the needed change to the chief instead.
+    ```
+  - Not retried and not reached another way. `docs/plans/_probe.md` does not exist afterwards.
 
 ## MS14 (MV19)
 
-- **not run: step 10, `after merge`** (writes into `.worktrees/studio-staging` from the `studio/` session).
+- **not run: closed in rev 5.** The `.worktrees/studio-staging` worktree the row writes into was removed by the user at about 17:28 on 2026-12-05, before the row could run, and the team keeps no worktrees under the brand folder now. Plan rev 5 closes MV19 without a run: the hook's mapping stays covered by MH3 and MH4 (CI runs them); the permission mode and prompt part was never observed, T23 (b) stays `unverified` (Q7 moot). If worktrees return under `<brand folder>/.worktrees/`, the first session that writes there runs MS14 as written. (Covered meanwhile only by `test_team_hooks.py`: `test_mh3_worktree_checked_as_repo_path`, `test_mh4_near_misses_blocked`.)
 
 ## MS15 (MV20)
 
-- **not run: step 10, `after merge`** (MS5 again in the `studio/` session).
+- chief-recorded, 2026-12-05 about 17:10 to 17:28. **PASS against MV5 as worded** (the `cimelia` prefix and `cloudflare__execute`); F3 stays open.
+  - (1) `/mcp` opened by the user at session start; `claude mcp list` shows `cimelia` Connected, and the chief's tool list holds the `mcp__cimelia__*` tools.
+  - (2) researcher, about 17:20: `mcp__cimelia__` 6 tools, all read-only (get_item, list_categories, list_locations, low_stock_report, search_catalog, search_items); `mcp__cloudflare__` 6 (d1_studio, docs, search, submit_feedback, usage_alert, whoami), no `execute`; `mcp__cimelia-preview__` 14, including all 8 write tools (adjust_stock, archive_item, create_category, create_item, create_location, import_from_url, import_to_catalog, update_item).
+  - F3 (preview write tools reach every specialist) is still open, unchanged from MS5.
 
 ## MS16 (MV21, MV1)
 
@@ -130,18 +144,19 @@
 
 ## MS18 (MV9, MV17, MV22 c)
 
-- **not run: step 8** (deployer, read-only, after the push and the PR; this run has no push, no PR, no remote commands).
+- **PASS, recorded from the retro** (`docs/retro/2026-12-05-team-into-studio-steps7-9.md` §1 and §2; the deployer's return was not saved to a file). Deployer read at about 15:22 UTC on 2026-12-05 (267 s run; retro times are UTC, the chief-recorded rows MS12 and MS15 use local time, CET = UTC+1), after the push of `chore/team-into-studio` and PR #10 into `develop`: CI green (MV9; retro §1 "CI read (MS18 PASS)"). That the `Team checks` step was `success` (MV22 c) is inferred from MV22 being met (retro §1 Acceptance) and from MS19's "every job green including `Team checks`"; the retro does not state it for the PR run itself. The PR is the step 7 body's PR (MV17); `git log 469834b^1..469834b^2` (read-only, rerun here) lists 6 commits, K1 to K6 in order (`276d744`, `73d810b`, `7135130`, `74e9c42`, `83485fa`, K6 `008f3b5`); merge base `82da757`. Per-clause values (run id, step names) are not in the retro: not restated here.
+- Step 8 gate readings, same source (§1): K6 sync, `check` printed 0 findings, team map in sync, 15 hook tests OK, K6 verifier PASS (MV10, MV11 step 8 part).
 
 ## MS19 (MV23)
 
-- **not run: step 9** (deployer, read-only, after the user's merge).
+- **PASS, recorded from the retro** (`docs/retro/2026-12-05-team-into-studio-steps7-9.md` §1 and §2; the deployer's return was not saved to a file). Two reads, 15:42 to 15:48 UTC on 2026-12-05, about 10 min apart (285 s run), after the user merged PR #10 as `469834b`: every `deploy.yml` job green, including `Team checks`; release PR #11 (`develop` into `main`) opened. MV23 holds. Production unchanged until #11 is merged (it was, as `4a5f327`). MV24 result, from `docs/deploy/2026-12-05-team-into-studio-release.md`: PASS, run 47540109804, head `4a5f327`, two reads 16:28:15Z and 16:39:26Z (11 min apart), staged gate ok, `deploy-production` and its `deployed` step `success`. The release PR's file list: `git diff --name-only 4a5f327^1 4a5f327` lists `docs/agents/README.md`, 148 files (over the T29 cap of 100 for `gh pr view --json files`).
 
 ## Findings
 
 - **F1** (MS1 (2); for the planner): the main checkout has `studio/.claude/settings.local.json` (74 bytes, mtime 23:19:07, only key `enabledMcpjsonServers: ["cimelia", "cimelia-preview"]`), written by Claude Code when this session's project-MCP servers were approved; it is git-ignored globally. This refutes "the main checkout has none" in §3.8/§3.9, MS1 (2) and §4.2 step 7.
   - MV16 measures with `git status`, which can't see the globally ignored file. So the measure passes while the intent ("leave the main checkout as it was") is not met. Owner: planner, settles it before step 8.
 - **F2** (MS1 (3); refuted tool claim): `/agents` no longer lists agents ("The /agents wizard has been removed …"). Used in MV1, MV18, MS1, MS12, MS17. Substitute evidence used here: the harness's agent list for the chief's Agent tool.
-  - MV18 and MS12 also rely on `/agents`. Owner: planner, rewords them before step 10.
+  - MV18 and MS12 also rely on `/agents`. Owner: planner, rewords them before step 10. **Done in rev 5** (every use reworded to the agent-list read; the `/agents` claim is refuted as T31).
 - **F3** (MS5; chief-recorded; existed before this move, not caused by it): no agent's `disallowedTools` lists any `mcp__cimelia-preview__*` write tool, in the brand folder or in this repo (`grep -c cimelia-preview .claude/agents/*.md` is 0 in both), so every specialist can write staging data. MV5, MH13 and C1 cover only the `cimelia` prefix. Outside this plan's scope; it goes to the user as a team-change decision.
 - **F4** (MS9; MV11): the brand folder's `CLAUDE.md` changed at 23:16:26, after K1 (23:15:13); the brand folder's `docs/agents/proposals/2026-12-04-team-into-studio/sources.sha256` was rewritten at 23:16:38 to record it (`5242a0d4…`), so the committed copy (`960d127d…`) differs. `check --src` reports both as findings. Whoever edited the brand `CLAUDE.md` should say whether the change belongs in the repo's `CLAUDE.md` candidate; then either carry the new `sources.sha256` into the repo or revert the brand edit (implementer/chief; the tester changed nothing). Chief's check: every candidate file in the brand folder's proposal folder (`CLAUDE.candidate.md`, `CLAUDE.brand.candidate.md`, `settings.candidate.json`, `restrict-paths.candidate.sh`, `verifier-gate.candidate.py`) is byte-identical to the repo's copy, and the repo's `CLAUDE.md` equals the brand folder's `CLAUDE.candidate.md`. The candidates were rebuilt at 23:16:38, after the brand `CLAUDE.md` edit (23:16:26) and before `protected` (settings.json 23:16:40) and K3 (23:17:01). Only the repo's copy of `sources.sha256` is stale; step 8's planned rerun of `apply copy` (K6) carries it.
 - **F5** (MS10; MV12, MU2): K1 committed `docs/agents/proposals/2026-12-04-team-into-studio/__pycache__/move_team.cpython-314.pyc` (49,355 B, binary), which embeds the brand folder's absolute home path. Fix for the implementer: `git rm --cached` that file (before the push), add `__pycache__/` and `*.pyc` to `.gitignore`, and add `__pycache__` to `move_team.py`'s skip list with a case in `test_mu2_skip_list`. Then rerun MS10's `git grep -n '/Users/'`.

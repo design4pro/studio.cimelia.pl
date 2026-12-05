@@ -1,6 +1,6 @@
 # Coverage: docs/plans/move-team-into-studio.md
 
-Started from `python3 -I docs/agents/tools/coverage.py skeleton docs/plans/move-team-into-studio.md` (24 criteria, 51 test ids). Run log: `e2e/team-into-studio.smoke.md`. Step 6, HEAD `1719c0c`, 2026-12-04; MS6, MS10, MS11 (1), (2) rerun at `74e9c42` (after the F5 history rewrite), 2026-12-05.
+Started from `python3 -I docs/agents/tools/coverage.py skeleton docs/plans/move-team-into-studio.md` (24 criteria, 51 test ids). Run log: `e2e/team-into-studio.smoke.md`. Times: rows recorded from the retro are UTC; the chief-recorded rows (MS12, MS15) are local time (CET, UTC+1). Step 6, HEAD `1719c0c`, 2026-12-04; MS6, MS10, MS11 (1), (2) rerun at `74e9c42` (after the F5 history rewrite), 2026-12-05.
 Python suites: `test_move_team.py` = `docs/agents/proposals/2026-12-04-team-into-studio/test_move_team.py` (18 tests, OK, 1 skipped); `test_team_hooks.py` = `docs/agents/tools/test_team_hooks.py` (15 tests, OK).
 
 | Id | Clause | Covered by (file: test name, or smoke row) | Note |
@@ -21,12 +21,12 @@ Python suites: `test_move_team.py` = `docs/agents/proposals/2026-12-04-team-into
 | MV7 | `coverage.py check` passes on this table | MS7 | PASS, exit 0 |
 | MV8 | `pnpm typecheck` passes from the root, no `--dir` | MS8 | PASS, exit 0 (chief-recorded) |
 | MV8 | `pnpm test` passes from the root, no `--dir` | MS8 | PASS, 2486 passed, 1 skipped (chief-recorded) |
-| MV9 | CI passes on the PR, the "Team checks" step included | MS18 (2), (3) | step 8, after the push; not run in step 6 |
+| MV9 | CI passes on the PR, the "Team checks" step included | MS18 (2), (3) | PASS, recorded from the retro (steps7-9 §1): PR #10 CI read green, MS18 about 15:22 UTC; `Team checks` step inferred from MV22 (c) met |
 | MV10 | no RW1–RW3 match in a live file | MS9; test_move_team.py: test_mu7_check_finds_old_prefix | PASS (no such finding in MS9) |
 | MV10 | every live file present | MS9 | PASS (no "missing" finding) |
 | MV10 | the 12 prefix lines equal §3.4 | MS9; test_move_team.py: test_mu13_check_agents | PASS (no agent finding) |
-| MV10 | again at step 8 | MS9 rerun at step 8 (implementer/tester) | step 8; not run in step 6 |
-| MV11 | every history file byte-identical to the brand folder's (`check --src`) | MS9; test_move_team.py: test_mu8_check_src_drift | FAIL at step 6: 2 findings, one cause (F4); step 8 and cutover step 4 rerun |
+| MV10 | again at step 8 | MS9 rerun at step 8 (implementer/tester) | PASS at step 8: K6 `check` printed 0 findings (recorded from the retro (steps7-9 §1)); no separate MS9 rerun row |
+| MV11 | every history file byte-identical to the brand folder's (`check --src`) | MS9; test_move_team.py: test_mu8_check_src_drift | step 6 FAIL (F4), settled by K6: step 8 `check` printed 0 findings (recorded from the retro (steps7-9 §1)); cutover step 4 rerun not recorded |
 | MV12 | `git ls-files -ci --exclude-standard` prints nothing | MS10 | PASS |
 | MV12 | no changed file over 1 MB | MS10 | PASS, largest 114,581 B |
 | MV12 | no PNG unless Q1 | MS10 | PASS, 0 PNG |
@@ -39,31 +39,31 @@ Python suites: `test_move_team.py` = `docs/agents/proposals/2026-12-04-team-into
 | MV14 | `.claude/skills/react-router` and `shadcn` resolve to `.agents/skills/*` | MS11 (3); test_move_team.py: test_mu11_merge | PASS |
 | MV15 | `.gitignore` has each line of §3.6 once | test_move_team.py: test_mu12_gitignore_once | PASS (unit) |
 | MV15 | `git check-ignore -q` succeeds for the 5 paths | MS10 | PASS, 5/5 exit 0 |
-| MV16 | main checkout status at step 8 equals the step 3 record | MS10 (step 6 reading) | step 6 reading matches; the gate reading is step 8 (implementer) |
+| MV16 | main checkout status at step 8 equals the step 3 record | MS10 (step 6 reading) | step 6 reading matches; rev 5 (F1): the measure sees non-ignored files only, and `.claude/settings.local.json` (Claude Code's MCP approval) is the known accepted exception, recorded not gated |
 | MV16 | the tool writes nothing under the brand folder | test_move_team.py: test_mu9_never_writes_brand | PASS (unit) |
-| MV17 | PR from `chore/team-into-studio` to `$BASE` with the step 7 body | MS18 (1), (4) | step 8, after the PR; not run in step 6 |
-| MV17 | commits K1–K5 (K6) in order | MS18 | step 8; step 6 has K1–K4 (`git log`) |
-| MV17 | merge base is the step 3 SHA or later on `$BASE` | MS18; test_move_team.py: test_mu14_base_guard; MS9 (`base: HEAD of <repo> descends from origin/develop`) | step 8 gate; step 6 reading PASS |
-| MV17 | the body has "What the merge deploys"; no agent merges it | MS18 (4) | step 8 |
-| MV18 | `studio/` session: chief answers, agents listed | MS12 | step 10, after merge; `/agents` substitute needed (F2) |
-| MV18 | tester Write to `docs/plans/_probe.md` blocked | MS13 | step 10, after merge |
-| MV18 | `claude mcp list` shows the 5 servers | MS12 | step 10, after merge |
-| MV18 | the brand folder holds only the listed entries | MS12 | step 10, after merge |
-| MV19 | Write to `.worktrees/studio-staging/e2e/.tmp/_probe.md` allowed | MS14; test_team_hooks.py: test_mh3_worktree_checked_as_repo_path | step 10, after merge |
-| MV19 | Write to `.worktrees/studio-staging/docs/plans/_probe.md` blocked | MS14; test_team_hooks.py: test_mh4_near_misses_blocked | step 10, after merge |
-| MV19 | the row records the permission mode and whether Claude Code asked | MS14 | step 10, after merge |
-| MV20 | MV5 again in the `studio/` session | MS15 | step 10, after merge |
+| MV17 | PR from `chore/team-into-studio` to `$BASE` with the step 7 body | MS18 (1), (4) | PASS, recorded from the retro (steps7-9 §1): PR #10 into `develop`, MS18 |
+| MV17 | commits K1–K5 (K6) in order | MS18 | PASS: `git log 469834b^1..469834b^2` lists K1 to K6 in order, K6 `008f3b5` (read-only, rerun at the verifier fix; retro §1 names K6 only) |
+| MV17 | merge base is the step 3 SHA or later on `$BASE` | MS18; test_move_team.py: test_mu14_base_guard; MS9 (`base: HEAD of <repo> descends from origin/develop`) | PASS: merge base `82da757` (`git merge-base 469834b^1 469834b^2`, rerun); step 6 reading PASS |
+| MV17 | the body has "What the merge deploys"; no agent merges it | MS18 (4) | PASS, recorded from the retro (steps7-9 §1): step 7 body; the user merged PR #10 (no agent merged) |
+| MV18 | `studio/` session: chief answers, agents listed | MS12 | PASS on substitute evidence (F2), base deviation noted (2026-12-05) |
+| MV18 | tester Write to `docs/plans/_probe.md` blocked | MS13 | PASS (blocked by `restrict-paths.sh`, 2026-12-05) |
+| MV18 | `claude mcp list` shows the 5 servers | MS12 | PASS (5 Connected, 2026-12-05) |
+| MV18 | the brand folder holds only the listed entries | MS12 | PASS at session start; end state `_pre-move-2026-12-04/` and `studio/` only, user-made at about 17:28 (rev 5) |
+| MV19 | Write to `.worktrees/studio-staging/e2e/.tmp/_probe.md` allowed | MS14; test_team_hooks.py: test_mh3_worktree_checked_as_repo_path | closed in rev 5, not run: worktree removed by the user (about 17:28); hook mapping covered by test_mh3 (CI); T23 (b) `unverified` |
+| MV19 | Write to `.worktrees/studio-staging/docs/plans/_probe.md` blocked | MS14; test_team_hooks.py: test_mh4_near_misses_blocked | closed in rev 5, not run: worktree removed by the user (about 17:28); hook mapping covered by test_mh4 (CI); T23 (b) `unverified` |
+| MV19 | the row records the permission mode and whether Claude Code asked | MS14 | not written: closed in rev 5, MS14 not run (worktree removed; Q7 moot) |
+| MV20 | MV5 again in the `studio/` session | MS15 | PASS against MV5 as worded; F3 open (2026-12-05) |
 | MV21 | frontmatter hook records `$CLAUDE_PROJECT_DIR` = `$SCRATCH` (T18 a) | MS16 | PASS (chief-recorded) |
 | MV21 | MS17 records whether `app/.claude/agents` appears after a file in `app/` is read (T17 c) | MS17 | recorded: it does not appear (one observation) |
 | MV21 | both probe files deleted and `git status --short` shows nothing from them | MS17 (4) | PASS |
-| MV21 | the planner records the results in `probes.md` | planner, after step 6 | not a tester row; planner owns it |
-| MV22 | (a) `ls-files --error-unmatch` exits 0 for both Team checks files | MS11 (2) | PASS at `74e9c42`; recheck at the pushed head in MS18 |
+| MV21 | the planner records the results in `probes.md` | planner, after step 6 | done in rev 5: the planner recorded T17 (c) and T18 (a), probed live, in `probes.md` |
+| MV22 | (a) `ls-files --error-unmatch` exits 0 for both Team checks files | MS11 (2) | PASS at `74e9c42`; at the pushed head PASS via MS18 (recorded from the retro (steps7-9 §1)) |
 | MV22 | (b) both Team checks commands exit 0 | MS11 (1), MS6 | PASS |
-| MV22 | (c) the PR's `ci.yml` run has `Team checks` `success` | MS18 (3) | step 8; command `unverified` (§7.1) |
-| MV23 | `deploy.yml` run on `develop`: `check`, `build`, `deploy-staging` (`deployed`), `release-pr` all `success` | MS19 (1)–(3) | step 9, after the user's merge |
-| MV23 | release PR lists `docs/agents/README.md` | MS19 (3) | step 9 |
-| MV23 | base-`main` form: staged-gate error, no `deployed` success | MS19 (3) | step 9, base `main` only |
-| MV24 | `deploy.yml` run on `main` passes the staged gate and `deploy-production` `deployed` succeeds | deployer read after the release merge (§4.2 step 9) | after deploy, not a gate; no MS row |
+| MV22 | (c) the PR's `ci.yml` run has `Team checks` `success` | MS18 (3) | PASS, inferred: retro §1 Acceptance says MV22 met and MS19 says every job green incl. `Team checks`; the retro does not state the PR run's step (MS18 about 15:22 UTC) |
+| MV23 | `deploy.yml` run on `develop`: `check`, `build`, `deploy-staging` (`deployed`), `release-pr` all `success` | MS19 (1)–(3) | PASS, recorded from the retro (steps7-9 §1): MS19, every job green incl. `Team checks`, merge `469834b` |
+| MV23 | release PR lists `docs/agents/README.md` | MS19 (3) | PASS: release PR #11 opened (retro §1); `git diff --name-only 4a5f327^1 4a5f327` lists `docs/agents/README.md` (148 files, over the T29 cap of 100; rerun) |
+| MV23 | base-`main` form: staged-gate error, no `deployed` success | MS19 (3) | not applicable: base was `develop` |
+| MV24 | `deploy.yml` run on `main` passes the staged gate and `deploy-production` `deployed` succeeds | deployer read after the release merge (§4.2 step 9) | PASS (not a gate), per `docs/deploy/2026-12-05-team-into-studio-release.md`: run 47540109804, head `4a5f327`, two reads 16:28:15Z and 16:39:26Z (11 min apart), staged gate ok, `deploy-production` and step `deployed` success; MS19 note |
 | MU1 | copy, equal SHA-256 for history, symlinks not followed | test_move_team.py: test_mu1_copy_move_set | ok |
 | MU2 | skip list (secrets patterns, `.DS_Store`, injected pattern) | test_move_team.py: test_mu2_skip_list | ok; gap: `__pycache__` not in the skip list (F5, follow-up for the improver) |
 | MU3 | RW1–RW3 and the near misses | test_move_team.py: test_mu3_rules_and_near_misses | ok |
@@ -107,13 +107,13 @@ Python suites: `test_move_team.py` = `docs/agents/proposals/2026-12-04-team-into
 | MS9 | MV10, MV11 | e2e/team-into-studio.smoke.md MS9 | FAIL (MV11 part), F4 |
 | MS10 | MV12, MV15, MV16 | e2e/team-into-studio.smoke.md MS10 | PASS at `74e9c42` (rerun); F5 resolved |
 | MS11 | MV4, MV13, MV14, MV22 | e2e/team-into-studio.smoke.md MS11 | (1)–(4) PASS |
-| MS12 | MV18 | e2e/team-into-studio.smoke.md MS12 | step 10, after merge |
-| MS13 | MV18 | e2e/team-into-studio.smoke.md MS13 | step 10, after merge |
-| MS14 | MV19 | e2e/team-into-studio.smoke.md MS14 | step 10, after merge |
-| MS15 | MV20 | e2e/team-into-studio.smoke.md MS15 | step 10, after merge |
+| MS12 | MV18 | e2e/team-into-studio.smoke.md MS12 | PASS (substitute, F2) |
+| MS13 | MV18 | e2e/team-into-studio.smoke.md MS13 | PASS |
+| MS14 | MV19 | e2e/team-into-studio.smoke.md MS14 | not run: worktree removed |
+| MS15 | MV20 | e2e/team-into-studio.smoke.md MS15 | PASS (F3 open) |
 | MS16 | MV21, MV1 | e2e/team-into-studio.smoke.md MS16 | PASS |
 | MS17 | MV21 | e2e/team-into-studio.smoke.md MS17 | PASS |
-| MS18 | MV9, MV17, MV22 | e2e/team-into-studio.smoke.md MS18 | step 8 |
-| MS19 | MV23 | e2e/team-into-studio.smoke.md MS19 | step 9 |
+| MS18 | MV9, MV17, MV22 | e2e/team-into-studio.smoke.md MS18 | PASS, recorded from the retro (steps7-9 §1) |
+| MS19 | MV23 | e2e/team-into-studio.smoke.md MS19 | PASS, recorded from the retro (steps7-9 §1) |
 
 Gaps: `test_move_team.py` AppendixRows.test_rows is skipped without `MOVE_TEAM_BRAND` (it maps to no MU id; appendix rows are covered live by MS9). MV14's `launch.json` clause and MV15's `.gitignore` clause have unit coverage only in step 6.
