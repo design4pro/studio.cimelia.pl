@@ -62,7 +62,7 @@ failc(){ FAILED=$((FAILED + 1)); printf 'FAIL %s: %s\n' "$1" "$2"; }
 check(){ local name="$1" why="$2"; shift 2; if "$@"; then pass "$name"; else failc "$name" "$why"; fi; }
 
 # ------------------------------------------------------------------ lint (A8 "Lint (part of T10)")
-# Prints "<line>: <rule>" per problem; comments are ignored. Interpretations (plan text is literal, see coverage):
+# Prints "<line>: <rule>" per problem; comments are ignored. Interpretations (plan text is literal):
 # - "no echo/printf of a variable": echo with any `$`; printf with a named variable or `$(` anywhere in its
 #   arguments. Positional parameters (`$1`, `$*`) stay allowed, so a `say ok put` helper can print step words.
 # - "no WRANGLER_LOG": no assignment or export of WRANGLER_LOG / WRANGLER_LOG_SANITIZE (the script must still

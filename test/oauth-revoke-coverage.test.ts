@@ -1,7 +1,7 @@
 /**
  * Coverage added by the tester's independent check of the OAuth revoke fix (plan
  * docs/plans/oauth-revoke-tokens.md rev 3, §5 and §6.2). Each test names the plan id or AC clause it
- * covers; the map is in e2e/oauth-revoke.coverage.md. The main cases live in test/connected-apps.test.ts.
+ * covers. The main cases live in test/connected-apps.test.ts.
  *
  * Same setup as connected-apps.test.ts: tokens from the real flow on the app's own `getAuth()` (with the
  * grant hooks), "the old code" is `makeAuth(CANONICAL, { hooks: false })`, the Disconnect goes through

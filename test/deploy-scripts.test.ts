@@ -8,7 +8,7 @@
  *   is not readable. Fixture trees for `place` and the guard are written under `/tmp`.
  * - `wrangler-config-check.mjs` reads `built-config-keys.json` from disk at import time, which fails in workerd
  *   ("no such file or directory"). The node:fs mock below answers that one path with the committed file (Vite
- *   `?raw`) and passes every other call to the real module. See the defect note in the coverage table.
+ *   `?raw`) and passes every other call to the real module. This is a test-only workaround.
  */
 import * as fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -135,8 +135,8 @@ const FOREIGN_USER_CONFIG_PATH = "/home/runner/work/studio.cimelia.pl/studio.cim
 /**
  * A built build/server/wrangler.json for a target. SYNTHETIC: assembled from the source env block, the fixed keys
  * recorded in built-config-keys.json (P43) and the vite-plugin's usual shape (main "index.js", assets "../client",
- * migrations_dir relative to build/server). A real build was not captured here (a hook blocked the scratch-copy
- * command, see the coverage table); P43's real key set is what the allow-list is tested against.
+ * migrations_dir relative to build/server). A real build was not captured here (the scratch-copy command was
+ * blocked); P43's real key set is what the allow-list is tested against.
  */
 function builtFor(target: "staging" | "production"): Json {
   const env = source.env[target];
@@ -320,7 +320,7 @@ describe("identityProblems", () => {
   // A1.4: "`main` resolves inside `build/server/`". Wrangler 4.170.0 resolves it with
   // `path.resolve(path.resolve(configDir), rawMain)` (normalizeAndValidateMainField, wrangler-dist/cli.js:10573,
   // read 2026-12-04), so an absolute `main` names a file outside build/. posix.join("build/server", "/abs") keeps
-  // it under build/server, so the check passes it today: DEFECT, see the coverage table.
+  // it under build/server, so the check passes it today: a known defect.
   it("fails an absolute main (wrangler would load it from outside build/server/)", () => {
     const c = identityCase("production");
     c.built.main = "/home/runner/work/studio.cimelia.pl/studio.cimelia.pl/node_modules/x/index.js";
