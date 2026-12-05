@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import raw from "../wrangler.jsonc?raw";
+import e2eRaw from "../e2e/wrangler.e2e.jsonc?raw";
 import { parseAppEnv } from "~/server/app-env";
 import { parseHostConfig } from "~/server/hosts";
 
@@ -67,7 +68,10 @@ const WORKERS_DEV_SUFFIX = ".design4pro.workers.dev";
  */
 function deployBProblems(c: Target & { name: string }): string[] {
   const split = (v: string | undefined) =>
-    (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    (v ?? "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
   const redirectHosts = split(c.vars.REDIRECT_HOSTS);
   const customDomains = c.routes.filter((r) => r.custom_domain).map((r) => r.pattern.toLowerCase());
   const workersDevHost = `${c.name}${WORKERS_DEV_SUFFIX}`;
@@ -185,7 +189,10 @@ const TEAM_DOMAIN = /^[a-z0-9-]+\.cloudflareaccess\.com$/;
 const AUD_TAG = /^\S+$/;
 
 const split = (v: string | undefined) =>
-  (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  (v ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
 const bindingNames = (t: Target | undefined) =>
   [...(t?.d1_databases ?? []).map((d) => d.binding), ...(t?.r2_buckets ?? []).map((r) => r.binding)].sort();
 const accessVars = (t: Target | undefined) => Object.keys(t?.vars ?? {}).filter((k) => k.startsWith("ACCESS_"));
@@ -194,7 +201,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.st
 function sortKeys(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(sortKeys);
   if (v && typeof v === "object") {
-    return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sortKeys(x)]));
+    return Object.fromEntries(
+      Object.entries(v)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, x]) => [k, sortKeys(x)]),
+    );
   }
   return v;
 }
@@ -204,7 +215,10 @@ function sharedProblems(c: WranglerConfig): string[] {
   const problems: string[] = [];
   const keys = Object.keys(c.env ?? {}).sort();
   if (!same(keys, ["production", "staging"])) problems.push(`env keys are ${JSON.stringify(keys)}, not ["production","staging"]`);
-  for (const [label, t] of [["top level", c], ["env.production", c.env?.production]] as const) {
+  for (const [label, t] of [
+    ["top level", c],
+    ["env.production", c.env?.production],
+  ] as const) {
     if (!t) continue;
     const trusted = split(t.vars.AUTH_EXTRA_ORIGINS).map((o) => {
       try {
@@ -248,7 +262,8 @@ function stagingProblems(c: WranglerConfig): string[] {
   if (!AUD_TAG.test(s.vars.ACCESS_AUD ?? "")) problems.push("env.staging ACCESS_AUD is empty or holds whitespace");
   try {
     const hosts = parseHostConfig(s.vars);
-    if (new URL(hosts.canonicalOrigin).hostname !== STAGING_HOST) problems.push(`env.staging BETTER_AUTH_URL is not https://${STAGING_HOST}`);
+    if (new URL(hosts.canonicalOrigin).hostname !== STAGING_HOST)
+      problems.push(`env.staging BETTER_AUTH_URL is not https://${STAGING_HOST}`);
     for (const host of [...hosts.redirectHosts, ...hosts.extraTrustedOrigins.map((o) => new URL(o).hostname)]) {
       if (PRODUCTION_HOSTS.includes(host)) problems.push(`env.staging host vars name production host ${host}`);
     }
@@ -273,7 +288,10 @@ function productionEnvProblems(c: WranglerConfig): string[] {
   for (const key of TARGET_KEYS) {
     if (!same(p[key], c[key])) problems.push(`env.production ${key} differs from the top level`);
   }
-  for (const [label, t] of [["top level", c], ["env.production", p]] as const) {
+  for (const [label, t] of [
+    ["top level", c],
+    ["env.production", p],
+  ] as const) {
     if (t.vars.APP_ENV !== "production") problems.push(`${label} APP_ENV is ${JSON.stringify(t.vars.APP_ENV)}, not "production"`);
     if (accessVars(t).length) problems.push(`${label} has ACCESS_* vars: ${accessVars(t).join(", ")}`);
   }
@@ -308,34 +326,94 @@ describe("T1 stagingProblems catches each broken rule (mutation proof)", () => {
   const notTeam = (v: string | undefined) => `env.staging ACCESS_TEAM_DOMAIN ${JSON.stringify(v)} is not <team>.cloudflareaccess.com`;
   const routesRule = `env.staging routes are not exactly ${STAGING_HOST} as a custom domain`;
   it.each<[string, (c: WranglerConfig) => void, string]>([
-    ["the route set to studio.cimelia.pl", (c) => (c.env!.staging.routes = [{ pattern: "studio.cimelia.pl", custom_domain: true }]), routesRule],
+    [
+      "the route set to studio.cimelia.pl",
+      (c) => (c.env!.staging.routes = [{ pattern: "studio.cimelia.pl", custom_domain: true }]),
+      routesRule,
+    ],
     ["an extra route", (c) => c.env!.staging.routes.push({ pattern: "preview2-studio.cimelia.pl", custom_domain: true }), routesRule],
     // Near miss: the right host as a zone route, not a custom domain.
     ["the staging host as a plain route", (c) => (c.env!.staging.routes = [{ pattern: STAGING_HOST }]), routesRule],
     ["workers_dev true", (c) => (c.env!.staging.workers_dev = true), "env.staging workers_dev is not false"],
-    ["workers_dev missing (it would inherit the top level's true)", (c) => delete c.env!.staging.workers_dev, "env.staging workers_dev is not false"],
+    [
+      "workers_dev missing (it would inherit the top level's true)",
+      (c) => delete c.env!.staging.workers_dev,
+      "env.staging workers_dev is not false",
+    ],
     ["preview_urls missing", (c) => delete c.env!.staging.preview_urls, "env.staging preview_urls is not false"],
-    ["the production D1 id reused", (c) => (c.env!.staging.d1_databases![0].database_id = prod().d1_databases![0].database_id), "env.staging reuses a production D1"],
-    ["the production D1 name reused", (c) => (c.env!.staging.d1_databases![0].database_name = "cimelia-inventory"), "env.staging reuses a production D1"],
-    ["the production bucket reused", (c) => (c.env!.staging.r2_buckets![0].bucket_name = "cimelia-inventory-images"), "env.staging reuses a production bucket"],
+    [
+      "the production D1 id reused",
+      (c) => (c.env!.staging.d1_databases![0].database_id = prod().d1_databases![0].database_id),
+      "env.staging reuses a production D1",
+    ],
+    [
+      "the production D1 name reused",
+      (c) => (c.env!.staging.d1_databases![0].database_name = "cimelia-inventory"),
+      "env.staging reuses a production D1",
+    ],
+    [
+      "the production bucket reused",
+      (c) => (c.env!.staging.r2_buckets![0].bucket_name = "cimelia-inventory-images"),
+      "env.staging reuses a production bucket",
+    ],
     ["secrets missing", (c) => delete c.env!.staging.secrets, "env.staging secrets.required lacks BETTER_AUTH_SECRET"],
     ['APP_ENV "Staging"', (c) => (c.env!.staging.vars.APP_ENV = "Staging"), 'env.staging APP_ENV is "Staging", not "staging"'],
-    ["a binding renamed", (c) => (c.env!.staging.r2_buckets![0].binding = "IMAGE"), "binding names differ: staging DB,IMAGE vs production DB,IMAGES"],
+    [
+      "a binding renamed",
+      (c) => (c.env!.staging.r2_buckets![0].binding = "IMAGE"),
+      "binding names differ: staging DB,IMAGE vs production DB,IMAGES",
+    ],
     ["name set", (c) => (c.env!.staging.name = "cimelia-inventory"), "env.staging sets name"],
     ["ACCESS_TEAM_DOMAIN missing", (c) => delete c.env!.staging.vars.ACCESS_TEAM_DOMAIN, notTeam(undefined)],
-    ["ACCESS_TEAM_DOMAIN the local stub 127.0.0.1:8787", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "127.0.0.1:8787"), notTeam("127.0.0.1:8787")],
-    ["ACCESS_TEAM_DOMAIN evil.example.com", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "evil.example.com"), notTeam("evil.example.com")],
+    [
+      "ACCESS_TEAM_DOMAIN the local stub 127.0.0.1:8787",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "127.0.0.1:8787"),
+      notTeam("127.0.0.1:8787"),
+    ],
+    [
+      "ACCESS_TEAM_DOMAIN evil.example.com",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "evil.example.com"),
+      notTeam("evil.example.com"),
+    ],
     // Near misses: look-alikes of the Access domain.
-    ["ACCESS_TEAM_DOMAIN with a scheme", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "https://design4pro.cloudflareaccess.com"), notTeam("https://design4pro.cloudflareaccess.com")],
-    ["ACCESS_TEAM_DOMAIN on a look-alike suffix", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "design4pro.cloudflareaccess.com.evil.test"), notTeam("design4pro.cloudflareaccess.com.evil.test")],
-    ["ACCESS_TEAM_DOMAIN with a nested label", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "a.b.cloudflareaccess.com"), notTeam("a.b.cloudflareaccess.com")],
-    ["ACCESS_TEAM_DOMAIN in upper case", (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "Design4pro.cloudflareaccess.com"), notTeam("Design4pro.cloudflareaccess.com")],
+    [
+      "ACCESS_TEAM_DOMAIN with a scheme",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "https://design4pro.cloudflareaccess.com"),
+      notTeam("https://design4pro.cloudflareaccess.com"),
+    ],
+    [
+      "ACCESS_TEAM_DOMAIN on a look-alike suffix",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "design4pro.cloudflareaccess.com.evil.test"),
+      notTeam("design4pro.cloudflareaccess.com.evil.test"),
+    ],
+    [
+      "ACCESS_TEAM_DOMAIN with a nested label",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "a.b.cloudflareaccess.com"),
+      notTeam("a.b.cloudflareaccess.com"),
+    ],
+    [
+      "ACCESS_TEAM_DOMAIN in upper case",
+      (c) => (c.env!.staging.vars.ACCESS_TEAM_DOMAIN = "Design4pro.cloudflareaccess.com"),
+      notTeam("Design4pro.cloudflareaccess.com"),
+    ],
     ["ACCESS_AUD empty", (c) => (c.env!.staging.vars.ACCESS_AUD = ""), "env.staging ACCESS_AUD is empty or holds whitespace"],
     ["ACCESS_AUD blank", (c) => (c.env!.staging.vars.ACCESS_AUD = "  "), "env.staging ACCESS_AUD is empty or holds whitespace"],
-    ["ACCESS_AUD with a trailing space", (c) => (c.env!.staging.vars.ACCESS_AUD += " "), "env.staging ACCESS_AUD is empty or holds whitespace"],
+    [
+      "ACCESS_AUD with a trailing space",
+      (c) => (c.env!.staging.vars.ACCESS_AUD += " "),
+      "env.staging ACCESS_AUD is empty or holds whitespace",
+    ],
     ["ACCESS_AUD missing", (c) => delete c.env!.staging.vars.ACCESS_AUD, "env.staging ACCESS_AUD is empty or holds whitespace"],
-    ["BETTER_AUTH_URL on the production host", (c) => (c.env!.staging.vars.BETTER_AUTH_URL = "https://studio.cimelia.pl"), `env.staging BETTER_AUTH_URL is not https://${STAGING_HOST}`],
-    ["REDIRECT_HOSTS naming a production host", (c) => (c.env!.staging.vars.REDIRECT_HOSTS = "inventory.cimelia.pl"), "env.staging host vars name production host inventory.cimelia.pl"],
+    [
+      "BETTER_AUTH_URL on the production host",
+      (c) => (c.env!.staging.vars.BETTER_AUTH_URL = "https://studio.cimelia.pl"),
+      `env.staging BETTER_AUTH_URL is not https://${STAGING_HOST}`,
+    ],
+    [
+      "REDIRECT_HOSTS naming a production host",
+      (c) => (c.env!.staging.vars.REDIRECT_HOSTS = "inventory.cimelia.pl"),
+      "env.staging host vars name production host inventory.cimelia.pl",
+    ],
     ["env.staging missing", (c) => delete c.env!.staging, "env.staging is missing"],
   ])("catches %s", (_name, change, problem) => {
     expect(stagingProblems(mutated(change))).toContain(problem);
@@ -345,19 +423,39 @@ describe("T1 stagingProblems catches each broken rule (mutation proof)", () => {
 describe("T1 productionEnvProblems catches each broken rule (mutation proof)", () => {
   it.each<[string, (c: WranglerConfig) => void, string]>([
     ["env.production missing", (c) => delete c.env!.production, "env.production is missing"],
-    ["its name missing (it would deploy as cimelia-inventory-production)", (c) => delete c.env!.production.name, 'env.production name is undefined, not "cimelia-inventory"'],
-    ["its D1 id differs", (c) => (c.env!.production.d1_databases![0].database_id = "00000000-0000-4000-8000-000000000000"), "env.production d1_databases differs from the top level"],
+    [
+      "its name missing (it would deploy as cimelia-inventory-production)",
+      (c) => delete c.env!.production.name,
+      'env.production name is undefined, not "cimelia-inventory"',
+    ],
+    [
+      "its D1 id differs",
+      (c) => (c.env!.production.d1_databases![0].database_id = "00000000-0000-4000-8000-000000000000"),
+      "env.production d1_databases differs from the top level",
+    ],
     ["a route missing", (c) => c.env!.production.routes.pop(), "env.production routes differs from the top level"],
-    ["its REDIRECT_HOSTS differs", (c) => (c.env!.production.vars.REDIRECT_HOSTS = "inventory.cimelia.pl"), "env.production vars differs from the top level"],
+    [
+      "its REDIRECT_HOSTS differs",
+      (c) => (c.env!.production.vars.REDIRECT_HOSTS = "inventory.cimelia.pl"),
+      "env.production vars differs from the top level",
+    ],
     ['its APP_ENV "staging"', (c) => (c.env!.production.vars.APP_ENV = "staging"), 'env.production APP_ENV is "staging", not "production"'],
     ['the top-level APP_ENV "staging"', (c) => (c.vars.APP_ENV = "staging"), 'top level APP_ENV is "staging", not "production"'],
-    ["the top-level APP_ENV missing", (c) => delete c.vars.APP_ENV, "top level APP_ENV is undefined, not \"production\""],
+    ["the top-level APP_ENV missing", (c) => delete c.vars.APP_ENV, 'top level APP_ENV is undefined, not "production"'],
     ["its workers_dev false", (c) => (c.env!.production.workers_dev = false), "env.production workers_dev differs from the top level"],
-    ["its bucket differs", (c) => (c.env!.production.r2_buckets![0].bucket_name = "cimelia-studio-staging-images"), "env.production r2_buckets differs from the top level"],
+    [
+      "its bucket differs",
+      (c) => (c.env!.production.r2_buckets![0].bucket_name = "cimelia-studio-staging-images"),
+      "env.production r2_buckets differs from the top level",
+    ],
     ["its secrets missing", (c) => delete c.env!.production.secrets, "env.production secrets differs from the top level"],
     ["its preview_urls missing", (c) => delete c.env!.production.preview_urls, "env.production preview_urls differs from the top level"],
     ["an ACCESS_* var in env.production", (c) => (c.env!.production.vars.ACCESS_AUD = "x"), "env.production has ACCESS_* vars: ACCESS_AUD"],
-    ["an ACCESS_* var at the top level", (c) => (c.vars.ACCESS_TEAM_DOMAIN = "design4pro.cloudflareaccess.com"), "top level has ACCESS_* vars: ACCESS_TEAM_DOMAIN"],
+    [
+      "an ACCESS_* var at the top level",
+      (c) => (c.vars.ACCESS_TEAM_DOMAIN = "design4pro.cloudflareaccess.com"),
+      "top level has ACCESS_* vars: ACCESS_TEAM_DOMAIN",
+    ],
   ])("catches %s", (_name, change, problem) => {
     expect(productionEnvProblems(mutated(change))).toContain(problem);
   });
@@ -373,11 +471,31 @@ describe("T1 productionEnvProblems catches each broken rule (mutation proof)", (
 
 describe("T1 shared rules catch each broken rule (mutation proof)", () => {
   it.each<[string, (c: WranglerConfig) => void, string]>([
-    ["the staging host in production AUTH_EXTRA_ORIGINS", (c) => (c.vars.AUTH_EXTRA_ORIGINS = `https://${STAGING_HOST}`), "top level AUTH_EXTRA_ORIGINS names the staging host"],
-    ["the staging host in env.production AUTH_EXTRA_ORIGINS", (c) => (c.env!.production.vars.AUTH_EXTRA_ORIGINS = `https://${STAGING_HOST}`), "env.production AUTH_EXTRA_ORIGINS names the staging host"],
-    ["the staging host in production REDIRECT_HOSTS", (c) => (c.vars.REDIRECT_HOSTS += `,${STAGING_HOST}`), "top level REDIRECT_HOSTS names the staging host"],
-    ["the staging host in env.production REDIRECT_HOSTS", (c) => (c.env!.production.vars.REDIRECT_HOSTS += `,${STAGING_HOST}`), "env.production REDIRECT_HOSTS names the staging host"],
-    ["a third env key", (c) => (c.env!.preview = structuredClone(c.env!.staging)), 'env keys are ["preview","production","staging"], not ["production","staging"]'],
+    [
+      "the staging host in production AUTH_EXTRA_ORIGINS",
+      (c) => (c.vars.AUTH_EXTRA_ORIGINS = `https://${STAGING_HOST}`),
+      "top level AUTH_EXTRA_ORIGINS names the staging host",
+    ],
+    [
+      "the staging host in env.production AUTH_EXTRA_ORIGINS",
+      (c) => (c.env!.production.vars.AUTH_EXTRA_ORIGINS = `https://${STAGING_HOST}`),
+      "env.production AUTH_EXTRA_ORIGINS names the staging host",
+    ],
+    [
+      "the staging host in production REDIRECT_HOSTS",
+      (c) => (c.vars.REDIRECT_HOSTS += `,${STAGING_HOST}`),
+      "top level REDIRECT_HOSTS names the staging host",
+    ],
+    [
+      "the staging host in env.production REDIRECT_HOSTS",
+      (c) => (c.env!.production.vars.REDIRECT_HOSTS += `,${STAGING_HOST}`),
+      "env.production REDIRECT_HOSTS names the staging host",
+    ],
+    [
+      "a third env key",
+      (c) => (c.env!.preview = structuredClone(c.env!.staging)),
+      'env keys are ["preview","production","staging"], not ["production","staging"]',
+    ],
   ])("catches %s (both checks report it)", (_name, change, problem) => {
     const c = mutated(change);
     expect(stagingProblems(c)).toContain(problem);
@@ -387,5 +505,27 @@ describe("T1 shared rules catch each broken rule (mutation proof)", () => {
   it("near miss: a host that only contains the staging name is not flagged", () => {
     const c = mutated((x) => (x.vars.REDIRECT_HOSTS += ",old-preview-studio.cimelia.pl"));
     expect(sharedProblems(c)).toEqual([]);
+  });
+});
+
+describe("e2e/wrangler.e2e.jsonc mirrors the top level of wrangler.jsonc", () => {
+  type Cfg = {
+    vars: Record<string, string>;
+    d1_databases: { binding: string }[];
+    r2_buckets: { binding: string }[];
+    secrets?: { required: string[] };
+  };
+  const prod = JSON.parse(stripJsonComments(raw)) as Cfg;
+  const e2e = JSON.parse(stripJsonComments(e2eRaw)) as Cfg;
+
+  it("has the same var names", () => {
+    expect(Object.keys(e2e.vars).sort()).toEqual(Object.keys(prod.vars).sort());
+  });
+  it("has the same D1 and R2 binding names", () => {
+    expect(e2e.d1_databases.map((b) => b.binding).sort()).toEqual(prod.d1_databases.map((b) => b.binding).sort());
+    expect(e2e.r2_buckets.map((b) => b.binding).sort()).toEqual(prod.r2_buckets.map((b) => b.binding).sort());
+  });
+  it("requires the same secrets", () => {
+    expect([...(e2e.secrets?.required ?? [])].sort()).toEqual([...(prod.secrets?.required ?? [])].sort());
   });
 });

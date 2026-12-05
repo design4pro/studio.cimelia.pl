@@ -16,8 +16,7 @@ export const rangeLength = ([first, last]: [number, number]) => Math.max(0, last
 
 export const isTop = (corner: Corner) => corner === "top-left" || corner === "top-right";
 /** Reading direction of the first line from this corner: left corners read →, right corners ←. */
-export const firstDir = (corner: Corner): ChartRow["dir"] =>
-  corner === "top-left" || corner === "bottom-left" ? "ltr" : "rtl";
+export const firstDir = (corner: Corner): ChartRow["dir"] => (corner === "top-left" || corner === "bottom-left" ? "ltr" : "rtl");
 export const flip = (dir: ChartRow["dir"]): ChartRow["dir"] => (dir === "ltr" ? "rtl" : "ltr");
 
 /** RangeError unless `corner` is one of `allowed`. */

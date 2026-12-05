@@ -32,7 +32,7 @@ function spyFetch(answer: () => Response) {
 }
 
 describe("fetchAccessCerts request options in workerd", () => {
-  it("workerd itself refuses redirect: \"error\" (the probe this file rests on)", () => {
+  it('workerd itself refuses redirect: "error" (the probe this file rests on)', () => {
     expect(() => new Request(URL_, { redirect: "error" })).toThrow(/Invalid redirect value/);
   });
 

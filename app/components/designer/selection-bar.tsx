@@ -78,31 +78,38 @@ export function SelectionBar({
         </p>
       )}
       <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
-      <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
-        {title}
-      </span>
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-      <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
-        <CopyIcon />
-      </BarAction>
-      <BarAction
-        label={t("designs.editor.selection.paste")}
-        onClick={onPaste}
-        disabled={!canPaste || pasteBlocked}
-        aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
-      >
-        <ClipboardPasteIcon />
-      </BarAction>
-      <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("designs.editor.selection.clear")} aria-keyshortcuts="Escape" onClick={onClear}>
-            <XIcon />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top">{t("designs.editor.selection.clear")}</TooltipContent>
-      </Tooltip>
+        <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
+          {title}
+        </span>
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
+          <CopyIcon />
+        </BarAction>
+        <BarAction
+          label={t("designs.editor.selection.paste")}
+          onClick={onPaste}
+          disabled={!canPaste || pasteBlocked}
+          aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
+        >
+          <ClipboardPasteIcon />
+        </BarAction>
+        <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="tap-target shrink-0"
+              aria-label={t("designs.editor.selection.clear")}
+              aria-keyshortcuts="Escape"
+              onClick={onClear}
+            >
+              <XIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("designs.editor.selection.clear")}</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );
@@ -129,7 +136,15 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
 }
 
 /** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row-pair rule. */
-function RepeatAction({ onRepeat, disabled = false, describedBy }: { onRepeat: (times: number) => void; disabled?: boolean; describedBy?: string }) {
+function RepeatAction({
+  onRepeat,
+  disabled = false,
+  describedBy,
+}: {
+  onRepeat: (times: number) => void;
+  disabled?: boolean;
+  describedBy?: string;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("1");
@@ -153,7 +168,13 @@ function RepeatAction({ onRepeat, disabled = false, describedBy }: { onRepeat: (
           {/* A disabled button gets no pointer events, so the tooltip is on a wrapper. */}
           <span className="inline-flex">
             <PopoverTrigger asChild>
-              <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label} disabled={disabled} aria-describedby={describedBy}>
+              <Button
+                variant="ghost"
+                className="tap-target shrink-0 gap-1.5 px-2"
+                aria-label={label}
+                disabled={disabled}
+                aria-describedby={describedBy}
+              >
                 <Repeat2Icon />
                 <span className="hidden sm:inline">{label}</span>
               </Button>
@@ -178,7 +199,13 @@ function RepeatAction({ onRepeat, disabled = false, describedBy }: { onRepeat: (
             <FieldLabel htmlFor={id}>{t("designs.editor.selection.repeatTimes")}</FieldLabel>
             <InputGroup className="pointer-coarse:h-11">
               <InputGroupAddon>
-                <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.decrease")} onClick={() => step(-1)} disabled={times <= 1}>
+                <InputGroupButton
+                  size="icon-xs"
+                  className="tap-target"
+                  aria-label={t("designs.editor.resize.decrease")}
+                  onClick={() => step(-1)}
+                  disabled={times <= 1}
+                >
                   <MinusIcon />
                 </InputGroupButton>
               </InputGroupAddon>
@@ -193,7 +220,13 @@ function RepeatAction({ onRepeat, disabled = false, describedBy }: { onRepeat: (
                 className="text-center tabular-nums"
               />
               <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)} disabled={times >= MAX_TIMES}>
+                <InputGroupButton
+                  size="icon-xs"
+                  className="tap-target"
+                  aria-label={t("designs.editor.resize.increase")}
+                  onClick={() => step(1)}
+                  disabled={times >= MAX_TIMES}
+                >
                   <PlusIcon />
                 </InputGroupButton>
               </InputGroupAddon>

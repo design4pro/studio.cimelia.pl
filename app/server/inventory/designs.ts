@@ -60,8 +60,18 @@ function parseOrInvalid<S extends z.ZodType>(schema: S, input: unknown): z.outpu
 }
 
 /** Bead entries get their current hex, code and label from the bead row. */
-function beadEntry(entry: { beadId: string; symbol: string }, b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">): PaletteEntry {
-  return { kind: "bead", beadId: entry.beadId, symbol: entry.symbol, hex: b.colorHex ?? NO_COLOR_HEX, code: b.manufacturerCode, label: b.name };
+function beadEntry(
+  entry: { beadId: string; symbol: string },
+  b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">,
+): PaletteEntry {
+  return {
+    kind: "bead",
+    beadId: entry.beadId,
+    symbol: entry.symbol,
+    hex: b.colorHex ?? NO_COLOR_HEX,
+    code: b.manufacturerCode,
+    label: b.name,
+  };
 }
 
 /** Stored length of the beadwork, from the same function the stats panel uses. */
@@ -100,7 +110,10 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   const own = eq(design.userId, userId);
 
   async function getRow(id: string) {
-    const [row] = await db.select().from(design).where(and(own, eq(design.id, id)));
+    const [row] = await db
+      .select()
+      .from(design)
+      .where(and(own, eq(design.id, id)));
     return row ?? null;
   }
 
@@ -311,7 +324,10 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
 
   /** The current revision only, for "Keep mine". */
   async function revision(id: string): Promise<string | null> {
-    const [row] = await db.select({ revision: design.revision }).from(design).where(and(own, eq(design.id, id)));
+    const [row] = await db
+      .select({ revision: design.revision })
+      .from(design)
+      .where(and(own, eq(design.id, id)));
     return row?.revision ?? null;
   }
 
@@ -382,7 +398,10 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   async function remove(id: string): Promise<void> {
-    const [row] = await db.delete(design).where(and(own, eq(design.id, id))).returning({ id: design.id });
+    const [row] = await db
+      .delete(design)
+      .where(and(own, eq(design.id, id)))
+      .returning({ id: design.id });
     if (!row) throw new InventoryError("not_found", "Design not found");
   }
 

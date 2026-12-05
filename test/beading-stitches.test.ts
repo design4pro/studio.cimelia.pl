@@ -244,7 +244,10 @@ describe("stitchRules: forEachNeighbour (G7)", () => {
         expect(new Set(got).size, `cell ${i} visits a neighbour twice: ${got}`).toBe(got.length);
         const want: number[] = [];
         for (let j = 0; j < n; j++) if (j !== i && shareEdge(l.box(i), l.box(j))) want.push(j);
-        expect([...got].sort((a, b) => a - b), `cell ${i}`).toEqual(want);
+        expect(
+          [...got].sort((a, b) => a - b),
+          `cell ${i}`,
+        ).toEqual(want);
         sets.push(new Set(got));
       }
       for (let i = 0; i < n; i++) for (const j of sets[i]) expect(sets[j].has(i), `${i} → ${j} but not back`).toBe(true);
@@ -300,64 +303,113 @@ describe("stitchRules: kind, chartRowCount, startCorners (G11)", () => {
 
 type Line = [rows: number[], dir: "ltr" | "rtl", cells: number[]];
 const plain = (chart: ChartRow[]): Line[] => chart.map((r) => [[...r.rows], r.dir, [...r.cells]]);
-const range = (a: number, b: number) => (a <= b ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : Array.from({ length: a - b + 1 }, (_, i) => a - i));
+const range = (a: number, b: number) =>
+  a <= b ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : Array.from({ length: a - b + 1 }, (_, i) => a - i);
 
 describe("stitchRules.chart: the §3.3 worked examples (D1–D4)", () => {
   const fixtures: [Stitch, number, number, Corner, Line[]][] = [
-    ["peyote", 6, 4, "bottom-left", [
-      [[1, 2], "ltr", [18, 19, 20, 21, 22, 23]],
-      [[3], "rtl", [17, 15, 13]],
-      [[4], "ltr", [12, 14, 16]],
-      [[5], "rtl", [11, 9, 7]],
-      [[6], "ltr", [6, 8, 10]],
-      [[7], "rtl", [5, 3, 1]],
-      [[8], "ltr", [0, 2, 4]],
-    ]],
-    ["peyote", 6, 4, "top-right", [
-      [[1, 2], "rtl", [5, 4, 3, 2, 1, 0]],
-      [[3], "ltr", [6, 8, 10]],
-      [[4], "rtl", [11, 9, 7]],
-      [[5], "ltr", [12, 14, 16]],
-      [[6], "rtl", [17, 15, 13]],
-      [[7], "ltr", [18, 20, 22]],
-      [[8], "rtl", [23, 21, 19]],
-    ]],
-    ["peyote", 7, 4, "top-left", [
-      [[1, 2], "ltr", [0, 1, 2, 3, 4, 5, 6]],
-      [[3], "rtl", [13, 11, 9, 7]],
-      [[4], "ltr", [8, 10, 12]],
-      [[5], "rtl", [20, 18, 16, 14]],
-      [[6], "ltr", [15, 17, 19]],
-      [[7], "rtl", [27, 25, 23, 21]],
-      [[8], "ltr", [22, 24, 26]],
-    ]],
-    ["peyote", 7, 4, "top-right", [
-      [[1, 2], "rtl", [6, 5, 4, 3, 2, 1, 0]],
-      [[3], "ltr", [7, 9, 11, 13]],
-      [[4], "rtl", [12, 10, 8]],
-      [[5], "ltr", [14, 16, 18, 20]],
-      [[6], "rtl", [19, 17, 15]],
-      [[7], "ltr", [21, 23, 25, 27]],
-      [[8], "rtl", [26, 24, 22]],
-    ]],
-    ["brick", 5, 3, "bottom-left", [
-      [[1], "ltr", range(10, 14)],
-      [[2], "rtl", [9, 8, 7, 6, 5]],
-      [[3], "ltr", range(0, 4)],
-    ]],
-    ["brick", 5, 3, "top-right", [
-      [[1], "rtl", range(4, 0)],
-      [[2], "ltr", range(5, 9)],
-      [[3], "rtl", range(14, 10)],
-    ]],
-    ["loom", 3, 2, "bottom-right", [
-      [[1], "rtl", [5, 4, 3]],
-      [[2], "rtl", [2, 1, 0]],
-    ]],
-    ["loom", 3, 2, "top-left", [
-      [[1], "ltr", [0, 1, 2]],
-      [[2], "ltr", [3, 4, 5]],
-    ]],
+    [
+      "peyote",
+      6,
+      4,
+      "bottom-left",
+      [
+        [[1, 2], "ltr", [18, 19, 20, 21, 22, 23]],
+        [[3], "rtl", [17, 15, 13]],
+        [[4], "ltr", [12, 14, 16]],
+        [[5], "rtl", [11, 9, 7]],
+        [[6], "ltr", [6, 8, 10]],
+        [[7], "rtl", [5, 3, 1]],
+        [[8], "ltr", [0, 2, 4]],
+      ],
+    ],
+    [
+      "peyote",
+      6,
+      4,
+      "top-right",
+      [
+        [[1, 2], "rtl", [5, 4, 3, 2, 1, 0]],
+        [[3], "ltr", [6, 8, 10]],
+        [[4], "rtl", [11, 9, 7]],
+        [[5], "ltr", [12, 14, 16]],
+        [[6], "rtl", [17, 15, 13]],
+        [[7], "ltr", [18, 20, 22]],
+        [[8], "rtl", [23, 21, 19]],
+      ],
+    ],
+    [
+      "peyote",
+      7,
+      4,
+      "top-left",
+      [
+        [[1, 2], "ltr", [0, 1, 2, 3, 4, 5, 6]],
+        [[3], "rtl", [13, 11, 9, 7]],
+        [[4], "ltr", [8, 10, 12]],
+        [[5], "rtl", [20, 18, 16, 14]],
+        [[6], "ltr", [15, 17, 19]],
+        [[7], "rtl", [27, 25, 23, 21]],
+        [[8], "ltr", [22, 24, 26]],
+      ],
+    ],
+    [
+      "peyote",
+      7,
+      4,
+      "top-right",
+      [
+        [[1, 2], "rtl", [6, 5, 4, 3, 2, 1, 0]],
+        [[3], "ltr", [7, 9, 11, 13]],
+        [[4], "rtl", [12, 10, 8]],
+        [[5], "ltr", [14, 16, 18, 20]],
+        [[6], "rtl", [19, 17, 15]],
+        [[7], "ltr", [21, 23, 25, 27]],
+        [[8], "rtl", [26, 24, 22]],
+      ],
+    ],
+    [
+      "brick",
+      5,
+      3,
+      "bottom-left",
+      [
+        [[1], "ltr", range(10, 14)],
+        [[2], "rtl", [9, 8, 7, 6, 5]],
+        [[3], "ltr", range(0, 4)],
+      ],
+    ],
+    [
+      "brick",
+      5,
+      3,
+      "top-right",
+      [
+        [[1], "rtl", range(4, 0)],
+        [[2], "ltr", range(5, 9)],
+        [[3], "rtl", range(14, 10)],
+      ],
+    ],
+    [
+      "loom",
+      3,
+      2,
+      "bottom-right",
+      [
+        [[1], "rtl", [5, 4, 3]],
+        [[2], "rtl", [2, 1, 0]],
+      ],
+    ],
+    [
+      "loom",
+      3,
+      2,
+      "top-left",
+      [
+        [[1], "ltr", [0, 1, 2]],
+        [[2], "ltr", [3, 4, 5]],
+      ],
+    ],
   ];
   for (const [stitch, cols, rows, corner, want] of fixtures) {
     it(`${stitch} ${cols} × ${rows}, ${corner}`, () => {
@@ -394,8 +446,14 @@ describe("stitchRules.chart: property over sizes and corners", () => {
             const chart = rules.chart(corner);
             const cells = chart.flatMap((r) => [...r.cells]);
             expect(cells.length, label).toBe(cols * rows);
-            expect([...cells].sort((a, b) => a - b), label).toEqual(range(0, cols * rows - 1));
-            expect(chart.flatMap((r) => [...r.rows]), label).toEqual(range(1, rules.chartRowCount));
+            expect(
+              [...cells].sort((a, b) => a - b),
+              label,
+            ).toEqual(range(0, cols * rows - 1));
+            expect(
+              chart.flatMap((r) => [...r.rows]),
+              label,
+            ).toEqual(range(1, rules.chartRowCount));
             for (const r of chart) expect(["ltr", "rtl"], label).toContain(r.dir);
           }
         }
@@ -473,7 +531,11 @@ describe("stitchRules: rowShiftAllowed (G9)", () => {
     for (const s of [1, -1, 3, -3]) expect(r.rowShiftAllowed(s), `shift ${s}`).toBe(false);
   });
   it("loom, peyote and stringing: any shift", () => {
-    for (const [stitch, cols] of [["loom", 6], ["peyote", 6], ["stringing", 1]] as const) {
+    for (const [stitch, cols] of [
+      ["loom", 6],
+      ["peyote", 6],
+      ["stringing", 1],
+    ] as const) {
       const r = stitchRules(stitch, cols, 10);
       for (const s of [1, -1, 2, 3]) expect(r.rowShiftAllowed(s), `${stitch} shift ${s}`).toBe(true);
     }
@@ -499,7 +561,13 @@ describe("mirrorHalfBeadOff (G10)", () => {
   });
 
   it("peyote top ↔ bottom: always off (the row keeps its column, but the drawing is D/2 taller on one side)", () => {
-    for (const [cols, rows] of [[6, 4], [7, 4], [6, 5], [7, 5], [2, 1]] as const) {
+    for (const [cols, rows] of [
+      [6, 4],
+      [7, 4],
+      [6, 5],
+      [7, 5],
+      [2, 1],
+    ] as const) {
       expect(mirrorHalfBeadOff("peyote", cols, rows, "v"), `${cols} × ${rows}`).toBe(true);
     }
   });
@@ -512,7 +580,12 @@ describe("mirrorHalfBeadOff (G10)", () => {
   });
 
   it("brick left ↔ right: off from two rows up, exact on one row (no stagger)", () => {
-    for (const [cols, rows] of [[5, 2], [5, 3], [6, 4], [6, 5]] as const) {
+    for (const [cols, rows] of [
+      [5, 2],
+      [5, 3],
+      [6, 4],
+      [6, 5],
+    ] as const) {
       expect(mirrorHalfBeadOff("brick", cols, rows, "h"), `${cols} × ${rows}`).toBe(true);
     }
     expect(mirrorHalfBeadOff("brick", 5, 1, "h")).toBe(false);
@@ -520,7 +593,11 @@ describe("mirrorHalfBeadOff (G10)", () => {
 
   it("loom and stringing: never, on either axis", () => {
     for (const axis of ["h", "v"] as const) {
-      for (const [cols, rows] of [[6, 4], [7, 5], [1, 1]] as const) {
+      for (const [cols, rows] of [
+        [6, 4],
+        [7, 5],
+        [1, 1],
+      ] as const) {
         expect(mirrorHalfBeadOff("loom", cols, rows, axis), `loom ${cols} × ${rows} ${axis}`).toBe(false);
       }
       expect(mirrorHalfBeadOff("stringing", 1, 40, axis), `stringing ${axis}`).toBe(false);

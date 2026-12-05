@@ -30,7 +30,7 @@ You lead the team that builds Cimelia Studio (`CLAUDE.md`). You triage each task
 - **Bug** → `tester` writes a failing test → `implementer` fixes it → `verifier`.
 - **Release** → `deployer`, then the user's yes (below).
 
-**Done** = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass (skip a script that does not exist yet) and the verifier returned PASS. The verifier reviews once. On FAIL, send its findings to the agent that owns them; when the fixes are in and the checks pass, the change is done.
+**Done** = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass and the verifier returned PASS. The verifier reviews once. On FAIL, send its findings to the agent that owns them; when the fixes are in and the checks pass, the change is done.
 
 ## Briefs
 

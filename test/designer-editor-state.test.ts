@@ -5,7 +5,15 @@
 import { describe, expect, it } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
-import { editorReducer, gradientColor2, initEditor, isDirty, pasteRow, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
+import {
+  editorReducer,
+  gradientColor2,
+  initEditor,
+  isDirty,
+  pasteRow,
+  type EditorAction,
+  type EditorState,
+} from "~/lib/designer/editor-state";
 import { beadColor, customColor, makeDoc } from "./designer-fixtures";
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
@@ -537,7 +545,10 @@ describe("2b: rows, clipboard, paste and repeat (B5)", () => {
   });
 
   it("copy, then add a colour -> the clipboard is empty", () => {
-    const s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), { type: "addColor", entry: customColor("") });
+    const s = run(painted(), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }), {
+      type: "addColor",
+      entry: customColor(""),
+    });
     expect(x(s).clipboard).toBeNull();
   });
 
@@ -831,7 +842,15 @@ describe("2b: implementer choices where the plan is silent", () => {
   });
 
   it("the eyedropper returns to lastPaintTool; select and hand do not change it", () => {
-    const s = run(painted(), tool("ellipse"), tool("select"), tool("hand"), tool("eyedropper"), { type: "strokeStart", cell: 0 }, { type: "strokeEnd" });
+    const s = run(
+      painted(),
+      tool("ellipse"),
+      tool("select"),
+      tool("hand"),
+      tool("eyedropper"),
+      { type: "strokeStart", cell: 0 },
+      { type: "strokeEnd" },
+    );
     expect(s.tool).toBe("ellipse");
   });
 
@@ -864,10 +883,14 @@ describe("3a: initEditor keeps the stored stitch", () => {
 describe("3a: fill follows the stitch's neighbours (G7)", () => {
   const filled = (stitch: string, grid: string) =>
     stroke(
-      run(initEditor(makeDoc({ stitch, cols: 4, rows: 3, grid, palette: [customColor("A"), customColor("B", "#0000ff", "blue")] })), tool("fill"), {
-        type: "setColor",
-        index: 1,
-      }),
+      run(
+        initEditor(makeDoc({ stitch, cols: 4, rows: 3, grid, palette: [customColor("A"), customColor("B", "#0000ff", "blue")] })),
+        tool("fill"),
+        {
+          type: "setColor",
+          index: 1,
+        },
+      ),
       [5],
     );
 

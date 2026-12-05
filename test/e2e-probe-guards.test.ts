@@ -7,10 +7,19 @@ import { describe, expect, it } from "vitest";
 // Read through Vite (?raw) because the tests run in workerd, which has no host file system.
 const probes = import.meta.glob("../e2e/designer-probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 // Domain-switch smoke probes (e2e/domain-switch.smoke.md, rows L1–L8) follow the same rules.
-const domainSwitchProbes = import.meta.glob("../e2e/domain-switch/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const domainSwitchProbes = import.meta.glob("../e2e/domain-switch/probes/*.js", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
 // OAuth revoke smoke probe (e2e/oauth-revoke.smoke.md, rows S1–S6) follows the same rules.
-const oauthRevokeProbes = import.meta.glob("../e2e/oauth-revoke/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const entries = Object.entries({ ...probes, ...domainSwitchProbes, ...oauthRevokeProbes }).map(([file, src]) => [file.split("/").slice(-2).join("/"), src] as const);
+const oauthRevokeProbes = import.meta.glob("../e2e/oauth-revoke/probes/*.js", { query: "?raw", import: "default", eager: true }) as Record<
+  string,
+  string
+>;
+const entries = Object.entries({ ...probes, ...domainSwitchProbes, ...oauthRevokeProbes }).map(
+  ([file, src]) => [file.split("/").slice(-2).join("/"), src] as const,
+);
 
 // The same literal designer-login.js uses.
 const LOCAL_SRC = String.raw`const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;`;
@@ -23,11 +32,14 @@ describe("e2e/designer-probes guards", () => {
     expect(Object.keys(oauthRevokeProbes).length).toBeGreaterThanOrEqual(1);
   });
 
-  it.each(entries.filter(([name]) => name.startsWith("probes/")))("%s checks every other local origin it declares with LOCAL", (_name, src) => {
-    for (const v of ["OLD", "HELPER"]) {
-      if (new RegExp(`const ${v}\\b`).test(src)) expect(src).toMatch(new RegExp(`!LOCAL\\.test\\(${v}\\)|const BASE = ${v};`));
-    }
-  });
+  it.each(entries.filter(([name]) => name.startsWith("probes/")))(
+    "%s checks every other local origin it declares with LOCAL",
+    (_name, src) => {
+      for (const v of ["OLD", "HELPER"]) {
+        if (new RegExp(`const ${v}\\b`).test(src)) expect(src).toMatch(new RegExp(`!LOCAL\\.test\\(${v}\\)|const BASE = ${v};`));
+      }
+    },
+  );
 
   it.each(entries)("%s declares the LOCAL regex and checks BASE with it", (_name, src) => {
     expect(src).toContain(LOCAL_SRC);
@@ -44,10 +56,13 @@ describe("e2e/designer-probes guards", () => {
     expect(src.replace(/\s+/g, "")).not.toContain("page.context().cookies(");
   });
 
-  it.each(entries.filter(([, src]) => /addCookies\(/.test(src)))("%s copies cookies only from the LABEL context, and fails without it", (_name, src) => {
-    expect(src).toMatch(/__e2eLabel === LABEL/);
-    expect(src).toMatch(/if \(!\w+\) throw new Error\(`no context tagged \$\{LABEL\}/);
-  });
+  it.each(entries.filter(([, src]) => /addCookies\(/.test(src)))(
+    "%s copies cookies only from the LABEL context, and fails without it",
+    (_name, src) => {
+      expect(src).toMatch(/__e2eLabel === LABEL/);
+      expect(src).toMatch(/if \(!\w+\) throw new Error\(`no context tagged \$\{LABEL\}/);
+    },
+  );
 
   it("the LOCAL regex accepts local origins and rejects near misses", () => {
     expect(LOCAL.test("http://localhost:5173")).toBe(true);
@@ -61,6 +76,7 @@ describe("e2e/designer-probes guards", () => {
       "http://localhost",
       "http://127.0.0.10:5173",
       "http://localhost:<PORT>",
-    ]) expect(LOCAL.test(miss), miss).toBe(false);
+    ])
+      expect(LOCAL.test(miss), miss).toBe(false);
   });
 });

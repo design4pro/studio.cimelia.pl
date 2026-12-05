@@ -113,7 +113,10 @@ export function cookieHeader(res: Response) {
 
 export function b64url(bytes: ArrayBuffer | Uint8Array) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  return btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(String.fromCharCode(...u8))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 export interface JwtClaims {
@@ -200,9 +203,7 @@ export async function authorize(h: OAuthHost, clientId: string, cookie: string, 
   });
   const resource = o.resource === undefined ? `${h.base}${MCP_PATH}` : o.resource;
   if (resource !== null) q.set("resource", resource);
-  const res = await h.auth.handler(
-    new Request(`${h.base}/api/auth/oauth2/authorize?${q}`, { headers: { cookie }, redirect: "manual" }),
-  );
+  const res = await h.auth.handler(new Request(`${h.base}/api/auth/oauth2/authorize?${q}`, { headers: { cookie }, redirect: "manual" }));
   return { res, verifier, location: res.headers.get("location") ?? "" };
 }
 
@@ -239,10 +240,7 @@ export interface TokenBody {
 }
 
 /** POST /oauth2/token, authorization_code grant. `resource` null sends none. */
-export async function exchangeCode(
-  h: OAuthHost,
-  p: { clientId: string; code: string; verifier: string; resource?: string | null },
-) {
+export async function exchangeCode(h: OAuthHost, p: { clientId: string; code: string; verifier: string; resource?: string | null }) {
   const fields: Record<string, string> = {
     grant_type: "authorization_code",
     code: p.code,

@@ -23,7 +23,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { verifyAccessJwt } from "~/server/access-jwt";
 import { withAppEnv, type AppEnv } from "~/server/app-env";
-import { ACCESS, STAGING, certsFetcher, makeKey, mint } from "./access-fixtures";
+import { type ACCESS, STAGING, certsFetcher, makeKey, mint } from "./access-fixtures";
 
 const mode = vi.hoisted(() => ({
   appEnv: { kind: "production" } as { kind: "production" } | { kind: "staging"; access: { teamDomain: string; aud: string } },

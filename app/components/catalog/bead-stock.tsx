@@ -15,8 +15,7 @@ export function BeadStockBadge({ stock, link = false, className }: { stock: Bead
   const { t, i18n } = useTranslation();
   const label = formatQuantity(stock.quantity, stock.unit, t(`enums.unit.${stock.unit}`), i18n.language);
   const variant = stock.quantity <= 0 ? "destructive" : stock.lowStock ? "outline" : "secondary";
-  const text =
-    stock.quantity <= 0 ? t("item.outOfStock") : stock.lowStock ? `${label} · ${t("item.lowStock")}` : label;
+  const text = stock.quantity <= 0 ? t("item.outOfStock") : stock.lowStock ? `${label} · ${t("item.lowStock")}` : label;
   const badge = (
     <Badge
       variant={variant}

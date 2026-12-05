@@ -36,7 +36,9 @@ export function StatsPanel({
   return (
     <div className="flex flex-col gap-5 text-sm">
       <Section title={t("designs.stats.size")}>
-        {rules.kind === "grid" && <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows: rules.chartRowCount })} />}
+        {rules.kind === "grid" && (
+          <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows: rules.chartRowCount })} />
+        )}
         <Row label={t("designs.stats.finishedLength")} value={`≈ ${n(stats.finishedLengthMm / 10)} cm`} strong />
         <Row label={t("designs.stats.beadworkLength")} value={`≈ ${n(stats.beadworkLengthMm / 10)} cm`} />
         <Row label={t("designs.stats.width")} value={`≈ ${n(stats.widthMm)} mm`} />
@@ -91,7 +93,10 @@ export function StatsPanel({
       <Section title={t("designs.stats.thread")}>
         {stats.thread.kind === "loom" && stats.thread.warps ? (
           <>
-            <Row label={t("designs.stats.warps")} value={t("designs.stats.warpsValue", { count: stats.thread.warps.count, each: n(stats.thread.warps.eachCm, 0) })} />
+            <Row
+              label={t("designs.stats.warps")}
+              value={t("designs.stats.warpsValue", { count: stats.thread.warps.count, each: n(stats.thread.warps.eachCm, 0) })}
+            />
             <Row label={t("designs.stats.weft")} value={`≈ ${n(stats.thread.weftCm ?? 0, 0)} cm`} />
           </>
         ) : stats.thread.kind === "needle" ? (
@@ -102,7 +107,10 @@ export function StatsPanel({
             </dd>
           </>
         ) : (
-          <Row label={t(`designs.stats.${stats.thread.kind === "elastic" ? "elastic" : "wire"}`)} value={`≈ ${n(stats.thread.totalCm, 0)} cm`} />
+          <Row
+            label={t(`designs.stats.${stats.thread.kind === "elastic" ? "elastic" : "wire"}`)}
+            value={`≈ ${n(stats.thread.totalCm, 0)} cm`}
+          />
         )}
       </Section>
 

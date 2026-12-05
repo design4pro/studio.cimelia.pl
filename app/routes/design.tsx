@@ -104,7 +104,10 @@ export default function Design({ loaderData }: Route.ComponentProps) {
 
   const onSettings = useCallback((form: FormData) => void settingsFetcher.submit(form, { method: "post" }), [settingsFetcher.submit]);
   const onDuplicate = () =>
-    void actionFetcher.submit({ intent: "duplicate", name: t("designs.list.copyName", { name: design.name }).slice(0, 120) }, { method: "post" });
+    void actionFetcher.submit(
+      { intent: "duplicate", name: t("designs.list.copyName", { name: design.name }).slice(0, 120) },
+      { method: "post" },
+    );
   const onDelete = () => void actionFetcher.submit({ intent: "delete" }, { method: "post" });
   const onReload = () => void navigate(`/designs/${design.id}?reload=${Date.now()}`, { replace: true });
 
@@ -129,6 +132,8 @@ function useFetcherError(fetcher: { state: string; data?: unknown }) {
     if (fetcher.state !== "idle") return;
     const error = errorOf(fetcher.data);
     if (!error) return;
-    toast.error(t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"));
+    toast.error(
+      t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"),
+    );
   }, [fetcher.state, fetcher.data, t]);
 }

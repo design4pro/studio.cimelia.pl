@@ -5,14 +5,7 @@ import { BeadSwatch } from "~/components/catalog/bead-swatch";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "~/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Empty, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
 import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
@@ -137,7 +130,11 @@ export function BeadPickerDialog({
                       )}
                     >
                       <span className="relative">
-                        <BeadSwatch hex={b.colorHex} imageKey={b.imageKey} className={cn("aspect-[3/2] rounded-none", b.archived && "opacity-45 saturate-50")} />
+                        <BeadSwatch
+                          hex={b.colorHex}
+                          imageKey={b.imageKey}
+                          className={cn("aspect-[3/2] rounded-none", b.archived && "opacity-45 saturate-50")}
+                        />
                         {added && (
                           <Badge className="absolute top-1.5 right-1.5">
                             <CheckIcon data-icon="inline-start" />
@@ -221,7 +218,10 @@ export function CustomColorDialog({
             <Field data-invalid={!hexOk}>
               <FieldLabel htmlFor="custom-hex">{t("designs.palette.customHex")}</FieldLabel>
               <div className="flex items-center gap-3">
-                <label className="relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-swatch-edge ring-inset" style={{ backgroundColor: hexOk ? hex : undefined }}>
+                <label
+                  className="relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-swatch-edge ring-inset"
+                  style={{ backgroundColor: hexOk ? hex : undefined }}
+                >
                   <span className="sr-only">{t("designs.palette.customHex")}</span>
                   <input
                     type="color"

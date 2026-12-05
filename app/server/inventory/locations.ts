@@ -11,7 +11,7 @@ export function locationService(db: Db, userId: string) {
           id: location.id,
           name: location.name,
           description: location.description,
-          itemCount: sql<number>`(select count(*) from ${item} where ${item.locationId} = ${location.id} and ${item.archivedAt} is null)`,
+          itemCount: sql<number>`(select count(*) from ${item} where ${item.locationId} = "location"."id" and ${item.archivedAt} is null)`,
         })
         .from(location)
         .where(own)
@@ -33,7 +33,10 @@ export function locationService(db: Db, userId: string) {
       return row ?? null;
     },
     async remove(id: string) {
-      const res = await db.delete(location).where(and(own, eq(location.id, id))).returning({ id: location.id });
+      const res = await db
+        .delete(location)
+        .where(and(own, eq(location.id, id)))
+        .returning({ id: location.id });
       return res.length > 0;
     },
   };

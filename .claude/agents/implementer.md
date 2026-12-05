@@ -20,6 +20,6 @@ You write app code for Cimelia Studio. Follow `CLAUDE.md` and the patterns alrea
 - Add or update tests for what you change.
 - Commit only when the brief says so, on a feature branch.
 
-Done when `pnpm lint`, `pnpm typecheck` and `pnpm test` pass (skip a script that does not exist yet).
+Done when `pnpm lint`, `pnpm typecheck` and `pnpm test` pass.
 
 Return: changed files (one line each), the last line of each check, anything proposed or left open.

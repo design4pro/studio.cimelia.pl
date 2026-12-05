@@ -5,21 +5,61 @@ export const UNITS = ["g", "pcs", "m", "spool", "pack"] as const;
 export type Unit = (typeof UNITS)[number];
 
 export const SHAPES = [
-  "round", "cube", "cylinder", "bugle", "drop", "triangle", "hex", "magatama",
-  "peanut", "bicone", "rondelle", "other",
+  "round",
+  "cube",
+  "cylinder",
+  "bugle",
+  "drop",
+  "triangle",
+  "hex",
+  "magatama",
+  "peanut",
+  "bicone",
+  "rondelle",
+  "other",
 ] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export const FINISHES = [
-  "transparent", "opaque", "matte", "metallic", "galvanized", "permanent-finish",
-  "silver-lined", "gold-lined", "color-lined", "inside-color", "ab", "luster",
-  "ceylon", "rainbow", "frosted", "gilt-lined", "other",
+  "transparent",
+  "opaque",
+  "matte",
+  "metallic",
+  "galvanized",
+  "permanent-finish",
+  "silver-lined",
+  "gold-lined",
+  "color-lined",
+  "inside-color",
+  "ab",
+  "luster",
+  "ceylon",
+  "rainbow",
+  "frosted",
+  "gilt-lined",
+  "other",
 ] as const;
 export type Finish = (typeof FINISHES)[number];
 
 export const COLOR_FAMILIES = [
-  "white", "black", "gray", "silver", "gold", "bronze", "brown", "beige", "red",
-  "pink", "orange", "yellow", "green", "teal", "blue", "purple", "clear", "multi",
+  "white",
+  "black",
+  "gray",
+  "silver",
+  "gold",
+  "bronze",
+  "brown",
+  "beige",
+  "red",
+  "pink",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "clear",
+  "multi",
 ] as const;
 export type ColorFamily = (typeof COLOR_FAMILIES)[number];
 

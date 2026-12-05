@@ -44,11 +44,7 @@ function parseOrigin(name: string, raw: string) {
 }
 
 /** Pure. Throws HostConfigError on any bad value (fail closed, never a silent fallback). */
-export function parseHostConfig(vars: {
-  BETTER_AUTH_URL: string;
-  AUTH_EXTRA_ORIGINS?: string;
-  REDIRECT_HOSTS?: string;
-}): HostConfig {
+export function parseHostConfig(vars: { BETTER_AUTH_URL: string; AUTH_EXTRA_ORIGINS?: string; REDIRECT_HOSTS?: string }): HostConfig {
   const canonical = parseOrigin("BETTER_AUTH_URL", vars.BETTER_AUTH_URL.trim());
   if (!(canonical.protocol === "https:" || (canonical.protocol === "http:" && LOOPBACK.has(canonical.hostname)))) {
     throw new HostConfigError(`BETTER_AUTH_URL: must be https (http only on a loopback host)`);

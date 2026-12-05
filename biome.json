@@ -1,0 +1,66 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "app/**",
+      "workers/**",
+      "test/**",
+      "e2e/tests/**",
+      "e2e/vite.config.ts",
+      "*.ts",
+      "biome.json",
+      "!**/node_modules",
+      "!**/build",
+      "!**/.react-router",
+      "!**/worker-configuration.d.ts",
+      "!e2e/.tmp",
+      "!test/fixtures",
+      "!migrations"
+    ]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "assist": { "actions": { "source": { "organizeImports": "off" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": { "noNonNullAssertion": "off", "useTemplate": "warn" },
+      "suspicious": {
+        "noApproximativeNumericConstant": "off",
+        "noTemplateCurlyInString": "off",
+        "noAssignInExpressions": "warn",
+        "noArrayIndexKey": "warn",
+        "noDocumentCookie": "warn",
+        "noDoubleEquals": "warn",
+        "noExplicitAny": "warn",
+        "noExportsInTest": "warn",
+        "useIterableCallbackReturn": "warn"
+      },
+      "correctness": {
+        "useExhaustiveDependencies": "warn",
+        "noUnsafeOptionalChaining": "warn",
+        "noUnusedVariables": "warn",
+        "usePlaywrightValidDescribeCallback": "off"
+      },
+      "complexity": { "useOptionalChain": "warn", "noUselessSwitchCase": "warn" },
+      "security": { "noDangerouslySetInnerHtml": "warn" },
+      "a11y": {
+        "useSemanticElements": "warn",
+        "useAriaPropsSupportedByRole": "warn",
+        "noNoninteractiveTabindex": "warn",
+        "noNoninteractiveElementToInteractiveRole": "warn",
+        "useFocusableInteractive": "warn",
+        "useKeyWithClickEvents": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["app/components/ui/**"],
+      "formatter": { "enabled": false }
+    }
+  ]
+}

@@ -38,10 +38,7 @@ const denoise = (n: number) => Math.round(n * 1e6) / 1e6;
 function restockOf(input: RestockInput): { restock: Restock; cents: number | null } {
   const { quantity, minQuantity, packageSize, price, currency } = input;
   const toBuy = Math.max(0, Math.round(((minQuantity ?? 0) * 2 - quantity) * 1000) / 1000);
-  const rawPacks =
-    packageSize == null || packageSize <= 0 ? null
-    : toBuy === 0 ? 0
-    : Math.max(1, Math.ceil(denoise(toBuy / packageSize)));
+  const rawPacks = packageSize == null || packageSize <= 0 ? null : toBuy === 0 ? 0 : Math.max(1, Math.ceil(denoise(toBuy / packageSize)));
   const packs = rawPacks != null && Number.isFinite(rawPacks) ? rawPacks : null;
   const cur = currency ?? "PLN";
   const rawCents = packs == null || price == null || price < 0 ? null : Math.round(denoise(packs * price * 100));

@@ -35,13 +35,34 @@ vi.mock("virtual:react-router/server-build", async () => {
     "routes/login": { id: "routes/login", parentId: "root", path: "login", module: { loader: login.loader, action: login.action } },
     "routes/logout": { id: "routes/logout", parentId: "root", path: "logout", module: { loader: logout.loader, action: logout.action } },
     "routes/app-layout": { id: "routes/app-layout", parentId: "root", module: { middleware: layout.middleware } },
-    "routes/settings": { id: "routes/settings", parentId: "routes/app-layout", path: "settings", module: { loader: settings.loader, action: settings.action } },
-    "routes/design-save": { id: "routes/design-save", parentId: "routes/app-layout", path: "designs/:id/save", module: { loader: designSave.loader, action: designSave.action } },
+    "routes/settings": {
+      id: "routes/settings",
+      parentId: "routes/app-layout",
+      path: "settings",
+      module: { loader: settings.loader, action: settings.action },
+    },
+    "routes/design-save": {
+      id: "routes/design-save",
+      parentId: "routes/app-layout",
+      path: "designs/:id/save",
+      module: { loader: designSave.loader, action: designSave.action },
+    },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
       r.id,
-      { id: r.id, parentId: "parentId" in r ? r.parentId : undefined, path: r.path, module: "", hasAction: "action" in r.module, hasLoader: "loader" in r.module, hasClientAction: false, hasClientLoader: false, hasClientMiddleware: false, hasErrorBoundary: false },
+      {
+        id: r.id,
+        parentId: "parentId" in r ? r.parentId : undefined,
+        path: r.path,
+        module: "",
+        hasAction: "action" in r.module,
+        hasLoader: "loader" in r.module,
+        hasClientAction: false,
+        hasClientLoader: false,
+        hasClientMiddleware: false,
+        hasErrorBoundary: false,
+      },
     ]),
   );
   return {
@@ -228,12 +249,18 @@ describe("T5 hosts not in REDIRECT_HOSTS behave as before", () => {
 });
 
 describe("T6 Settings shows the canonical MCP URL whichever host serves it (AC9)", () => {
-  it.each([`${EXTRA}/settings`, `${CANONICAL}/settings`, "https://other.example.test/settings"])("request %s → mcpUrl on the canonical origin", async (url) => {
-    const context = new RouterContextProvider();
-    context.set(sessionContext, { user: { id: `settings-${crypto.randomUUID()}`, name: "S", email: "s@example.test" }, session: {} } as never);
-    const data = await settingsLoader({ request: new Request(url), params: {}, context } as never);
-    expect(data.mcpUrl).toBe(`${CANONICAL}/mcp`);
-  });
+  it.each([`${EXTRA}/settings`, `${CANONICAL}/settings`, "https://other.example.test/settings"])(
+    "request %s → mcpUrl on the canonical origin",
+    async (url) => {
+      const context = new RouterContextProvider();
+      context.set(sessionContext, {
+        user: { id: `settings-${crypto.randomUUID()}`, name: "S", email: "s@example.test" },
+        session: {},
+      } as never);
+      const data = await settingsLoader({ request: new Request(url), params: {}, context } as never);
+      expect(data.mcpUrl).toBe(`${CANONICAL}/mcp`);
+    },
+  );
 });
 
 describe("AC7 callAuth on the extra trusted origin while baseURL is the canonical host", () => {
@@ -321,9 +348,7 @@ describe("security audit: writes from another origin are refused (403) outside /
       const res = await callWorker(new Request(`${CANONICAL}/logout`, { method, headers: { origin: SAME_SITE } }));
       expect(res.status, method).toBe(403);
     }
-    const prefs = await callWorker(
-      sizedPost(`${CANONICAL}/preferences`, { origin: SAME_SITE }, "theme=dark", FORM),
-    );
+    const prefs = await callWorker(sizedPost(`${CANONICAL}/preferences`, { origin: SAME_SITE }, "theme=dark", FORM));
     expect(prefs.status).toBe(403);
   });
 
@@ -341,11 +366,21 @@ describe("security audit: writes from another origin are refused (403) outside /
 
   it("/mcp and /api/auth are left to their own checks (not this 403)", async () => {
     const mcp = await callWorker(
-      sizedPost(`${CANONICAL}/mcp`, { origin: "https://inspector.example.test" }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }), JSON_TYPE),
+      sizedPost(
+        `${CANONICAL}/mcp`,
+        { origin: "https://inspector.example.test" },
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        JSON_TYPE,
+      ),
     );
     expect(mcp.status).toBe(401);
     const auth = await callWorker(
-      sizedPost(`${CANONICAL}/api/auth/sign-in/email`, { origin: EXTRA }, JSON.stringify({ email: "nobody@example.test", password: "not-a-real-password" }), JSON_TYPE),
+      sizedPost(
+        `${CANONICAL}/api/auth/sign-in/email`,
+        { origin: EXTRA },
+        JSON.stringify({ email: "nobody@example.test", password: "not-a-real-password" }),
+        JSON_TYPE,
+      ),
     );
     expect(auth.status).not.toBe(403);
   });
@@ -354,7 +389,9 @@ describe("security audit: writes from another origin are refused (403) outside /
     const { cookie } = await signedIn();
     // Since the OAuth revoke fix (plan oauth-revoke-tokens AC8) the action answers an unknown intent with 400,
     // so this posts a revoke for a consent that does not exist: the action's own 404, never the 403.
-    const res = await callWorker(sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM));
+    const res = await callWorker(
+      sizedPost(`${CANONICAL}/settings`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM),
+    );
     expect(res.status).toBe(404);
     // React Router also answers 404 when no route matches, so the status alone does not prove the action ran.
     // The body does: the action's own answer, as JSON (probed 2026-12-03: a document POST /settings answers
@@ -362,7 +399,9 @@ describe("security audit: writes from another origin are refused (403) outside /
     expect(res.headers.get("content-type")).toBe("application/json");
     expect(await res.json()).toEqual({ error: "not_found" });
     // Near miss: an unmatched path gives the same status with a different body.
-    const nowhere = await callWorker(sizedPost(`${CANONICAL}/settingz`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM));
+    const nowhere = await callWorker(
+      sizedPost(`${CANONICAL}/settingz`, { origin: CANONICAL, cookie }, "intent=revoke&id=no-such-consent", FORM),
+    );
     expect(nowhere.status).toBe(404);
     expect(await nowhere.text()).not.toContain("not_found");
   });
@@ -389,9 +428,20 @@ describe("security audit: writes from another origin are refused (403) outside /
   it("a same-origin POST /designs/:id/save still saves (200 with a new revision)", async () => {
     const { userId, cookie } = await signedIn();
     const inv = inventory(createDb(env.DB), userId);
-    const d = await inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }));
-    const body = { revision: d.revision, cols: 4, rows: 3, grid: "00..........", mask: null, palette: [{ kind: "custom", symbol: "A", hex: "#ff0000", label: "red" }] };
-    const res = await callWorker(sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: CANONICAL, cookie }, JSON.stringify(body), JSON_TYPE));
+    const d = await inv.designs.create(
+      designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }),
+    );
+    const body = {
+      revision: d.revision,
+      cols: 4,
+      rows: 3,
+      grid: "00..........",
+      mask: null,
+      palette: [{ kind: "custom", symbol: "A", hex: "#ff0000", label: "red" }],
+    };
+    const res = await callWorker(
+      sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: CANONICAL, cookie }, JSON.stringify(body), JSON_TYPE),
+    );
     expect(res.status).toBe(200);
     const json = (await res.json()) as { revision: string };
     expect(json.revision).not.toBe(d.revision);
@@ -401,9 +451,13 @@ describe("security audit: writes from another origin are refused (403) outside /
   it("the same save from another origin → 403 and nothing changes", async () => {
     const { userId, cookie } = await signedIn();
     const inv = inventory(createDb(env.DB), userId);
-    const d = await inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }));
+    const d = await inv.designs.create(
+      designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10" }),
+    );
     const body = { revision: d.revision, cols: 4, rows: 3, grid: "00..........", mask: null, palette: [] };
-    const res = await callWorker(sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: SAME_SITE, cookie }, JSON.stringify(body), JSON_TYPE));
+    const res = await callWorker(
+      sizedPost(`${CANONICAL}/designs/${d.id}/save`, { origin: SAME_SITE, cookie }, JSON.stringify(body), JSON_TYPE),
+    );
     expect(res.status).toBe(403);
     expect(await inv.designs.get(d.id)).toMatchObject({ grid: "............", revision: d.revision });
   });

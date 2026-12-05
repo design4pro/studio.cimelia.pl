@@ -7,10 +7,7 @@ import { getHostConfig, hostRedirect } from "~/server/hosts";
 import { handleMcp } from "~/server/mcp/handler";
 import { refuseCrossOriginWrite } from "~/server/origin-check";
 
-const requestHandler = createRequestHandler(
-  () => import("virtual:react-router/server-build"),
-  import.meta.env.MODE,
-);
+const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",

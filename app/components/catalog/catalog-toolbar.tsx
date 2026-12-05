@@ -64,10 +64,30 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
   const selects = (inSheet: boolean) => {
     const cls = inSheet ? "w-full" : undefined;
     const defs = [
-      { key: "brand", label: t("catalog.columns.brand"), none: t("catalog.allBrands"), options: facets.brands.map((b) => ({ value: b, label: b })) },
-      { key: "sizeLabel", label: t("catalog.columns.size"), none: t("catalog.allSizes"), options: facets.sizes.map((s) => ({ value: s, label: s })) },
-      { key: "finish", label: t("catalog.columns.finish"), none: t("catalog.allFinishes"), options: FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })) },
-      { key: "colorFamily", label: t("item.fields.colorFamily"), none: t("catalog.allColors"), options: COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })) },
+      {
+        key: "brand",
+        label: t("catalog.columns.brand"),
+        none: t("catalog.allBrands"),
+        options: facets.brands.map((b) => ({ value: b, label: b })),
+      },
+      {
+        key: "sizeLabel",
+        label: t("catalog.columns.size"),
+        none: t("catalog.allSizes"),
+        options: facets.sizes.map((s) => ({ value: s, label: s })),
+      },
+      {
+        key: "finish",
+        label: t("catalog.columns.finish"),
+        none: t("catalog.allFinishes"),
+        options: FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })),
+      },
+      {
+        key: "colorFamily",
+        label: t("item.fields.colorFamily"),
+        none: t("catalog.allColors"),
+        options: COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })),
+      },
     ];
     return defs.map((d) =>
       inSheet ? (
@@ -112,12 +132,7 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <Form
-          method="get"
-          role="search"
-          className="min-w-0 flex-1"
-          onChange={(e) => submit(e.currentTarget, { replace: true })}
-        >
+        <Form method="get" role="search" className="min-w-0 flex-1" onChange={(e) => submit(e.currentTarget, { replace: true })}>
           {[...params]
             .filter(([k]) => k !== "q" && k !== "limit")
             .map(([k, v]) => (
@@ -140,7 +155,11 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
 
         <Sheet>
           <SheetTrigger asChild>
-            <Button variant="outline" className="tap-target md:hidden" aria-label={activeCount ? `${t("catalog.filters")}, ${t("catalog.activeFilters", { count: activeCount })}` : undefined}>
+            <Button
+              variant="outline"
+              className="tap-target md:hidden"
+              aria-label={activeCount ? `${t("catalog.filters")}, ${t("catalog.activeFilters", { count: activeCount })}` : undefined}
+            >
               <SlidersHorizontalIcon data-icon="inline-start" />
               {t("catalog.filters")}
               {activeCount > 0 && <Badge className="ml-0.5 tabular-nums">{activeCount}</Badge>}
@@ -182,7 +201,6 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
             <ListIcon />
           </ToggleGroupItem>
         </ToggleGroup>
-
       </div>
       <div className="hidden flex-wrap items-center gap-2 md:flex">
         {selects(false)}

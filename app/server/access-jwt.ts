@@ -180,11 +180,7 @@ function claimsOk(payload: Record<string, unknown>, access: AccessConfig): boole
 }
 
 /** True only for a valid Access JWT for this team and AUD tag. Any failure, fetch errors included, is false. */
-export async function verifyAccessJwt(
-  request: Request,
-  access: AccessConfig,
-  fetchCerts: FetchCerts = fetchAccessCerts,
-): Promise<boolean> {
+export async function verifyAccessJwt(request: Request, access: AccessConfig, fetchCerts: FetchCerts = fetchAccessCerts): Promise<boolean> {
   try {
     const token = request.headers.get(ACCESS_JWT_HEADER);
     if (!token || token.length > MAX_TOKEN_LENGTH) return false;

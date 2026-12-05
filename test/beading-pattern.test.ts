@@ -184,99 +184,48 @@ function expectWellFormed(g: Grid, p: Patch, mask?: Uint8Array | null) {
 
 describe("fill (4-neighbour flood fill)", () => {
   it("a closed ring is filled inside only", () => {
-    const g = pic([
-      ".......",
-      ".00000.",
-      ".0...0.",
-      ".0...0.",
-      ".0...0.",
-      ".00000.",
-      ".......",
-    ]);
+    const g = pic([".......", ".00000.", ".0...0.", ".0...0.", ".0...0.", ".00000.", "......."]);
     const p = applyTool(g, { tool: "fill", at: at(7, 3, 3), color: 1 });
     expectWellFormed(g, p);
-    expect(show(applyPatch(g, p, "forward"))).toEqual([
-      ".......",
-      ".00000.",
-      ".01110.",
-      ".01110.",
-      ".01110.",
-      ".00000.",
-      ".......",
-    ]);
+    expect(show(applyPatch(g, p, "forward"))).toEqual([".......", ".00000.", ".01110.", ".01110.", ".01110.", ".00000.", "......."]);
   });
 
   it("near miss: diagonal neighbours are not joined", () => {
-    const g = pic([
-      ".0.",
-      "0.0",
-      ".0.",
-    ]);
+    const g = pic([".0.", "0.0", ".0."]);
     const p = applyTool(g, { tool: "fill", at: 0, color: 1 });
     expect(sorted(p)).toEqual([0]);
   });
 
   it("a locked cell is a wall: not changed, and the fill does not pass a locked line", () => {
     const g = createGrid(5, 3);
-    const mask = maskPic([
-      "..#..",
-      "..#..",
-      "..#..",
-    ]);
+    const mask = maskPic(["..#..", "..#..", "..#.."]);
     const p = applyTool(g, { tool: "fill", at: 0, color: 1 }, { mask });
     expectWellFormed(g, p, mask);
-    expect(show(applyPatch(g, p, "forward"))).toEqual([
-      "11...",
-      "11...",
-      "11...",
-    ]);
+    expect(show(applyPatch(g, p, "forward"))).toEqual(["11...", "11...", "11..."]);
   });
 
   it("near miss: a locked line with a gap lets the fill through the gap", () => {
     const g = createGrid(5, 3);
-    const mask = maskPic([
-      "..#..",
-      ".....",
-      "..#..",
-    ]);
+    const mask = maskPic(["..#..", ".....", "..#.."]);
     const p = applyTool(g, { tool: "fill", at: 0, color: 1 }, { mask });
     expectWellFormed(g, p, mask);
-    expect(show(applyPatch(g, p, "forward"))).toEqual([
-      "11.11",
-      "11111",
-      "11.11",
-    ]);
+    expect(show(applyPatch(g, p, "forward"))).toEqual(["11.11", "11111", "11.11"]);
   });
 
   it("filling with the same colour gives an empty patch", () => {
-    const g = pic([
-      "11.",
-      "1.2",
-    ]);
+    const g = pic(["11.", "1.2"]);
     const p = applyTool(g, { tool: "fill", at: 0, color: 1 });
     expect(p.index.length).toBe(0);
   });
 
   it("filling an empty cell fills the joined empty cells only (empty counts as a value)", () => {
-    const g = pic([
-      "..0",
-      ".0.",
-    ]);
-    expect(paint(g, { tool: "fill", at: 0, color: 2 })).toEqual([
-      "220",
-      "20.",
-    ]);
+    const g = pic(["..0", ".0."]);
+    expect(paint(g, { tool: "fill", at: 0, color: 2 })).toEqual(["220", "20."]);
   });
 
   it("fill with EMPTY empties the joined cells of that colour", () => {
-    const g = pic([
-      "113",
-      "312",
-    ]);
-    expect(paint(g, { tool: "fill", at: 0, color: EMPTY })).toEqual([
-      "..3",
-      "3.2",
-    ]);
+    const g = pic(["113", "312"]);
+    expect(paint(g, { tool: "fill", at: 0, color: EMPTY })).toEqual(["..3", "3.2"]);
   });
 
   it("stringing (cols = 1): fills along the beads before and after, stops at another colour", () => {
@@ -298,9 +247,7 @@ describe("line, rect, ellipse on 7 × 7 (exact cells)", () => {
 
   it("line: a horizontal, a vertical and a 45° line, both ends included", () => {
     expect(paint(blank(), { tool: "line", from: at(7, 1, 1), to: at(7, 1, 5), color: 1 })[1]).toBe(".11111.");
-    expect(paint(blank(), { tool: "line", from: at(7, 6, 3), to: at(7, 0, 3), color: 1 })).toEqual(
-      Array(7).fill("...1..."),
-    );
+    expect(paint(blank(), { tool: "line", from: at(7, 6, 3), to: at(7, 0, 3), color: 1 })).toEqual(Array(7).fill("...1..."));
     expect(paint(blank(), { tool: "line", from: 0, to: 48, color: 1 })).toEqual([
       "1......",
       ".1.....",
@@ -313,15 +260,7 @@ describe("line, rect, ellipse on 7 × 7 (exact cells)", () => {
   });
 
   it("rect outline, the two cells as opposite corners (in either order)", () => {
-    const expected = [
-      ".......",
-      ".11111.",
-      ".1...1.",
-      ".1...1.",
-      ".11111.",
-      ".......",
-      ".......",
-    ];
+    const expected = [".......", ".11111.", ".1...1.", ".1...1.", ".11111.", ".......", "......."];
     expect(paint(blank(), { tool: "rect", from: at(7, 1, 1), to: at(7, 4, 5), color: 1 })).toEqual(expected);
     expect(paint(blank(), { tool: "rect", from: at(7, 4, 5), to: at(7, 1, 1), color: 1 })).toEqual(expected);
     // The other diagonal pair names the same rectangle.
@@ -341,9 +280,7 @@ describe("line, rect, ellipse on 7 × 7 (exact cells)", () => {
   });
 
   it("near miss: filled: false is the outline", () => {
-    expect(paint(blank(), { tool: "rect", from: at(7, 1, 1), to: at(7, 4, 5), color: 1, filled: false })[2]).toBe(
-      ".1...1.",
-    );
+    expect(paint(blank(), { tool: "rect", from: at(7, 1, 1), to: at(7, 4, 5), color: 1, filled: false })[2]).toBe(".1...1.");
   });
 
   it("ellipse outline from corner to corner (a 7-cell circle)", () => {
@@ -383,9 +320,7 @@ describe("line, rect, ellipse on 7 × 7 (exact cells)", () => {
     const g = createGrid(1, 10);
     for (const tool of ["line", "rect", "ellipse"] as const) {
       expect(sorted(applyTool(g, { tool, from: 2, to: 6, color: 1 })), tool).toEqual([2, 3, 4, 5, 6]);
-      expect(sorted(applyTool(g, { tool, from: 6, to: 2, color: 1, filled: true })), `${tool} reversed`).toEqual([
-        2, 3, 4, 5, 6,
-      ]);
+      expect(sorted(applyTool(g, { tool, from: 6, to: 2, color: 1, filled: true })), `${tool} reversed`).toEqual([2, 3, 4, 5, 6]);
     }
   });
 
@@ -432,7 +367,11 @@ describe("gradient (4 × 4 Bayer dither, no seed)", () => {
     expect(out[8]).toBe("11111111");
     // Per-row counts are not monotone with a 4 × 4 Bayer matrix (each row uses another matrix row),
     // so compare halves: rows 1-4 (share 0-3/7) hold fewer B beads than rows 5-8 (share 4/7-1).
-    const countB = (rows: string[]) => rows.join("").split("").filter((ch) => ch === "1").length;
+    const countB = (rows: string[]) =>
+      rows
+        .join("")
+        .split("")
+        .filter((ch) => ch === "1").length;
     expect(countB(out.slice(1, 5))).toBeLessThan(countB(out.slice(5, 9)));
     const mixed = out.slice(1, 9).some((row) => row.includes("0") && row.includes("1"));
     expect(mixed, "some row mixes both colours").toBe(true);
@@ -447,52 +386,21 @@ describe("gradient (4 × 4 Bayer dither, no seed)", () => {
 
 describe("paste", () => {
   it("at the bottom-right the block is cut off at both edges; it never wraps to the next row", () => {
-    const g = pic([
-      "00000",
-      "00000",
-      "00000",
-      "00000",
-      "00000",
-    ]);
-    const block = pic([
-      "1.2",
-      "334",
-      "567",
-    ]);
+    const g = pic(["00000", "00000", "00000", "00000", "00000"]);
+    const block = pic(["1.2", "334", "567"]);
     const p = applyTool(g, { tool: "paste", at: at(5, 3, 3), block });
     expectWellFormed(g, p);
-    expect(show(applyPatch(g, p, "forward"))).toEqual([
-      "00000",
-      "00000",
-      "00000",
-      "0001.",
-      "00033",
-    ]);
+    expect(show(applyPatch(g, p, "forward"))).toEqual(["00000", "00000", "00000", "0001.", "00033"]);
   });
 
   it("empty cells in the block paste as empty", () => {
-    const g = pic([
-      "999",
-      "999",
-    ]);
-    expect(paint(g, { tool: "paste", at: 0, block: pic(["1.", ".2"]) })).toEqual([
-      "1.9",
-      ".29",
-    ]);
+    const g = pic(["999", "999"]);
+    expect(paint(g, { tool: "paste", at: 0, block: pic(["1.", ".2"]) })).toEqual(["1.9", ".29"]);
   });
 });
 
 describe("repeat", () => {
-  const base = () =>
-    pic([
-      "012",
-      "345",
-      "...",
-      "...",
-      "...",
-      "...",
-      "...",
-    ]);
+  const base = () => pic(["012", "345", "...", "...", "...", "...", "..."]);
 
   it("3 times a 2-row block in a 7-row grid stops at the last row", () => {
     const g = base();
@@ -511,13 +419,7 @@ describe("repeat", () => {
 
   it("a block in the middle copies below itself only; rows above stay", () => {
     const g = pic(["111", "222", "3.3", "...", "..."]);
-    expect(paint(g, { tool: "repeat", block: { top: 2, bottom: 2 }, times: 1 })).toEqual([
-      "111",
-      "222",
-      "3.3",
-      "3.3",
-      "...",
-    ]);
+    expect(paint(g, { tool: "repeat", block: { top: 2, bottom: 2 }, times: 1 })).toEqual(["111", "222", "3.3", "3.3", "..."]);
   });
 });
 
@@ -554,15 +456,16 @@ describe("mirror (§3.15.2: named by the direction the copy moves)", () => {
 
   it("applies to eraser, line, rect and ellipse", () => {
     const full = pic(["11111", "11111", "11111", "11111"]);
-    expect(sorted(applyTool(full, { tool: "eraser", cells: [0] }, { symmetry: { h: true, v: true } }))).toEqual([
-      0, 4, 15, 19,
+    expect(sorted(applyTool(full, { tool: "eraser", cells: [0] }, { symmetry: { h: true, v: true } }))).toEqual([0, 4, 15, 19]);
+    expect(paint(blank(), { tool: "line", from: 0, to: at(5, 0, 1), color: 1 }, { symmetry: { h: true, v: false } })).toEqual([
+      "11.11",
+      ".....",
+      ".....",
+      ".....",
     ]);
-    expect(
-      paint(blank(), { tool: "line", from: 0, to: at(5, 0, 1), color: 1 }, { symmetry: { h: true, v: false } }),
-    ).toEqual(["11.11", ".....", ".....", "....."]);
-    expect(
-      paint(blank(), { tool: "rect", from: 0, to: at(5, 1, 1), color: 1, filled: true }, { symmetry: { h: false, v: true } }),
-    ).toEqual(["11...", "11...", "11...", "11..."]);
+    expect(paint(blank(), { tool: "rect", from: 0, to: at(5, 1, 1), color: 1, filled: true }, { symmetry: { h: false, v: true } })).toEqual(
+      ["11...", "11...", "11...", "11..."],
+    );
     const ell = applyTool(blank(), { tool: "ellipse", from: 0, to: 0, color: 1 }, { symmetry: { h: true, v: true } });
     expect(sorted(ell)).toEqual([0, 4, 15, 19]);
   });
@@ -602,23 +505,8 @@ describe("mirror (§3.15.2: named by the direction the copy moves)", () => {
 
 describe("every 2b op: no locked cell, each cell once, input not changed", () => {
   // 6 × 6 grid with a mix of values; the mask locks a diagonal and a block, crossing every op's area.
-  const g0 = () =>
-    pic([
-      "0.1.2.",
-      ".0.1.2",
-      "001122",
-      "......",
-      "334455",
-      "3.4.5.",
-    ]);
-  const mask = maskPic([
-    "#.....",
-    ".#..##",
-    "..#.##",
-    "...#..",
-    "....#.",
-    ".....#",
-  ]);
+  const g0 = () => pic(["0.1.2.", ".0.1.2", "001122", "......", "334455", "3.4.5."]);
+  const mask = maskPic(["#.....", ".#..##", "..#.##", "...#..", "....#.", ".....#"]);
   const ops: ToolOp[] = [
     { tool: "pencil", cells: [0, 1, 2, 7, 8, 14, 21], color: 9 },
     { tool: "eraser", cells: [0, 2, 4, 7, 9, 11, 14, 28] },

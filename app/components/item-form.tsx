@@ -123,7 +123,10 @@ export function ItemForm({
               {text("name", { required: true })}
               <div className="grid gap-4 sm:grid-cols-2">
                 {select("categoryId", categoryOptions(categories))}
-                {select("locationId", locations.map((l) => ({ value: l.id, label: l.name })))}
+                {select(
+                  "locationId",
+                  locations.map((l) => ({ value: l.id, label: l.name })),
+                )}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {text("brand")}
@@ -146,11 +149,20 @@ export function ItemForm({
                 {num("holeMm")}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                {select("shape", SHAPES.map((s) => ({ value: s, label: t(`enums.shape.${s}`) })))}
+                {select(
+                  "shape",
+                  SHAPES.map((s) => ({ value: s, label: t(`enums.shape.${s}`) })),
+                )}
                 {text("material")}
                 {text("colorName")}
-                {select("colorFamily", COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })))}
-                {select("finish", FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })))}
+                {select(
+                  "colorFamily",
+                  COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })),
+                )}
+                {select(
+                  "finish",
+                  FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })),
+                )}
               </div>
             </FieldGroup>
           </CardContent>
@@ -162,7 +174,11 @@ export function ItemForm({
           <CardContent>
             <FieldGroup>
               <div className="grid gap-4 sm:grid-cols-2">
-                {select("unit", UNITS.map((u) => ({ value: u, label: t(`enums.unit.${u}`) })), false)}
+                {select(
+                  "unit",
+                  UNITS.map((u) => ({ value: u, label: t(`enums.unit.${u}`) })),
+                  false,
+                )}
                 {num("packageSize")}
                 {showQuantity && num("quantity")}
                 {num("minQuantity", t("item.fields.minQuantityHint"))}
@@ -178,7 +194,11 @@ export function ItemForm({
             <FieldGroup>
               <div className="grid gap-4 sm:grid-cols-2">
                 {num("price")}
-                {select("currency", CURRENCIES.map((c) => ({ value: c, label: c })), false)}
+                {select(
+                  "currency",
+                  CURRENCIES.map((c) => ({ value: c, label: c })),
+                  false,
+                )}
               </div>
               {text("supplier")}
               {text("sourceUrl", { type: "url" })}

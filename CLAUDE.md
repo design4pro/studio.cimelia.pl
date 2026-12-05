@@ -14,13 +14,13 @@ Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, pr
 
 ## Commands
 
-pnpm only (never npm or yarn), from the repo root. Done = `pnpm typecheck` and `pnpm test` pass. Lint (`pnpm lint`) and e2e (`pnpm test:e2e`) are not set up yet; once those scripts exist, they are part of done too.
+pnpm only (never npm or yarn), from the repo root. Done = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass.
 
 ```
-pnpm lint
+pnpm lint                  # Biome; pnpm lint:fix applies safe fixes
 pnpm typecheck
 pnpm test                  # Vitest in workerd
-pnpm test:e2e              # Playwright
+pnpm test:e2e              # Playwright (chromium) on port 5180 with its own empty local D1; first run: pnpm exec playwright install chromium
 pnpm dev                   # http://localhost:5173; needs .dev.vars and pnpm db:migrate:local
 pnpm db:migrate:local
 pnpm db:generate           # after editing app/server/db/schema.ts

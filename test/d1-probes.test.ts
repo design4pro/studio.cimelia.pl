@@ -36,9 +36,7 @@ const probeDesign = sqliteTable("probe_design", {
 
 beforeAll(async () => {
   await D1.batch([
-    D1.prepare(
-      "CREATE TABLE IF NOT EXISTS probe_bead (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, image_key TEXT)",
-    ),
+    D1.prepare("CREATE TABLE IF NOT EXISTS probe_bead (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, image_key TEXT)"),
     D1.prepare(
       "CREATE TABLE IF NOT EXISTS probe_design (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, palette TEXT NOT NULL, grid TEXT NOT NULL, revision TEXT NOT NULL)",
     ),
@@ -111,7 +109,12 @@ describe("R1: D1 supports json_each / json_extract on bound parameters and on co
     const userId = uid("r1-owner");
     const [b1, b2] = [await addBead(userId), await addBead(userId)];
     const d = await addDesign(userId);
-    const { results, meta } = await save({ id: d.id, userId, base: d.revision, palette: [beadEntry(b1, "A"), customEntry("B"), beadEntry(b2, "C")] });
+    const { results, meta } = await save({
+      id: d.id,
+      userId,
+      base: d.revision,
+      palette: [beadEntry(b1, "A"), customEntry("B"), beadEntry(b2, "C")],
+    });
     expect(results).toHaveLength(1);
     expect(meta.changes).toBe(1);
   });
@@ -120,7 +123,12 @@ describe("R1: D1 supports json_each / json_extract on bound parameters and on co
     const userId = uid("r1-missing");
     const b1 = await addBead(userId);
     const d = await addDesign(userId);
-    const { results, meta } = await save({ id: d.id, userId, base: d.revision, palette: [beadEntry(b1, "A"), beadEntry("no-such-bead", "B")] });
+    const { results, meta } = await save({
+      id: d.id,
+      userId,
+      base: d.revision,
+      palette: [beadEntry(b1, "A"), beadEntry("no-such-bead", "B")],
+    });
     expect(results).toEqual([]);
     expect(meta.changes).toBe(0);
   });
@@ -132,7 +140,9 @@ describe("R1: D1 supports json_each / json_extract on bound parameters and on co
     const bobDesign = await addDesign(bob);
     const { results } = await save({ id: bobDesign.id, userId: bob, base: bobDesign.revision, palette: [beadEntry(aliceBead, "A")] });
     expect(results).toEqual([]);
-    const row = await D1.prepare("SELECT palette, revision FROM probe_design WHERE id = ?").bind(bobDesign.id).first<{ palette: string; revision: string }>();
+    const row = await D1.prepare("SELECT palette, revision FROM probe_design WHERE id = ?")
+      .bind(bobDesign.id)
+      .first<{ palette: string; revision: string }>();
     expect(row).toEqual({ palette: "[]", revision: bobDesign.revision });
   });
 
@@ -257,10 +267,15 @@ describe("R2: one statement at a time, so one of two saves with the same base re
       const rb = (b as PromiseFulfilledResult<D1Result<{ revision: string }>>).value;
       expect(ra.meta.changes + rb.meta.changes).toBe(1);
       const winner = ra.meta.changes === 1 ? ra : rb;
-      const row = await D1.prepare("SELECT grid, palette, revision FROM probe_design WHERE id = ?").bind(d.id).first<{ grid: string; palette: string; revision: string }>();
+      const row = await D1.prepare("SELECT grid, palette, revision FROM probe_design WHERE id = ?")
+        .bind(d.id)
+        .first<{ grid: string; palette: string; revision: string }>();
       // The stored grid and palette both come from the winner: the two writes never mix.
       expect(row?.revision).toBe(winner.results[0].revision);
-      expect([["AA", "A"], ["BB", "B"]]).toContainEqual([row?.grid, JSON.parse(row!.palette)[0].symbol]);
+      expect([
+        ["AA", "A"],
+        ["BB", "B"],
+      ]).toContainEqual([row?.grid, JSON.parse(row!.palette)[0].symbol]);
     }
   });
 
@@ -336,8 +351,12 @@ describe("R4: large bound text values (LOCAL ONLY; production statement limit: a
     const paletteJson = JSON.stringify(palette);
     expect(paletteJson.length).toBeGreaterThan(10_000);
     const id = uid("r4");
-    await D1.prepare("INSERT INTO probe_design (id, user_id, palette, grid, revision) VALUES (?, ?, ?, ?, ?)").bind(id, "r4", paletteJson, grid30k, "r").run();
-    const row = await D1.prepare("SELECT grid, palette, length(grid) AS n FROM probe_design WHERE id = ?").bind(id).first<{ grid: string; palette: string; n: number }>();
+    await D1.prepare("INSERT INTO probe_design (id, user_id, palette, grid, revision) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, "r4", paletteJson, grid30k, "r")
+      .run();
+    const row = await D1.prepare("SELECT grid, palette, length(grid) AS n FROM probe_design WHERE id = ?")
+      .bind(id)
+      .first<{ grid: string; palette: string; n: number }>();
     expect(row?.n).toBe(30_000);
     expect(row?.grid).toBe(grid30k);
     expect(row?.palette).toBe(paletteJson);
@@ -391,7 +410,9 @@ describe("R4: large bound text values (LOCAL ONLY; production statement limit: a
     const run = async (n: number) => {
       try {
         const cols = Array.from({ length: n }, (_, i) => `?${i + 1}`).join(", ");
-        await D1.prepare(`SELECT ${cols}`).bind(...Array.from({ length: n }, (_, i) => i)).raw();
+        await D1.prepare(`SELECT ${cols}`)
+          .bind(...Array.from({ length: n }, (_, i) => i))
+          .raw();
         return "ok";
       } catch (e) {
         return `error:${(e as Error).message}`;
@@ -477,7 +498,10 @@ describe("R13: the session cookie's SameSite attribute", () => {
 
 async function makeUser(prefix: string) {
   const id = uid(prefix);
-  await db.insert(schema.user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(schema.user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return id;
 }
 async function makeBead(userId: string) {
@@ -531,7 +555,14 @@ async function duplicateRaw(id: string, userId: string, name: string): Promise<D
   const { results } = await D1.prepare(DUPLICATE_SQL)
     .bind(newId, name, crypto.randomUUID(), id, userId)
     .all<{ id: string; user_id: string; name: string; grid: string; palette: string; revision: string }>();
-  return results.map((r) => ({ id: r.id, userId: r.user_id, name: r.name, grid: r.grid, palette: JSON.parse(r.palette), revision: r.revision }));
+  return results.map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    name: r.name,
+    grid: r.grid,
+    palette: JSON.parse(r.palette),
+    revision: r.revision,
+  }));
 }
 
 /**
@@ -669,8 +700,8 @@ describe("R21: collection matching is case-sensitive (SQLite BINARY collation on
     const alice = await makeUser("r21-eq");
     await makeDesign(alice, [], "Lato");
     await makeDesign(alice, [], "lato");
-    await makeDesign(alice, [], "Lato ");  // near miss: trailing space
-    await makeDesign(alice, [], "LATO");   // near miss: all caps
+    await makeDesign(alice, [], "Lato "); // near miss: trailing space
+    await makeDesign(alice, [], "LATO"); // near miss: all caps
     const svc = designService(db, alice);
     const hit = await svc.list({ collection: "Lato", limit: 24, offset: 0 });
     expect(hit.total).toBe(1);
@@ -678,7 +709,9 @@ describe("R21: collection matching is case-sensitive (SQLite BINARY collation on
     const lower = await svc.list({ collection: "lato", limit: 24, offset: 0 });
     expect(lower.designs.map((d) => d.collection)).toEqual(["lato"]);
     // Raw check of the engine default, independent of the service.
-    const raw = await D1.prepare("SELECT count(*) AS n FROM design WHERE user_id = ? AND collection = 'Lato'").bind(alice).first<{ n: number }>();
+    const raw = await D1.prepare("SELECT count(*) AS n FROM design WHERE user_id = ? AND collection = 'Lato'")
+      .bind(alice)
+      .first<{ n: number }>();
     expect(raw?.n).toBe(1);
   });
 

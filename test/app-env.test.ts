@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { verifyAccessJwt, type FetchCerts } from "~/server/access-jwt";
 import { ACCESS_BYPASS_PATHS, AppEnvError, parseAppEnv, withAppEnv, type AppEnv } from "~/server/app-env";
-import { ACCESS, AUD, STAGING, TEAM, certsFetcher, makeKey, mint, withJwt, type TestKey } from "./access-fixtures";
+import { type ACCESS, AUD, STAGING, TEAM, certsFetcher, makeKey, mint, withJwt, type TestKey } from "./access-fixtures";
 
 const H = "https://preview.example.test";
 const PRODUCTION: AppEnv = { kind: "production" };
@@ -55,12 +55,9 @@ describe("T2 parseAppEnv (A6: anything but an exact, complete value throws)", ()
     });
   });
 
-  it.each([undefined, "", "Staging", " staging", "staging ", "prod", "Production", "development"])(
-    "APP_ENV %j throws",
-    (value) => {
-      expect(() => parseAppEnv({ APP_ENV: value, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD })).toThrow(AppEnvError);
-    },
-  );
+  it.each([undefined, "", "Staging", " staging", "staging ", "prod", "Production", "development"])("APP_ENV %j throws", (value) => {
+    expect(() => parseAppEnv({ APP_ENV: value, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD })).toThrow(AppEnvError);
+  });
 
   it.each([
     undefined,
@@ -123,7 +120,12 @@ describe("T2 withAppEnv in staging: headers and bodies (A5, P8)", () => {
   });
 
   it("a streamed body arrives whole", async () => {
-    const res = await withAppEnv(new Request(`${H}/x`), STAGING, nextSpy(() => new Response(streamOf(["one ", "two ", "three"]))), pass);
+    const res = await withAppEnv(
+      new Request(`${H}/x`),
+      STAGING,
+      nextSpy(() => new Response(streamOf(["one ", "two ", "three"]))),
+      pass,
+    );
     expect(await res.text()).toBe("one two three");
   });
 
@@ -150,7 +152,12 @@ describe("T2 withAppEnv in staging: headers and bodies (A5, P8)", () => {
   });
 
   it("an X-Robots-Tag set by next() is replaced, not doubled", async () => {
-    const res = await withAppEnv(new Request(`${H}/login`), STAGING, nextSpy(() => new Response("ok", { headers: { "X-Robots-Tag": "all" } })), pass);
+    const res = await withAppEnv(
+      new Request(`${H}/login`),
+      STAGING,
+      nextSpy(() => new Response("ok", { headers: { "X-Robots-Tag": "all" } })),
+      pass,
+    );
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
@@ -234,11 +241,14 @@ describe("T2 Access JWT on staging (A23)", () => {
     ["an empty header", async () => ""],
     ["not three parts", async (k) => (await mint(k)).split(".").slice(0, 2).join(".")],
     ["a bad signature (signed by another key under our kid)", async (_k, other) => mint({ ...other, kid: "k-main" })],
-    ["a tampered payload", async (k) => {
-      const [h, , s] = (await mint(k)).split(".");
-      const forged = btoa(JSON.stringify({ aud: [AUD], iss: `https://${TEAM}`, exp: now() + 3600 })).replace(/=+$/, "");
-      return `${h}.${forged}.${s}`;
-    }],
+    [
+      "a tampered payload",
+      async (k) => {
+        const [h, , s] = (await mint(k)).split(".");
+        const forged = btoa(JSON.stringify({ aud: [AUD], iss: `https://${TEAM}`, exp: now() + 3600 })).replace(/=+$/, "");
+        return `${h}.${forged}.${s}`;
+      },
+    ],
     ["wrong aud as a string", async (k) => mint(k, { aud: "other-app" })],
     ["wrong aud as an array", async (k) => mint(k, { aud: ["other-app"] })],
     ["aud missing", async (k) => mint(k, { aud: undefined })],

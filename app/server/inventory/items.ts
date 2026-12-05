@@ -25,31 +25,44 @@ export function itemService(db: Db, userId: string) {
   async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId" | "imageKey" | "beadId">) {
     if (input.imageKey && !ownsImage(userId, input.imageKey)) throw new InventoryError("invalid", "Image not found", "imageKey");
     if (input.beadId) {
-      const [b] = await db.select({ id: bead.id }).from(bead)
+      const [b] = await db
+        .select({ id: bead.id })
+        .from(bead)
         .where(and(eq(bead.userId, userId), eq(bead.id, input.beadId)));
       if (!b) throw new InventoryError("invalid", "Catalog bead not found", "beadId");
     }
     if (input.categoryId) {
-      const [c] = await db.select({ id: category.id }).from(category)
+      const [c] = await db
+        .select({ id: category.id })
+        .from(category)
         .where(and(eq(category.userId, userId), eq(category.id, input.categoryId)));
       if (!c) throw new InventoryError("invalid", "Category not found", "categoryId");
     }
     if (input.locationId) {
-      const [l] = await db.select({ id: location.id }).from(location)
+      const [l] = await db
+        .select({ id: location.id })
+        .from(location)
         .where(and(eq(location.userId, userId), eq(location.id, input.locationId)));
       if (!l) throw new InventoryError("invalid", "Location not found", "locationId");
     }
   }
 
   async function get(id: string) {
-    const [row] = await db.select().from(item).where(and(own, eq(item.id, id)));
+    const [row] = await db
+      .select()
+      .from(item)
+      .where(and(own, eq(item.id, id)));
     return row ?? null;
   }
 
   async function findByCode(manufacturerCode: string, brand?: string | null) {
     const conds = [own, eq(sql`lower(${item.manufacturerCode})`, manufacturerCode.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${item.brand})`, brand.toLowerCase()));
-    const [row] = await db.select().from(item).where(and(...conds)).limit(1);
+    const [row] = await db
+      .select()
+      .from(item)
+      .where(and(...conds))
+      .limit(1);
     return row ?? null;
   }
 
@@ -116,10 +129,13 @@ export function itemService(db: Db, userId: string) {
     if (filter.sizeLabel) conds.push(eq(item.sizeLabel, filter.sizeLabel));
 
     const order =
-      filter.sort === "updated" ? [desc(item.updatedAt)]
-      : filter.sort === "quantity" ? [asc(item.quantity), asc(item.name)]
-      : filter.sort === "code" ? [asc(item.manufacturerCode), asc(item.name)]
-      : [asc(item.name)];
+      filter.sort === "updated"
+        ? [desc(item.updatedAt)]
+        : filter.sort === "quantity"
+          ? [asc(item.quantity), asc(item.name)]
+          : filter.sort === "code"
+            ? [asc(item.manufacturerCode), asc(item.name)]
+            : [asc(item.name)];
 
     const where = and(...conds);
     const [rows, [{ total }]] = await Promise.all([
@@ -138,9 +154,7 @@ export function itemService(db: Db, userId: string) {
 
   /** Every low-stock item (no limit, so totals are complete) with to-buy, packs, cost, per-currency totals and skipped count. */
   async function lowStockReport(): Promise<RestockReport<ItemWithNames>> {
-    const rows = await selectWithNames()
-      .where(and(own, lowStock))
-      .orderBy(asc(item.quantity), asc(item.name));
+    const rows = await selectWithNames().where(and(own, lowStock)).orderBy(asc(item.quantity), asc(item.name));
     return restockReport(rows.map(withNames));
   }
 
@@ -198,7 +212,13 @@ export function itemService(db: Db, userId: string) {
     }
     // Nothing left to write (e.g. only beadId or quantity was sent): skip the UPDATE, Drizzle refuses an empty SET.
     const hasValues = Object.values(rest).some((v) => v !== undefined);
-    const [row] = hasValues ? await db.update(item).set(rest).where(and(own, eq(item.id, id))).returning() : [current];
+    const [row] = hasValues
+      ? await db
+          .update(item)
+          .set(rest)
+          .where(and(own, eq(item.id, id)))
+          .returning()
+      : [current];
     if (quantity != null && quantity !== current.quantity) {
       return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
     }
@@ -217,7 +237,8 @@ export function itemService(db: Db, userId: string) {
     }
     // Both statements run in one D1 transaction; the movement records the quantity after the change.
     await db.batch([
-      db.update(item)
+      db
+        .update(item)
         .set({ quantity: sql`round(${item.quantity} + ${input.delta}, 3)` })
         .where(and(own, eq(item.id, id))),
       db.insert(stockMovement).select(

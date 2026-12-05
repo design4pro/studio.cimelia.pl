@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
@@ -383,7 +383,13 @@ export const GridCanvas = memo(function GridCanvas({
     const edge = painted ? paint.tokens.edge : null;
     const ink = painted ? paint.inks[color] : "#111111";
     // Hatching: the bead's own ink, softened, so it reads on any colour; on an empty cell, the guide colour.
-    const hatch = !locked ? null : painted ? (ink === "#ffffff" ? "rgba(255, 255, 255, 0.7)" : "rgba(17, 17, 17, 0.55)") : paint.tokens.guide;
+    const hatch = !locked
+      ? null
+      : painted
+        ? ink === "#ffffff"
+          ? "rgba(255, 255, 255, 0.7)"
+          : "rgba(17, 17, 17, 0.55)"
+        : paint.tokens.guide;
     return { color, painted, fill, edge, ink, hatch };
   };
 

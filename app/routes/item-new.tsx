@@ -32,7 +32,15 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 type ActionResult =
-  | { intent: "import"; ok: true; values: Record<string, unknown>; imageUrl: string | null; existing: { id: string; name: string; quantity: number; unit: string } | null; packageSize: number | null; unit: string }
+  | {
+      intent: "import";
+      ok: true;
+      values: Record<string, unknown>;
+      imageUrl: string | null;
+      existing: { id: string; name: string; quantity: number; unit: string } | null;
+      packageSize: number | null;
+      unit: string;
+    }
   | { intent: "import"; ok: false }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
@@ -119,8 +127,7 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
     else toast.error(t("import.failed"));
   }, [actionData, t]);
 
-  const values =
-    actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
+  const values = actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
   const formKey = imported ? JSON.stringify(imported.values) : "manual";
 
   return (

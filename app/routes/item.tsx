@@ -51,7 +51,13 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     item.beadId ? inv.beads.get(item.beadId) : null,
   ]);
   const bead = linkedBead
-    ? { id: linkedBead.id, name: linkedBead.name, colorHex: linkedBead.colorHex, imageKey: linkedBead.imageKey, manufacturerCode: linkedBead.manufacturerCode }
+    ? {
+        id: linkedBead.id,
+        name: linkedBead.name,
+        colorHex: linkedBead.colorHex,
+        imageKey: linkedBead.imageKey,
+        manufacturerCode: linkedBead.manufacturerCode,
+      }
     : null;
   return { item, history, categories, locations, bead };
 }
@@ -127,7 +133,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   }
 }
 
-
 export default function ItemPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t, i18n } = useTranslation();
   const { item, history, categories, locations, bead } = loaderData;
@@ -148,8 +153,7 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   }, [params, setParams, t]);
   useEffect(() => {
     if (actionData && "toast" in actionData) toast.success(t("item.saved"));
-    if (actionData && "error" in actionData && actionData.error)
-      toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
+    if (actionData && "error" in actionData && actionData.error) toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
   }, [actionData, t]);
   // Photo upload and removal go through imageFetcher, whose result actionData never sees.
   const imageResult = imageFetcher.data as { error?: string } | undefined;
@@ -159,7 +163,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
 
   const facts = [
     [t("item.fields.manufacturerCode"), item.manufacturerCode],
-    [t("item.fields.sizeLabel"), [item.sizeLabel, item.sizeMm != null && `${formatNumber(item.sizeMm, locale)} mm`].filter(Boolean).join(" · ")],
+    [
+      t("item.fields.sizeLabel"),
+      [item.sizeLabel, item.sizeMm != null && `${formatNumber(item.sizeMm, locale)} mm`].filter(Boolean).join(" · "),
+    ],
     [t("item.fields.holeMm"), item.holeMm != null ? `${formatNumber(item.holeMm, locale)} mm` : null],
     [t("item.fields.shape"), item.shape && t(`enums.shape.${item.shape}`)],
     [t("item.fields.finish"), item.finish && t(`enums.finish.${item.finish}`)],
@@ -167,7 +174,11 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
     [
       t("item.fields.price"),
       item.price != null
-        ? t("item.perPackage", { price: formatPrice(item.price, item.currency, locale), size: formatNumber(item.packageSize ?? 1, locale), unit: unitLabel })
+        ? t("item.perPackage", {
+            price: formatPrice(item.price, item.currency, locale),
+            size: formatNumber(item.packageSize ?? 1, locale),
+            unit: unitLabel,
+          })
         : null,
     ],
   ].filter(([, v]) => v) as [string, string][];
@@ -322,7 +333,9 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
                   {history.map((m) => (
                     <TableRow key={m.id}>
                       <TableCell>{t(`enums.reason.${m.reason}`)}</TableCell>
-                      <TableCell className={m.delta > 0 ? "text-right text-emerald-600 dark:text-emerald-400" : "text-right text-destructive"}>
+                      <TableCell
+                        className={m.delta > 0 ? "text-right text-emerald-600 dark:text-emerald-400" : "text-right text-destructive"}
+                      >
                         {m.delta > 0 ? "+" : ""}
                         {formatNumber(m.delta, locale)} {unitLabel}
                       </TableCell>
