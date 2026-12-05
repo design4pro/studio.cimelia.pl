@@ -2,10 +2,23 @@
   "mcpServers": {
     "shadcn": {
       "command": "npx",
-      "args": [
-        "shadcn@latest",
-        "mcp"
-      ]
+      "args": ["shadcn@latest", "mcp"]
+    },
+    "cloudflare": {
+      "type": "http",
+      "url": "https://mcp.cloudflare.com/mcp"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+    },
+    "cimelia": {
+      "type": "http",
+      "url": "https://studio.cimelia.pl/mcp"
+    },
+    "cimelia-preview": {
+      "type": "http",
+      "url": "https://preview-studio.cimelia.pl/mcp"
     }
   }
 }

@@ -42,3 +42,10 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # Team map and hook tests (docs/plans/move-team-into-studio.md K4, MV9). python3 and jq come with
+      # ubuntu-latest (docs/plans/probes.md T27). deploy.yml calls this job, so a failure here also blocks a deploy.
+      - name: Team checks
+        run: |
+          python3 -I docs/agents/tools/team_map.py --check
+          python3 -I docs/agents/tools/test_team_hooks.py
