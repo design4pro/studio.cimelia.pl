@@ -36,3 +36,26 @@ export function largestDesignFile(): DesignFile {
     collection: "ł".repeat(80),
   };
 }
+
+/**
+ * The widest Design file the schema accepts: the largest design, but with the longest text in every field (a colour
+ * label of 200 characters, a brand of 200, a code of 64, a name of 120, a collection of 80), each character of the
+ * kind that takes three bytes in UTF-8. A hand-made file can look like this; its compact JSON is over 64 KiB and under
+ * 128 KiB (`DESIGN_FILE_MAX_BYTES`).
+ */
+export function widestDesignFile(): DesignFile {
+  const wide = (n: number) => "€".repeat(n);
+  return {
+    ...largestDesignFile(),
+    name: wide(120),
+    collection: wide(80),
+    palette: SYMBOLS.map((symbol, i): DesignFile["palette"][number] => ({
+      kind: "bead",
+      symbol,
+      hex: `#${(0xabc000 + i).toString(16)}`,
+      label: wide(200),
+      brand: wide(200),
+      code: `${i}${wide(63 - `${i}`.length)}`,
+    })),
+  };
+}

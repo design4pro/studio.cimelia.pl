@@ -694,7 +694,7 @@ const pl = {
       },
       errors: {
         not_json: "Ten plik nie jest poprawnym JSON-em, więc nie jest plikiem projektu Cimelia.",
-        too_large: "Ten plik jest za duży jak na plik projektu. Limit to 64 KB.",
+        too_large: "Ten plik jest za duży jak na plik projektu. Limit to {{kb}} KB.",
         invalid: "Nie zaimportowano tego pliku projektu.",
       },
     },

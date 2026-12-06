@@ -189,6 +189,13 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({ kind: "bead", beadId: bead.id, code: "TR-08" });
   });
 
+  it("decision Q14: a brand and code written with Polish capitals match the same text (SQL lower folds ASCII only, on both sides)", async () => {
+    const { bead } = await makeBead(alice, { code: "ŁÓDŹ-1", brand: "ŻÓŁW" });
+    const { unmatched, id } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "ŻÓŁW", "ŁÓDŹ-1"), custom("B")] }));
+    expect(unmatched).toEqual([]);
+    expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({ beadId: bead.id });
+  });
+
   it("near miss: a code that differs by more than case (TR-08 vs TR-80, TR-8) is still custom", async () => {
     await makeBead(alice, { code: "TR-08" });
     const { unmatched } = await alice.inv.designs.importDesign(

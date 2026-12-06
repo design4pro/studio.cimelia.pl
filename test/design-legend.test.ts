@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { designCreateSchema } from "~/lib/schemas";
-import { design } from "~/server/db/schema";
+import { bead as beadTable, design } from "~/server/db/schema";
 import { InventoryError } from "~/server/inventory";
 import { db, makeBead, makeDesign, makeUser, type U } from "./design-materials-fixtures";
 
@@ -108,6 +108,68 @@ describe("designs.legend: the rows", () => {
     await alice.inv.designs.deductStock(d.id);
 
     expect(await alice.inv.designs.legend(d.id)).toEqual(before);
+  });
+});
+
+describe("designs.legend: the design and its print palette (one read)", () => {
+  it("decision 1 (review): gives the design cut down to what the page prints, with beads per gram and length per colour", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-06", bpg: 100, item: { quantity: 1 } });
+    await alice.inv.beads.update(bead.id, { colorHex: "#2980b9" });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "bead", beadId: bead.id },
+        { kind: "custom", hex: "#c0392b", label: "Red" },
+      ],
+      [10, 5],
+      "Print me",
+    );
+
+    const { design: printed } = await alice.inv.designs.legend(d.id);
+
+    expect([printed.id, printed.name, printed.stitch, printed.cols, printed.rows, printed.beadSize, printed.beadShape]).toEqual([
+      d.id,
+      "Print me",
+      "loom",
+      10,
+      50,
+      "11/0",
+      "round",
+    ]);
+    expect(printed.grid).toHaveLength(500);
+    // A bead colour: the bead's own beads per gram and length, its code. A custom colour: the design's own bead size, no length, no code.
+    expect(printed.palette[0]).toMatchObject({ symbol: SYMBOLS[0], hex: "#2980b9", label: "Bead TR-06", code: "TR-06", beadsPerGram: 100 });
+    expect(printed.palette[0].lengthMm).toEqual(expect.any(Number));
+    expect(printed.palette[1]).toMatchObject({ symbol: SYMBOLS[1], hex: "#c0392b", label: "Red", code: null, lengthMm: null });
+    expect(printed.palette[1].beadsPerGram).toBeGreaterThan(0);
+    expect(printed.palette[1].beadsPerGram).not.toBe(100);
+  });
+
+  it("decision 1 (review): the page's design holds nothing of stock, a linked item or the bead row", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-07", bpg: 100, packageSize: 10, price: 4, item: { quantity: 1, packageSize: 10, price: 4 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [500]);
+
+    const text = JSON.stringify((await alice.inv.designs.legend(d.id)).design);
+
+    expect(text).not.toContain(bead.id);
+    expect(text).not.toMatch(/shortfall|stock|"need"|"item"|quantity|price/i);
+  });
+
+  it("decision 1 (review): a colour whose bead was deleted keeps its stored hex, label and code", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-08", bpg: 100 });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [10]);
+    await db.delete(beadTable).where(eq(beadTable.id, bead.id));
+
+    const { design: printed, rows } = await alice.inv.designs.legend(d.id);
+
+    expect(printed.palette[0]).toMatchObject({ code: "TR-08", label: "Bead TR-08", lengthMm: null });
+    expect(printed.palette[0].beadsPerGram).toBeGreaterThan(0);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("story 45: user B never reads user A's design through it", async () => {
+    const d = await makeDesign(alice, [{ kind: "custom", hex: "#c0392b", label: "Red" }], [10]);
+    expect(((await errorOf(bob.inv.designs.legend(d.id))) as InventoryError).code).toBe("not_found");
   });
 });
 

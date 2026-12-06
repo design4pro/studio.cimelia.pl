@@ -19,12 +19,13 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
+import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory } from "~/server/inventory";
-import { largestDesignFile } from "./design-import-fixtures";
+import { largestDesignFile, widestDesignFile } from "./design-import-fixtures";
 
 vi.mock("virtual:react-router/server-build", async () => {
   const root = await import("~/root");
@@ -476,7 +477,6 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["POST", "/designs/new"],
     ["POST", "/designs/new.data"],
     ["POST", "/designs/bead-picker"],
-    ["POST", "/designs/import"],
     ["POST", "/designs/import.data"],
     ["POST", "/designs/IMPORT"],
     ["POST", "/designs"],
@@ -488,6 +488,26 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["POST", "/my-items/x"],
   ])("%s %s gets 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(DEFAULT);
+  });
+});
+
+describe("bodyLimitFor: POST /designs/import takes a Design file", () => {
+  // Independent literal: 128 KiB.
+  it("decision 3 (review): POST /designs/import gets 128 KiB", () => {
+    expect(bodyLimitFor("POST", "/designs/import")).toBe(128 * 1024);
+    expect(DESIGN_FILE_MAX_BYTES).toBe(128 * 1024);
+  });
+
+  it.each([
+    ["GET", "/designs/import"],
+    ["PUT", "/designs/import"],
+    ["POST", "/designs/import/extra"],
+    ["POST", "/designs/x/import"],
+    ["POST", "/designs/imports"],
+    ["POST", "/designs/important"],
+    ["POST", "/my-designs/import"],
+  ])("near miss: %s %s keeps 64 KB", (method, path) => {
+    expect(bodyLimitFor(method, path)).toBe(64 * 1024);
   });
 });
 
@@ -649,7 +669,7 @@ describe("Worker: design save body size (A15, A16)", () => {
 
 /**
  * Spec #42, ticket #47 (seam C): the browser posts a Design file to /designs/import as compact JSON, and the largest
- * design must pass the Worker's 64 KB check. As above: these Requests carry an explicit Content-Length (workerd adds none
+ * design must pass the Worker's size check (128 KiB for this route). As above: these Requests carry an explicit Content-Length (workerd adds none
  * to a body built in JS), so how a browser frames its own fetch is an after-deploy check.
  */
 describe("Worker: design file import body size", () => {
@@ -670,9 +690,29 @@ describe("Worker: design file import body size", () => {
     expect((await inventory(createDb(env.DB), userId).designs.get(id))?.palette).toHaveLength(62);
   }, 20_000);
 
-  it("POST /designs/import at 64 KB + 1: 413 and 0 bytes pulled; nothing is written", async () => {
+  it("decision 3 (review): POST /designs/import with the widest legal file (over 64 KiB, labels, brand and code at their longest): 200, the whole body read", async () => {
     const { cookie, userId } = await signUp();
-    const body = paddedJson(largestDesignFile() as never, APP_ROUTE_LIMIT + 1);
+    const body = json(widestDesignFile());
+    expect(body.length).toBeGreaterThan(APP_ROUTE_LIMIT); // precondition: the default cap would have refused it
+    expect(body.length).toBeLessThanOrEqual(DESIGN_FILE_MAX_BYTES);
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    const { id } = (await res.json()) as { id: string };
+    expect((await inventory(createDb(env.DB), userId).designs.get(id))?.palette).toHaveLength(62);
+  }, 20_000);
+
+  it("near miss: POST /designs/import at exactly 128 KiB is not refused with 411/413", async () => {
+    const { cookie } = await signUp();
+    const body = paddedJson(largestDesignFile() as never, DESIGN_FILE_MAX_BYTES);
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    expect(body.meter.pulled).toBe(body.length);
+  }, 20_000);
+
+  it("POST /designs/import at 128 KiB + 1: 413 and 0 bytes pulled; nothing is written", async () => {
+    const { cookie, userId } = await signUp();
+    const body = paddedJson(largestDesignFile() as never, DESIGN_FILE_MAX_BYTES + 1);
     const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
     expect.soft(res.status).toBe(413);
     expect(body.meter.pulled).toBe(0);

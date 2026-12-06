@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Spinner } from "~/components/ui/spinner";
+import { DESIGN_FILE_MAX_KB } from "~/lib/design-file-limit";
 import type { UnmatchedColour } from "~/server/inventory/designs";
 import { importDesignFile, type ImportResult } from "./import-design";
 
@@ -29,8 +30,9 @@ export function ImportDesignButton() {
   const refuse = (result: Extract<ImportResult, { ok: false }>) => {
     switch (result.reason) {
       case "not_json":
+        return toast.error(t("designs.import.errors.not_json"));
       case "too_large":
-        return toast.error(t(`designs.import.errors.${result.reason}`));
+        return toast.error(t("designs.import.errors.too_large", { kb: DESIGN_FILE_MAX_KB }));
       case "invalid":
         return toast.error(t("designs.import.errors.invalid"), { description: result.message });
       case "limit":

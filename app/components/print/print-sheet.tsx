@@ -11,29 +11,15 @@ import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { stitchLayout, stitchRules, type Corner } from "~/lib/beading/stitches";
 import { wordChart } from "~/lib/beading/word-chart";
-import type { BeadShapeForDesign, Cord, DesignStitch } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
+import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { ChartSection } from "./print-chart";
 
-/** What the Print page is given: the design cut down to what it prints, its Legend and the Start corner (never stock). */
-export type PrintDesign = {
-  id: string;
-  name: string;
-  stitch: DesignStitch;
-  cols: number;
-  rows: number;
-  grid: string;
-  beadSize: string;
-  beadShape: BeadShapeForDesign;
-  cord: Cord | null;
-  claspMm: number | null;
-  palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
-};
-export type PrintLegendRow = { symbol: string; code: string | null; label: string; colorHex: string; count: number; grams: number | null };
+export type { PrintDesign };
 
 type SheetProps = {
   design: PrintDesign;
-  legend: readonly PrintLegendRow[];
+  legend: readonly LegendRow[];
   corner: Corner;
   /** Which sections are on, from the URL. */
   sections: Record<PrintSection, boolean>;
@@ -132,7 +118,7 @@ function Cover({
   );
 }
 
-function Legend({ rows }: { rows: readonly PrintLegendRow[] }) {
+function Legend({ rows }: { rows: readonly LegendRow[] }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   return (

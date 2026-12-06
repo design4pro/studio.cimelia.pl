@@ -10,8 +10,11 @@
 import { RouterContextProvider } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DesignFile } from "~/lib/beading/design-file";
-import { largestDesignFile } from "./design-import-fixtures";
-import { DEFAULT_BODY_LIMIT } from "~/server/body-limit";
+import { GRID_ALPHABET } from "~/lib/beading/grid";
+import { SYMBOLS } from "~/lib/beading/palette";
+import { designCreateSchema } from "~/lib/schemas";
+import { largestDesignFile, widestDesignFile } from "./design-import-fixtures";
+import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import { MAX_DESIGNS_PER_USER } from "~/server/inventory/designs";
 import { sessionContext } from "~/server/session";
 import { db, makeBead, makeUser, type U } from "./design-materials-fixtures";
@@ -174,7 +177,7 @@ describe("POST /designs/import", () => {
   });
 
   it("413 for a body over the limit, and it stops reading", async () => {
-    const res = await post(alice, "x".repeat(DEFAULT_BODY_LIMIT + 1));
+    const res = await post(alice, "x".repeat(DESIGN_FILE_MAX_BYTES + 1));
     expect(res.status).toBe(413);
     expect(res.data).toMatchObject({ error: "too_large" });
   });
@@ -203,10 +206,10 @@ describe("POST /designs/import", () => {
   });
 });
 
-describe("the largest design (seam C: a max-size file under the 64 KiB body limit)", () => {
+describe("the largest design (seam C: a max-size file under the import body limit)", () => {
   it("as compact JSON it is under the 64 KiB body limit", () => {
     const bytes = new TextEncoder().encode(JSON.stringify(largestDesignFile())).byteLength;
-    expect(bytes).toBeLessThan(DEFAULT_BODY_LIMIT);
+    expect(bytes).toBeLessThan(64 * 1024);
   });
 
   it("it imports: 200, 62 unmatched colours listed, 30 000 cells stored", async () => {
@@ -218,4 +221,64 @@ describe("the largest design (seam C: a max-size file under the 64 KiB body limi
     expect(d.palette).toHaveLength(62);
     expect(d.mask).toHaveLength(5000);
   }, 20_000);
+});
+
+describe("the largest design: export, then import in another account (decision 25, review round trip)", () => {
+  /** 62 Beads with the longest name, brand and code, a 150 × 200 design that uses all of them: the largest legal design. */
+  async function largestDesignOf(u: U) {
+    const polish = "żółćęśąźń";
+    const palette: { kind: "bead"; beadId: string; symbol: string }[] = [];
+    for (let i = 0; i < 62; i += 1) {
+      const code = `${i}${"Ł".repeat(63 - `${i}`.length)}`;
+      const { bead } = await makeBead(u, { code, brand: "ł".repeat(200) });
+      await u.inv.beads.update(bead.id, { name: `${i} ${polish.repeat(9)}`.slice(0, 80), colorHex: `#${(0xabc000 + i).toString(16)}` });
+      palette.push({ kind: "bead", beadId: bead.id, symbol: SYMBOLS[i] });
+    }
+    const d = await u.inv.designs.create(
+      designCreateSchema.parse({ name: "ł".repeat(120), stitch: "loom", bead: "round-11", cols: 150, rows: 200, collection: "ł".repeat(80) }),
+    );
+    await u.inv.designs.save(d.id, {
+      revision: d.revision,
+      cols: 150,
+      rows: 200,
+      grid: Array.from({ length: 30_000 }, (_, i) => GRID_ALPHABET[i % 62]).join(""),
+      mask: "_".repeat(5000),
+      palette,
+    });
+    return d.id;
+  }
+
+  it("the exported file is over 64 KiB and under the import limit, and importing it in B's account gives the same file back", async () => {
+    const sourceId = await largestDesignOf(alice);
+    const exported = await alice.inv.designs.exportDesign(sourceId);
+    const bytes = new TextEncoder().encode(JSON.stringify(exported)).byteLength;
+    // The arrangement that made the 64 KiB cap too small: Polish letters take two bytes each.
+    expect(bytes).toBeGreaterThan(64 * 1024);
+    expect(bytes).toBeLessThanOrEqual(DESIGN_FILE_MAX_BYTES);
+    expect(exported.palette).toHaveLength(62);
+    expect(exported.grid).toHaveLength(30_000);
+
+    // B has the same 62 Beads (brand + code), so every colour matches: the file comes back as it went out.
+    await largestDesignOf(bob);
+    const res = await postJson(bob, exported);
+    expect(res.status).toBe(200);
+    expect(res.data.unmatched).toEqual([]);
+    expect(await bob.inv.designs.exportDesign(res.data.id as string)).toEqual(exported);
+  }, 60_000);
+
+  it("the widest hand-made file (200-character labels, brand and code) is accepted by the route and keeps its 30 000 cells", async () => {
+    const file = widestDesignFile();
+    const bytes = new TextEncoder().encode(JSON.stringify(file)).byteLength;
+    expect(bytes).toBeGreaterThan(64 * 1024);
+    expect(bytes).toBeLessThanOrEqual(DESIGN_FILE_MAX_BYTES);
+
+    const res = await postJson(alice, file);
+
+    expect(res.status).toBe(200);
+    expect(res.data.unmatched).toHaveLength(62);
+    const d = (await alice.inv.designs.get(res.data.id as string))!;
+    expect(d.grid).toHaveLength(30_000);
+    // A label longer than a custom colour's own limit is shortened, not refused.
+    expect(d.palette.every((p) => p.label.length === 80)).toBe(true);
+  }, 30_000);
 });

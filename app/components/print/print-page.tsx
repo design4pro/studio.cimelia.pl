@@ -7,7 +7,8 @@ import { Label } from "~/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { PAPERS, PRINT_SECTIONS, printSearch, printSections, type Paper } from "~/lib/beading/print-sections";
 import type { Corner } from "~/lib/beading/stitches";
-import { PrintSheet, type PrintDesign, type PrintLegendRow } from "./print-sheet";
+import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
+import { PrintSheet } from "./print-sheet";
 
 /** The CSS paper size for `@page`. */
 const PAGE_SIZE: Record<Paper, string> = { a4: "A4", letter: "letter" };
@@ -16,7 +17,7 @@ const PAGE_SIZE: Record<Paper, string> = { a4: "A4", letter: "letter" };
  * The Print page: a screen-only bar (back, section toggles, paper, Print) above the sheet that prints. The choices are
  * the URL's search params (`printSections`), so a reopened link prints the same page. Paper is set with `@page`.
  */
-export function PrintPage({ design, legend, corner }: { design: PrintDesign; legend: readonly PrintLegendRow[]; corner: Corner }) {
+export function PrintPage({ design, legend, corner }: { design: PrintDesign; legend: readonly LegendRow[]; corner: Corner }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const { sections, paper } = printSections(params);

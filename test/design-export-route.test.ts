@@ -59,6 +59,14 @@ describe("/designs/:id/export", () => {
     expect(res.headers.get("content-disposition")).toBe('attachment; filename="zazolc-gesla-jazn-2.cimelia.json"');
   });
 
+  it("decision 2 (review): the response is never sniffed into another type", async () => {
+    const d = await makeDesign(alice, [...red], [3]);
+
+    const res = await exportFor(sessionFor(alice.id), d.id);
+
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
   it("decision 4: a name with no letters or digits downloads as design.cimelia.json", async () => {
     const d = await makeDesign(alice, [...red], [3], "•••");
 

@@ -659,7 +659,7 @@ export default {
       },
       errors: {
         not_json: "This file is not valid JSON, so it is not a Cimelia design file.",
-        too_large: "This file is too large to be a design file. The limit is 64 KB.",
+        too_large: "This file is too large to be a design file. The limit is {{kb}} KB.",
         invalid: "This design file was not imported.",
       },
     },

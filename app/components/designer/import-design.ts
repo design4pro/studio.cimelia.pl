@@ -1,12 +1,14 @@
 // The browser's half of the Design file import (spec #42): read the chosen file and post it as compact JSON to
 // `POST /designs/import`. Every rule about the file is on the server; this only keeps a file that cannot pass from being
 // read or sent at all, and says why the answer was a refusal.
+import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import type { UnmatchedColour } from "~/server/inventory/designs";
 
-/** A chosen file larger than this is not read: a Design file is compact JSON of at most 64 KiB, so a bigger one is not one. */
+/**
+ * A chosen file larger than this is not read: a Design file is compact JSON of at most `DESIGN_FILE_MAX_BYTES`, and a
+ * file saved with indentation can be several times that before it is compacted.
+ */
 export const MAX_FILE_BYTES = 1024 * 1024;
-/** The body the Worker accepts (`DEFAULT_BODY_LIMIT`), in bytes. */
-const MAX_BODY_BYTES = 64 * 1024;
 
 export type ImportResult =
   | { ok: true; id: string; unmatched: UnmatchedColour[] }
@@ -38,7 +40,7 @@ export async function importDesignFile(file: Pick<File, "size" | "text">, send: 
   } catch {
     return failed("not_json");
   }
-  if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) return failed("too_large");
+  if (new TextEncoder().encode(body).byteLength > DESIGN_FILE_MAX_BYTES) return failed("too_large");
   try {
     const res = await send("/designs/import", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (res.status === 413) return failed("too_large");

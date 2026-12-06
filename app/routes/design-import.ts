@@ -1,4 +1,4 @@
-import { DEFAULT_BODY_LIMIT } from "~/server/body-limit";
+import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
 import { toHttp } from "~/server/inventory-error";
@@ -12,8 +12,8 @@ import type { Route } from "./+types/design-import";
  * answer.
  * - 200 `{ id, unmatched }`: the new Design, and the colours that did not match one of the user's Beads.
  * - 415 unless `application/json` (the cross-site guard: a JSON POST from another origin needs a CORS preflight, which
- *   this app never grants outside /mcp and /.well-known). 413 over the body limit (the Worker entry refuses it first;
- *   this bound holds even if that check moves).
+ *   this app never grants outside /mcp and /.well-known). 413 over the Design file limit (`bodyLimitFor` gives this route that cap
+ *   and the Worker entry refuses it first; this bound holds even if that check moves).
  * - 400 for broken JSON, and for a file the service refuses as `invalid` (`{ error, field, message }`: the message
  *   says what is wrong with the file). `limit` 409 like New design.
  */
@@ -26,10 +26,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return Response.json({ error: "unsupported_media_type" }, { status: 415 });
   const declared = Number(request.headers.get("content-length"));
-  if (declared > DEFAULT_BODY_LIMIT) return tooLarge();
+  if (declared > DESIGN_FILE_MAX_BYTES) return tooLarge();
   let body: unknown;
   try {
-    const text = await readBounded(request, DEFAULT_BODY_LIMIT);
+    const text = await readBounded(request, DESIGN_FILE_MAX_BYTES);
     if (text === null) return tooLarge();
     body = JSON.parse(text);
   } catch {

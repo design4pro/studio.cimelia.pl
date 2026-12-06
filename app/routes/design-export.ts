@@ -21,6 +21,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         "content-disposition": `attachment; filename="${fileSlug(file.name)}.cimelia.json"`,
         // A copy of a user's pattern: never kept by a shared cache.
         "cache-control": "private, no-store",
+        // The file is user text: a browser must not guess another type for it (as app/server/images.ts does for photos).
+        "x-content-type-options": "nosniff",
       },
     });
   } catch (e) {

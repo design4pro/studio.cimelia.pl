@@ -58,9 +58,9 @@ describe("importDesignFile", () => {
     expect(await importDesignFile(body, send)).toMatchObject({ ok: true });
   });
 
-  it("a file whose compact JSON is over 64 KiB is refused before anything is sent", async () => {
+  it("a file whose compact JSON is over 128 KiB is refused before anything is sent", async () => {
     const { sent, send } = sender(200);
-    const value = JSON.stringify({ pad: "x".repeat(64 * 1024) }, null, 1);
+    const value = JSON.stringify({ pad: "x".repeat(128 * 1024) }, null, 1);
     expect(await importDesignFile(text(value), send)).toEqual({ ok: false, reason: "too_large" });
     expect(sent).toHaveLength(0);
   });
