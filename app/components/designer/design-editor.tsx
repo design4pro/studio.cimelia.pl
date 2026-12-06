@@ -7,6 +7,7 @@ import {
   ListOrderedIcon,
   MoveHorizontalIcon,
   PaletteIcon,
+  PlayIcon,
   PlusIcon,
   Redo2Icon,
   ScalingIcon,
@@ -501,6 +502,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
           </div>
 
+          <Button variant="outline" className="tap-target mr-1 hidden shrink-0 lg:inline-flex" asChild>
+            <Link to={`/designs/${design.id}/work`}>
+              <PlayIcon data-icon="inline-start" />
+              {t("beadMode.open")}
+            </Link>
+          </Button>
+
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -514,6 +522,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
+              {/* Below lg Bead Mode opens from here; at lg and up it is a button in the bar. */}
+              <DropdownMenuGroup className="lg:hidden">
+                <DropdownMenuItem asChild>
+                  <Link to={`/designs/${design.id}/work`}>
+                    <PlayIcon />
+                    {t("beadMode.open")}
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator className="lg:hidden" />
               <DropdownMenuGroup>
                 <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                   <SettingsIcon />
@@ -572,6 +590,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       </>
     ),
     [
+      design.id,
       meta.name,
       status,
       state.undo.length,

@@ -702,6 +702,71 @@ const pl = {
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
     },
   },
+  /** Bead Mode (spec #26, ticket #30). TODO(translator): draft Polish from stylist, review every string (the term for Line especially). */
+  beadMode: {
+    title: "Tryb nawlekania",
+    open: "Tryb nawlekania",
+    back: "Wróć do projektu",
+    more: "Więcej",
+    prev: "Wstecz",
+    next: "Dalej",
+    chart: {
+      region: "Schemat",
+      label: "Schemat, {{cols}} na {{rows}}. Linia {{line}} jest obrysowana, bieżący koralik ma obwódkę, ukończone linie są przygaszone.",
+      strandLabel: "Sznur z {{count}} koralików. Bieżący koralik ma obwódkę.",
+    },
+    line: {
+      counter: "Linia {{n}} z {{total}}",
+      row: "Rząd {{n}}",
+      rows: "Rzędy {{from}}–{{to}}",
+      strand: "Cały sznur",
+      prev: "Poprzednia linia",
+      next: "Następna linia",
+    },
+    bead: {
+      counter: "Koralik {{n}} z {{total}}",
+      prev: "Poprzedni koralik",
+      next: "Następny koralik",
+    },
+    direction: {
+      ltr: "Od lewej do prawej",
+      rtl: "Od prawej do lewej",
+    },
+    ends: {
+      start: "Pierwszy koralik projektu",
+      end: "Ostatni koralik projektu",
+    },
+    done: "Linia ukończona",
+    announce: "Linia {{line}} z {{lines}}, koralik {{bead}} z {{beads}}",
+    corner: {
+      button: "Róg początkowy",
+    },
+    setup: {
+      title: "Od którego rogu zaczynasz?",
+      description: "Tryb nawlekania czyta schemat od tego rogu. Tu zaczyna się linia 1.",
+      legend: "Róg początkowy",
+      peyoteHint: "W peyote rzędy 1 i 2 nabierasz razem, jako jedną linię.",
+      resetTitle: "Zaczniesz projekt od nowa",
+      resetDescription: "Miejsce, w którym jesteś, i ukończone linie wrócą do początku. Obrót i odbicie zostaną bez zmian.",
+      start: "Zacznij nawlekać",
+      change: "Zmień róg",
+      changeAndReset: "Zmień i zacznij od nowa",
+      cancel: "Anuluj",
+    },
+    reset: {
+      menu: "Zacznij od nowa",
+      title: "Zacząć od nowa?",
+      description:
+        "Wrócisz do pierwszego koralika, a wszystkie ukończone linie zostaną odznaczone. Róg początkowy i widok zostaną bez zmian.",
+      confirm: "Zacznij od nowa",
+      cancel: "Anuluj",
+    },
+    empty: {
+      title: "Na razie nie ma czego nawlekać",
+      description: "Ten projekt nie ma jeszcze koralików. Najpierw dodaj je w edytorze.",
+      action: "Otwórz edytor",
+    },
+  },
   import: {
     title: "Import z linku do sklepu",
     description: "Wklej link do strony produktu, np. z royal-stone.pl. Uzupełnimy formularz do sprawdzenia.",

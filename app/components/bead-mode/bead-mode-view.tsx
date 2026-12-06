@@ -1,0 +1,172 @@
+import { PencilIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import type { SaveStatus } from "~/components/designer/types";
+import { Button } from "~/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
+import type { ScreenDir } from "~/lib/beading/bead-mode";
+import type { Corner } from "~/lib/beading/stitches";
+import type { DesignStitch } from "~/lib/domain";
+import { formatNumber } from "~/lib/format";
+import { BeadChart, type BeadChartProps } from "./bead-chart";
+import { BeadControls, type BeadPlace } from "./bead-controls";
+import { BeadModeTopBar } from "./bead-mode-top-bar";
+import { ResetProgressDialog } from "./reset-progress-dialog";
+import { StartCornerDialog } from "./start-corner-dialog";
+import { useBeadInput } from "./use-bead-input";
+
+export type BeadModeViewProps = {
+  design: {
+    id: string;
+    name: string;
+    stitch: DesignStitch;
+    /** Shown under the name from `sm`, e.g. "Peyote · 11/0 cylinder". */
+    meta?: string;
+  };
+  /** The chart's drawing props; the view adds the accessible labels. */
+  chart: Omit<BeadChartProps, "label" | "regionLabel" | "className">;
+  /** Where the place is; null when the design holds no bead (an empty state is shown instead). */
+  place: BeadPlace | null;
+  /** The Start corner of the Progress, and the stitch's valid corners (`beadMode(...).corners`). */
+  corner: Corner;
+  corners: readonly Corner[];
+  /** A step taken or a Done line marked: a corner change then asks before it resets them. */
+  hasProgress: boolean;
+  /** No saved Progress yet: the Start-corner setup opens on first render (only when there is a corner to pick). */
+  firstOpen: boolean;
+  saveStatus?: SaveStatus;
+  /** Ticket #32: rotate, flip and the view switch, shown in the top bar. */
+  viewControls?: ReactNode;
+  /** Ticket #33 and later: the bead list, shown above the controls in the side column (from `lg`). */
+  aside?: ReactNode;
+  onPrevBead: () => void;
+  onNextBead: () => void;
+  onPrevLine: () => void;
+  onNextLine: () => void;
+  onDoneChange: (done: boolean) => void;
+  /** An arrow key, or a swipe on the controls, as a direction on screen (the reducer's `move`). */
+  onMove: (dir: ScreenDir) => void;
+  /**
+   * The picked Start corner. On first open it is called with the confirmed corner even when it is the default, so
+   * the caller can save Progress and end the setup; otherwise only with a different corner (the reducer's
+   * `setCorner`, which resets the place and the Done lines and keeps the view).
+   */
+  onCornerChange: (corner: Corner) => void;
+  /** Confirmed Reset progress (the reducer's `reset`). */
+  onReset: () => void;
+};
+
+/**
+ * Bead Mode, full screen outside the app layout. Top bar; the chart fills the rest; the controls sit in a bottom
+ * panel (portrait tablet, phone) or a right column from `lg` (landscape tablet, desktop), at the bottom of it,
+ * where the hands are. Presentational: the route holds Progress and passes the place and the callbacks.
+ */
+export function BeadModeView({
+  design,
+  chart,
+  place,
+  corner,
+  corners,
+  hasProgress,
+  firstOpen,
+  saveStatus,
+  viewControls,
+  aside,
+  onPrevBead,
+  onNextBead,
+  onPrevLine,
+  onNextLine,
+  onDoneChange,
+  onMove,
+  onCornerChange,
+  onReset,
+}: BeadModeViewProps) {
+  const { t, i18n } = useTranslation();
+  const swipe = useBeadInput(onMove, place !== null);
+  const pickable = corners.length > 1;
+  const [setupOpen, setSetupOpen] = useState(firstOpen && pickable && place !== null);
+  const [setupFirst, setSetupFirst] = useState(firstOpen);
+  const [resetOpen, setResetOpen] = useState(false);
+  const strand = chart.layout.kind === "strand";
+  const n = (v: number) => formatNumber(v, i18n.language, 0);
+
+  const label = strand
+    ? t("beadMode.chart.strandLabel", { count: n(chart.layout.cols * chart.layout.rows) })
+    : t("beadMode.chart.label", { cols: n(chart.layout.cols), rows: n(chart.layout.rows), line: n(place?.lineNumber ?? 0) });
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+      <BeadModeTopBar
+        backTo={`/designs/${design.id}`}
+        name={design.name}
+        meta={design.meta}
+        saveStatus={saveStatus}
+        corner={corner}
+        cornerPickable={pickable && place !== null}
+        onCornerClick={() => setSetupOpen(true)}
+        onResetClick={() => setResetOpen(true)}
+        viewControls={viewControls}
+      />
+
+      {place === null ? (
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyTitle>{t("beadMode.empty.title")}</EmptyTitle>
+            <EmptyDescription>{t("beadMode.empty.description")}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild className="tap-target">
+              <Link to={`/designs/${design.id}`}>
+                <PencilIcon data-icon="inline-start" />
+                {t("beadMode.empty.action")}
+              </Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <BeadChart {...chart} label={label} regionLabel={t("beadMode.chart.region")} className="flex-1" />
+          <aside
+            {...swipe}
+            className="flex shrink-0 touch-none flex-col gap-4 border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:w-80 lg:justify-end lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-4 xl:w-96">
+            {aside && <div className="hidden min-h-0 flex-1 lg:block">{aside}</div>}
+            <BeadControls
+              place={place}
+              strand={strand}
+              onPrevBead={onPrevBead}
+              onNextBead={onNextBead}
+              onPrevLine={onPrevLine}
+              onNextLine={onNextLine}
+              onDoneChange={onDoneChange}
+            />
+          </aside>
+        </div>
+      )}
+
+      {pickable && (
+        <StartCornerDialog
+          open={setupOpen}
+          onOpenChange={(open) => {
+            setSetupOpen(open);
+            if (!open) setSetupFirst(false);
+          }}
+          corners={corners}
+          corner={corner}
+          hasProgress={hasProgress}
+          firstOpen={setupFirst}
+          peyote={design.stitch === "peyote"}
+          onConfirm={onCornerChange}
+        />
+      )}
+      <ResetProgressDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        onConfirm={() => {
+          onReset();
+          setResetOpen(false);
+        }}
+      />
+    </div>
+  );
+}
