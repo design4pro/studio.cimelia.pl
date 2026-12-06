@@ -26,20 +26,22 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
     <div className="min-h-svh bg-muted print:bg-transparent">
       {/* `@page` takes no class: the paper the URL asks for is written out here. */}
       <style>{`@page { size: ${PAGE_SIZE[paper]}; margin: 12mm; }`}</style>
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b bg-background px-4 py-3 print:hidden">
+      {/* From `sm` the bar stays on top while the sheet scrolls under it; on a phone it would take a quarter of the screen. */}
+      <header className="z-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-b bg-background px-4 py-2 sm:sticky sm:top-0 print:hidden">
         <Button asChild variant="ghost" size="sm">
           <Link to={`/designs/${design.id}`}>
             <ArrowLeftIcon data-icon="inline-start" />
             {t("designs.print.back")}
           </Link>
         </Button>
-        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0">
           <legend className="sr-only">{t("designs.print.sections")}</legend>
           <span aria-hidden className="text-sm text-muted-foreground">
             {t("designs.print.sections")}
           </span>
           {PRINT_SECTIONS.map((section) => (
-            <Label key={section} className="gap-2">
+            // The whole label is the hit area: 32 px tall with a mouse, 44 px on touch.
+            <Label key={section} className="min-h-8 gap-2 pointer-coarse:min-h-11">
               <Checkbox checked={sections[section]} onCheckedChange={(on) => change({ section, on: on === true })} />
               {t(`designs.print.section.${section}`)}
             </Label>
@@ -70,7 +72,7 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
       </header>
       <main
         data-slot="print-sheet"
-        className="print-sheet mx-auto my-6 w-full p-[12mm] shadow-sm print:m-0 print:max-w-none print:p-0 print:shadow-none"
+        className="print-sheet mx-auto w-full p-4 shadow-sm ring-1 ring-swatch-edge sm:my-6 sm:p-[12mm] print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0"
         style={{ maxWidth: paper === "letter" ? "215.9mm" : "210mm" }}
       >
         <PrintSheet design={design} legend={legend} corner={corner} sections={sections} paper={paper} />

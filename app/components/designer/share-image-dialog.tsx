@@ -1,5 +1,5 @@
 import { DownloadIcon } from "lucide-react";
-import { useId, useState, type RefObject } from "react";
+import { useId, useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
@@ -7,6 +7,8 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { Spinner } from "~/components/ui/spinner";
+import { inkFor } from "~/lib/beading/color";
+import { shareImageSize } from "~/lib/beading/share-image";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import type { BeadShapeForDesign } from "~/lib/domain";
 import { fileSlug } from "~/lib/file-slug";
@@ -67,6 +69,8 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
           <DialogDescription>{t("designs.share.description")}</DialogDescription>
         </DialogHeader>
 
+        <SharePreview layout={layout} cells={cells} palette={palette} shape={shape} symbols={symbols} />
+
         <Field orientation="horizontal" className="pointer-coarse:min-h-11">
           <Checkbox id={symbolsId} checked={symbols} onCheckedChange={(c) => setSymbols(c === true)} />
           <div className="flex min-w-0 flex-col gap-1">
@@ -88,5 +92,107 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// The PNG's own paint (`share-image.client.ts`, which loads only on Download): the preview shows the file, not the theme.
+const IMAGE_BACKGROUND = "#ffffff";
+const IMAGE_EMPTY = "#dfdfdf";
+const IMAGE_EDGE = "rgba(0, 0, 0, 0.18)";
+const SYMBOL_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+/** The preview's box in CSS px (the dialog on a phone, `max-h-48`); it decides whether a bead is big enough for its symbol. */
+const BOX_W_PX = 280;
+const BOX_H_PX = 192;
+/** A bead shows its symbol from this many CSS px, as on the editor grid. */
+const SYMBOL_MIN_PX = 10;
+/** Path numbers are mm; two decimals are finer than the preview's pixels and keep the markup short. */
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * A small picture of the PNG Download saves: the same white page, margin, bead shape, empty-bead grey and symbols, drawn
+ * as SVG (one path per colour) from the editor's layout, so it needs no canvas and follows the symbols checkbox at once.
+ * Symbols show only when a bead is big enough in the preview to read one. Decorative: the dialog's text says what it is.
+ */
+function SharePreview({
+  layout,
+  cells,
+  palette,
+  shape,
+  symbols,
+}: Pick<ShareImageDialogProps, "layout" | "cells" | "palette" | "shape"> & { symbols: boolean }) {
+  const drawing = useMemo(() => {
+    const n = layout.cols * layout.rows;
+    if (n === 0 || !(layout.width > 0) || !(layout.height > 0)) return null;
+    const { pad, scale } = shareImageSize(layout);
+    const padMm = pad / scale;
+    const width = layout.width + 2 * padMm;
+    const height = layout.height + 2 * padMm;
+    // Bead shape as `drawShareImage` draws it: inset by 6 % of the short side, corners 45 % (round) or 14 % (cylinder).
+    const first = layout.box(0);
+    const short = Math.min(first.w, first.h);
+    const gap = short * 0.06;
+    const r = Math.min(first.w - 2 * gap, first.h - 2 * gap) * (shape === "round" ? 0.45 : 0.14);
+    // Each bead is its box shrunk by gap + r; a stroke of 2r in round joins grows it back with round corners.
+    const paths = new Map<number, string>();
+    for (let i = 0; i < n; i++) {
+      const b = layout.box(i);
+      const v = cells[i] >= 0 && palette[cells[i]] ? cells[i] : -1;
+      const x = padMm + b.x + gap + r;
+      const y = padMm + b.y + gap + r;
+      const d = `M${r2(x)} ${r2(y)}h${r2(b.w - 2 * (gap + r))}v${r2(b.h - 2 * (gap + r))}h${r2(-(b.w - 2 * (gap + r)))}z`;
+      paths.set(v, (paths.get(v) ?? "") + d);
+    }
+    const pxPerMm = Math.min(BOX_W_PX / width, BOX_H_PX / height);
+    const readable = (Math.min(first.w, first.h) - 2 * gap) * pxPerMm >= SYMBOL_MIN_PX;
+    return { width, height, r, edge: short * 0.03, paths: [...paths], padMm, gap, readable, n };
+  }, [layout, cells, palette, shape]);
+
+  if (!drawing) return null;
+  const { width, height, r, edge, paths, padMm, gap, readable, n } = drawing;
+  const fill = (v: number) => (v >= 0 ? palette[v].hex : IMAGE_EMPTY);
+
+  return (
+    <div className="flex justify-center rounded-md bg-muted p-3">
+      <svg
+        aria-hidden
+        data-slot="share-preview"
+        viewBox={`0 0 ${r2(width)} ${r2(height)}`}
+        className="block h-auto max-h-48 w-auto max-w-full rounded-sm shadow-sm"
+        style={{ aspectRatio: `${width} / ${height}` }}
+      >
+        <rect width={width} height={height} fill={IMAGE_BACKGROUND} />
+        <g strokeLinejoin="round">
+          {paths.map(([v, d]) => (
+            <path key={`edge${v}`} d={d} fill="none" stroke={IMAGE_EDGE} strokeWidth={2 * r + edge} />
+          ))}
+          {paths.map(([v, d]) => (
+            <path key={v} d={d} fill={fill(v)} stroke={fill(v)} strokeWidth={2 * r} />
+          ))}
+        </g>
+        {symbols && readable && (
+          <g fontFamily={SYMBOL_FONT} fontWeight={600} textAnchor="middle" dominantBaseline="central">
+            {Array.from({ length: n }, (_, i) => {
+              const entry = cells[i] >= 0 ? palette[cells[i]] : undefined;
+              if (!entry) return null;
+              const b = layout.box(i);
+              const bw = b.w - 2 * gap;
+              const bh = b.h - 2 * gap;
+              return (
+                <text
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a cell is its index in the grid.
+                  key={i}
+                  x={r2(padMm + b.x + b.w / 2)}
+                  y={r2(padMm + b.y + b.h / 2)}
+                  fontSize={r2(Math.min(bh * 0.62, bw * 0.8))}
+                  fill={inkFor(entry.hex)}
+                >
+                  {entry.symbol}
+                </text>
+              );
+            })}
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }

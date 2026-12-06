@@ -729,7 +729,7 @@ const pl = {
       paper: "Papier",
       paperSize: { a4: "A4", letter: "Letter" },
       button: "Drukuj",
-      cover: { stitch: "Technika", bead: "Koralik", size: "Rozmiar gotowej bransoletki", beads: "Koraliki" },
+      cover: { stitch: "Technika", bead: "Koralik", size: "Rozmiar gotowej pracy", beads: "Koraliki" },
       legend: {
         title: "Legenda",
         symbol: "Symbol",
@@ -739,14 +739,14 @@ const pl = {
         grams: "Waga",
         empty: "Brak koralików.",
       },
-      words: { from: "Czytaj od: {{corner}}" },
+      words: { from: "Róg początkowy: {{corner}}" },
     },
     /** Phase 5: Share image (a PNG of the grid, made in the browser). */
     share: {
       title: "Udostępnij obraz",
       description: "Zapisuje na tym urządzeniu obraz PNG siatki. Nic nie jest wysyłane.",
       symbols: "Pokaż symbole",
-      symbolsHint: "Rysuje na koralikach symbole kolorów z wykresu.",
+      symbolsHint: "Rysuje na koralikach symbole kolorów ze schematu.",
       download: "Pobierz PNG",
       failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },

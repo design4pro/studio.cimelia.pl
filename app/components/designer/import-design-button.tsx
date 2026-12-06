@@ -76,11 +76,16 @@ export function ImportDesignButton() {
           <ul aria-label={t("designs.import.unmatched.list")} className="flex max-h-72 flex-col gap-2 overflow-y-auto">
             {imported?.unmatched.map((c) => (
               <li key={c.symbol} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
-                <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded border font-mono">
+                {/* The colour's chart symbol, drawn like the Symbol picker's button: a dashed box, as the colour has no Bead yet. */}
+                <span
+                  aria-hidden
+                  className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-foreground/25 bg-muted font-mono font-semibold"
+                >
                   {c.symbol}
                 </span>
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">{c.label}</span>
+                  {/* The whole name wraps: it is what the user searches the catalog for. */}
+                  <span className="font-medium break-words">{c.label}</span>
                   <span className="truncate text-xs text-muted-foreground">
                     {c.brand || c.code ? [c.brand, c.code].filter(Boolean).join(" ") : t("designs.import.unmatched.noCode")}
                   </span>

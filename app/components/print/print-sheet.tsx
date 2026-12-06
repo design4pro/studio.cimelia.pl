@@ -1,3 +1,4 @@
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignPreview } from "~/components/designer/design-preview";
@@ -42,7 +43,7 @@ type SheetProps = {
 
 /**
  * The printed pattern (spec #42, tickets #44 and #49): cover, Colour chart, Symbol chart, Legend, word chart and thread
- * estimate, each when its toggle is on. Plain markup; the look is a later pass. Every size is the same estimate the
+ * estimate, each when its toggle is on. The sheet keeps the light palette in both themes (`.print-sheet` in app.css). Every size is the same estimate the
  * editor's Materials panel shows.
  */
 export function PrintSheet({ design, legend, corner, sections, paper }: SheetProps) {
@@ -111,13 +112,13 @@ function Cover({
   const key = designBeadKey(design.beadSize, design.beadShape);
   return (
     <section aria-labelledby="print-cover" className="flex flex-col gap-4">
-      <h1 id="print-cover" className="text-2xl font-semibold">
+      <h1 id="print-cover" className="text-2xl font-semibold text-balance">
         {design.name}
       </h1>
-      <div className="flex max-w-xl items-center justify-center bg-canvas p-4">
+      <div className="flex max-w-xl items-center justify-center rounded-md bg-canvas p-4">
         <DesignPreview preview={preview} stitch={design.stitch} round={design.beadShape === "round"} />
       </div>
-      <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+      <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
         <dt className="text-muted-foreground">{t("designs.print.cover.stitch")}</dt>
         <dd>{t(`designs.stitch.${design.stitch}`)}</dd>
         <dt className="text-muted-foreground">{t("designs.print.cover.bead")}</dt>
@@ -147,7 +148,7 @@ function Legend({ rows }: { rows: readonly PrintLegendRow[] }) {
             <TableRow>
               <TableHead>{t("designs.print.legend.symbol")}</TableHead>
               <TableHead>{t("designs.print.legend.code")}</TableHead>
-              <TableHead>{t("designs.print.legend.name")}</TableHead>
+              <TableHead className="w-full">{t("designs.print.legend.name")}</TableHead>
               <TableHead className="text-right">{t("designs.print.legend.count")}</TableHead>
               <TableHead className="text-right">{t("designs.print.legend.grams")}</TableHead>
             </TableRow>
@@ -157,12 +158,17 @@ function Legend({ rows }: { rows: readonly PrintLegendRow[] }) {
               <TableRow key={r.symbol} className="break-inside-avoid">
                 <TableCell>
                   <span className="inline-flex items-center gap-2">
-                    <span aria-hidden className="inline-block size-4 rounded-sm border" style={{ backgroundColor: r.colorHex }} />
+                    <span
+                      aria-hidden
+                      className="inline-block size-5 shrink-0 rounded-sm ring-1 ring-swatch-edge ring-inset"
+                      style={{ backgroundColor: r.colorHex }}
+                    />
                     <span className="font-mono font-semibold">{r.symbol}</span>
                   </span>
                 </TableCell>
-                <TableCell>{r.code ?? ""}</TableCell>
-                <TableCell>{r.label}</TableCell>
+                <TableCell className="tabular-nums">{r.code ?? ""}</TableCell>
+                {/* A long name wraps: on paper a table wider than the page is cut off, not scrolled. */}
+                <TableCell className="whitespace-normal">{r.label}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatNumber(r.count, lang, 0)}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.grams == null ? "–" : `≈ ${formatNumber(r.grams, lang, 1)} g`}</TableCell>
               </TableRow>
@@ -174,7 +180,7 @@ function Legend({ rows }: { rows: readonly PrintLegendRow[] }) {
   );
 }
 
-const ARROW = { ltr: "→", rtl: "←" } as const;
+const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon } as const;
 
 /** The word chart read from the saved Start corner (a corner this stitch does not have reads from its first one). */
 function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType<typeof createGrid>; corner: Corner }) {
@@ -207,20 +213,30 @@ function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType
         {t("designs.print.words.from", { corner: t(`designs.corner.${start}`) })}
         {hasEmpty && ` ${t("designs.wordChart.empty")}`}
       </p>
-      <ol className="flex flex-col font-mono">
-        {lines.map((line, i) => (
-          <li
-            // biome-ignore lint/suspicious/noArrayIndexKey: a line is its position in the chart; the list never reorders.
-            key={i}
-            className="flex gap-3 break-inside-avoid border-b py-1"
-          >
-            <span className="w-28 shrink-0 tabular-nums">{label(line.rows)}</span>
-            <span role="img" aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}>
-              {ARROW[line.dir]}
-            </span>
-            <span className="min-w-0 flex-1 break-words">{line.runs.map((r) => `${r.count}${r.symbol ?? "_"}`).join(", ") || "–"}</span>
-          </li>
-        ))}
+      {/* The row label reads as text; only the runs, which are counted bead by bead, are monospace. */}
+      <ol className="flex flex-col">
+        {lines.map((line, i) => {
+          const Arrow = ARROW[line.dir];
+          return (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: a line is its position in the chart; the list never reorders.
+              key={i}
+              className="flex items-start gap-3 break-inside-avoid border-b py-1 last:border-b-0"
+            >
+              <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{label(line.rows)}</span>
+              <span
+                role="img"
+                aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}
+                className="flex h-5 shrink-0 items-center"
+              >
+                <Arrow aria-hidden className="size-3.5" />
+              </span>
+              <span className="min-w-0 flex-1 font-mono break-words">
+                {line.runs.map((r) => `${r.count}${r.symbol ?? "_"}`).join(", ") || "–"}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
