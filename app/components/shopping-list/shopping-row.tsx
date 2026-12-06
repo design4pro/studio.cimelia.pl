@@ -58,7 +58,7 @@ function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
 /**
  * One row of the shopping list: a tick for bought, the bead, how much to buy (an editable amount in the row's unit
  * with the packs as a hint) and Remove. Each write is its own fetcher, so one row's save never holds up another.
- * A bought row also has "Add to stock" (ticket #37), under the amount: the amount goes onto the bead's stock item and
+ * A bought row also has "Add to stock" (ticket #37), left of the amount: the amount goes onto the bead's stock item and
  * the row leaves the list.
  */
 export function ShoppingRow({ item }: { item: ShoppingListItem }) {
@@ -80,7 +80,8 @@ export function ShoppingRow({ item }: { item: ShoppingListItem }) {
   const unit = t(`enums.unit.${item.unit}`);
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+    // Phone: the bead on the first line, its controls on a second line under it (from the swatch). From `sm`: one line.
+    <li className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3 sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
       {/* `after:-inset-3.5`: the checkbox is 16 px; its invisible overlay makes the hit area 44 × 44 px, as on every touch control. */}
       <Checkbox
         checked={bought}
@@ -97,7 +98,7 @@ export function ShoppingRow({ item }: { item: ShoppingListItem }) {
         style={item.colorHex ? { backgroundColor: item.colorHex } : undefined}
       />
 
-      <div className={cn("flex min-w-0 flex-1 basis-40 flex-col gap-0.5 text-sm", bought && "text-muted-foreground")}>
+      <div className={cn("flex min-w-0 flex-col gap-0.5 text-sm", bought && "text-muted-foreground")}>
         <p className={cn("font-medium break-words", bought && "line-through")}>
           {item.name}
           {item.code && <span className="block font-mono text-xs font-normal break-all text-muted-foreground">{item.code}</span>}
@@ -111,56 +112,60 @@ export function ShoppingRow({ item }: { item: ShoppingListItem }) {
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
-        <div className="flex flex-col items-end gap-0.5">
-          {/* Enter sends the amount; so does leaving the field with a changed value (a phone's keyboard has no Enter to hand). */}
-          <quantityFetcher.Form method="post" className="flex items-center gap-1.5">
-            <input type="hidden" name="intent" value="update" />
+      {/* "Add to stock" sits first on the controls line (at its left edge on a phone), the amount and Remove at the right
+          end, so every row keeps its amount fields in one column. A longer label (Polish) puts the button on a line of
+          its own; the amount and Remove never part. */}
+      <div className="col-span-full flex flex-wrap items-start justify-end gap-2 sm:col-span-1 sm:col-start-4">
+        {bought && (
+          <stockFetcher.Form method="post" className="mr-auto sm:mr-0">
+            <input type="hidden" name="intent" value="stock" />
             <input type="hidden" name="id" value={item.id} />
-            {/* `key`: after the list reloads the field starts again from the stored amount, also when the server rounded it. */}
-            <Input
-              key={`${item.id}:${item.quantity}`}
-              name="quantity"
-              defaultValue={quantity}
-              inputMode="decimal"
-              aria-label={t("shoppingList.quantityLabel", { name: item.name })}
-              className="w-24 text-right tabular-nums pointer-coarse:h-11"
-              onBlur={(e) => {
-                const field = e.currentTarget;
-                // An Enter that is still being saved has sent this value already.
-                if (!field.form || quantityFetcher.state !== "idle" || field.value.trim() === quantity) return;
-                quantityFetcher.submit(field.form);
-              }}
-            />
-            <span className="w-8 text-sm text-muted-foreground">{unit}</span>
-          </quantityFetcher.Form>
-          {item.packs != null && item.packs > 0 && (
-            <p className="text-xs text-muted-foreground tabular-nums">{t("shoppingList.packs", countParams(item.packs, lang))}</p>
-          )}
-          {bought && (
-            <stockFetcher.Form method="post">
-              <input type="hidden" name="intent" value="stock" />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={adding}
+              aria-busy={adding}
+              aria-label={t("shoppingList.toStock.label", { name: item.name })}
+              className="tap-target"
+            >
+              {adding ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
+              {adding ? t("shoppingList.toStock.adding") : t("shoppingList.toStock.button")}
+            </Button>
+          </stockFetcher.Form>
+        )}
+        <div className="flex items-start gap-2">
+          <div className="flex flex-col items-end gap-0.5">
+            {/* Enter sends the amount; so does leaving the field with a changed value (a phone's keyboard has no Enter to hand). */}
+            <quantityFetcher.Form method="post" className="flex items-center gap-1.5">
+              <input type="hidden" name="intent" value="update" />
               <input type="hidden" name="id" value={item.id} />
-              <Button
-                type="submit"
-                variant="outline"
-                size="sm"
-                disabled={adding}
-                aria-busy={adding}
-                aria-label={t("shoppingList.toStock.label", { name: item.name })}
-                className="tap-target"
-              >
-                {adding ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
-                {adding ? t("shoppingList.toStock.adding") : t("shoppingList.toStock.button")}
-              </Button>
-            </stockFetcher.Form>
-          )}
+              {/* `key`: after the list reloads the field starts again from the stored amount, also when the server rounded it. */}
+              <Input
+                key={`${item.id}:${item.quantity}`}
+                name="quantity"
+                defaultValue={quantity}
+                inputMode="decimal"
+                aria-label={t("shoppingList.quantityLabel", { name: item.name })}
+                className="w-20 text-right tabular-nums pointer-coarse:h-11"
+                onBlur={(e) => {
+                  const field = e.currentTarget;
+                  // An Enter that is still being saved has sent this value already.
+                  if (!field.form || quantityFetcher.state !== "idle" || field.value.trim() === quantity) return;
+                  quantityFetcher.submit(field.form);
+                }}
+              />
+              <span className="w-6 text-sm text-muted-foreground">{unit}</span>
+            </quantityFetcher.Form>
+            {item.packs != null && item.packs > 0 && (
+              <p className="pr-7.5 text-xs text-muted-foreground tabular-nums">{t("shoppingList.packs", countParams(item.packs, lang))}</p>
+            )}
+          </div>
+          <ConfirmDelete
+            id={item.id}
+            label={t("shoppingList.remove", { name: item.name })}
+            description={t("shoppingList.removeDescription", { name: item.name })}
+          />
         </div>
-        <ConfirmDelete
-          id={item.id}
-          label={t("shoppingList.remove", { name: item.name })}
-          description={t("shoppingList.removeDescription", { name: item.name })}
-        />
       </div>
     </li>
   );

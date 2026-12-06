@@ -19,7 +19,7 @@ export function ConfirmDelete({ id, label, description }: { id: string; label: s
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label}>
+        <Button variant="ghost" size="icon-sm" className="tap-target" aria-label={label}>
           <Trash2Icon />
         </Button>
       </AlertDialogTrigger>

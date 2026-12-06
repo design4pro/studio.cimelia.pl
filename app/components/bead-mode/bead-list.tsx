@@ -1,5 +1,5 @@
 import { InfoIcon, ListIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "~/components/ui/sheet";
@@ -15,7 +15,8 @@ export type BeadListProps = {
   rows: readonly BeadListRow[];
   /**
    * Where Subtract, Undo and the shopping-list button go (tickets #34 and #36): under the list, in the side column
-   * and in the sheet alike.
+   * from `lg` and in the sheet below it. Mounted once, in whichever of the two is in use, so their fetchers, dialogs
+   * and live regions are never doubled.
    */
   actions?: ReactNode;
 };
@@ -28,13 +29,15 @@ export type BeadListProps = {
 export function BeadList({ rows, actions }: BeadListProps) {
   const { t, i18n } = useTranslation();
   const shortCount = rows.filter((r) => (r.shortfall?.amount ?? 0) > 0).length;
+  // null until hydrated: the server renders the actions in the side column, as `lg` would.
+  const wide = useMinWidthLg();
 
   return (
     <>
       <section aria-label={t("beadMode.beadList.title")} className="hidden h-full min-h-0 flex-col gap-3 lg:flex">
         <h2 className="font-heading text-base font-medium">{t("beadMode.beadList.title")}</h2>
         <BeadListRows rows={rows} className="min-h-0 flex-1 overflow-y-auto" />
-        {actions}
+        {actions && wide !== false && <div className="border-t pt-3">{actions}</div>}
       </section>
 
       <div className="lg:hidden">
@@ -46,9 +49,7 @@ export function BeadList({ rows, actions }: BeadListProps) {
                 {t("beadMode.beadList.open")}
               </span>
               {shortCount > 0 && (
-                <span className="text-sm text-destructive">
-                  {t("beadMode.beadList.shortCount", countParams(shortCount, i18n.language))}
-                </span>
+                <span className="text-sm text-warning">{t("beadMode.beadList.shortCount", countParams(shortCount, i18n.language))}</span>
               )}
             </Button>
           </SheetTrigger>
@@ -58,7 +59,7 @@ export function BeadList({ rows, actions }: BeadListProps) {
               <SheetDescription>{t("beadMode.beadList.description")}</SheetDescription>
             </SheetHeader>
             <BeadListRows rows={rows} className="min-h-0 flex-1 overflow-y-auto px-4" />
-            {actions && <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{actions}</div>}
+            {actions && wide === false && <div className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{actions}</div>}
           </SheetContent>
         </Sheet>
       </div>
@@ -112,7 +113,7 @@ function BeadListItem({ row }: { row: BeadListRow }) {
         </p>
 
         {short ? (
-          <p className="text-destructive tabular-nums">
+          <p className="text-warning tabular-nums">
             {t("beadMode.beadList.short", { amount: formatQuantity(short.amount, short.unit, unitLabel(short.unit), lang) })}
             {short.packs != null && short.packs > 0 && (
               <span className="text-muted-foreground"> · {t("beadMode.beadList.packs", countParams(short.packs, lang))}</span>
@@ -130,5 +131,20 @@ function BeadListItem({ row }: { row: BeadListRow }) {
         )}
       </div>
     </li>
+  );
+}
+
+const LG = "(min-width: 64rem)";
+
+/** Whether the `lg` layout (side column) is in use; null on the server and during hydration. */
+function useMinWidthLg(): boolean | null {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(LG);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(LG).matches,
+    () => null,
   );
 }

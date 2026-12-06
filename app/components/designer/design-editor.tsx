@@ -29,7 +29,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -69,6 +68,7 @@ import { useAutosave } from "~/lib/designer/use-autosave";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
+import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
@@ -733,10 +733,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {t("designs.list.deleteDescription", { name: meta.name })}
-                {deducted && <span className="mt-2 block text-foreground">{t("deduction.deleteWarning")}</span>}
-              </AlertDialogDescription>
+              <DeleteDesignDescription name={meta.name} deducted={deducted} />
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>

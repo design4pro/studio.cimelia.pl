@@ -41,7 +41,7 @@ export function SaveStatusIndicator({ status, className }: { status: SaveStatus;
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
         (status === "error" || status === "conflict") && "text-destructive",
-        status === "offline" && "text-amber-700 dark:text-amber-400",
+        status === "offline" && "text-warning",
         className,
       )}
     >

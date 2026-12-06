@@ -105,7 +105,7 @@ export function StartCornerDialog({
         </FieldSet>
 
         {resets && (
-          <Alert>
+          <Alert variant="warning">
             <TriangleAlertIcon />
             <AlertTitle>{t("beadMode.setup.resetTitle")}</AlertTitle>
             <AlertDescription>{t("beadMode.setup.resetDescription")}</AlertDescription>

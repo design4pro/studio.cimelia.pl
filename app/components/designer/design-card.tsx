@@ -7,7 +7,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -27,6 +26,7 @@ import { formatNumber } from "~/lib/format";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch } from "~/lib/domain";
+import { DeleteDesignDescription } from "./delete-design-description";
 import { DesignPreview } from "./design-preview";
 import type { DesignListItem } from "./types";
 
@@ -119,10 +119,7 @@ export function DesignCard({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("designs.list.deleteDescription", { name: design.name })}
-              {design.deducted && <span className="mt-2 block text-foreground">{t("deduction.deleteWarning")}</span>}
-            </AlertDialogDescription>
+            <DeleteDesignDescription name={design.name} deducted={design.deducted} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="tap-target">{t("designs.new.cancel")}</AlertDialogCancel>
