@@ -91,7 +91,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         "Quantities are in each item's `unit` (usually grams for beads). Use search_items before creating to avoid duplicates; " +
         "use adjust_stock (never update_item) to change quantities so history is kept. import_from_url reads shop product pages such as royal-stone.pl. " +
         "The bead catalog (beads the user uses or wants, with colour and size geometry) is separate from stock: use search_catalog before import_to_catalog. " +
-        "create_item links the new item to the catalog bead with the same brand + code automatically.",
+        "create_item links the new item to the catalog bead with the same brand + code automatically. " +
+        "Bead designs are read-only here: list_designs finds a design, get_design_materials says what it needs, has and lacks per colour; subtracting from stock is done in the app.",
     },
   );
 

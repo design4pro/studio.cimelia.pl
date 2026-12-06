@@ -609,9 +609,9 @@ Run `migration-guard.mjs` against fixture directories. I checked the rows marked
 **Must pass:**
 - The real `migrations/` (0000–0002, plus `meta/_journal.json` and `meta/*_snapshot.json`) (✓, run 2026-12-03, exit 0). Note that 0001 has `ALTER TABLE item ADD bead_id ... REFERENCES bead(id)` with no `COLUMN` keyword.
 - A file with only `-- applied by hand ...` and `SELECT 1;` (✓).
-- `DROP TABLE design` with the ack on its own line. `design` is not a referenced parent.
+- `DROP TABLE design` with the ack on its own line (✓ on 2026-12-03, when `design` was not a referenced parent). Since 0003 `design` is one (see below), so the guard refuses it now: `test/deploy-scripts.test.ts` expects `DROP TABLE design: parent`.
 
-The guard reported protected parents for the real directory: bead, category, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user.
+The guard reported protected parents for the real directory (0000–0002, 2026-12-03): bead, category, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user. With 0003 it reports ten, with `design` added (`test/deploy-scripts.test.ts`): bead, category, design, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user.
 
 ## 3. Migration safety rules
 
@@ -630,11 +630,11 @@ The guard reported protected parents for the real directory: bead, category, ite
      - `REPLACE INTO` or `INSERT OR REPLACE INTO` a parent table. REPLACE deletes the conflicting row before it inserts the new one, so the parent's ON DELETE actions fire on its children (verified in SQLite: REPLACE nulls SET NULL children). `UPDATE OR REPLACE` and `WITH … INSERT OR REPLACE` are caught too: the guard looks for `OR REPLACE` or `REPLACE INTO` anywhere in the statement;
      - any statement that names `d1_migrations`.
 
-     A *parent table* is the parent of any foreign key with a referential action (`ON DELETE|UPDATE CASCADE`, `SET NULL` or `SET DEFAULT`). Today that means `user`, `oauth_client`, `item`, `oauth_refresh_token`, `oauth_resource` (cascade) and `session`, `category`, `location`, `bead` (set null). The guard builds the set from two sources and uses their union:
+     A *parent table* is the parent of any foreign key with a referential action (`ON DELETE|UPDATE CASCADE`, `SET NULL` or `SET DEFAULT`). Today that means `user`, `oauth_client`, `item`, `oauth_refresh_token`, `oauth_resource`, `design` (cascade) and `session`, `category`, `location`, `bead` (set null). The guard builds the set from two sources and uses their union:
      - a scan of every SQL migration;
      - the latest `migrations/meta/NNNN_snapshot.json`, where each key with `onDelete`/`onUpdate` set to `cascade`, `set null` or `set default` contributes its `tableTo`.
 
-     On 2026-12-03 both sources give the same nine tables: the 0002 snapshot holds 24 such keys.
+     On 2026-12-03 both sources gave the same nine tables (the 0002 snapshot held 24 such keys); with 0003 they give ten, `design` included.
    - **Why there is no override:**
      - D1 docs: "D1 enforces that foreign key constraints are valid within all queries and migrations", "user queries cannot change this during a query or migration", "Deferring checks does not disable ON DELETE CASCADE" and "Dropping a parent table can still delete child rows" ([D1 foreign keys](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), verified).
      - SQLite docs: `DROP TABLE` "performs an implicit DELETE to remove all rows from the table before dropping it", which "may invoke foreign key actions" ([SQLite foreign keys §5](https://www.sqlite.org/foreignkeys.html), verified).
