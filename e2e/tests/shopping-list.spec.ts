@@ -188,15 +188,30 @@ test("add to stock is refused when the item is counted in another unit, and the 
   expect(changed.status(), "change the unit").toBeLessThan(400);
 
   await page.goto("/shopping-list", { waitUntil: "networkidle" });
+  // The tick reloads the list, which moves the row from "To buy" to "Bought" and so mounts it afresh. On a slow machine
+  // (CI) the refusal lands in the same render as that reload; its message was then lost with the old row (or, in dev,
+  // shown twice by the new one). Pin that timing: hold the reload and the refusal until both are back, then give both
+  // to the page at once. The message must show exactly once.
+  let reloadBack!: () => void;
+  let refusalBack!: () => void;
+  const both = Promise.all([new Promise<void>((r) => (reloadBack = r)), new Promise<void>((r) => (refusalBack = r))]);
+  await page.route(/\/shopping-list\.data/, async (route) => {
+    const req = route.request();
+    const isReload = req.method() === "GET";
+    const isRefusal = req.method() === "POST" && (req.postData() ?? "").includes("intent=stock");
+    if (!isReload && !isRefusal) return route.continue();
+    const response = await route.fetch();
+    (isReload ? reloadBack : refusalBack)();
+    await both;
+    await route.fulfill({ response });
+  });
+
   const row = page.getByRole("listitem").filter({ hasText: bead });
-  // Let the tick's save and the list's reload finish before the next click, so the click is not lost in the re-render.
-  const ticked = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/shopping-list") && r.request().method() === "POST");
   await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
-  expect((await ticked).status()).toBe(200);
-  await expect(row.getByRole("checkbox", { name: `Bought: ${bead}` })).toBeChecked();
-  await page.waitForLoadState("networkidle");
+  // The button shows as soon as the tick is sent, before the reload.
   await row.getByRole("button", { name: `Add to stock: ${bead}` }).click();
 
   await expect(page.getByText("counted in different units")).toBeVisible();
-  await expect(row).toBeVisible();
+  await expect(page.getByRole("region", { name: "Bought" }).getByRole("listitem").filter({ hasText: bead })).toBeVisible();
+  await expect(row.getByRole("button", { name: `Add to stock: ${bead}` })).toBeEnabled();
 });
