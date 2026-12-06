@@ -21,7 +21,7 @@ import { beadToItemInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
 import { shortfallOf } from "./restock";
-import { isUniqueViolation } from "./sql";
+import { isForeignKeyViolation, isUniqueViolation } from "./sql";
 
 /** Why a design colour could not be put on the list: a custom colour has no catalog bead; a gram bead has no beads per gram. */
 export type NotAddedReason = "custom" | "no_beads_per_gram";
@@ -78,13 +78,6 @@ function selectionOf(values: Item) {
   const columns = getTableColumns(item);
   const entries = (Object.keys(columns) as (keyof Item)[]).map((key) => [key, sql`${sql.param(values[key], columns[key])}`.as(key)]);
   return Object.fromEntries(entries) as Record<keyof Item, SQL.Aliased>;
-}
-
-function isForeignKeyViolation(e: unknown) {
-  for (let cur = e, depth = 0; cur instanceof Error && depth < 5; cur = cur.cause, depth++) {
-    if (/FOREIGN KEY constraint failed/i.test(cur.message)) return true;
-  }
-  return false;
 }
 
 export function shoppingService(db: Db, userId: string, designs: Designs, store: ImageStore = images(userId)) {

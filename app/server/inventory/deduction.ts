@@ -8,7 +8,7 @@ import { designDeduction, item, stockMovement, type DeductionLines } from "../db
 import type { DesignMaterials } from "./designs";
 import { InventoryError } from "./items";
 import type { MaterialRow } from "./design-materials";
-import { isUniqueViolation } from "./sql";
+import { isForeignKeyViolation, isUniqueViolation } from "./sql";
 
 type Line = DeductionLines["items"][number];
 
@@ -107,7 +107,7 @@ export async function deduct(
     if (isUniqueViolation(e, "design_deduction.design_id")) {
       throw new InventoryError("conflict", "This design is already subtracted from stock");
     }
-    if (e instanceof Error && /FOREIGN KEY constraint failed/i.test(`${e.message} ${(e.cause as Error | undefined)?.message ?? ""}`)) {
+    if (isForeignKeyViolation(e)) {
       throw new InventoryError("not_found", "Design not found");
     }
     throw e;
