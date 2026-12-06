@@ -849,7 +849,7 @@ const pl = {
       "Ten projekt jest odjęty od stanu. Usunięcie go skasuje też zapis odjęcia, więc nie będzie można go cofnąć. Ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
     errors: {
       conflict: "Ten projekt jest już odjęty od stanu. Lista jest teraz aktualna.",
-      invalid: "Nie ma czego odjąć od stanu.",
+      invalid: "Nie ma czego odjąć: żaden kolor tego wzoru nie ma już zapasu.", // TODO(translator)
       not_found: "Nie ma tu czego cofać albo projektu już nie ma.",
       failed: "Coś poszło nie tak. Spróbuj ponownie.",
     },

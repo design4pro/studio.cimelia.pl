@@ -809,7 +809,7 @@ export default {
       "This design is subtracted from your stock. Deleting it also removes the subtraction, so you can't undo it. The stock movements stay and the beads are not added back.",
     errors: {
       conflict: "This design is already subtracted from stock. The list is up to date now.",
-      invalid: "There is nothing to subtract from stock.",
+      invalid: "There is nothing to subtract: no colour of this design has stock left to take.",
       not_found: "There is nothing to undo here, or the design is gone.",
       failed: "Something went wrong. Try again.",
     },

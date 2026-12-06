@@ -54,7 +54,8 @@ const afterTaking = (need: number) => sql`max(round(${item.quantity} - ${need}, 
  * `stock_movement` written by insert-select before its item update, so the movement records the real change (what
  * the stock really held, clamped at zero in SQL) and not the JS read. `adjustStock` would refuse a short item.
  * - `conflict`: the design already has a Deduction (the unique index decides a race; the loser's batch rolls back).
- * - `invalid`: nothing would be subtracted: every colour skipped, or an empty grid. Nothing is written.
+ * - `invalid` (decision 33): nothing would be subtracted: every colour skipped, an empty grid, or every item already at
+ *   zero. Nothing is written.
  * - `not_found`: the design was deleted between the read and the batch.
  * Accepted window (ADR 0001): a stock change by the same user between the read and the batch can make `subtracted`
  * in the lines differ slightly from the movement; the movements stay the source of truth.
@@ -67,8 +68,10 @@ export async function deduct(
 ): Promise<{ createdAt: Date; lines: DeductionLines }> {
   if (materials.deduction) throw new InventoryError("conflict", "This design is already subtracted from stock");
   const lines = deductionLines(materials.rows);
+  // Decision 33: a Deduction that takes nothing (every colour skipped, an empty grid, every item already at zero) would
+  // block a real one and mean nothing, so it is refused.
+  if (lines.items.every((l) => l.subtracted <= 0)) throw new InventoryError("invalid", "Nothing to subtract from stock");
   const takes = lines.items.map((l) => ({ itemId: l.itemId, need: round3(l.subtracted + l.short) })).filter((t) => t.need > 0);
-  if (takes.length === 0) throw new InventoryError("invalid", "Nothing to subtract from stock");
 
   const now = Date.now();
   const insert = db

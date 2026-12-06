@@ -131,15 +131,37 @@ describe("designs.deductStock: the clamp at zero", () => {
     ]);
   });
 
-  it("writes no movement for an item that is already at zero, but still stores the Deduction with all of it short", async () => {
+  it("refuses a design whose every item is already at zero (`invalid`, decision 33): nothing subtracted, no row, no movement", async () => {
     const { bead, itemId } = await makeBead(alice, { code: "TR-07", bpg: 100, item: { quantity: 0 } });
     const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [300]);
 
-    const { lines } = await alice.inv.designs.deductStock(d.id);
+    expect(await refusedWith(() => alice.inv.designs.deductStock(d.id))).toBe("invalid");
 
+    expect(await deducted(alice, d.id)).toBeNull();
     expect(await quantityOf(alice, itemId!)).toBe(0);
     expect(await movementsOf(alice, itemId!)).toEqual([]);
-    expect(lines.items).toEqual([expect.objectContaining({ subtracted: 0, short: 3 })]);
+  });
+
+  it("near miss: with one item at zero and another with stock it still deducts, the empty one listed as all short and with no movement", async () => {
+    const empty = await makeBead(alice, { code: "TR-09", bpg: 100, item: { quantity: 0 } });
+    const stocked = await makeBead(alice, { code: "TR-10", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "bead", beadId: empty.bead.id },
+        { kind: "bead", beadId: stocked.bead.id },
+      ],
+      [300, 100],
+    );
+
+    const { lines } = await alice.inv.designs.deductStock(d.id);
+
+    expect(lines.items.map((l) => [l.code, l.subtracted, l.short])).toEqual([
+      ["TR-09", 0, 3],
+      ["TR-10", 1, 0],
+    ]);
+    expect(await movementsOf(alice, empty.itemId!)).toEqual([]);
+    expect(await quantityOf(alice, stocked.itemId!)).toBe(9);
     expect(await deducted(alice, d.id)).not.toBeNull();
   });
 
