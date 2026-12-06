@@ -67,6 +67,7 @@ export function peyoteRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: 2 * rows,
+    canAutoTurn: true,
     startCorners: corners,
     // D1, D2. Height level ℓ = 2k + (c odd ? 1 : 0), 0 the highest. Chart row p is level
     // top ? p − 1 : 2R − p and holds the columns of parity ℓ % 2 at k = ⌊ℓ/2⌋. Rows 1 and 2 are one line

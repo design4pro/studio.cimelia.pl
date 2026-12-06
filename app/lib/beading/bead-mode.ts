@@ -222,7 +222,7 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
     if (strand) return { rotate: 0, flip: "none" };
     const c = course(p.corner);
     const line = snap(c, p.line, p.bead).line;
-    const turned = p.autoTurn && c.lines[line] !== undefined && c.lines[line].dir !== c.lines[0].dir;
+    const turned = rules.canAutoTurn && p.autoTurn && c.lines[line] !== undefined && c.lines[line].dir !== c.lines[0].dir;
     return { rotate: turned ? (((p.rotate + 180) % 360) as Rotate) : p.rotate, flip: p.flip };
   }
 

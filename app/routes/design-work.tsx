@@ -147,7 +147,7 @@ function BeadModeScreen({
           beadNumber: where.beadNumber,
           beadCount: where.beadCount,
           direction: screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
-          showDirection: stitch === "peyote" || stitch === "brick",
+          showDirection: rules.canAutoTurn,
           lineDone: where.lineDone,
           firstLine: progress.line === filled[0],
           lastLine: progress.line === filled[filled.length - 1],
@@ -180,8 +180,8 @@ function BeadModeScreen({
           rotate={progress.rotate}
           flip={progress.flip}
           autoTurn={progress.autoTurn}
-          strand={stitch === "stringing"}
-          canAutoTurn={stitch === "peyote" || stitch === "brick"}
+          strand={rules.kind === "strand"}
+          canAutoTurn={rules.canAutoTurn}
           fullscreen={fullscreen}
           onChange={(patch) => dispatch({ type: "setView", ...patch })}
         />
