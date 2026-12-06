@@ -19,7 +19,7 @@ async function createdId(page: Page, url: string, form: Record<string, string>):
  * A 20 × 20 loom with two colours: a catalog bead (100 beads per gram, linked to 1 g of stock in packs of 10 g) used for
  * 300 beads, so it needs 3 g and is 2 g short; and a custom red used for 100 beads, which has no catalog bead.
  */
-async function seedDesign(page: Page): Promise<{ id: string; name: string; bead: string }> {
+async function seedDesign(page: Page): Promise<{ id: string; name: string; bead: string; itemId: string }> {
   const tag = uid();
   const itemId = await createdId(page, "/items/new", {
     intent: "create",
@@ -60,7 +60,7 @@ async function seedDesign(page: Page): Promise<{ id: string; name: string; bead:
   const grid = "0".repeat(300) + "1".repeat(100);
   const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: 20, rows: 20, grid, mask: null, palette } });
   expect(saved.status(), "save grid").toBe(200);
-  return { id, name, bead };
+  return { id, name, bead, itemId };
 }
 
 const viewports = [
@@ -182,4 +182,68 @@ test("the shopping list is in the navigation, and adding again adds to the open 
   // 2 g short, added twice: 4 g to buy.
   const row = page.getByRole("listitem").filter({ hasText: bead });
   await expect(row.getByRole("textbox", { name: `Amount of ${bead} to buy` })).toHaveValue("4");
+});
+
+// Ticket #37: a bought row is added to stock from the list. The item is 1 g in stock and the design is 2 g short, so
+// adding the row makes it 3 g; the row leaves the list and the item's history shows the purchase.
+for (const vp of [
+  { name: "tablet landscape", width: 1024, height: 768 },
+  { name: "phone 375", width: 375, height: 700 },
+] as const) {
+  test.describe(`add bought to stock, ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("tick, add to stock: the item's stock rises and the row is gone", async ({ page }) => {
+      await signUp(page);
+      const { id, bead, itemId } = await seedDesign(page);
+      expect((await page.request.post(`/designs/${id}/shopping`)).status()).toBe(200);
+
+      await page.goto("/shopping-list", { waitUntil: "networkidle" });
+      const row = page.getByRole("listitem").filter({ hasText: bead });
+      const add = row.getByRole("button", { name: `Add to stock: ${bead}` });
+      // A row that is not ticked bought has no such button.
+      await expect(add).toHaveCount(0);
+      await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
+      await expect(add).toBeVisible();
+
+      await add.click();
+
+      // The answer says where it went and the row is gone from the list.
+      await expect(page.getByText("In stock now: 3 g.")).toBeVisible();
+      await expect(page.getByText("Nothing to buy")).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: bead })).toHaveCount(0);
+
+      // The item's stock rose by the bought amount, with a purchase in its history.
+      await page.goto(`/items/${itemId}`, { waitUntil: "networkidle" });
+      const history = page.getByRole("table");
+      await expect(history.getByRole("cell", { name: /^3\s*g$/ })).toBeVisible();
+      await expect(history.getByRole("cell", { name: /^\+?2\s*g$/ })).toBeVisible();
+
+      // No sideways scroll on the list with the new button. A string expression: the e2e project's tsconfig has no DOM types.
+      await page.goto("/shopping-list", { waitUntil: "networkidle" });
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth - window.innerWidth")).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+test("add to stock is refused when the item is counted in another unit, and the row stays", async ({ page }) => {
+  await signUp(page);
+  const { id, bead, itemId } = await seedDesign(page);
+  expect((await page.request.post(`/designs/${id}/shopping`)).status()).toBe(200);
+  // The row is in grams; the stock item becomes a pieces item.
+  const changed = await page.request.post(`/items/${itemId}`, { form: { intent: "update", name: "Stock", unit: "pcs", quantity: "1" } });
+  expect(changed.status(), "change the unit").toBeLessThan(400);
+
+  await page.goto("/shopping-list", { waitUntil: "networkidle" });
+  const row = page.getByRole("listitem").filter({ hasText: bead });
+  // Let the tick's save and the list's reload finish before the next click, so the click is not lost in the re-render.
+  const ticked = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/shopping-list") && r.request().method() === "POST");
+  await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
+  expect((await ticked).status()).toBe(200);
+  await expect(row.getByRole("checkbox", { name: `Bought: ${bead}` })).toBeChecked();
+  await page.waitForLoadState("networkidle");
+  await row.getByRole("button", { name: `Add to stock: ${bead}` }).click();
+
+  await expect(page.getByText("counted in different units")).toBeVisible();
+  await expect(row).toBeVisible();
 });

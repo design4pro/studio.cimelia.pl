@@ -23,7 +23,7 @@ export function inventory(db: Db, userId: string, opts: { images?: ImageStore } 
     locations: locationService(db, userId),
     beads: beadService(db, userId, store),
     designs,
-    shopping: shoppingService(db, userId, designs),
+    shopping: shoppingService(db, userId, designs, store),
     connectedApps: connectedAppService(db, userId),
   };
 }
