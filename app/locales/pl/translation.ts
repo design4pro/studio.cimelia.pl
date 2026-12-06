@@ -743,6 +743,11 @@ const pl = {
     items_many: "{{count}} produktów",
     items_other: "{{count}} produktu",
     empty: "Brak kategorii.",
+    errors: {
+      parentInvalid:
+        "Nie można wybrać tej kategorii nadrzędnej: to ta sama kategoria, jej podkategoria albo już nie istnieje. Wybierz inną.",
+      notFound: "Ta kategoria już nie istnieje. Odśwież stronę.",
+    },
   },
   locations: {
     title: "Miejsca",
