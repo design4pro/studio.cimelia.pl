@@ -25,7 +25,7 @@ Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print t
 
 | Command | What it does |
 |---|---|
-| `pnpm lint` / `pnpm lint:fix` | Biome check / apply safe fixes |
+| `pnpm lint` / `pnpm lint:fix` / `pnpm lint:count` | Biome check / apply safe fixes / one-line error and warning count. Agents run `rtk bypass pnpm run lint` (or `pnpm lint:count`) locally and quote the last lines; baseline 0 errors, 132 warnings |
 | `pnpm typecheck` | wrangler types + react-router typegen + tsc |
 | `pnpm test` / `pnpm test:watch` | Vitest in workerd |
 | `pnpm test:e2e` | Playwright (chromium) on port 5180 with its own empty local D1; first run: `pnpm exec playwright install chromium` |
