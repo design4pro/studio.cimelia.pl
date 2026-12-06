@@ -13,6 +13,9 @@ const port = Number(process.env.E2E_PORT ?? 5180);
 
 export default defineConfig({
   root,
+  // Its own optimised-deps cache per port: playwright.config.ts starts the server with `--force`, which empties it, and
+  // that must not pull the deps from under another run or the developer's own `pnpm dev`.
+  cacheDir: path.join(root, `node_modules/.vite-e2e-${port}`),
   plugins: [
     cloudflare({
       viteEnvironment: { name: "ssr" },

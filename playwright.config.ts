@@ -18,13 +18,18 @@ export default defineConfig({
     locale: "en-US",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // Runs alone on the cold dev server before the rest (see e2e/tests/dev-server.cold.spec.ts).
+    { name: "cold-start", testMatch: /\.cold\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: /\.cold\.spec\.ts$/, dependencies: ["cold-start"], use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: {
     // Start from an empty local D1 every run, apply the migrations to it, then start the dev server on the same state.
+    // `--force` empties Vite's optimised-deps cache, so every run starts cold, as in CI.
     command: [
       `rm -rf ${STATE}`,
       `pnpm exec wrangler d1 migrations apply DB --local --config ${WRANGLER_CONFIG} --persist-to ${STATE}`,
-      `pnpm exec react-router dev . --config e2e/vite.config.ts --port ${PORT} --strictPort`,
+      `pnpm exec react-router dev . --config e2e/vite.config.ts --port ${PORT} --strictPort --force`,
     ].join(" && "),
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
