@@ -204,6 +204,10 @@ export function itemService(db: Db, userId: string) {
       if (isUniqueViolation(e, "item.bead_id")) {
         throw new InventoryError("already_linked", "This bead is already linked to another item", "beadId");
       }
+      // Same brand + code inserted between the pre-check and the write.
+      if (isUniqueViolation(e, "item.manufacturer_code")) {
+        throw new InventoryError("duplicate", `An item with code ${input.manufacturerCode} already exists`, "manufacturerCode");
+      }
       throw e;
     }
   }
@@ -243,13 +247,24 @@ export function itemService(db: Db, userId: string) {
     }
     // Nothing left to write (e.g. only beadId or quantity was sent): skip the UPDATE, Drizzle refuses an empty SET.
     const hasValues = Object.values(rest).some((v) => v !== undefined);
-    const [row] = hasValues
-      ? await db
+    let row: typeof current;
+    if (hasValues) {
+      try {
+        [row] = await db
           .update(item)
           .set(rest)
           .where(and(own, eq(item.id, id)))
-          .returning()
-      : [current];
+          .returning();
+      } catch (e) {
+        // Same brand + code written by someone else between the pre-check and the write.
+        if (isUniqueViolation(e, "item.manufacturer_code")) {
+          throw new InventoryError("duplicate", `An item with code ${code} already exists`, "manufacturerCode");
+        }
+        throw e;
+      }
+    } else {
+      row = current;
+    }
     if (quantity != null && quantity !== current.quantity) {
       return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
     }
