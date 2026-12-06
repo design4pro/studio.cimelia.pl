@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { data } from "react-router";
 import { BeadList, type BeadListRow } from "~/components/bead-mode/bead-list";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
+import { DeductionActions, type DeductionView } from "~/components/bead-mode/deduction-actions";
 import { useBeadProgress } from "~/components/bead-mode/use-bead-progress";
 import { beadMode, type Progress } from "~/lib/beading/bead-mode";
 import { countColors, createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
@@ -31,7 +32,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const inv = inventory(getDb(), user.id);
   const doc = await inv.designs.get(params.id);
   if (!doc) throw data(null, { status: 404 });
-  const { rows } = await inv.designs.materials(params.id);
+  const { rows, deduction } = await inv.designs.materials(params.id);
   // `materials` lists the palette colours that hold at least one bead, in palette order: pair each with its swatch.
   const grid = decodeGrid(doc.grid, doc.cols, doc.rows, doc.palette.length);
   const counts = grid ? countColors(grid, doc.palette.length) : [];
@@ -53,22 +54,25 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     },
     progress: storedProgress(doc),
     materials: rows.map((row, i): BeadListRow => ({ ...row, hex: usedHex[i] ?? "#808080" })),
+    deduction: deduction ? { createdAt: deduction.createdAt.toISOString(), differs: deduction.differs, lines: deduction.lines } : null,
   };
 }
 
 export default function DesignWork({ loaderData }: Route.ComponentProps) {
-  const { design, progress, materials } = loaderData;
-  return <BeadModeScreen key={design.revision} design={design} saved={progress} materials={materials} />;
+  const { design, progress, materials, deduction } = loaderData;
+  return <BeadModeScreen key={design.revision} design={design} saved={progress} materials={materials} deduction={deduction} />;
 }
 
 function BeadModeScreen({
   design,
   saved,
   materials,
+  deduction,
 }: {
   design: Route.ComponentProps["loaderData"]["design"];
   saved: Progress | null;
   materials: readonly BeadListRow[];
+  deduction: DeductionView | null;
 }) {
   const { t } = useTranslation();
   const { stitch, cols, rows } = design;
@@ -137,7 +141,7 @@ function BeadModeScreen({
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
-      aside={<BeadList rows={materials} />}
+      aside={<BeadList rows={materials} actions={<DeductionActions designId={design.id} rows={materials} deduction={deduction} />} />}
       onPrevBead={() => dispatch({ type: "prevBead" })}
       onNextBead={() => dispatch({ type: "nextBead" })}
       onPrevLine={() => dispatch({ type: "prevLine" })}
