@@ -2,6 +2,7 @@
 // reads the rows and calls `materialRow`; the Deduction (a later ticket) reuses the same need rules.
 import { beadsToGrams } from "~/lib/beading/geometry";
 import type { BeadUnit, Currency, Unit } from "~/lib/domain";
+import { round3 } from "~/lib/round";
 import type { DeductionLines, SkipReason } from "../db/schema";
 import { shortfallOf, type Money } from "./restock";
 
@@ -104,8 +105,6 @@ export function materialRow(color: MaterialColor): MaterialRow {
 export function subtractableCount(rows: readonly MaterialRow[]): number {
   return rows.filter((r) => r.skipReason == null && (r.need ?? 0) > 0).length;
 }
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
  * True when the colours the design needs now are not what the Deduction took (ADR 0001): per item, what was

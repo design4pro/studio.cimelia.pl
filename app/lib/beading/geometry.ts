@@ -1,6 +1,7 @@
 // Bead geometry defaults (research §1.1) and how a catalog bead's own values override them.
 // Pure: no server imports, so the UI, the service and later the designer can all use it.
 import type { Finish, Shape } from "~/lib/domain";
+import { round3 } from "~/lib/round";
 
 export type GeometryField = "diameterMm" | "lengthMm" | "holeMm" | "beadsPerGram";
 
@@ -52,8 +53,6 @@ function row(d: Spec, h: Spec, hole: Spec, bpg: Spec, uncertain: GeometryField[]
   }
   return { values, ranges, uncertain };
 }
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // Research §1.1. Key: `${brand} ${line} ${size}`, all lowercase. "~3.0" in the research is a single value.
 const LINE_ROWS: Record<string, Row> = {

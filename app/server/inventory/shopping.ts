@@ -3,6 +3,7 @@
 import { and, asc, eq, exists, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { BeadUnit } from "~/lib/domain";
+import { round3 } from "~/lib/round";
 import {
   MAX_SHOPPING_QUANTITY,
   itemCreateSchema,
@@ -65,8 +66,6 @@ export type ShoppingRowState = { id: string; quantity: number; unit: BeadUnit; b
 
 /** Rows per insert: 8 bound values each, under D1's limit of 100 bound parameters per statement. */
 const ROWS_PER_INSERT = 10;
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 type Designs = Pick<ReturnType<typeof designService>, "materials">;
 

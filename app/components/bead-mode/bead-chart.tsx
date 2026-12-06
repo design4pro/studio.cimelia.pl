@@ -4,6 +4,7 @@ import { viewTransform } from "~/lib/beading/bead-view";
 import type { ChartRow, StitchLayout } from "~/lib/beading/stitches";
 import { CHART_PAD } from "~/lib/beading/strand-wrap";
 import type { BeadShapeForDesign } from "~/lib/domain";
+import { round3 } from "~/lib/round";
 import { cn } from "~/lib/utils";
 
 /** Space around the drawing inside the frame, in CSS px (the designer's FRAME_PAD). */
@@ -229,8 +230,6 @@ function Outline({ box, rx, outer, inner }: { box: Box; rx: number; outer: numbe
   );
 }
 
-const round = (n: number) => Math.round(n * 1000) / 1000;
-
 function grow(b: Box, by: number): Box {
   return { x: b.x - by, y: b.y - by, w: b.w + 2 * by, h: b.h + 2 * by };
 }
@@ -261,9 +260,9 @@ function beadPaths(layout: StitchLayout, cells: Int8Array, colors: readonly stri
   const shrink = inset + radius;
   for (let i = 0; i < cells.length; i++) {
     const b = layout.box(i);
-    const w = round(Math.max(0, b.w - 2 * shrink));
-    const h = round(Math.max(0, b.h - 2 * shrink));
-    const d = `M${round(b.x + shrink)} ${round(b.y + shrink)}h${w}v${h}h${-w}z`;
+    const w = round3(Math.max(0, b.w - 2 * shrink));
+    const h = round3(Math.max(0, b.h - 2 * shrink));
+    const d = `M${round3(b.x + shrink)} ${round3(b.y + shrink)}h${w}v${h}h${-w}z`;
     const v = cells[i];
     if (v < 0 || !colors[v]) {
       empty += d;

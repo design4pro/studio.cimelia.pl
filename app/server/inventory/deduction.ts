@@ -2,14 +2,13 @@
 // calls these; each is one D1 batch (one transaction), so a failed statement leaves no partial Deduction or Undo.
 import { and, eq, exists, gt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
 import { designDeduction, item, stockMovement, type DeductionLines } from "../db/schema";
 import type { DesignMaterials } from "./designs";
 import { InventoryError } from "./items";
 import type { MaterialRow } from "./design-materials";
 import { isUniqueViolation } from "./sql";
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 type Line = DeductionLines["items"][number];
 

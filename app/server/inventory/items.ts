@@ -9,6 +9,7 @@ import {
   type ItemInput,
   type ItemUpdate,
 } from "~/lib/schemas";
+import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
@@ -317,7 +318,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    const next = Math.round((current.quantity + input.delta) * 1000) / 1000;
+    const next = round3(current.quantity + input.delta);
     if (next < 0) {
       throw new InventoryError(
         "insufficient_stock",

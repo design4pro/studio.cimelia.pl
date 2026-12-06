@@ -1,4 +1,5 @@
 import { CURRENCIES, type Currency } from "~/lib/domain";
+import { round3 } from "~/lib/round";
 import type { Item } from "../db/schema";
 
 export type Money = { amount: number; currency: Currency };
@@ -55,7 +56,7 @@ function packsAndCost(
  */
 function restockOf(input: RestockInput): { restock: Restock; cents: number | null } {
   const { quantity, minQuantity } = input;
-  const toBuy = Math.max(0, Math.round(((minQuantity ?? 0) * 2 - quantity) * 1000) / 1000);
+  const toBuy = Math.max(0, round3((minQuantity ?? 0) * 2 - quantity));
   const { packs, restockCost, cents } = packsAndCost(toBuy, input);
   return { restock: { toBuy, packs, restockCost }, cents };
 }
@@ -84,7 +85,7 @@ export type ShortfallResult = {
  * Not `restockOf`, which is keyed on the alert level and buys up to twice of it. Pure: no database, no formatting.
  */
 export function shortfallOf({ need, quantity, ...pack }: ShortfallInput): ShortfallResult {
-  const shortfall = Math.max(0, Math.round((need - quantity) * 1000) / 1000);
+  const shortfall = Math.max(0, round3(need - quantity));
   const { packs, restockCost } = packsAndCost(shortfall, pack);
   return { shortfall, packs, cost: restockCost };
 }
