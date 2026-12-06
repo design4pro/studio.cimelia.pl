@@ -3,9 +3,10 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
-import { user } from "~/server/db/schema";
+import { designDeduction, user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
 import { buildMcpServer } from "~/server/mcp/server";
+import { makeBead, makeDesign } from "./design-materials-fixtures";
 
 // Phase 4 spec #26, seam C: `list_designs` through buildMcpServer and createMcpHandler JSON-RPC, no OAuth.
 // The user comes from buildMcpServer's userId argument (the OAuth session in production), never from input.
@@ -145,5 +146,118 @@ describe("MCP list_designs", () => {
     const res = await callTool(aliceId, "list_designs", { limit: 101 });
     expect(res.isError).toBe(true);
     expect(res.text).toContain("limit");
+  });
+});
+
+// Ticket #31, seam C: `get_design_materials`, the same materials per colour code, read-only, no grid.
+describe("MCP get_design_materials", () => {
+  let aliceId: string;
+  let bobId: string;
+  let alice: Awaited<ReturnType<typeof makeUser>>;
+
+  beforeEach(async () => {
+    aliceId = `mcp-m-alice-${crypto.randomUUID()}`;
+    bobId = `mcp-m-bob-${crypto.randomUUID()}`;
+    alice = await makeUser(aliceId);
+    await makeUser(bobId);
+  });
+
+  const asUser = (id: string, inv: typeof alice) => ({ id, inv });
+
+  it("is listed as a read-only tool that takes only a design id", async () => {
+    const msg = await rpc(aliceId, "tools/list", {});
+    const tool = msg.result.tools.find((t: { name: string }) => t.name === "get_design_materials");
+    expect(tool?.annotations?.readOnlyHint).toBe(true);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(["id"]);
+  });
+
+  it("returns per colour code the count, approximate grams, stock, Shortfall and skip reason, and no grid", async () => {
+    const a = asUser(aliceId, alice);
+    const short = await makeBead(a, { code: "M-01", bpg: 100, item: { quantity: 1, packageSize: 10, price: 4 } });
+    const noItem = await makeBead(a, { code: "M-02", bpg: 100 });
+    const d = await makeDesign(
+      a,
+      [
+        { kind: "bead", beadId: short.bead.id },
+        { kind: "bead", beadId: noItem.bead.id },
+      ],
+      [250, 100],
+    );
+
+    const res = await callTool(aliceId, "get_design_materials", { id: d.id });
+
+    expect(res.isError).toBe(false);
+    expect(res.structured).toEqual({
+      colors: [
+        {
+          code: "M-01",
+          label: "Bead M-01",
+          count: 250,
+          approxGrams: 2.5,
+          stock: { quantity: 1, unit: "g" },
+          shortfall: { amount: 1.5, unit: "g", packs: 1 },
+          skipReason: null,
+        },
+        {
+          code: "M-02",
+          label: "Bead M-02",
+          count: 100,
+          approxGrams: 1,
+          stock: null,
+          shortfall: { amount: 1, unit: "g", packs: null },
+          skipReason: "no_item",
+        },
+      ],
+      deducted: false,
+      deductedAt: null,
+    });
+    expect(res.text).not.toMatch(/grid|preview|palette|mask|userId/i);
+  });
+
+  it("says the design is deducted, with its date", async () => {
+    const a = asUser(aliceId, alice);
+    const { bead, itemId } = await makeBead(a, { code: "M-03", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(a, [{ kind: "bead", beadId: bead.id }], [250]);
+    await db.insert(designDeduction).values({
+      id: crypto.randomUUID(),
+      userId: aliceId,
+      designId: d.id,
+      createdAt: new Date("2026-03-04T10:00:00Z"),
+      lines: {
+        items: [{ itemId: itemId!, beadId: bead.id, code: "M-03", label: "Bead", unit: "g", subtracted: 1, short: 1.5 }],
+        skipped: [],
+      },
+    });
+
+    const res = await callTool(aliceId, "get_design_materials", { id: d.id });
+
+    expect(res.structured?.deducted).toBe(true);
+    expect(res.structured?.deductedAt).toBe("2026-03-04T10:00:00.000Z");
+  });
+
+  it("answers not_found for another user's design id and for an unknown id", async () => {
+    const a = asUser(aliceId, alice);
+    const { bead } = await makeBead(a, { code: "M-04", item: { quantity: 1 } });
+    const d = await makeDesign(a, [{ kind: "bead", beadId: bead.id }], [10]);
+
+    const other = await callTool(bobId, "get_design_materials", { id: d.id });
+    const unknown = await callTool(aliceId, "get_design_materials", { id: "nope" });
+
+    expect(other.isError).toBe(true);
+    expect(other.text).toBe("Design not found");
+    expect(unknown.isError).toBe(true);
+    expect(unknown.text).toBe("Design not found");
+    expect(other.text).not.toContain("M-04");
+  });
+
+  it("takes the user from the session, not from input", async () => {
+    const a = asUser(aliceId, alice);
+    const { bead } = await makeBead(a, { code: "M-05", item: { quantity: 1 } });
+    const d = await makeDesign(a, [{ kind: "bead", beadId: bead.id }], [10]);
+
+    const res = await callTool(bobId, "get_design_materials", { id: d.id, userId: aliceId });
+
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe("Design not found");
   });
 });

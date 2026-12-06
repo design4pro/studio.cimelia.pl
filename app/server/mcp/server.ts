@@ -16,7 +16,7 @@ import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
 import { toMcp } from "../inventory-error";
-import type { DesignSummary } from "../inventory/designs";
+import type { DesignMaterials, DesignSummary } from "../inventory/designs";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
 import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
 
@@ -41,6 +41,23 @@ function serializeDesign(d: DesignSummary) {
     size: { cols: d.cols, rows: d.rows, beadSize: d.beadSize },
     collection: d.collection,
     updatedAt: d.updatedAt.toISOString(),
+  };
+}
+
+/** What a design needs, per colour: no grid, palette or ids, only what an assistant needs to say what to buy. */
+function serializeMaterials({ rows, deduction }: DesignMaterials) {
+  return {
+    colors: rows.map((r) => ({
+      code: r.code,
+      label: r.label,
+      count: r.count,
+      approxGrams: r.grams,
+      stock: r.stock != null && r.unit ? { quantity: r.stock, unit: r.unit } : null,
+      shortfall: r.shortfall ? { amount: r.shortfall.amount, unit: r.shortfall.unit, packs: r.shortfall.packs } : null,
+      skipReason: r.skipReason,
+    })),
+    deducted: deduction != null,
+    deductedAt: deduction ? deduction.createdAt.toISOString() : null,
   };
 }
 
@@ -267,6 +284,24 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         const { total, designs } = await inv.designs.list(filter);
         return { total, designs: designs.map(serializeDesign) };
       }),
+  );
+
+  server.registerTool(
+    "get_design_materials",
+    {
+      title: "Get design materials",
+      description:
+        "What one bead design needs, has and lacks, per colour (bead code), for a design id from list_designs. " +
+        "Per colour: code (null for a custom colour), label, count of beads, approxGrams (≈, from beads per gram; null when unknown), " +
+        "stock (the linked stock item's quantity and unit, null without an item), shortfall (how much more is needed than is in stock, exact, " +
+        "in the stock item's unit when it is g or pcs, else the bead's unit; packs is a hint of whole packages to buy, null without a package size; " +
+        "shortfall is null when the need cannot be worked out) and skipReason (why this colour cannot be subtracted from stock: " +
+        "no_item, archived_item, unsupported_unit or no_beads_per_gram; null when it can). " +
+        "deducted says whether the design's beads were already subtracted from stock, and deductedAt when. Read-only; the pattern grid is not returned.",
+      inputSchema: z.object({ id: z.string().describe("Design id from list_designs") }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ id }) => guard(async () => serializeMaterials(await inv.designs.materials(id))),
   );
 
   server.registerTool(
