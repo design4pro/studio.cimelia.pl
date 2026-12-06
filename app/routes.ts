@@ -11,6 +11,8 @@ export default [
   // that answers JSON and runs no layout middleware; `requireUser` in its loader and action guards it).
   route("designs/:id/work", "routes/design-work.tsx"),
   route("designs/:id/tracker", "routes/design-tracker.ts"),
+  // The Design file download: a resource route with no UI, so it runs no layout loaders.
+  route("designs/:id/export", "routes/design-export.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
     route("items/new", "routes/item-new.tsx"),

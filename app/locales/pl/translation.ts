@@ -490,6 +490,8 @@ const pl = {
       viewColor: "Widok kolorów",
       viewSymbol: "Widok symboli",
       resizeGrid: "Zmień rozmiar siatki",
+      exportFile: "Eksportuj plik projektu",
+      exportUnsaved: "Nie udało się zapisać zmian, więc plik nie został wyeksportowany.",
       wordChart: "Opis słowny",
       cursorCell: "Rząd {{row}}, kolumna {{col}}: {{color}}",
       cursorBead: "Koralik {{n}}: {{color}}",
