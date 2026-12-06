@@ -29,6 +29,17 @@ export type AddShortfallsResult = {
   /** The Shortfall added for each bead, in the unit it is stored in. Not the row's total: that is `list()`. */
   added: { beadId: string; label: string; code: string | null; quantity: number; unit: BeadUnit }[];
   notAdded: { label: string; code: string | null; reason: NotAddedReason }[];
+  /**
+   * Rows whose open amount was in another unit than the new Shortfall (the stock item changed unit since): the old
+   * amount was dropped, not added to, and `now` is what the row holds instead.
+   */
+  replaced: {
+    beadId: string;
+    label: string;
+    code: string | null;
+    was: { quantity: number; unit: BeadUnit };
+    now: { quantity: number; unit: BeadUnit };
+  }[];
   /** Colours whose stock already covers what the design needs. */
   enough: number;
 };
@@ -100,7 +111,8 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
    * Puts the Shortfall of every catalog bead of a design on the list. The beads come from the stored palette, never
    * from the caller. A bead already on the list gets the amount added to its open quantity and the design becomes
    * its source; a bought row is open again, as there is more to buy. If the row's unit differs from the new Shortfall's
-   * (the stock item changed unit since), the new amount replaces the old: two units are never added.
+   * (the stock item changed unit since), the new amount replaces the old: two units are never added. Those rows are
+   * returned as `replaced`, so the caller can say the old amount is gone.
    * Custom colours and gram beads with no beads per gram are returned as not added, with why.
    * `not_found` when the design is not the user's.
    */
@@ -116,6 +128,32 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
       else if (row.shortfall.amount <= 0) enough++;
       else wanted.push({ beadId: row.beadId, label: row.label, code: row.code, quantity: row.shortfall.amount, unit: row.shortfall.unit });
     }
+
+    // The rows a unit mismatch will overwrite, from the list as it is before the write. A write by another request in
+    // between can make this differ from what the SQL then did; the SQL decides the amount, this only reports.
+    const open = wanted.length
+      ? new Map(
+          (
+            await db
+              .select({ beadId: shoppingItem.beadId, quantity: shoppingItem.quantity, unit: shoppingItem.unit })
+              .from(shoppingItem)
+              .where(own)
+          ).map((r) => [r.beadId, r]),
+        )
+      : new Map<string, { quantity: number; unit: BeadUnit }>();
+    const replaced: AddShortfallsResult["replaced"] = wanted.flatMap((w) => {
+      const was = open.get(w.beadId);
+      if (!was || was.unit === w.unit) return [];
+      return [
+        {
+          beadId: w.beadId,
+          label: w.label,
+          code: w.code,
+          was: { quantity: was.quantity, unit: was.unit },
+          now: { quantity: w.quantity, unit: w.unit },
+        },
+      ];
+    });
 
     const now = new Date();
     const statements = [];
@@ -156,7 +194,7 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
         throw e;
       }
     }
-    return { added: wanted, notAdded, enough };
+    return { added: wanted, notAdded, enough, replaced };
   }
 
   /** The user's rows, open ones first and then the bought ones, each by bead name. */

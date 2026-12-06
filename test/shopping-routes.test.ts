@@ -105,6 +105,7 @@ describe("POST /designs/:id/shopping", () => {
       added: [{ beadId: bead.id, label: "Bead RT-01", code: "RT-01", quantity: 1.5, unit: "g" }],
       notAdded: [{ label: "Red", code: null, reason: "custom" }],
       enough: 0,
+      replaced: [],
     });
     expect(await alice.inv.shopping.list()).toHaveLength(1);
   });

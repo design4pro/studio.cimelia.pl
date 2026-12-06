@@ -885,6 +885,8 @@ export default {
       noneAdded: "Nothing was added.",
       nothingShort: "Nothing is short: every colour is in stock.",
       notAdded: "Not added",
+      replaced: "Replaced",
+      replacedNote: "the unit changed, so the {{was}} on the list was replaced by {{now}}.",
       reason: {
         custom: "a custom colour has no catalog bead to buy.",
         no_beads_per_gram: "beads per gram is missing, so the amount in grams can't be worked out.",

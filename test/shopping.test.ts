@@ -91,9 +91,21 @@ describe("shopping.addShortfalls: re-adding", () => {
     await alice.inv.shopping.addShortfalls(d.id);
     await alice.inv.items.update(itemId!, { unit: "pcs", quantity: 100 });
 
-    await alice.inv.shopping.addShortfalls(d.id);
+    const result = await alice.inv.shopping.addShortfalls(d.id);
 
     expect((await alice.inv.shopping.list())[0]).toMatchObject({ quantity: 150, unit: "pcs" });
+    // What the list lost is reported: the old amount and unit, and what replaced it.
+    expect(result.replaced).toEqual([
+      { beadId: bead.id, label: "Bead TR-06", code: "TR-06", was: { quantity: 1.5, unit: "g" }, now: { quantity: 150, unit: "pcs" } },
+    ]);
+  });
+
+  it("reports nothing replaced when a bead is new on the list or its unit is the same (near miss)", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-06b", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
+
+    expect((await alice.inv.shopping.addShortfalls(d.id)).replaced).toEqual([]);
+    expect((await alice.inv.shopping.addShortfalls(d.id)).replaced).toEqual([]);
   });
 
   it("adds both amounts when two requests race for the same bead", async () => {
@@ -219,7 +231,7 @@ describe("shopping.addShortfalls: what is not added", () => {
 
   it("adds a design with no beads as nothing", async () => {
     const d = await makeDesign(alice, [], []);
-    expect(await alice.inv.shopping.addShortfalls(d.id)).toEqual({ added: [], notAdded: [], enough: 0 });
+    expect(await alice.inv.shopping.addShortfalls(d.id)).toEqual({ added: [], notAdded: [], enough: 0, replaced: [] });
   });
 });
 

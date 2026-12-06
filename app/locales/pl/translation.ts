@@ -929,6 +929,8 @@ const pl = {
       noneAdded: "Nic nie dodano.",
       nothingShort: "Niczego nie brakuje: każdy kolor jest na stanie.",
       notAdded: "Nie dodano",
+      replaced: "Zastąpiono",
+      replacedNote: "zmieniła się jednostka, więc {{was}} z listy zastąpiono ilością {{now}}.", // TODO(translator)
       reason: {
         custom: "kolor własny nie ma koralika w katalogu, który można kupić.",
         no_beads_per_gram: "brak liczby koralików w gramie, więc nie da się wyliczyć ilości w gramach.",
