@@ -466,6 +466,7 @@ export default {
       viewSymbol: "Symbol view",
       resizeGrid: "Resize grid",
       wordChart: "Word chart",
+      shareImage: "Share image",
       cursorCell: "Row {{row}}, column {{col}}: {{color}}",
       cursorBead: "Bead {{n}}: {{color}}",
       cursorEmpty: "empty",
@@ -654,6 +655,15 @@ export default {
       copy: "Copy",
       copied: "Word chart copied",
       copyFailed: "Couldn't copy. The text is selected, so you can copy it by hand.",
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Share image",
+      description: "Saves a PNG picture of the grid on this device. Nothing is uploaded.",
+      symbols: "Show symbols",
+      symbolsHint: "Draws each colour's chart symbol on its beads.",
+      download: "Download PNG",
+      failed: "Couldn't make the image. Try again.",
     },
     corner: {
       "top-left": "Top left",

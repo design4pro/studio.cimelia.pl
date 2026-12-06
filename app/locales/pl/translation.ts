@@ -491,6 +491,7 @@ const pl = {
       viewSymbol: "Widok symboli",
       resizeGrid: "Zmień rozmiar siatki",
       wordChart: "Opis słowny",
+      shareImage: "Udostępnij obraz",
       cursorCell: "Rząd {{row}}, kolumna {{col}}: {{color}}",
       cursorBead: "Koralik {{n}}: {{color}}",
       cursorEmpty: "bez koloru",
@@ -687,6 +688,15 @@ const pl = {
       copy: "Kopiuj",
       copied: "Skopiowano opis słowny",
       copyFailed: "Nie udało się skopiować. Tekst jest zaznaczony – skopiuj go ręcznie.",
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Udostępnij obraz",
+      description: "Zapisuje na tym urządzeniu obraz PNG siatki. Nic nie jest wysyłane.",
+      symbols: "Pokaż symbole",
+      symbolsHint: "Rysuje na koralikach symbole kolorów z wykresu.",
+      download: "Pobierz PNG",
+      failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
     corner: {
       "top-left": "Lewy górny róg",

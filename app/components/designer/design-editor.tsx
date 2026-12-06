@@ -3,6 +3,7 @@ import {
   CopyIcon,
   DropletIcon,
   EllipsisVerticalIcon,
+  ImageDownIcon,
   KeyboardIcon,
   ListOrderedIcon,
   MoveHorizontalIcon,
@@ -76,6 +77,7 @@ import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
+import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
@@ -215,6 +217,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [resizeOpen, setResizeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -545,6 +548,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <CopyIcon />
                   {t("designs.list.duplicate")}
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShareOpen(true)}>
+                  <ImageDownIcon />
+                  {t("designs.editor.shareImage")}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
               <DropdownMenuSeparator className="full-bar:hidden" />
@@ -796,6 +803,24 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],
   );
 
+  // Share image (#48): opens only from the More menu, so focus goes back to its trigger.
+  const shareCells = shareOpen ? state.doc.grid.cells : NO_CELLS;
+  const shareImageDialog = useMemo(
+    () => (
+      <ShareImageDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        name={meta.name}
+        layout={layout}
+        cells={shareCells}
+        palette={palette}
+        shape={design.beadShape}
+        returnFocusRef={moreTriggerRef}
+      />
+    ),
+    [shareOpen, meta.name, layout, shareCells, palette, design.beadShape],
+  );
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -901,6 +926,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {bottomBar}
       {overlays}
       {wordChartDialog}
+      {shareImageDialog}
     </div>
   );
 }
