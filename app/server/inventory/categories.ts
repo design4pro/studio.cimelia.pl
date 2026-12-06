@@ -3,6 +3,7 @@ import type { Locale } from "~/lib/domain";
 import { categoryInputSchema, type CategoryInput } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { category, item } from "../db/schema";
+import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 
 export function slugify(value: string) {
@@ -80,15 +81,30 @@ export function categoryService(db: Db, userId: string) {
     return slug;
   }
 
+  /** The parent must be one of the user's own categories, and not the category itself. */
   async function assertParent(parentId: string | null | undefined, selfId?: string) {
     if (!parentId) return null;
-    if (parentId === selfId) throw new Error("A category cannot be its own parent");
+    if (parentId === selfId) throw new InventoryError("invalid", "A category cannot be its own parent", "parentId");
     const [parent] = await db
-      .select()
+      .select({ id: category.id })
       .from(category)
       .where(and(own, eq(category.id, parentId)));
-    if (!parent) throw new Error("Parent category not found");
+    if (!parent) throw new InventoryError("invalid", "Parent category not found", "parentId");
     return parent.id;
+  }
+
+  /** Walks the ancestors of the proposed parent; reaching `id` means the move would make a cycle. */
+  async function assertNoCycle(id: string, parentId: string | null) {
+    if (!parentId) return;
+    const parentOf = new Map(
+      (await db.select({ id: category.id, parentId: category.parentId }).from(category).where(own)).map((c) => [c.id, c.parentId]),
+    );
+    // `seen` stops the walk on a cycle that is already stored (it never reaches `id`, so it would loop).
+    const seen = new Set<string>();
+    for (let cur: string | null | undefined = parentId; cur && !seen.has(cur); cur = parentOf.get(cur)) {
+      if (cur === id) throw new InventoryError("invalid", "A category cannot be moved under its own descendant", "parentId");
+      seen.add(cur);
+    }
   }
 
   return {
@@ -105,12 +121,14 @@ export function categoryService(db: Db, userId: string) {
     async update(id: string, raw: CategoryInput) {
       const input = parseInput(categoryInputSchema, raw);
       const parentId = await assertParent(input.parentId, id);
+      await assertNoCycle(id, parentId);
       const [row] = await db
         .update(category)
         .set({ name: input.name, parentId, slug: await uniqueSlug(input.name, id) })
         .where(and(own, eq(category.id, id)))
         .returning();
-      return row ?? null;
+      if (!row) throw new InventoryError("not_found", "Category not found");
+      return row;
     },
     async remove(id: string) {
       // Children move up to the deleted category's parent; items become uncategorized.

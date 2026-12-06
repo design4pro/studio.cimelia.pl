@@ -6,6 +6,7 @@ import { beadCreateSchema, beadUpdateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError, type Inventory } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog-new";
 import { pageTitle } from "~/lib/page-title";
@@ -62,7 +63,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       if (e instanceof InventoryError && e.code === "invalid" && e.fields) {
         return data<NewBeadActionData>(
           { intent, values, errors: e.fields, preview: await buildPreview(inv, url, product) },
-          { status: 400 },
+          { status: INVENTORY_ERROR_STATUS.invalid },
         );
       }
       if (e instanceof InventoryError && e.code === "duplicate") {
@@ -73,7 +74,7 @@ export async function action({ request, context }: Route.ActionArgs) {
             duplicate: await duplicateOf(inv, edits.manufacturerCode?.trim(), edits.brand?.trim()),
             preview: await buildPreview(inv, url, product),
           },
-          { status: 409 },
+          { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
       throw e;
@@ -86,7 +87,7 @@ export async function action({ request, context }: Route.ActionArgs) {
           duplicate: { id: saved.bead.id, archived: saved.bead.archivedAt != null },
           preview: await buildPreview(inv, url, product),
         },
-        { status: 409 },
+        { status: INVENTORY_ERROR_STATUS.duplicate },
       );
     }
     // No stored photo means nothing to sample: say so with a toast on the bead page instead (§3.8 "Image not stored").
@@ -102,12 +103,12 @@ export async function action({ request, context }: Route.ActionArgs) {
       id = (await inv.beads.create(input)).id;
     } catch (e) {
       if (e instanceof InventoryError && e.code === "invalid" && e.fields) {
-        return data<NewBeadActionData>({ intent, values, errors: e.fields }, { status: 400 });
+        return data<NewBeadActionData>({ intent, values, errors: e.fields }, { status: INVENTORY_ERROR_STATUS.invalid });
       }
       if (e instanceof InventoryError && e.code === "duplicate") {
         return data<NewBeadActionData>(
           { intent, values, duplicate: await duplicateOf(inv, input.manufacturerCode?.trim(), input.brand?.trim()) },
-          { status: 409 },
+          { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
       throw e;

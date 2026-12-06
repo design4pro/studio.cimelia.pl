@@ -17,6 +17,7 @@ import { itemCreateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item-new";
@@ -88,14 +89,14 @@ export async function action({ request, context }: Route.ActionArgs) {
     if (e instanceof InventoryError && e.code === "duplicate") {
       const code = input.manufacturerCode?.trim();
       const existing = code ? await inv.items.findByCode(code, input.brand?.trim()) : null;
-      return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: 409 });
+      return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: INVENTORY_ERROR_STATUS.duplicate });
     }
     if (e instanceof InventoryError && e.code === "invalid") {
       // Drop a rejected photo key so the next submit can save the item without it.
       const { imageKey: _rejected, ...rest } = values;
       return data<ActionResult>(
         { intent: "create", values: e.field === "imageKey" ? rest : values, errors: e.fields ?? refErrors(e.field) },
-        { status: 400 },
+        { status: INVENTORY_ERROR_STATUS.invalid },
       );
     }
     throw e;

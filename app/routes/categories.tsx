@@ -15,6 +15,7 @@ import { formObject } from "~/lib/format";
 import { categoryInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/categories";
 import { pageTitle } from "~/lib/page-title";
@@ -40,7 +41,10 @@ export async function action({ request, context }: Route.ActionArgs) {
     else await cats.create(input);
     return { ok: true };
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
 }

@@ -7,6 +7,7 @@ import { formObject } from "~/lib/format";
 import { designCreateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design-new";
 import { pageTitle } from "~/lib/page-title";
@@ -25,10 +26,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     return redirect(`/designs/${created.id}`);
   } catch (e) {
     if (e instanceof InventoryError && e.code === "invalid") {
-      return data({ errors: { [e.field ?? "form"]: ["invalid"] } as Record<string, string[] | undefined> }, { status: 400 });
+      return data(
+        { errors: { [e.field ?? "form"]: ["invalid"] } as Record<string, string[] | undefined> },
+        { status: INVENTORY_ERROR_STATUS.invalid },
+      );
     }
     if (e instanceof InventoryError && e.code === "limit") {
-      return data({ errors: { form: ["limit"] } as Record<string, string[] | undefined> }, { status: 409 });
+      return data({ errors: { form: ["limit"] } as Record<string, string[] | undefined> }, { status: INVENTORY_ERROR_STATUS.limit });
     }
     throw e;
   }

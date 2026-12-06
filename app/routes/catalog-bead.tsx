@@ -12,6 +12,7 @@ import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS, toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog-bead";
 
@@ -55,9 +56,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         try {
           await inv.beads.update(params.id, formInput(beadUpdateSchema, values));
         } catch (e) {
-          if (e instanceof InventoryError && e.code === "invalid" && e.fields) return data({ errors: e.fields, values }, { status: 400 });
+          if (e instanceof InventoryError && e.code === "invalid" && e.fields)
+            return data({ errors: e.fields, values }, { status: INVENTORY_ERROR_STATUS.invalid });
           if (e instanceof InventoryError && e.code === "duplicate") {
-            return data({ errors: { manufacturerCode: ["duplicate"] }, values }, { status: 409 });
+            return data({ errors: { manufacturerCode: ["duplicate"] }, values }, { status: INVENTORY_ERROR_STATUS.duplicate });
           }
           throw e;
         }
@@ -107,8 +109,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     }
   } catch (e) {
     // `in_use`: a design uses the bead, so delete is refused (409); the page offers Archive instead.
-    if (e instanceof InventoryError)
-      return data({ error: e.code }, { status: e.code === "not_found" ? 404 : e.code === "in_use" ? 409 : 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     if (e instanceof ImageError) return data({ error: "invalid" }, { status: 400 });
     throw e;
   }
