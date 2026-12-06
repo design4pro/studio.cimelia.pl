@@ -106,11 +106,11 @@ export function BeadWordChart({ lines, doneLines, currentLine, legend, label, cl
             >
               <span className="w-24 shrink-0 text-sm font-medium tabular-nums">{rowsText(line.rows)}</span>
               <Arrow
-                className="size-4 shrink-0 self-center"
+                className="mt-[3px] size-4 shrink-0 self-start"
                 aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}
               />
               <span className="min-w-0 flex-1 font-mono text-sm leading-relaxed break-words">{runs || "–"}</span>
-              {done && <CircleCheckIcon className="size-4 shrink-0 self-center" aria-label={t("beadMode.wordChart.done")} />}
+              {done && <CircleCheckIcon className="mt-[3px] size-4 shrink-0 self-start" aria-label={t("beadMode.wordChart.done")} />}
             </li>
           );
         })}

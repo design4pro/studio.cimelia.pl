@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import type { Corner } from "~/lib/beading/stitches";
+import { cn } from "~/lib/utils";
 import { CornerGlyph } from "./corner-glyph";
 
 export type BeadModeTopBarProps = {
@@ -43,6 +44,7 @@ export function BeadModeTopBar({
 }: BeadModeTopBarProps) {
   const { t } = useTranslation();
   const cornerName = t(`designs.corner.${corner}`);
+  const saveProblem = saveStatus === "offline" || saveStatus === "error" || saveStatus === "conflict";
   return (
     <header className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
       <Tooltip>
@@ -56,15 +58,17 @@ export function BeadModeTopBar({
         <TooltipContent>{t("beadMode.back")}</TooltipContent>
       </Tooltip>
 
-      <div className="flex min-w-0 flex-1 items-center gap-3 px-1">
-        <div className="flex min-w-0 flex-col">
-          <h1 className="truncate text-sm font-medium">{name}</h1>
-          <p className="truncate text-xs text-muted-foreground">
+      {/* The save status sits on the second line, after "Bead Mode", so the view controls never squeeze the name. On a
+          phone a problem (offline, not saved) takes that whole line: its words matter more than the mode's name. */}
+      <div className="flex min-w-0 flex-1 flex-col px-1">
+        <h1 className="truncate text-sm font-medium">{name}</h1>
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <p className={cn("min-w-0 shrink-[2] truncate", saveProblem && "hidden sm:block")}>
             {t("beadMode.title")}
             {meta && <span className="hidden sm:inline"> · {meta}</span>}
           </p>
+          {saveStatus && <SaveStatusIndicator status={saveStatus} className="shrink" />}
         </div>
-        {saveStatus && <SaveStatusIndicator status={saveStatus} className="shrink" />}
       </div>
 
       {viewControls}

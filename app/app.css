@@ -56,6 +56,7 @@ body {
   --color-canvas: var(--canvas);
   --color-canvas-guide: var(--canvas-guide);
   --color-bead-empty: var(--bead-empty);
+  --color-warning: var(--warning);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -104,6 +105,8 @@ body {
   --canvas: oklch(0.965 0 0);
   --bead-empty: oklch(0.905 0 0);
   --canvas-guide: oklch(0 0 0 / 28%);
+  /* Needs attention but is not an error: a Shortfall, low stock, saving offline. Text on --background passes AA (≈ 5:1). */
+  --warning: oklch(0.555 0.163 48.998);
 }
 
 .dark {
@@ -142,6 +145,7 @@ body {
   --canvas: oklch(0.175 0 0);
   --bead-empty: oklch(0.285 0 0);
   --canvas-guide: oklch(1 0 0 / 30%);
+  --warning: oklch(0.828 0.189 84.429);
 }
 
 @layer base {

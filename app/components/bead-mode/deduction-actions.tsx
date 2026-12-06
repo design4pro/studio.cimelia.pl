@@ -16,6 +16,7 @@ import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber, formatQuantity } from "~/lib/format";
+import { cn } from "~/lib/utils";
 import type { DeductionLines } from "~/server/db/schema";
 import type { MaterialRow } from "~/server/inventory/design-materials";
 
@@ -86,7 +87,9 @@ export function DeductionActions({ designId, rows, deduction }: DeductionActions
             {busy ? <Spinner data-icon="inline-start" /> : <MinusCircleIcon data-icon="inline-start" />}
             {t("deduction.subtract.button")}
           </Button>
-          <p className="text-sm text-muted-foreground">
+          {/* The reason a disabled button gives always shows. The plain hint gives way from `lg`, where the side column
+              shares its height with the list; the confirm dialog says the same. */}
+          <p className={cn("text-sm text-muted-foreground", subtractable > 0 && "lg:hidden")}>
             {subtractable === 0 ? t("deduction.subtract.nothing") : t("deduction.subtract.hint")}
           </p>
         </>
