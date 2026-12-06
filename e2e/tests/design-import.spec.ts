@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { seedBeadWithStock, signUp, uid } from "./helpers";
+import { seedBeadWithStock, seedLoomDesign, signUp, uid } from "./helpers";
 
 // Design file import (spec #42, ticket #47): "Import design file" on the design list, the unmatched-colours dialog, then the
 // editor of a new Design. The file is a Design file version 1 written out here by hand (the export action is ticket #46):
@@ -72,6 +72,50 @@ test("import a file: the colours that did not match are listed, then the new des
   // The design is in the list too, as one design (the file was not applied over anything).
   await openList(page);
   await expect(page.getByText(name, { exact: true })).toHaveCount(1);
+});
+
+test("export then import: the file a browser downloaded imports into another account, lists its Bead colour, and opens the new design", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // User A: a design that uses one of A's own Beads (TOHO TR-<tag>) and a custom colour; the editor menu exports it.
+  await signUp(page);
+  const tag = uid();
+  const { beadId, bead } = await seedBeadWithStock(page, tag, { quantity: "50" });
+  const name = `Round trip ${tag}`;
+  const id = await seedLoomDesign(page, name, beadId);
+  await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "More actions" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export design file" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/\.cimelia\.json$/);
+  const saved = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(saved);
+
+  // User B has no such Bead: the downloaded file goes into the import input as it is, and the Bead colour is listed.
+  const context = await browser.newContext();
+  try {
+    const other = await context.newPage();
+    await signUp(other);
+    await openList(other);
+    await other.locator('input[type="file"]').setInputFiles(saved);
+
+    const dialog = other.getByRole("dialog", { name: "1 colour was not matched" });
+    await expect(dialog).toBeVisible();
+    const list = dialog.getByRole("list", { name: "Colours that were not matched" });
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).toContainText(bead);
+    await expect(list).toContainText(`TOHO TR-${tag}`);
+    await expect(list).not.toContainText("Red");
+
+    await dialog.getByRole("button", { name: "Open design" }).click();
+    await expect(other).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+    expect(other.url()).not.toContain(id);
+    await expect(other.getByText(name, { exact: true }).first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("importing the same file twice makes two designs", async ({ page }) => {
