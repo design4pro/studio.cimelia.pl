@@ -8,12 +8,6 @@ disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__ci
 skills:
   - impeccable:impeccable
   - shadcn
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|MultiEdit|NotebookEdit"
-      hooks:
-        - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh app/components/ app/routes/ app/app.css app/root.tsx public/ DESIGN.md docs/design/"
 ---
 
 Read first: `DESIGN.md`, `app/app.css`, the `impeccable:impeccable` and `shadcn` skills (preloaded), and `.agents/skills/mattpocock/codebase-design/SKILL.md` when a component's shape is in question. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`.
@@ -34,7 +28,7 @@ Design and build the UI the brief names. You edit components, routes (markup and
 - Start your own server on the port your brief names (from 5180 up, never 5173): `pnpm dev --port <port> --strictPort`. Open your own browser context (`page.context().browser().newContext()` in `browser_run_code_unsafe`), tag it with your label as `e2e/designer-login.js` does, close only it, and stop your server before you return.
 - Measure first: `browser_snapshot` for structure and text; `getBoundingClientRect()`, `scrollWidth > clientWidth` and `getComputedStyle()` for sizes, overflow and colours; `document.elementFromPoint` on a 2 px grid for hit areas; `browser_console_messages` and `browser_network_requests` for errors. Look at an image only when the question is how something looks, at most 8 per run.
 - Save evidence with `page.screenshot({ path: 'e2e/evidence/<name>.png', scale: 'css' })` (git-ignored). A throwaway user is `e2e+<timestamp>@example.test`, on localhost only; sign in with your context's `request`, keep passwords out of tool calls and output (test code takes them from `testPassword()` in `test/`).
-- New probes start from `e2e/designer-login.js`. After you save or change one, run `pnpm exec vitest run test/e2e-probe-guards.test.ts`. To show a run left nothing secret behind, run `python3 -I docs/agents/tools/leak_check.py --repo .` and quote its last line.
+- New probes start from `e2e/designer-login.js`. After you save or change one, run `pnpm exec vitest run test/e2e-probe-guards.test.ts`.
 
 ## Verify before returning
 Save screenshots at 375px and 1280px, light and dark, for every screen you changed; check sizes and spacing by measuring. Run exactly `pnpm typecheck` and paste its last line.

@@ -5,12 +5,6 @@ model: opus
 effort: high
 color: blue
 disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|MultiEdit|NotebookEdit"
-      hooks:
-        - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh docs/research/"
 ---
 
 Read first, by path: `.agents/skills/mattpocock/wayfinder/SKILL.md`, `.agents/skills/mattpocock/grilling/SKILL.md`, `.agents/skills/mattpocock/domain-modeling/SKILL.md` and `.agents/skills/mattpocock/research/SKILL.md`. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`, and `docs/agents/triage-labels.md` for the `wayfinder:*` labels.

@@ -233,10 +233,10 @@ describe("P7 (R10, R17): the 401 challenge on /mcp", () => {
     if (!challenge) return null;
     const headers = new Headers(challenge.headers);
     headers.set("Content-Type", "application/json");
-    return new Response(
-      JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: challenge.message }, id: null }),
-      { status: challenge.statusCode, headers },
-    );
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: challenge.message }, id: null }), {
+      status: challenge.statusCode,
+      headers,
+    });
   }
 
   async function snapshot(res: Response) {
@@ -315,7 +315,10 @@ describe("P8 (R11): re-consent keeps created_at", () => {
     expect(a.location).toContain("/oauth/consent");
     expect((await acceptConsent(H, user.cookie, a.location)).status).toBe(200);
     const after = await consentRows(user.userId, clientId);
-    log("P8 rows", { before: before.map((r) => [r.created_at, r.updated_at, r.scopes]), after: after.map((r) => [r.created_at, r.updated_at, r.scopes]) });
+    log("P8 rows", {
+      before: before.map((r) => [r.created_at, r.updated_at, r.scopes]),
+      after: after.map((r) => [r.created_at, r.updated_at, r.scopes]),
+    });
     expect(after).toHaveLength(1);
     expect(after[0]!.id).toBe(before[0]!.id);
     expect(after[0]!.created_at).toBe(before[0]!.created_at);
@@ -340,7 +343,15 @@ describe("P8 (R11): re-consent keeps created_at", () => {
 // ---------------------------------------------------------------------------------------------
 describe("P9 (R12, R18): an after-hook on /oauth2/token", () => {
   type Mode = "observe" | "replace" | "throw";
-  const seen: Array<{ path?: string; grantType?: unknown; returnedType: string; isResponse: boolean; keys: string[]; sub?: string; azp?: string }> = [];
+  const seen: Array<{
+    path?: string;
+    grantType?: unknown;
+    returnedType: string;
+    isResponse: boolean;
+    keys: string[];
+    sub?: string;
+    azp?: string;
+  }> = [];
   let mode: Mode = "observe";
   const hookAuth = makeAuth(BASE, {
     hooks: {
@@ -442,7 +453,7 @@ describe("P9 (R12, R18): an after-hook on /oauth2/token", () => {
     log("P9 plain Error", status, text.slice(0, 200));
     expect(status).toBe(500);
     expect(text).not.toContain("access_token");
-    expect(text).not.toContain("refresh_token\":");
+    expect(text).not.toContain('refresh_token":');
   });
 });
 

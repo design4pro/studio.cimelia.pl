@@ -1,18 +1,23 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Locale } from "~/lib/domain";
+import { categoryInputSchema, type CategoryInput } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { category, item } from "../db/schema";
+import { InventoryError } from "./items";
+import { parseInput } from "./parse";
 
 export function slugify(value: string) {
-  return value
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ł/g, "l")
-    .replace(/Ł/g, "L")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 60) || "category";
+  return (
+    value
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/ł/g, "l")
+      .replace(/Ł/g, "L")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 60) || "category"
+  );
 }
 
 type Seed = { name: string; children?: string[] };
@@ -40,9 +45,7 @@ export async function seedDefaultCategories(db: Db, userId: string, locale: Loca
   DEFAULT_CATEGORIES[locale].forEach((seed, i) => {
     const parentId = crypto.randomUUID();
     rows.push({ id: parentId, userId, name: seed.name, slug: slugify(seed.name), position: i });
-    seed.children?.forEach((child, j) =>
-      rows.push({ userId, parentId, name: child, slug: slugify(child), position: j }),
-    );
+    seed.children?.forEach((child, j) => rows.push({ userId, parentId, name: child, slug: slugify(child), position: j }));
   });
   await db.insert(category).values(rows);
 }
@@ -58,7 +61,7 @@ export function categoryService(db: Db, userId: string) {
         slug: category.slug,
         parentId: category.parentId,
         position: category.position,
-        itemCount: sql<number>`(select count(*) from ${item} where ${item.categoryId} = ${category.id} and ${item.archivedAt} is null)`,
+        itemCount: sql<number>`(select count(*) from ${item} where ${item.categoryId} = "category"."id" and ${item.archivedAt} is null)`,
       })
       .from(category)
       .where(own)
@@ -78,17 +81,36 @@ export function categoryService(db: Db, userId: string) {
     return slug;
   }
 
+  /** The parent must be one of the user's own categories, and not the category itself. */
   async function assertParent(parentId: string | null | undefined, selfId?: string) {
     if (!parentId) return null;
-    if (parentId === selfId) throw new Error("A category cannot be its own parent");
-    const [parent] = await db.select().from(category).where(and(own, eq(category.id, parentId)));
-    if (!parent) throw new Error("Parent category not found");
+    if (parentId === selfId) throw new InventoryError("invalid", "A category cannot be its own parent", "parentId");
+    const [parent] = await db
+      .select({ id: category.id })
+      .from(category)
+      .where(and(own, eq(category.id, parentId)));
+    if (!parent) throw new InventoryError("invalid", "Parent category not found", "parentId");
     return parent.id;
+  }
+
+  /** Walks the ancestors of the proposed parent; reaching `id` means the move would make a cycle. */
+  async function assertNoCycle(id: string, parentId: string | null) {
+    if (!parentId) return;
+    const parentOf = new Map(
+      (await db.select({ id: category.id, parentId: category.parentId }).from(category).where(own)).map((c) => [c.id, c.parentId]),
+    );
+    // `seen` stops the walk on a cycle that is already stored (it never reaches `id`, so it would loop).
+    const seen = new Set<string>();
+    for (let cur: string | null | undefined = parentId; cur && !seen.has(cur); cur = parentOf.get(cur)) {
+      if (cur === id) throw new InventoryError("invalid", "A category cannot be moved under its own descendant", "parentId");
+      seen.add(cur);
+    }
   }
 
   return {
     list,
-    async create(input: { name: string; parentId?: string | null }) {
+    async create(raw: CategoryInput) {
+      const input = parseInput(categoryInputSchema, raw);
       const parentId = await assertParent(input.parentId);
       const [row] = await db
         .insert(category)
@@ -96,24 +118,32 @@ export function categoryService(db: Db, userId: string) {
         .returning();
       return row;
     },
-    async update(id: string, input: { name: string; parentId?: string | null }) {
+    async update(id: string, raw: CategoryInput) {
+      const input = parseInput(categoryInputSchema, raw);
       const parentId = await assertParent(input.parentId, id);
+      await assertNoCycle(id, parentId);
       const [row] = await db
         .update(category)
         .set({ name: input.name, parentId, slug: await uniqueSlug(input.name, id) })
         .where(and(own, eq(category.id, id)))
         .returning();
-      return row ?? null;
+      if (!row) throw new InventoryError("not_found", "Category not found");
+      return row;
     },
     async remove(id: string) {
       // Children move up to the deleted category's parent; items become uncategorized.
-      const [row] = await db.select().from(category).where(and(own, eq(category.id, id)));
-      if (!row) return false;
+      const [row] = await db
+        .select()
+        .from(category)
+        .where(and(own, eq(category.id, id)));
+      if (!row) throw new InventoryError("not_found", "Category not found");
       await db.batch([
-        db.update(category).set({ parentId: row.parentId }).where(and(own, eq(category.parentId, id))),
+        db
+          .update(category)
+          .set({ parentId: row.parentId })
+          .where(and(own, eq(category.parentId, id))),
         db.delete(category).where(and(own, eq(category.id, id))),
       ]);
-      return true;
     },
     /** The category plus all of its descendants, for filtering. */
     async descendantIds(id: string) {

@@ -6,8 +6,7 @@ import type { ConnectedAppService } from "./inventory/connected-apps";
 export type GrantChecks = (userId: string) => Pick<ConnectedAppService, "confirmGrant" | "sweep">;
 
 const revoked = () => new APIError("BAD_REQUEST", { error: "invalid_grant", error_description: "access revoked" });
-const noResource = () =>
-  new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "resource parameter required" });
+const noResource = () => new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "resource parameter required" });
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 

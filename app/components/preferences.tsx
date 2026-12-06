@@ -2,12 +2,7 @@ import { CheckIcon, LanguagesIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide
 import { useTranslation } from "react-i18next";
 import { useFetcher, useRouteLoaderData } from "react-router";
 import { Button } from "~/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { LOCALES } from "~/lib/domain";
 import { THEMES, type Theme } from "~/lib/theme";
 
@@ -16,8 +11,7 @@ const THEME_ICONS = { light: SunIcon, dark: MoonIcon, system: MonitorIcon } as c
 
 function usePreference() {
   const fetcher = useFetcher();
-  return (values: Record<string, string>) =>
-    fetcher.submit(values, { method: "post", action: "/preferences" });
+  return (values: Record<string, string>) => fetcher.submit(values, { method: "post", action: "/preferences" });
 }
 
 export function LanguageSwitcher() {

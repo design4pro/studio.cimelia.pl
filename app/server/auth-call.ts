@@ -1,8 +1,6 @@
 import { getAuth } from "./auth";
 
-export type AuthCallResult<T> =
-  | { ok: true; data: T; headers: Headers }
-  | { ok: false; status: number; code: string; message: string };
+export type AuthCallResult<T> = { ok: true; data: T; headers: Headers } | { ok: false; status: number; code: string; message: string };
 
 /**
  * Calls a Better Auth endpoint the way the browser client would (same cookies,

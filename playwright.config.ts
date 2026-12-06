@@ -1,0 +1,37 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Port 5180 is for e2e only; 5173 is the developer's own `pnpm dev`.
+const PORT = 5180;
+const STATE = "e2e/.tmp/state";
+const WRANGLER_CONFIG = "e2e/wrangler.e2e.jsonc";
+
+export default defineConfig({
+  testDir: "./e2e/tests",
+  outputDir: "./test-results",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    locale: "en-US",
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: {
+    // Start from an empty local D1 every run, apply the migrations to it, then start the dev server on the same state.
+    command: [
+      `rm -rf ${STATE}`,
+      `pnpm exec wrangler d1 migrations apply DB --local --config ${WRANGLER_CONFIG} --persist-to ${STATE}`,
+      `pnpm exec react-router dev . --config e2e/vite.config.ts --port ${PORT} --strictPort`,
+    ].join(" && "),
+    url: `http://localhost:${PORT}/login`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      // Throwaway value for this local, empty database only. Read from the process env because of `secrets.required`
+      // in e2e/wrangler.e2e.jsonc.
+      BETTER_AUTH_SECRET: "e2e-only-throwaway-secret-not-used-anywhere-else",
+    },
+  },
+});

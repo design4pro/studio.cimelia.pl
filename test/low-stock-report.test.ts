@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
@@ -10,7 +9,10 @@ import { buildMcpServer } from "~/server/mcp/server";
 const db = createDb(env.DB);
 
 async function makeUser(id: string) {
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return inventory(db, id);
 }
 
@@ -22,7 +24,7 @@ type Fields = {
   price?: number;
   currency?: "PLN" | "EUR" | "USD";
 };
-const make = (f: Fields) => itemInputSchema.parse({ unit: "g", ...f });
+const make = (f: Fields) => ({ unit: "g", ...f });
 
 // Calls the real low_stock_report tool through buildMcpServer, without OAuth.
 async function callLowStockReport(userId: string) {
@@ -68,9 +70,7 @@ describe("low stock report", () => {
   async function seedD1() {
     await alice.items.create(make({ name: "Well stocked", quantity: 20, minQuantity: 5, packageSize: 10, price: 4.3 }));
     await alice.items.create(make({ name: "Alpha skipped", quantity: 4, minQuantity: 5, packageSize: 10 }));
-    return alice.items.create(
-      make({ name: "Zeta costed", quantity: 3, minQuantity: 12, packageSize: 10, price: 4.3, currency: "PLN" }),
-    );
+    return alice.items.create(make({ name: "Zeta costed", quantity: 3, minQuantity: 12, packageSize: 10, price: 4.3, currency: "PLN" }));
   }
 
   it("D1 reports low-stock items with cost, totals and skipped count", async () => {
@@ -84,7 +84,11 @@ describe("low stock report", () => {
   });
 
   it("D1b items with the same quantity are ordered by name", async () => {
-    for (const [name, quantity] of [["Beta", 2], ["Zulu", 1], ["Alpha", 2]] as const) {
+    for (const [name, quantity] of [
+      ["Beta", 2],
+      ["Zulu", 1],
+      ["Alpha", 2],
+    ] as const) {
       await alice.items.create(make({ name, quantity, minQuantity: 5, packageSize: 10, price: 1 }));
     }
     const report = await alice.items.lowStockReport();

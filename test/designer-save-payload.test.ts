@@ -67,7 +67,7 @@ describe("size (A15)", () => {
 });
 
 describe("mask (F1, §3.15.1)", () => {
-  it("a doc mask survives initEditor → toSavePayload unchanged (cells 0 and 7 of 12 → \"BC\")", () => {
+  it('a doc mask survives initEditor → toSavePayload unchanged (cells 0 and 7 of 12 → "BC")', () => {
     const state = initEditor(makeDoc({ cols: 4, rows: 3, mask: "BC" }));
     expect(toSavePayload(state).mask).toBe("BC");
   });

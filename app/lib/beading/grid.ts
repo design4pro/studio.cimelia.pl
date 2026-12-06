@@ -163,8 +163,7 @@ function resizedSize(cols: number, rows: number, edges: Edges): { cols: number; 
   const { top, bottom, left, right } = edges;
   if (![top, bottom, left, right].every(Number.isInteger)) throw new RangeError("Resize edges must be whole numbers");
   const next = { cols: cols + left + right, rows: rows + top + bottom };
-  if (!isValidSize(next.cols, next.rows))
-    throw new RangeError(`Grid size ${next.cols} × ${next.rows} is outside the limits`);
+  if (!isValidSize(next.cols, next.rows)) throw new RangeError(`Grid size ${next.cols} × ${next.rows} is outside the limits`);
   return next;
 }
 

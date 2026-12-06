@@ -96,9 +96,9 @@ describe("T1 parseHostConfig: refused values (fail closed)", () => {
   });
 
   it("one bad extra origin among good ones still throws", () => {
-    expect(() =>
-      parseHostConfig({ BETTER_AUTH_URL: INVENTORY, AUTH_EXTRA_ORIGINS: `${STUDIO},https://*.cimelia.pl` }),
-    ).toThrow(HostConfigError);
+    expect(() => parseHostConfig({ BETTER_AUTH_URL: INVENTORY, AUTH_EXTRA_ORIGINS: `${STUDIO},https://*.cimelia.pl` })).toThrow(
+      HostConfigError,
+    );
   });
 
   it.each([
@@ -114,9 +114,7 @@ describe("T1 parseHostConfig: refused values (fail closed)", () => {
   });
 
   it.each(["studio.cimelia.pl", "STUDIO.Cimelia.pl"])("redirect host equal to the canonical host (%s) would loop", (value) => {
-    expect(() => parseHostConfig({ BETTER_AUTH_URL: STUDIO, REDIRECT_HOSTS: `inventory.cimelia.pl,${value}` })).toThrow(
-      HostConfigError,
-    );
+    expect(() => parseHostConfig({ BETTER_AUTH_URL: STUDIO, REDIRECT_HOSTS: `inventory.cimelia.pl,${value}` })).toThrow(HostConfigError);
   });
 
   it("redirect host equal to a local canonical host (localhost) would loop", () => {
@@ -211,7 +209,10 @@ describe("T3 hostRedirect near misses: the Location never leaves the canonical o
   it("a Host header naming another host changes nothing: only the request URL's host is matched", () => {
     const viaHeader = new Request(`${STUDIO}/x`, { headers: { host: "inventory.cimelia.pl" } });
     expect(hostRedirect(viaHeader, B)).toBeNull();
-    const target = hostRedirect(new Request(`${INVENTORY}/x`, { headers: { host: "evil.example", "x-forwarded-host": "evil.example" } }), B);
+    const target = hostRedirect(
+      new Request(`${INVENTORY}/x`, { headers: { host: "evil.example", "x-forwarded-host": "evil.example" } }),
+      B,
+    );
     expect(target!.headers.get("location")).toBe(`${STUDIO}/x`);
   });
 
@@ -235,7 +236,11 @@ describe("T3 hostRedirect near misses: the Location never leaves the canonical o
   });
 
   it("the canonical host is never redirected, even when a hand-built config lists it", () => {
-    const loop: HostConfig = { canonicalOrigin: STUDIO, extraTrustedOrigins: [], redirectHosts: ["studio.cimelia.pl", "inventory.cimelia.pl"] };
+    const loop: HostConfig = {
+      canonicalOrigin: STUDIO,
+      extraTrustedOrigins: [],
+      redirectHosts: ["studio.cimelia.pl", "inventory.cimelia.pl"],
+    };
     expect(hostRedirect(new Request(`${STUDIO}/x`), loop)).toBeNull();
     expect(hostRedirect(new Request("https://studio.cimelia.pl./x"), loop)).toBeNull();
     expect(hostRedirect(new Request("https://STUDIO.cimelia.pl/x"), loop)).toBeNull();

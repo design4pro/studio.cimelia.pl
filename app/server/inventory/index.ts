@@ -1,4 +1,5 @@
 import type { Db } from "../db/client";
+import { images, type ImageStore } from "../images";
 import { beadService } from "./beads";
 import { categoryService } from "./categories";
 import { connectedAppService } from "./connected-apps";
@@ -8,13 +9,17 @@ import { locationService } from "./locations";
 
 export { InventoryError } from "./items";
 
-/** All inventory operations for one user. Used by route loaders/actions and MCP tools. */
-export function inventory(db: Db, userId: string) {
+/**
+ * All inventory operations for one user. Used by route loaders/actions and MCP tools.
+ * `opts.images`: where photos are stored and deleted; defaults to the user's R2 images (tests pass a fake).
+ */
+export function inventory(db: Db, userId: string, opts: { images?: ImageStore } = {}) {
+  const store = opts.images ?? images(userId);
   return {
-    items: itemService(db, userId),
+    items: itemService(db, userId, store),
     categories: categoryService(db, userId),
     locations: locationService(db, userId),
-    beads: beadService(db, userId),
+    beads: beadService(db, userId, store),
     designs: designService(db, userId),
     connectedApps: connectedAppService(db, userId),
   };

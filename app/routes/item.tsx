@@ -25,15 +25,16 @@ import { Card, CardContent } from "~/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { MOVEMENT_REASONS } from "~/lib/domain";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber, formObject, formatPrice } from "~/lib/format";
 import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
+import { formInput } from "~/lib/form-input";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
-import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
+import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS, toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item";
 
@@ -51,7 +52,13 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     item.beadId ? inv.beads.get(item.beadId) : null,
   ]);
   const bead = linkedBead
-    ? { id: linkedBead.id, name: linkedBead.name, colorHex: linkedBead.colorHex, imageKey: linkedBead.imageKey, manufacturerCode: linkedBead.manufacturerCode }
+    ? {
+        id: linkedBead.id,
+        name: linkedBead.name,
+        colorHex: linkedBead.colorHex,
+        imageKey: linkedBead.imageKey,
+        manufacturerCode: linkedBead.manufacturerCode,
+      }
     : null;
   return { item, history, categories, locations, bead };
 }
@@ -69,28 +76,26 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   try {
     switch (intent) {
       case "adjust": {
-        const amount = Number(String(form.get("amount") ?? "").replace(",", "."));
-        const sign = form.get("direction") === "remove" ? -1 : 1;
-        const parsed = adjustStockSchema.safeParse({
-          delta: Number.isFinite(amount) ? sign * Math.abs(amount) : NaN,
-          reason: form.get("reason"),
-          note: form.get("note"),
-        });
-        if (!parsed.success || !MOVEMENT_REASONS.includes(parsed.data.reason)) return data({ error: "invalid" }, { status: 400 });
-        await inv.items.adjustStock(params.id, parsed.data);
+        const values = formObject(form);
+        const amount = Number(String(values.amount ?? "").replace(",", "."));
+        const sign = values.direction === "remove" ? -1 : 1;
+        // The amount and direction become the signed delta here; reason and note go through the adapter.
+        const delta = Number.isFinite(amount) ? sign * Math.abs(amount) : Number.NaN;
+        await inv.items.adjustStock(params.id, { ...formInput(adjustStockSchema, values), delta });
         return { ok: true, toast: "saved" };
       }
       case "update": {
         const values = formObject(form);
-        const parsed = itemUpdateSchema.safeParse(values);
-        if (!parsed.success) return data({ errors: parsed.error.flatten().fieldErrors, values }, { status: 400 });
         try {
-          await inv.items.update(params.id, parsed.data);
+          await inv.items.update(params.id, formInput(itemUpdateSchema, values));
         } catch (e) {
           if (e instanceof InventoryError && e.code === "invalid") {
             // Drop a rejected photo key so the form doesn't send it again.
             const { imageKey: _rejected, ...rest } = values;
-            return data({ errors: refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
+            return data(
+              { errors: e.fields ?? refErrors(e.field), values: e.field === "imageKey" ? rest : values },
+              { status: INVENTORY_ERROR_STATUS.invalid },
+            );
           }
           throw e;
         }
@@ -103,30 +108,25 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       case "image": {
         const file = form.get("image");
         if (!(file instanceof File) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return data({ error: "invalid" }, { status: 400 });
-        const existing = await inv.items.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Item not found");
-        const key = await storeImage(user.id, await file.arrayBuffer());
-        await inv.items.update(params.id, { imageKey: key });
-        await deleteImage(user.id, existing.imageKey);
+        await inv.items.replaceImage(params.id, await file.arrayBuffer());
         return { ok: true, toast: "saved" };
       }
       case "removeImage": {
-        const existing = await inv.items.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Item not found");
-        await inv.items.update(params.id, { imageKey: null });
-        await deleteImage(user.id, existing.imageKey);
+        await inv.items.removeImage(params.id);
         return { ok: true, toast: "saved" };
       }
       default:
         return data({ error: "invalid" }, { status: 400 });
     }
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     if (e instanceof ImageError) return data({ error: "invalid" }, { status: 400 });
     throw e;
   }
 }
-
 
 export default function ItemPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t, i18n } = useTranslation();
@@ -148,8 +148,7 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   }, [params, setParams, t]);
   useEffect(() => {
     if (actionData && "toast" in actionData) toast.success(t("item.saved"));
-    if (actionData && "error" in actionData && actionData.error)
-      toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
+    if (actionData && "error" in actionData && actionData.error) toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
   }, [actionData, t]);
   // Photo upload and removal go through imageFetcher, whose result actionData never sees.
   const imageResult = imageFetcher.data as { error?: string } | undefined;
@@ -159,7 +158,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
 
   const facts = [
     [t("item.fields.manufacturerCode"), item.manufacturerCode],
-    [t("item.fields.sizeLabel"), [item.sizeLabel, item.sizeMm != null && `${formatNumber(item.sizeMm, locale)} mm`].filter(Boolean).join(" · ")],
+    [
+      t("item.fields.sizeLabel"),
+      [item.sizeLabel, item.sizeMm != null && `${formatNumber(item.sizeMm, locale)} mm`].filter(Boolean).join(" · "),
+    ],
     [t("item.fields.holeMm"), item.holeMm != null ? `${formatNumber(item.holeMm, locale)} mm` : null],
     [t("item.fields.shape"), item.shape && t(`enums.shape.${item.shape}`)],
     [t("item.fields.finish"), item.finish && t(`enums.finish.${item.finish}`)],
@@ -167,7 +169,11 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
     [
       t("item.fields.price"),
       item.price != null
-        ? t("item.perPackage", { price: formatPrice(item.price, item.currency, locale), size: formatNumber(item.packageSize ?? 1, locale), unit: unitLabel })
+        ? t("item.perPackage", {
+            price: formatPrice(item.price, item.currency, locale),
+            size: formatNumber(item.packageSize ?? 1, locale),
+            unit: unitLabel,
+          })
         : null,
     ],
   ].filter(([, v]) => v) as [string, string][];
@@ -322,7 +328,9 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
                   {history.map((m) => (
                     <TableRow key={m.id}>
                       <TableCell>{t(`enums.reason.${m.reason}`)}</TableCell>
-                      <TableCell className={m.delta > 0 ? "text-right text-emerald-600 dark:text-emerald-400" : "text-right text-destructive"}>
+                      <TableCell
+                        className={m.delta > 0 ? "text-right text-emerald-600 dark:text-emerald-400" : "text-right text-destructive"}
+                      >
                         {m.delta > 0 ? "+" : ""}
                         {formatNumber(m.delta, locale)} {unitLabel}
                       </TableCell>

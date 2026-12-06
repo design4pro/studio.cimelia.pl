@@ -94,7 +94,9 @@ export function SymbolPicker({ palette, index, onPick, className }: SymbolPicker
                 )}
               >
                 {s}
-                {owner && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-swatch-edge ring-inset" />}
+                {owner && (
+                  <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-swatch-edge ring-inset" />
+                )}
               </button>
             );
           })}

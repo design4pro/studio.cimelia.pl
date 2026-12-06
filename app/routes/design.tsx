@@ -11,6 +11,7 @@ import { formObject } from "~/lib/format";
 import { designSettingsSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design";
 
@@ -56,16 +57,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return data({ error: "invalid" }, { status: 400 });
     }
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: inventoryErrorStatus(e) });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
-}
-
-/** `not_found` 404, `conflict`, `in_use` and `limit` 409, anything else 400 (plan §3.12). */
-function inventoryErrorStatus(e: InventoryError) {
-  if (e.code === "not_found") return 404;
-  if (e.code === "conflict" || e.code === "in_use" || e.code === "limit") return 409;
-  return 400;
 }
 
 const errorOf = (result: unknown) =>
@@ -104,7 +101,10 @@ export default function Design({ loaderData }: Route.ComponentProps) {
 
   const onSettings = useCallback((form: FormData) => void settingsFetcher.submit(form, { method: "post" }), [settingsFetcher.submit]);
   const onDuplicate = () =>
-    void actionFetcher.submit({ intent: "duplicate", name: t("designs.list.copyName", { name: design.name }).slice(0, 120) }, { method: "post" });
+    void actionFetcher.submit(
+      { intent: "duplicate", name: t("designs.list.copyName", { name: design.name }).slice(0, 120) },
+      { method: "post" },
+    );
   const onDelete = () => void actionFetcher.submit({ intent: "delete" }, { method: "post" });
   const onReload = () => void navigate(`/designs/${design.id}?reload=${Date.now()}`, { replace: true });
 
@@ -129,6 +129,8 @@ function useFetcherError(fetcher: { state: string; data?: unknown }) {
     if (fetcher.state !== "idle") return;
     const error = errorOf(fetcher.data);
     if (!error) return;
-    toast.error(t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"));
+    toast.error(
+      t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"),
+    );
   }, [fetcher.state, fetcher.data, t]);
 }

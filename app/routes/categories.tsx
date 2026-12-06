@@ -1,19 +1,23 @@
-import { PencilIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { AlertCircleIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { data, Form, Link } from "react-router";
+import { data, Link, type ShouldRevalidateFunctionArgs, useFetcher } from "react-router";
 import { ConfirmDelete } from "~/components/confirm-delete";
 import { categoryOptions, OptionSelect } from "~/components/option-select";
 import { PageHeader } from "~/components/page-header";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { excludeSubtree } from "~/lib/category-tree";
+import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
 import { categoryInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/categories";
 import { pageTitle } from "~/lib/page-title";
@@ -25,6 +29,14 @@ export async function loader({ context }: Route.LoaderArgs) {
   return { categories: await inventory(getDb(), user.id).categories.list() };
 }
 
+/**
+ * RR skips revalidation after a 4xx action by default. A refused save means the page is stale (a parent deleted or moved
+ * in another tab), so the list and the parent select reload after a refusal too.
+ */
+export function shouldRevalidate({ actionStatus, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return actionStatus !== undefined && actionStatus >= 400 ? true : defaultShouldRevalidate;
+}
+
 export async function action({ request, context }: Route.ActionArgs) {
   const user = requireUser(context);
   const cats = inventory(getDb(), user.id).categories;
@@ -34,13 +46,15 @@ export async function action({ request, context }: Route.ActionArgs) {
       await cats.remove(values.id);
       return { ok: true };
     }
-    const parsed = categoryInputSchema.safeParse(values);
-    if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
-    if (values.intent === "update") await cats.update(values.id, parsed.data);
-    else await cats.create(parsed.data);
+    const input = formInput(categoryInputSchema, values);
+    if (values.intent === "update") await cats.update(values.id, input);
+    else await cats.create(input);
     return { ok: true };
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
 }
@@ -49,41 +63,67 @@ type Cat = Route.ComponentProps["loaderData"]["categories"][number];
 
 function CategoryForm({ categories, category, onDone }: { categories: Cat[]; category?: Cat; onDone?: () => void }) {
   const { t } = useTranslation();
+  const fetcher = useFetcher<typeof action>();
+  const busy = fetcher.state !== "idle";
+  const result = fetcher.data;
+  const refusal = result && "error" in result ? result : null;
+  const saved = !!result && "ok" in result;
+  const parentInvalid = refusal?.error === "invalid" && refusal.field === "parentId";
+  const formError = refusal && !parentInvalid ? (refusal.error === "not_found" ? "categories.errors.notFound" : "errors.invalid") : null;
+
+  // Close (edit) or reset (create) only once the action said ok and the list is fresh.
+  useEffect(() => {
+    if (saved && fetcher.state === "idle") onDone?.();
+  }, [saved, fetcher.state, onDone]);
+
+  const idSuffix = category?.id ?? "new";
   return (
-    <Form method="post" onSubmit={() => onDone?.()} className="flex flex-col gap-4">
+    <fetcher.Form method="post" className="flex flex-col gap-4">
       <input type="hidden" name="intent" value={category ? "update" : "create"} />
       {category && <input type="hidden" name="id" value={category.id} />}
+      {formError && (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertDescription>{t(formError)}</AlertDescription>
+        </Alert>
+      )}
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor={`name-${category?.id ?? "new"}`}>{t("categories.name")}</FieldLabel>
-          <Input id={`name-${category?.id ?? "new"}`} name="name" required defaultValue={category?.name} />
+          <FieldLabel htmlFor={`name-${idSuffix}`}>{t("categories.name")}</FieldLabel>
+          <Input id={`name-${idSuffix}`} name="name" required defaultValue={category?.name} />
         </Field>
-        <Field>
-          <FieldLabel htmlFor={`parent-${category?.id ?? "new"}`}>{t("categories.parent")}</FieldLabel>
+        <Field data-invalid={parentInvalid}>
+          <FieldLabel htmlFor={`parent-${idSuffix}`}>{t("categories.parent")}</FieldLabel>
           <OptionSelect
-            id={`parent-${category?.id ?? "new"}`}
+            id={`parent-${idSuffix}`}
             name="parentId"
             defaultValue={category?.parentId}
             noneLabel={t("categories.noParent")}
-            options={categoryOptions(categories.filter((c) => c.id !== category?.id))}
+            options={categoryOptions(category ? excludeSubtree(categories, category.id) : categories)}
+            invalid={parentInvalid}
+            ariaDescribedBy={parentInvalid ? `parent-error-${idSuffix}` : undefined}
           />
+          {parentInvalid && <FieldError id={`parent-error-${idSuffix}`}>{t("categories.errors.parentInvalid")}</FieldError>}
         </Field>
         <Field orientation="horizontal">
-          <Button type="submit">{category ? t("item.save") : t("categories.add")}</Button>
+          <Button type="submit" disabled={busy} className="tap-target">
+            {category ? t("item.save") : t("categories.add")}
+          </Button>
           {category && (
-            <Button type="button" variant="ghost" onClick={onDone}>
+            <Button type="button" variant="ghost" onClick={onDone} className="tap-target">
               {t("item.cancel")}
             </Button>
           )}
         </Field>
       </FieldGroup>
-    </Form>
+    </fetcher.Form>
   );
 }
 
 export default function Categories({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<string | null>(null);
+  const [createKey, setCreateKey] = useState(0);
   const { categories } = loaderData;
   const rows: { cat: Cat; depth: number }[] = [];
   const walk = (parentId: string | null, depth: number) => {
@@ -93,10 +133,18 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
     }
   };
   walk(null, 0);
+  // The category being edited was deleted elsewhere: its row is gone after the revalidation, so say so here.
+  const editingGone = editing !== null && !categories.some((c) => c.id === editing);
 
   return (
     <>
       <PageHeader title={t("categories.title")} description={t("categories.description")} />
+      {editingGone && (
+        <Alert variant="destructive" className="mb-6">
+          <AlertCircleIcon />
+          <AlertDescription>{t("categories.errors.notFound")}</AlertDescription>
+        </Alert>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card>
           <CardContent className="flex flex-col">
@@ -107,7 +155,11 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
                   <CategoryForm categories={categories} category={cat} onDone={() => setEditing(null)} />
                 </div>
               ) : (
-                <div key={cat.id} className="flex items-center gap-2 border-b py-2 last:border-b-0" style={{ paddingLeft: `${depth * 1.5}rem` }}>
+                <div
+                  key={cat.id}
+                  className="flex items-center gap-2 border-b py-2 last:border-b-0"
+                  style={{ paddingLeft: `${depth * 1.5}rem` }}
+                >
                   <Link to={`/?categoryId=${cat.id}`} className="font-medium hover:underline">
                     {cat.name}
                   </Link>
@@ -116,7 +168,11 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
                     <Button variant="ghost" size="icon-sm" aria-label={t("categories.rename")} onClick={() => setEditing(cat.id)}>
                       <PencilIcon />
                     </Button>
-                    <ConfirmDelete id={cat.id} label={t("categories.delete")} description={t("categories.deleteConfirm", { name: cat.name })} />
+                    <ConfirmDelete
+                      id={cat.id}
+                      label={t("categories.delete")}
+                      description={t("categories.deleteConfirm", { name: cat.name })}
+                    />
                   </div>
                 </div>
               ),
@@ -131,7 +187,7 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <CategoryForm categories={categories} key={categories.length} />
+            <CategoryForm categories={categories} key={createKey} onDone={() => setCreateKey((k) => k + 1)} />
           </CardContent>
         </Card>
       </div>

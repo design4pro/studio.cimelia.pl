@@ -14,7 +14,16 @@ import {
   type Grid,
 } from "~/lib/beading/grid";
 import { isSymbol, nextSymbol } from "~/lib/beading/palette";
-import { applyPatch, applyTool, cellsBetween, concatPatches, EMPTY_PATCH, eyedropper, type Patch, type ToolOp } from "~/lib/beading/pattern";
+import {
+  applyPatch,
+  applyTool,
+  cellsBetween,
+  concatPatches,
+  EMPTY_PATCH,
+  eyedropper,
+  type Patch,
+  type ToolOp,
+} from "~/lib/beading/pattern";
 import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import type { DesignDoc, PaletteView } from "~/server/inventory/designs";
@@ -41,7 +50,11 @@ const PAINT_TOOLS: ReadonlySet<EditorTool> = new Set<EditorTool>(["pencil", "era
 const SHAPE_TOOLS: ReadonlySet<EditorTool> = new Set<EditorTool>(["line", "rect", "ellipse", "gradient"]);
 
 /** A palette entry before the reducer gives it a symbol (any symbol on it is replaced). */
-export type NewPaletteView = PaletteView extends infer P ? (P extends PaletteView ? Omit<P, "symbol"> & { symbol?: string } : never) : never;
+export type NewPaletteView = PaletteView extends infer P
+  ? P extends PaletteView
+    ? Omit<P, "symbol"> & { symbol?: string }
+    : never
+  : never;
 
 /** Rows, both included. */
 export type RowRange = { top: number; bottom: number };
@@ -124,9 +137,7 @@ export const HISTORY_LIMIT = 100;
 /** Placeholder until the editor dispatches the fit zoom on mount (before the first canvas paint). */
 export const INITIAL_ZOOM = 8;
 /** Zoom in/out steps, CSS px per mm. */
-export const ZOOM_STEPS: readonly number[] = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].filter(
-  (z) => z >= MIN_ZOOM && z <= MAX_ZOOM,
-);
+export const ZOOM_STEPS: readonly number[] = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].filter((z) => z >= MIN_ZOOM && z <= MAX_ZOOM);
 
 export function initEditor(design: DesignDoc): EditorState {
   const palette = design.palette.slice();
@@ -223,8 +234,7 @@ function applyMaskValues(mask: Uint8Array | null, cells: number, index: ArrayLik
 /** Pencil and eraser: paints `cells` into the running stroke. */
 function paintStroke(state: EditorState, cells: number[]): EditorState {
   const stroke = state.stroke!;
-  const op: ToolOp =
-    state.tool === "pencil" ? { tool: "pencil", cells, color: state.color } : { tool: "eraser", cells };
+  const op: ToolOp = state.tool === "pencil" ? { tool: "pencil", cells, color: state.color } : { tool: "eraser", cells };
   const patch = applyTool(state.doc.grid, op, { mask: state.doc.mask, symmetry: state.symmetry });
   const nextStroke = { ...stroke, cells: stroke.cells.concat(cells), patch: concatPatches(stroke.patch, patch) };
   if (patch.index.length === 0) return { ...state, stroke: nextStroke };
@@ -286,7 +296,8 @@ function shapeOp(state: EditorState, from: number, cell: number): ToolOp | null 
     const color2 = gradientColor2(state);
     return color >= 0 && color2 >= 0 ? { tool, from, to: cell, colors: [color, color2] } : null;
   }
-  if (tool === "line" || tool === "rect" || tool === "ellipse") return color >= 0 ? { tool, from, to: cell, color, filled: shapeFilled } : null;
+  if (tool === "line" || tool === "rect" || tool === "ellipse")
+    return color >= 0 ? { tool, from, to: cell, color, filled: shapeFilled } : null;
   return null;
 }
 
@@ -322,7 +333,12 @@ function endStroke(state: EditorState): EditorState {
   const done = { ...state, stroke: null };
   if (patch.index.length === 0) return done;
   if (state.tool === "mask") {
-    return pushHistory(done, { kind: "mask", index: patch.index, before: Uint8Array.from(patch.before), after: Uint8Array.from(patch.after) });
+    return pushHistory(done, {
+      kind: "mask",
+      index: patch.index,
+      before: Uint8Array.from(patch.before),
+      after: Uint8Array.from(patch.after),
+    });
   }
   return pushHistory(done, { kind: "cells", patch });
 }
@@ -476,7 +492,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const symbol = nextSymbol(palette.map((p) => p.symbol));
       if (!symbol) return state;
       const nextPalette = [...palette, { ...e, symbol } as PaletteView];
-      return commitDoc(state, { ...snapshot(state), palette: nextPalette }, { color: nextPalette.length - 1, tool: "pencil", lastPaintTool: "pencil" });
+      return commitDoc(
+        state,
+        { ...snapshot(state), palette: nextPalette },
+        { color: nextPalette.length - 1, tool: "pencil", lastPaintTool: "pencil" },
+      );
     }
     case "removeColor": {
       if (state.stroke) return state;
@@ -539,7 +559,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { grid, mask } = state.doc;
       let after: DocSnapshot;
       try {
-        after = { grid: resizeGrid(grid, edges), mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)), palette: state.doc.palette };
+        after = {
+          grid: resizeGrid(grid, edges),
+          mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)),
+          palette: state.doc.palette,
+        };
       } catch (e) {
         if (e instanceof RangeError) return state; // outside the limits
         throw e;

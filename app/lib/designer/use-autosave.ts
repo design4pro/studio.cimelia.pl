@@ -17,15 +17,7 @@ type Net = "idle" | "saving" | "error" | "conflict" | "offline";
 const saveUrl = (designId: string) => `/designs/${encodeURIComponent(designId)}/save`;
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
-export function useAutosave({
-  designId,
-  state,
-  dispatch,
-}: {
-  designId: string;
-  state: EditorState;
-  dispatch: (a: EditorAction) => void;
-}): {
+export function useAutosave({ designId, state, dispatch }: { designId: string; state: EditorState; dispatch: (a: EditorAction) => void }): {
   status: AutosaveStatus;
   /** Same function for the life of the editor (it reads state through refs). */
   flush: () => Promise<boolean>;

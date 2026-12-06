@@ -8,12 +8,6 @@ disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__ci
 skills:
   - copywriting
   - copy-editing
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|MultiEdit|NotebookEdit"
-      hooks:
-        - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh app/locales/ docs/content/"
 ---
 
 Read first: `CODING_STANDARDS.md` (UI copy), `.agents/skills/mattpocock/domain-modeling/SKILL.md` when a term is in question, and the `copywriting` and `copy-editing` skills (preloaded). Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`.

@@ -1,0 +1,33 @@
+/**
+ * Worker config for the Playwright e2e server only (playwright.config.ts, e2e/vite.config.ts). It sits in e2e/ on
+ * purpose: the Cloudflare Vite plugin and wrangler read `.dev.vars` and `.env` from the directory of the config
+ * file, so a developer's own local secrets are never picked up here. The one secret, BETTER_AUTH_SECRET, comes
+ * from the process environment (a throwaway value set in playwright.config.ts), because `secrets.required` makes
+ * wrangler read the declared secret names from `process.env` (wrangler `getVarsForDev`, `includeProcessEnv`).
+ * Mirror any new binding or var of wrangler.jsonc here. Everything is local: no remote resources.
+ */
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "cimelia-inventory-e2e",
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "../workers/app.ts",
+	"vars": {
+		"APP_ENV": "production",
+		"BETTER_AUTH_URL": "http://localhost:5180",
+		"AUTH_EXTRA_ORIGINS": "",
+		"REDIRECT_HOSTS": ""
+	},
+	"secrets": {
+		"required": ["BETTER_AUTH_SECRET"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "cimelia-inventory-e2e",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "../migrations"
+		}
+	],
+	"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "cimelia-inventory-e2e-images" }]
+}

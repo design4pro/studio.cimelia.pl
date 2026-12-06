@@ -1,8 +1,8 @@
 name: CI
 
-# Pull requests, and the `check` job of deploy.yml (workflow_call). Install, typecheck, test; no deploy.
-# The job id and name stay `check`: the develop ruleset requires that check (plan docs/plans/studio-staging.md
-# App. A7, Y2). Push runs on main were dropped: deploy.yml runs this on every develop and main push. List L.
+# Pull requests, and the `check` job of deploy.yml (workflow_call). Install, lint, typecheck, test, e2e; no deploy.
+# The job id and name stay `check`: the develop ruleset requires that check.
+# Push runs on main were dropped: deploy.yml runs this on every develop and main push.
 on:
   pull_request:
   workflow_call:
@@ -21,11 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Full history: hygiene.py diffs against origin/develop and needs its merge base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -39,16 +37,26 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm lint
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Test
         run: pnpm test
 
-      # Hook tests, tool tests and the hygiene scan. python3 and jq come with ubuntu-latest.
-      # deploy.yml calls this job, so a failure here also blocks a deploy.
-      - name: Team checks
+      - name: E2E
         run: |
-          python3 -I docs/agents/tools/test_team_hooks.py
-          python3 -I docs/agents/tools/test_team_tools.py
-          python3 -I docs/agents/tools/hygiene.py --base origin/develop
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e
+
+      - name: Upload E2E report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore

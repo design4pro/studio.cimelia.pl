@@ -1,6 +1,5 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -9,7 +8,10 @@ import { seedDefaultCategories } from "~/server/inventory/categories";
 const db = createDb(env.DB);
 
 async function makeUser(id: string) {
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return inventory(db, id);
 }
 
@@ -22,19 +24,18 @@ describe("inventory service", () => {
     bob = await makeUser(`bob-${crypto.randomUUID()}`);
   });
 
-  const cobalt = () =>
-    itemInputSchema.parse({
-      name: "Toho Round 8/0 Transparent Cobalt",
-      brand: "TOHO",
-      manufacturerCode: "TR-08-8",
-      sizeLabel: "8/0",
-      colorFamily: "blue",
-      finish: "transparent",
-      unit: "g",
-      packageSize: "10",
-      quantity: "10",
-      minQuantity: "5",
-    });
+  const cobalt = () => ({
+    name: "Toho Round 8/0 Transparent Cobalt",
+    brand: "TOHO",
+    manufacturerCode: "TR-08-8",
+    sizeLabel: "8/0",
+    colorFamily: "blue",
+    finish: "transparent",
+    unit: "g",
+    packageSize: 10,
+    quantity: 10,
+    minQuantity: 5,
+  });
 
   it("creates an item with an initial purchase movement", async () => {
     const item = await alice.items.create(cobalt());
@@ -97,5 +98,29 @@ describe("inventory service", () => {
     expect(round).toBeTruthy();
     await carol.items.create({ ...cobalt(), categoryId: round.id });
     expect((await carol.items.search({ categoryId: parent.id, limit: 50, offset: 0 })).total).toBe(1);
+  });
+
+  it("counts active items per category and location, scoped to the user", async () => {
+    const category = await alice.categories.create({ name: "Counted" });
+    const location = await alice.locations.create({ name: "Drawer" });
+    const empty = await alice.categories.create({ name: "Empty" });
+    const filed = (code: string) => ({ ...cobalt(), manufacturerCode: code, categoryId: category.id, locationId: location.id });
+    await alice.items.create(filed("C-1"));
+    await alice.items.create(filed("C-2"));
+    const archived = await alice.items.create(filed("C-3"));
+    await alice.items.setArchived(archived.id, true);
+
+    // Bob files an item under a category and a location of his own; ids differ, so nothing leaks into Alice's counts.
+    const bobCategory = await bob.categories.create({ name: "Counted" });
+    const bobLocation = await bob.locations.create({ name: "Drawer" });
+    await bob.items.create({ ...cobalt(), categoryId: bobCategory.id, locationId: bobLocation.id });
+
+    const categories = await alice.categories.list();
+    expect(categories.find((c) => c.id === category.id)?.itemCount).toBe(2);
+    expect(categories.find((c) => c.id === empty.id)?.itemCount).toBe(0);
+    const locations = await alice.locations.list();
+    expect(locations.find((l) => l.id === location.id)?.itemCount).toBe(2);
+    expect((await bob.categories.list())[0].itemCount).toBe(1);
+    expect((await bob.locations.list())[0].itemCount).toBe(1);
   });
 });

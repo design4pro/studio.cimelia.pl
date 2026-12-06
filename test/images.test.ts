@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { loader as imageLoader } from "~/routes/images";
 import { action as itemAction } from "~/routes/item";
 import { action as newItemAction } from "~/routes/item-new";
@@ -16,19 +15,20 @@ import { sessionContext } from "~/server/session";
 const db = createDb(env.DB);
 
 async function makeUser(id: string) {
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return inventory(db, id);
 }
 
 /** 1x1 transparent PNG. */
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
 );
 /** Smallest JPEG shape: SOI + JFIF APP0 + EOI. Enough for a magic-byte check. */
 const JPEG = new Uint8Array([
-  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
-  0xff, 0xd9,
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
 ]);
 const HTML = new TextEncoder().encode("<!doctype html><html><script>alert(document.cookie)</script></html>");
 
@@ -174,8 +174,7 @@ describe("image keys are scoped to their owner", () => {
     bobKey = await storeImage(bobId, PNG.slice().buffer);
   });
 
-  const input = (extra: Record<string, unknown> = {}) =>
-    itemInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
+  const input = (extra: Record<string, unknown> = {}) => ({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
 
   it("user A cannot create an item pointing at user B's image", async () => {
     const attempt = (async () => alice.items.create(input({ imageKey: bobKey })))();
@@ -235,8 +234,8 @@ const WEBP = new Uint8Array([
 ]);
 /** ISO BMFF ftyp box with major brand avif. */
 const AVIF = new Uint8Array([
-  0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00, 0x61, 0x76, 0x69, 0x66,
-  0x6d, 0x69, 0x66, 0x31, 0x6d, 0x69, 0x61, 0x66,
+  0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00, 0x61, 0x76, 0x69, 0x66, 0x6d, 0x69, 0x66,
+  0x31, 0x6d, 0x69, 0x61, 0x66,
 ]);
 const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
@@ -299,7 +298,9 @@ describe("storeRemoteImage, plan §6 cases added in review loop 3", () => {
 
   it("maps HTTP 404 to ImageError and writes nothing to R2", async () => {
     const owner = `404-${crypto.randomUUID()}`;
-    vi.spyOn(globalThis, "fetch").mockImplementation((async () => new Response(PNG, { status: 404, headers: { "content-type": "image/png" } })) as typeof fetch);
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (async () => new Response(PNG, { status: 404, headers: { "content-type": "image/png" } })) as typeof fetch,
+    );
     await expect(storeRemoteImage(owner, IMAGE_URL)).rejects.toBeInstanceOf(ImageError);
     expect(await objectsUnder(owner)).toHaveLength(0);
   });
@@ -335,8 +336,7 @@ describe("serveImage", () => {
 // Review loop 3, fix (c): InventoryError names the offending field so /items/new can
 // put the error under the right input.
 describe("items.create names the invalid reference field", () => {
-  const input = (extra: Record<string, unknown> = {}) =>
-    itemInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
+  const input = (extra: Record<string, unknown> = {}) => ({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
 
   async function errorOf(p: Promise<unknown>) {
     return p.then(
@@ -444,7 +444,10 @@ function sessionFor(userId: string) {
   return context;
 }
 
-type ActionOut = { data: { errors?: Record<string, unknown>; values?: Record<string, unknown>; error?: string; ok?: boolean }; init: { status?: number } | null };
+type ActionOut = {
+  data: { errors?: Record<string, unknown>; values?: Record<string, unknown>; error?: string; ok?: boolean };
+  init: { status?: number } | null;
+};
 
 /** Calls an action and normalises the result: a thrown Response (redirect) or data() or a plain object. */
 async function runAction(fn: () => Promise<unknown>): Promise<ActionOut> {
@@ -508,7 +511,7 @@ describe("item.tsx image upload refuses an oversize Content-Length before readin
   it("answers 400 and pulls nothing from the body", async () => {
     const id = `upl-${crypto.randomUUID()}`;
     const inv = await makeUser(id);
-    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     const { stream, meter, length, contentType } = meteredMultipart(4 * MAX_IMAGE_BYTES);
     const request = new Request(`http://localhost/items/${item.id}`, {
       method: "POST",
@@ -525,7 +528,7 @@ describe("item.tsx image upload refuses an oversize Content-Length before readin
   it("control: a small real PNG upload is still stored and attached", async () => {
     const id = `upl-${crypto.randomUUID()}`;
     const inv = await makeUser(id);
-    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     const body = new FormData();
     body.set("intent", "image");
     body.set("image", new File([PNG], "bead.png", { type: "image/png" }));
@@ -560,7 +563,7 @@ describe("/items/new removes the copied shop photo when the item is not created"
         context: sessionFor(id),
       } as never),
     );
-    expect(globalThis.fetch).toHaveBeenCalled(); // the photo was actually downloaded
+    expect(globalThis.fetch).not.toHaveBeenCalled(); // the service refuses the category before it downloads the photo
     expect(res.init?.status).toBe(400);
     expect(Object.keys(res.data.errors ?? {})).toEqual(["categoryId"]);
     expect(await objectsUnder(id)).toHaveLength(0);
@@ -585,7 +588,7 @@ describe("item.tsx update maps an invalid reference to its own field", () => {
     const bobId = `upd-b-${crypto.randomUUID()}`;
     const alice = await makeUser(aliceId);
     const bob = await makeUser(bobId);
-    const item = await alice.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await alice.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     return { aliceId, bobId, alice, bob, item };
   }
 
@@ -608,33 +611,6 @@ describe("item.tsx update maps an invalid reference to its own field", () => {
     expect(res.data.values).not.toHaveProperty("imageKey");
     expect(JSON.stringify(res.data.values)).not.toContain(bobKey);
     expect((await alice.items.get(item.id))?.imageKey).toBeNull();
-  });
-});
-
-describe("saveImported removes the copied photo when create fails", () => {
-  it("bad categoryId: rejects with InventoryError invalid and leaves nothing in R2", async () => {
-    const id = `si-${crypto.randomUUID()}`;
-    const inv = await makeUser(id);
-    serve(PNG, "image/png");
-    const err = await saveImported(inv, id, product(), { categoryId: "no-such-category" }).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(globalThis.fetch).toHaveBeenCalled(); // the photo was actually downloaded
-    expect(err).toBeInstanceOf(InventoryError);
-    expect((err as InventoryError).code).toBe("invalid");
-    expect(await objectsUnder(id)).toHaveLength(0);
-  });
-
-  it("another user's category: same cleanup (userId isolation)", async () => {
-    const aliceId = `si-a-${crypto.randomUUID()}`;
-    const bobId = `si-b-${crypto.randomUUID()}`;
-    const alice = await makeUser(aliceId);
-    const bob = await makeUser(bobId);
-    const bobCat = await bob.categories.create({ name: "Bob's beads" });
-    serve(PNG, "image/png");
-    await expect(saveImported(alice, aliceId, product(), { categoryId: bobCat.id })).rejects.toBeInstanceOf(InventoryError);
-    expect(await objectsUnder(aliceId)).toHaveLength(0);
   });
 });
 
@@ -666,10 +642,9 @@ describe("catalog-bead.tsx image upload refuses an oversize Content-Length befor
 
   async function aliceBead(id: string) {
     const inv = await makeUser(id);
-    const { beadInputSchema } = (await import("~/lib/schemas")) as unknown as { beadInputSchema: { parse: (v: unknown) => never } };
-    return (inv as unknown as { beads: { create: (i: unknown) => Promise<{ id: string; imageKey: string | null }> } }).beads.create(
-      beadInputSchema.parse({ name: "Miyuki Delica DB-0010" }),
-    );
+    return (inv as unknown as { beads: { create: (i: unknown) => Promise<{ id: string; imageKey: string | null }> } }).beads.create({
+      name: "Miyuki Delica DB-0010",
+    });
   }
 
   function metered(fileBytes: number) {

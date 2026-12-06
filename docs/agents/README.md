@@ -6,7 +6,7 @@ To start as another agent, run `claude --agent <name>`, or put `"agent": "<name>
 
 ## Roster
 
-All stage agents are AFK when Matt calls them: they never ask you, and return open questions with a recommended answer each. "Writes" is the path list their `restrict-paths.sh` hook enforces for the Edit and Write tools (Bash is not checked); "none" means the agent has no Edit or Write tool, except `builder` and `bug-hunter`, which write app code and tests anywhere.
+All stage agents are AFK when Matt calls them: they never ask you, and return open questions with a recommended answer each. "Writes" is each agent's job scope, stated in its prompt (no hook enforces it); "none" means the agent has no Edit or Write tool.
 
 | Agent | Stage (skill) | Model / effort | Writes |
 |---|---|---|---|
@@ -43,6 +43,7 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 - `docs/agents/issue-tracker.md`: GitHub Issues on `design4pro/studio.cimelia.pl` (sub-issues, native blocking, the wayfinding queries). `docs/agents/triage-labels.md` maps roles to labels, `docs/agents/labels-to-create.sh` lists the labels that do not exist yet (a remote write: it runs only on your yes). `docs/agents/domain.md` says where `GLOSSARY.md` and `docs/adr/` live.
 - `CODING_STANDARDS.md`: the judgement rules that reviewers enforce.
+- `GLOSSARY.md`: the domain terms `glossarist` keeps.
 - `docs/wiki/`: Matt's dated memory (`index.md` first). Matt reads it; `retrospector` writes it from what Matt sends.
 - `docs/plans/`, `docs/retro/`, `docs/deploy/`: history and records. Files there written before 2026-12-06 use the old team's names and process.
 
@@ -50,14 +51,12 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 Matt runs in `Mode: auto-accept` (one line in `.claude/agents/matt.md`): he takes the recommended answer in every grilling round, seam check, ticket quiz and triage question, and shows you the list of accepted answers at the end of each phase so you can overrule any line. Once the ticket quiz or the wayfinder chart is accepted this way, the tracker issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. If you say "ask me", he waits for your go before publishing. He still stops for a one-way door: production, deleting data, a schema change on existing data, spending, security or auth design, a change of scope, or conflicting recommendations. Say "ask me" to switch it off. Interactive grilling again is a one-word edit of that line.
 
-## Guards that apply
+## Limits that apply
 
-The hooks and settings are unchanged by the team swap:
-- `.claude/hooks/guard-secrets.py` (Bash) and `guard-secret-paths.py` (file tools) block secrets files; `settings.json` `deny` backs them.
-- `.claude/hooks/restrict-paths.sh` limits each writer's Edit and Write paths (the table above).
-- `settings.json` `ask` holds the write tools of `cimelia` and `cimelia-preview` and Playwright's `browser_file_upload`; subagents have those tools in `disallowedTools`. `mcp__cloudflare__execute` is open to `releaser` only, for reads.
+- Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
+- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads.
 - Production commands (deploy, remote migration, secrets, `git push`, merges, Cloudflare writes) need your yes in chat each time (`CLAUDE.md`).
-- `.claude/hooks/verifier-gate.py` is wired in `settings.json` but acts only when an agent named `verifier` is called, which no longer exists.
+- CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and e2e on every PR.
 
 ## MCP servers
 
@@ -67,7 +66,3 @@ The hooks and settings are unchanged by the team swap:
 - `cimelia`: Cimelia Studio's own MCP endpoint on **production** (`studio.cimelia.pl/mcp`), with your real inventory. Listed in `.mcp.json` but not in `enabledMcpjsonServers`; sessions here get it from a local or user `claude mcp` entry. No subagent may call its write tools.
 
 Context7 (library docs) comes from your claude.ai connectors.
-
-## Tools
-
-`docs/agents/tools/`: `leak_check.py` (nothing secret leaked), `hygiene.py` with `hygiene-baseline.txt` (home paths, binaries, tokens in what git would commit), and the tests `test_team_hooks.py`, `test_team_tools.py` and `test_guard_secrets.py` (cases for the secrets guard, with `test_guard_secrets_base.py`; `test_team_hooks.py` runs them). CI's "Team checks" step runs `test_team_hooks.py`, `test_team_tools.py` and `hygiene.py`.

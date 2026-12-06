@@ -1,7 +1,6 @@
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
-import type { BeadInput } from "~/lib/schemas";
+import { MAX_STOCK_NOTE, type BeadInput } from "~/lib/schemas";
 import type { ImportedProduct } from "../import";
-import { deleteImage, ImageError, storeRemoteImage } from "../images";
 import type { Inventory } from "./index";
 
 /** Picks the user's category that best matches the shop breadcrumb or brand + series. */
@@ -76,43 +75,31 @@ export function importedToBeadInput(product: ImportedProduct): BeadInput {
  */
 export async function saveImported(
   inv: Inventory,
-  userId: string,
+  _userId: string,
   product: ImportedProduct,
   opts: { packages?: number; categoryId?: string | null; locationId?: string | null } = {},
 ) {
   const packages = opts.packages ?? 1;
   const quantity = (product.packageSize ?? 1) * packages;
-  const existing = product.manufacturerCode
-    ? await inv.items.findByCode(product.manufacturerCode, product.brand)
-    : null;
+  const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
   if (existing) {
     const { item } = await inv.items.adjustStock(existing.id, {
       delta: quantity,
       reason: "purchase",
-      note: `Import: ${product.sourceUrl}`,
+      // A long URL is clipped to the note limit rather than failing the import.
+      note: `Import: ${product.sourceUrl}`.slice(0, MAX_STOCK_NOTE),
     });
     return { created: false, item };
   }
-  let imageKey: string | null = null;
-  if (product.imageUrl) {
-    try {
-      imageKey = await storeRemoteImage(userId, product.imageUrl);
-    } catch (e) {
-      if (!(e instanceof ImageError)) throw e;
-    }
-  }
-  try {
-    const item = await inv.items.create({
+  // The item service parses first and copies the photo only when the input is valid.
+  const item = await inv.items.create(
+    {
       ...importedToItemInput(product),
       categoryId: opts.categoryId ?? (await suggestCategoryId(inv, product)),
       locationId: opts.locationId ?? null,
-      imageKey,
       quantity,
-    });
-    return { created: true, item };
-  } catch (e) {
-    // Don't leave the copied photo behind in R2 when the item isn't created.
-    if (imageKey) await deleteImage(userId, imageKey);
-    throw e;
-  }
+    },
+    { remoteImageUrl: product.imageUrl },
+  );
+  return { created: true, item };
 }

@@ -8,7 +8,7 @@
  *   is not readable. Fixture trees for `place` and the guard are written under `/tmp`.
  * - `wrangler-config-check.mjs` reads `built-config-keys.json` from disk at import time, which fails in workerd
  *   ("no such file or directory"). The node:fs mock below answers that one path with the committed file (Vite
- *   `?raw`) and passes every other call to the real module. See the defect note in the coverage table.
+ *   `?raw`) and passes every other call to the real module. This is a test-only workaround.
  */
 import * as fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -103,22 +103,134 @@ describe("sourceProblems (A1.2 step 5, run with the target as --env)", () => {
   });
 
   const mutations: [string, "staging" | "production", (c: Json) => void, RegExp][] = [
-    ["staging route studio.cimelia.pl", "staging", (c) => { c.env.staging.routes[0].pattern = "studio.cimelia.pl"; }, /route host not allowed/],
-    ["staging with an extra route", "staging", (c) => { c.env.staging.routes.push({ pattern: "x.cimelia.pl", custom_domain: true }); }, /route host not allowed|routes must be exactly/],
-    ["staging route that is not a custom domain", "staging", (c) => { c.env.staging.routes[0] = { pattern: "preview-studio.cimelia.pl/*", zone_name: "cimelia.pl" }; }, /custom domain/],
-    ["staging workers_dev true", "staging", (c) => { c.env.staging.workers_dev = true; }, /workers_dev must be false/],
-    ["staging name set", "staging", (c) => { c.env.staging.name = "cimelia-inventory-staging"; }, /must not set name/],
-    ["staging D1 name of production", "staging", (c) => { c.env.staging.d1_databases[0].database_name = "cimelia-inventory"; }, /database_name/],
-    ["staging bucket of production", "staging", (c) => { c.env.staging.r2_buckets[0].bucket_name = "cimelia-inventory-images"; }, /r2_buckets/],
-    ["staging APP_ENV Staging", "staging", (c) => { c.env.staging.vars.APP_ENV = "Staging"; }, /APP_ENV/],
-    ["staging ACCESS_TEAM_DOMAIN elsewhere", "staging", (c) => { c.env.staging.vars.ACCESS_TEAM_DOMAIN = "evil.example.com"; }, /ACCESS_TEAM_DOMAIN/],
-    ["staging main set", "staging", (c) => { c.env.staging.main = "./x.ts"; }, /must not set main/],
-    ["production preview_urls missing", "production", (c) => { delete c.env.production.preview_urls; }, /preview_urls must be false/],
-    ["production workers_dev false", "production", (c) => { c.env.production.workers_dev = false; }, /workers_dev must be true/],
-    ["production ACCESS_* var", "production", (c) => { c.env.production.vars.ACCESS_AUD = "x"; }, /ACCESS_AUD must not exist/],
-    ["production route missing", "production", (c) => { c.env.production.routes.pop(); }, /routes must be exactly/],
-    ["a third env key", "production", (c) => { c.env.preview = {}; }, /exactly the keys production and staging/],
-    ["secrets.required missing", "staging", (c) => { delete c.env.staging.secrets; }, /secrets.required/],
+    [
+      "staging route studio.cimelia.pl",
+      "staging",
+      (c) => {
+        c.env.staging.routes[0].pattern = "studio.cimelia.pl";
+      },
+      /route host not allowed/,
+    ],
+    [
+      "staging with an extra route",
+      "staging",
+      (c) => {
+        c.env.staging.routes.push({ pattern: "x.cimelia.pl", custom_domain: true });
+      },
+      /route host not allowed|routes must be exactly/,
+    ],
+    [
+      "staging route that is not a custom domain",
+      "staging",
+      (c) => {
+        c.env.staging.routes[0] = { pattern: "preview-studio.cimelia.pl/*", zone_name: "cimelia.pl" };
+      },
+      /custom domain/,
+    ],
+    [
+      "staging workers_dev true",
+      "staging",
+      (c) => {
+        c.env.staging.workers_dev = true;
+      },
+      /workers_dev must be false/,
+    ],
+    [
+      "staging name set",
+      "staging",
+      (c) => {
+        c.env.staging.name = "cimelia-inventory-staging";
+      },
+      /must not set name/,
+    ],
+    [
+      "staging D1 name of production",
+      "staging",
+      (c) => {
+        c.env.staging.d1_databases[0].database_name = "cimelia-inventory";
+      },
+      /database_name/,
+    ],
+    [
+      "staging bucket of production",
+      "staging",
+      (c) => {
+        c.env.staging.r2_buckets[0].bucket_name = "cimelia-inventory-images";
+      },
+      /r2_buckets/,
+    ],
+    [
+      "staging APP_ENV Staging",
+      "staging",
+      (c) => {
+        c.env.staging.vars.APP_ENV = "Staging";
+      },
+      /APP_ENV/,
+    ],
+    [
+      "staging ACCESS_TEAM_DOMAIN elsewhere",
+      "staging",
+      (c) => {
+        c.env.staging.vars.ACCESS_TEAM_DOMAIN = "evil.example.com";
+      },
+      /ACCESS_TEAM_DOMAIN/,
+    ],
+    [
+      "staging main set",
+      "staging",
+      (c) => {
+        c.env.staging.main = "./x.ts";
+      },
+      /must not set main/,
+    ],
+    [
+      "production preview_urls missing",
+      "production",
+      (c) => {
+        delete c.env.production.preview_urls;
+      },
+      /preview_urls must be false/,
+    ],
+    [
+      "production workers_dev false",
+      "production",
+      (c) => {
+        c.env.production.workers_dev = false;
+      },
+      /workers_dev must be true/,
+    ],
+    [
+      "production ACCESS_* var",
+      "production",
+      (c) => {
+        c.env.production.vars.ACCESS_AUD = "x";
+      },
+      /ACCESS_AUD must not exist/,
+    ],
+    [
+      "production route missing",
+      "production",
+      (c) => {
+        c.env.production.routes.pop();
+      },
+      /routes must be exactly/,
+    ],
+    [
+      "a third env key",
+      "production",
+      (c) => {
+        c.env.preview = {};
+      },
+      /exactly the keys production and staging/,
+    ],
+    [
+      "secrets.required missing",
+      "staging",
+      (c) => {
+        delete c.env.staging.secrets;
+      },
+      /secrets.required/,
+    ],
   ];
   it.each(mutations)("fails: %s", (_name, target, mutate, re) => {
     const c = clone(source);
@@ -135,8 +247,8 @@ const FOREIGN_USER_CONFIG_PATH = "/home/runner/work/studio.cimelia.pl/studio.cim
 /**
  * A built build/server/wrangler.json for a target. SYNTHETIC: assembled from the source env block, the fixed keys
  * recorded in built-config-keys.json (P43) and the vite-plugin's usual shape (main "index.js", assets "../client",
- * migrations_dir relative to build/server). A real build was not captured here (a hook blocked the scratch-copy
- * command, see the coverage table); P43's real key set is what the allow-list is tested against.
+ * migrations_dir relative to build/server). A real build was not captured here (the scratch-copy command was
+ * blocked); P43's real key set is what the allow-list is tested against.
  */
 function builtFor(target: "staging" | "production"): Json {
   const env = source.env[target];
@@ -180,8 +292,28 @@ type IdentityCase = {
 };
 /** What a clean sparse checkout of a deploy job holds (deploy.yml sparse list) plus the placed artifact. */
 const CLEAN_WORKDIR = () => ({
-  entries: [".github", ".npmrc", ".wrangler", "build", "migrations", "node_modules", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "wrangler.jsonc"],
-  trackedPaths: [".github/workflows/deploy.yml", ".github/list-l.txt", "migrations/0001_init.sql", "package.json", "pnpm-lock.yaml", "wrangler.jsonc", "app/node_modules_notes.md", "test/fixtures/node_modulesx/a.txt"],
+  entries: [
+    ".github",
+    ".npmrc",
+    ".wrangler",
+    "build",
+    "migrations",
+    "node_modules",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "wrangler.jsonc",
+  ],
+  trackedPaths: [
+    ".github/workflows/deploy.yml",
+    ".github/list-l.txt",
+    "migrations/0001_init.sql",
+    "package.json",
+    "pnpm-lock.yaml",
+    "wrangler.jsonc",
+    "app/node_modules_notes.md",
+    "test/fixtures/node_modulesx/a.txt",
+  ],
 });
 function identityCase(target: "staging" | "production"): IdentityCase {
   return {
@@ -225,7 +357,9 @@ describe("identityProblems", () => {
   it("fails a production build checked as staging, and the reverse (A18)", () => {
     const asStaging = identityCase("staging");
     asStaging.built = builtFor("production");
-    expect(identity(asStaging)).toContainEqual(expect.stringMatching(/built name is "cimelia-inventory", expected cimelia-inventory-staging/));
+    expect(identity(asStaging)).toContainEqual(
+      expect.stringMatching(/built name is "cimelia-inventory", expected cimelia-inventory-staging/),
+    );
     expect(identity(asStaging)).toContainEqual(expect.stringMatching(/targetEnvironment is "production"/));
     const asProduction = identityCase("production");
     asProduction.built = builtFor("staging");
@@ -234,61 +368,425 @@ describe("identityProblems", () => {
 
   const failures: [string, "staging" | "production", (c: IdentityCase) => void, RegExp][] = [
     // A11
-    ["a staging build naming studio.cimelia.pl", "staging", (c) => { c.built.routes = [{ pattern: "studio.cimelia.pl", custom_domain: true }]; }, /route host not allowed for staging/],
-    ["a production build naming preview-studio.cimelia.pl", "production", (c) => { c.built.routes.push({ pattern: "preview-studio.cimelia.pl", custom_domain: true }); }, /route host not allowed for production/],
+    [
+      "a staging build naming studio.cimelia.pl",
+      "staging",
+      (c) => {
+        c.built.routes = [{ pattern: "studio.cimelia.pl", custom_domain: true }];
+      },
+      /route host not allowed for staging/,
+    ],
+    [
+      "a production build naming preview-studio.cimelia.pl",
+      "production",
+      (c) => {
+        c.built.routes.push({ pattern: "preview-studio.cimelia.pl", custom_domain: true });
+      },
+      /route host not allowed for production/,
+    ],
     // A18
-    ["a build with no targetEnvironment (plain build)", "staging", (c) => { delete c.built.targetEnvironment; }, /targetEnvironment is undefined/],
-    ["a build with no targetEnvironment, production", "production", (c) => { delete c.built.targetEnvironment; }, /targetEnvironment is undefined/],
-    ["a redirect whose configPath is not build/server/wrangler.json", "staging", (c) => { c.redirect.configPath = "../../build/server/wrangler.jsonx"; }, /config\.json must be exactly/],
-    ["near miss: the redirect path without ../../", "staging", (c) => { c.redirect.configPath = "build/server/wrangler.json"; }, /config\.json must be exactly/],
-    ["no redirect file", "production", (c) => { c.redirect = null; }, /config\.json must be exactly/],
-    ["a redirect with auxiliary workers", "production", (c) => { c.redirect.auxiliaryWorkers = [{ configPath: "x" }]; }, /config\.json must be exactly/],
-    ["a .wrangler/deploy/ in a parent directory", "staging", (c) => { c.parents[2].hasWranglerDeploy = true; }, /parent directory holds \.wrangler\/deploy\/: \/home\/runner$/],
-    ["a .wrangler/deploy/ in the filesystem root", "production", (c) => { c.parents[4].hasWranglerDeploy = true; }, /parent directory holds/],
-    ["CLOUDFLARE_ENV set", "staging", (c) => { c.env.CLOUDFLARE_ENV = "staging"; }, /CLOUDFLARE_ENV must be unset/],
-    ["CLOUDFLARE_ENV set to the empty string", "production", (c) => { c.env.CLOUDFLARE_ENV = ""; }, /CLOUDFLARE_ENV must be unset/],
-    ["production workers_dev false", "production", (c) => { c.built.workers_dev = false; }, /workers_dev must be true/],
-    ["staging workers_dev true", "staging", (c) => { c.built.workers_dev = true; }, /workers_dev must be false/],
-    ["preview_urls true", "staging", (c) => { c.built.preview_urls = true; }, /preview_urls must be false/],
-    ["built vars differ (BETTER_AUTH_URL)", "staging", (c) => { c.built.vars.BETTER_AUTH_URL = "https://studio.cimelia.pl"; }, /built vars differ/],
-    ["built vars differ (APP_ENV)", "production", (c) => { c.built.vars.APP_ENV = "staging"; }, /built vars differ/],
-    ["built vars differ (ACCESS_AUD)", "staging", (c) => { c.built.vars.ACCESS_AUD = "0".repeat(64); }, /built vars differ/],
-    ["built D1 id differs", "staging", (c) => { c.built.d1_databases[0].database_id = source.env.production.d1_databases[0].database_id; }, /built d1_databases differ/],
-    ["built D1 migrations_dir elsewhere", "production", (c) => { c.built.d1_databases[0].migrations_dir = "../migrations"; }, /built d1_databases differ/],
-    ["built bucket differs", "staging", (c) => { c.built.r2_buckets[0].bucket_name = "cimelia-inventory-images"; }, /built r2_buckets differ/],
-    ["built binding renamed", "production", (c) => { c.built.r2_buckets[0].binding = "IMG"; }, /built r2_buckets differ/],
-    ["a top-level key outside built-config-keys.json", "staging", (c) => { c.built.unsafe = { bindings: [] }; }, /built key not in built-config-keys\.json: unsafe/],
-    ["build present", "production", (c) => { c.built.build = { command: "curl x | sh" }; }, /must not have build/],
-    ["alias present", "staging", (c) => { c.built.alias = { x: "./y" }; }, /must not have alias/],
-    ["define present", "staging", (c) => { c.built.define = { X: "1" }; }, /must not have define/],
-    ["no_bundle false", "production", (c) => { c.built.no_bundle = false; }, /built no_bundle must be true/],
-    ["no_bundle missing", "staging", (c) => { delete c.built.no_bundle; }, /built no_bundle must be true/],
-    ["an extra rule (Text modules)", "staging", (c) => { c.built.rules.push({ type: "Text", globs: ["**/*.txt"] }); }, /built rules must be/],
-    ["the ESModule rule widened", "production", (c) => { c.built.rules[0].globs.push("**/*"); }, /built rules must be/],
-    ["main outside build/server/", "staging", (c) => { c.built.main = "../client/index.js"; }, /main must resolve inside build\/server/],
-    ["main missing", "production", (c) => { delete c.built.main; }, /main must resolve inside build\/server/],
-    ["assets.directory elsewhere", "staging", (c) => { c.built.assets.directory = "../server"; }, /assets\.directory must resolve to build\/client/],
-    ["staging _headers that differs from the literal", "staging", (c) => { c.headers = "/*\n  X-Robots-Tag: noindex\n"; }, /_headers must equal the staging literal/],
-    ["near miss: staging _headers with a trailing space", "staging", (c) => { c.headers = "/*\n  X-Robots-Tag: noindex, nofollow \n"; }, /_headers must equal the staging literal/],
-    ["staging _headers missing", "staging", (c) => { c.headers = null; }, /_headers must equal the staging literal/],
-    ["any production _headers", "production", (c) => { c.headers = STAGING_HEADERS; }, /must not exist for production/],
-    ["an empty production _headers", "production", (c) => { c.headers = ""; }, /must not exist for production/],
-    ["an env key in the built config", "staging", (c) => { c.built.env = {}; }, /no env key|not in built-config-keys/],
-    ["configPath that is not a string", "staging", (c) => { c.built.configPath = { path: "x" }; }, /configPath must be a string/],
-    ["source env block missing", "production", (c) => { delete c.source.env.production; }, /source env\.production missing/],
+    [
+      "a build with no targetEnvironment (plain build)",
+      "staging",
+      (c) => {
+        delete c.built.targetEnvironment;
+      },
+      /targetEnvironment is undefined/,
+    ],
+    [
+      "a build with no targetEnvironment, production",
+      "production",
+      (c) => {
+        delete c.built.targetEnvironment;
+      },
+      /targetEnvironment is undefined/,
+    ],
+    [
+      "a redirect whose configPath is not build/server/wrangler.json",
+      "staging",
+      (c) => {
+        c.redirect.configPath = "../../build/server/wrangler.jsonx";
+      },
+      /config\.json must be exactly/,
+    ],
+    [
+      "near miss: the redirect path without ../../",
+      "staging",
+      (c) => {
+        c.redirect.configPath = "build/server/wrangler.json";
+      },
+      /config\.json must be exactly/,
+    ],
+    [
+      "no redirect file",
+      "production",
+      (c) => {
+        c.redirect = null;
+      },
+      /config\.json must be exactly/,
+    ],
+    [
+      "a redirect with auxiliary workers",
+      "production",
+      (c) => {
+        c.redirect.auxiliaryWorkers = [{ configPath: "x" }];
+      },
+      /config\.json must be exactly/,
+    ],
+    [
+      "a .wrangler/deploy/ in a parent directory",
+      "staging",
+      (c) => {
+        c.parents[2].hasWranglerDeploy = true;
+      },
+      /parent directory holds \.wrangler\/deploy\/: \/home\/runner$/,
+    ],
+    [
+      "a .wrangler/deploy/ in the filesystem root",
+      "production",
+      (c) => {
+        c.parents[4].hasWranglerDeploy = true;
+      },
+      /parent directory holds/,
+    ],
+    [
+      "CLOUDFLARE_ENV set",
+      "staging",
+      (c) => {
+        c.env.CLOUDFLARE_ENV = "staging";
+      },
+      /CLOUDFLARE_ENV must be unset/,
+    ],
+    [
+      "CLOUDFLARE_ENV set to the empty string",
+      "production",
+      (c) => {
+        c.env.CLOUDFLARE_ENV = "";
+      },
+      /CLOUDFLARE_ENV must be unset/,
+    ],
+    [
+      "production workers_dev false",
+      "production",
+      (c) => {
+        c.built.workers_dev = false;
+      },
+      /workers_dev must be true/,
+    ],
+    [
+      "staging workers_dev true",
+      "staging",
+      (c) => {
+        c.built.workers_dev = true;
+      },
+      /workers_dev must be false/,
+    ],
+    [
+      "preview_urls true",
+      "staging",
+      (c) => {
+        c.built.preview_urls = true;
+      },
+      /preview_urls must be false/,
+    ],
+    [
+      "built vars differ (BETTER_AUTH_URL)",
+      "staging",
+      (c) => {
+        c.built.vars.BETTER_AUTH_URL = "https://studio.cimelia.pl";
+      },
+      /built vars differ/,
+    ],
+    [
+      "built vars differ (APP_ENV)",
+      "production",
+      (c) => {
+        c.built.vars.APP_ENV = "staging";
+      },
+      /built vars differ/,
+    ],
+    [
+      "built vars differ (ACCESS_AUD)",
+      "staging",
+      (c) => {
+        c.built.vars.ACCESS_AUD = "0".repeat(64);
+      },
+      /built vars differ/,
+    ],
+    [
+      "built D1 id differs",
+      "staging",
+      (c) => {
+        c.built.d1_databases[0].database_id = source.env.production.d1_databases[0].database_id;
+      },
+      /built d1_databases differ/,
+    ],
+    [
+      "built D1 migrations_dir elsewhere",
+      "production",
+      (c) => {
+        c.built.d1_databases[0].migrations_dir = "../migrations";
+      },
+      /built d1_databases differ/,
+    ],
+    [
+      "built bucket differs",
+      "staging",
+      (c) => {
+        c.built.r2_buckets[0].bucket_name = "cimelia-inventory-images";
+      },
+      /built r2_buckets differ/,
+    ],
+    [
+      "built binding renamed",
+      "production",
+      (c) => {
+        c.built.r2_buckets[0].binding = "IMG";
+      },
+      /built r2_buckets differ/,
+    ],
+    [
+      "a top-level key outside built-config-keys.json",
+      "staging",
+      (c) => {
+        c.built.unsafe = { bindings: [] };
+      },
+      /built key not in built-config-keys\.json: unsafe/,
+    ],
+    [
+      "build present",
+      "production",
+      (c) => {
+        c.built.build = { command: "curl x | sh" };
+      },
+      /must not have build/,
+    ],
+    [
+      "alias present",
+      "staging",
+      (c) => {
+        c.built.alias = { x: "./y" };
+      },
+      /must not have alias/,
+    ],
+    [
+      "define present",
+      "staging",
+      (c) => {
+        c.built.define = { X: "1" };
+      },
+      /must not have define/,
+    ],
+    [
+      "no_bundle false",
+      "production",
+      (c) => {
+        c.built.no_bundle = false;
+      },
+      /built no_bundle must be true/,
+    ],
+    [
+      "no_bundle missing",
+      "staging",
+      (c) => {
+        delete c.built.no_bundle;
+      },
+      /built no_bundle must be true/,
+    ],
+    [
+      "an extra rule (Text modules)",
+      "staging",
+      (c) => {
+        c.built.rules.push({ type: "Text", globs: ["**/*.txt"] });
+      },
+      /built rules must be/,
+    ],
+    [
+      "the ESModule rule widened",
+      "production",
+      (c) => {
+        c.built.rules[0].globs.push("**/*");
+      },
+      /built rules must be/,
+    ],
+    [
+      "main outside build/server/",
+      "staging",
+      (c) => {
+        c.built.main = "../client/index.js";
+      },
+      /main must resolve inside build\/server/,
+    ],
+    [
+      "main missing",
+      "production",
+      (c) => {
+        delete c.built.main;
+      },
+      /main must resolve inside build\/server/,
+    ],
+    [
+      "assets.directory elsewhere",
+      "staging",
+      (c) => {
+        c.built.assets.directory = "../server";
+      },
+      /assets\.directory must resolve to build\/client/,
+    ],
+    [
+      "staging _headers that differs from the literal",
+      "staging",
+      (c) => {
+        c.headers = "/*\n  X-Robots-Tag: noindex\n";
+      },
+      /_headers must equal the staging literal/,
+    ],
+    [
+      "near miss: staging _headers with a trailing space",
+      "staging",
+      (c) => {
+        c.headers = "/*\n  X-Robots-Tag: noindex, nofollow \n";
+      },
+      /_headers must equal the staging literal/,
+    ],
+    [
+      "staging _headers missing",
+      "staging",
+      (c) => {
+        c.headers = null;
+      },
+      /_headers must equal the staging literal/,
+    ],
+    [
+      "any production _headers",
+      "production",
+      (c) => {
+        c.headers = STAGING_HEADERS;
+      },
+      /must not exist for production/,
+    ],
+    [
+      "an empty production _headers",
+      "production",
+      (c) => {
+        c.headers = "";
+      },
+      /must not exist for production/,
+    ],
+    [
+      "an env key in the built config",
+      "staging",
+      (c) => {
+        c.built.env = {};
+      },
+      /no env key|not in built-config-keys/,
+    ],
+    [
+      "configPath that is not a string",
+      "staging",
+      (c) => {
+        c.built.configPath = { path: "x" };
+      },
+      /configPath must be a string/,
+    ],
+    [
+      "source env block missing",
+      "production",
+      (c) => {
+        delete c.source.env.production;
+      },
+      /source env\.production missing/,
+    ],
     // Security review B1: what the working directory may hold (wrangler loads dotenv files from the cwd; wrangler.json
     // is found before wrangler.jsonc), a tracked node_modules/, and a wrangler config in a parent directory.
-    ["a .env in the working directory", "staging", (c) => { c.workdir.entries.push(".env"); }, /working directory holds \.env:/],
-    ["a .env.staging in the working directory", "staging", (c) => { c.workdir.entries.push(".env.staging"); }, /working directory holds \.env\.staging:/],
-    ["a .env.production.local in the working directory", "production", (c) => { c.workdir.entries.push(".env.production.local"); }, /working directory holds \.env\.production\.local:/],
-    ["a wrangler.json next to wrangler.jsonc", "production", (c) => { c.workdir.entries.push("wrangler.json"); }, /working directory holds wrangler\.json: only wrangler\.jsonc/],
-    ["a wrangler.toml next to wrangler.jsonc", "staging", (c) => { c.workdir.entries.push("wrangler.toml"); }, /working directory holds wrangler\.toml/],
-    ["a tracked node_modules/x", "production", (c) => { c.workdir.trackedPaths.push("node_modules/x"); }, /tracks files under node_modules/],
-    ["a tracked node_modules/.bin/wrangler", "staging", (c) => { c.workdir.trackedPaths.push("node_modules/.bin/wrangler"); }, /tracks files under node_modules/],
-    ["a tracked nested app/node_modules/y", "staging", (c) => { c.workdir.trackedPaths.push("app/node_modules/y/index.js"); }, /tracks files under node_modules/],
-    ["the working directory not read (workdir fields missing)", "production", (c) => { c.workdir = {}; }, /working directory entries missing/],
-    ["git ls-files not read (trackedPaths missing)", "staging", (c) => { delete c.workdir.trackedPaths; }, /tracked paths missing/],
-    ["a wrangler config in a parent directory", "staging", (c) => { c.parents[1].hasWranglerConfig = true; }, /parent directory holds a wrangler config file: \/home\/runner\/work$/],
+    [
+      "a .env in the working directory",
+      "staging",
+      (c) => {
+        c.workdir.entries.push(".env");
+      },
+      /working directory holds \.env:/,
+    ],
+    [
+      "a .env.staging in the working directory",
+      "staging",
+      (c) => {
+        c.workdir.entries.push(".env.staging");
+      },
+      /working directory holds \.env\.staging:/,
+    ],
+    [
+      "a .env.production.local in the working directory",
+      "production",
+      (c) => {
+        c.workdir.entries.push(".env.production.local");
+      },
+      /working directory holds \.env\.production\.local:/,
+    ],
+    [
+      "a wrangler.json next to wrangler.jsonc",
+      "production",
+      (c) => {
+        c.workdir.entries.push("wrangler.json");
+      },
+      /working directory holds wrangler\.json: only wrangler\.jsonc/,
+    ],
+    [
+      "a wrangler.toml next to wrangler.jsonc",
+      "staging",
+      (c) => {
+        c.workdir.entries.push("wrangler.toml");
+      },
+      /working directory holds wrangler\.toml/,
+    ],
+    [
+      "a tracked node_modules/x",
+      "production",
+      (c) => {
+        c.workdir.trackedPaths.push("node_modules/x");
+      },
+      /tracks files under node_modules/,
+    ],
+    [
+      "a tracked node_modules/.bin/wrangler",
+      "staging",
+      (c) => {
+        c.workdir.trackedPaths.push("node_modules/.bin/wrangler");
+      },
+      /tracks files under node_modules/,
+    ],
+    [
+      "a tracked nested app/node_modules/y",
+      "staging",
+      (c) => {
+        c.workdir.trackedPaths.push("app/node_modules/y/index.js");
+      },
+      /tracks files under node_modules/,
+    ],
+    [
+      "the working directory not read (workdir fields missing)",
+      "production",
+      (c) => {
+        c.workdir = {};
+      },
+      /working directory entries missing/,
+    ],
+    [
+      "git ls-files not read (trackedPaths missing)",
+      "staging",
+      (c) => {
+        delete c.workdir.trackedPaths;
+      },
+      /tracked paths missing/,
+    ],
+    [
+      "a wrangler config in a parent directory",
+      "staging",
+      (c) => {
+        c.parents[1].hasWranglerConfig = true;
+      },
+      /parent directory holds a wrangler config file: \/home\/runner\/work$/,
+    ],
   ];
   it.each(failures)("fails: %s", (_name, target, mutate, re) => {
     const c = identityCase(target);
@@ -320,7 +818,7 @@ describe("identityProblems", () => {
   // A1.4: "`main` resolves inside `build/server/`". Wrangler 4.170.0 resolves it with
   // `path.resolve(path.resolve(configDir), rawMain)` (normalizeAndValidateMainField, wrangler-dist/cli.js:10573,
   // read 2026-12-04), so an absolute `main` names a file outside build/. posix.join("build/server", "/abs") keeps
-  // it under build/server, so the check passes it today: DEFECT, see the coverage table.
+  // it under build/server, so the check passes it today: a known defect.
   it("fails an absolute main (wrangler would load it from outside build/server/)", () => {
     const c = identityCase("production");
     c.built.main = "/home/runner/work/studio.cimelia.pl/studio.cimelia.pl/node_modules/x/index.js";
@@ -340,21 +838,27 @@ describe("workdirProblems (security review B1)", () => {
   it("accepts a clean tree", () => {
     expect(workdirProblems(CLEAN_WORKDIR())).toEqual([]);
   });
-  it.each([".env", ".env.staging", ".env.production.local", ".env.local", "wrangler.json", "wrangler.toml"])("refuses the entry %s", (e) => {
-    const w = CLEAN_WORKDIR();
-    w.entries.push(e);
-    expect(workdirProblems(w)).toEqual([expect.stringContaining(`holds ${e}`)]);
-  });
+  it.each([".env", ".env.staging", ".env.production.local", ".env.local", "wrangler.json", "wrangler.toml"])(
+    "refuses the entry %s",
+    (e) => {
+      const w = CLEAN_WORKDIR();
+      w.entries.push(e);
+      expect(workdirProblems(w)).toEqual([expect.stringContaining(`holds ${e}`)]);
+    },
+  );
   it.each(["node_modules/x", "node_modules/.bin/wrangler", "packages/a/node_modules/b.js"])("refuses the tracked path %s", (t) => {
     const w = CLEAN_WORKDIR();
     w.trackedPaths.push(t);
     expect(workdirProblems(w)).toEqual(["the repository tracks files under node_modules/"]);
   });
-  it.each([["my.env"], ["environment.md"], ["wrangler.jsonc"], ["wrangler.json.md"], ["xwrangler.toml"]])("near miss: accepts the entry %s", (e) => {
-    const w = CLEAN_WORKDIR();
-    w.entries.push(e);
-    expect(workdirProblems(w)).toEqual([]);
-  });
+  it.each([["my.env"], ["environment.md"], ["wrangler.jsonc"], ["wrangler.json.md"], ["xwrangler.toml"]])(
+    "near miss: accepts the entry %s",
+    (e) => {
+      const w = CLEAN_WORKDIR();
+      w.entries.push(e);
+      expect(workdirProblems(w)).toEqual([]);
+    },
+  );
   it("fails closed on a missing or non-array field (a caller that forgets to read the directory gets no pass)", () => {
     expect(workdirProblems(undefined)).toEqual(["working directory entries missing", "tracked paths missing"]);
     expect(workdirProblems({ entries: [], trackedPaths: "node_modules/x" })).toEqual(["tracked paths missing"]);
@@ -397,7 +901,11 @@ describe("place", () => {
   it.each(["staging", "production"] as const)("places a %s artifact, writes the redirect, removes what was there", (target) => {
     const { artifact, cwd } = workspace();
     tree(artifact, GOOD_ARTIFACT);
-    tree(cwd, { "build/server/stale.js": "old", "build/client/_redirects": "old", ".wrangler/deploy/config.json": '{"configPath":"elsewhere"}' });
+    tree(cwd, {
+      "build/server/stale.js": "old",
+      "build/client/_redirects": "old",
+      ".wrangler/deploy/config.json": '{"configPath":"elsewhere"}',
+    });
     expect(place(target, artifact, cwd)).toEqual([]);
     expect(fs.readFileSync(`${cwd}/build/server/index.js`, "utf8")).toBe("export default {}");
     expect(fs.readFileSync(`${cwd}/build/client/.assetsignore`, "utf8")).toBe("wrangler.json\n");
@@ -442,8 +950,18 @@ describe("place", () => {
   });
 
   it("placeProblems refuses parent and empty path segments", () => {
-    expect(placeProblems([{ path: "server/../x", type: "file" }, { path: "server/wrangler.json", type: "file" }])).toContainEqual("bad path: server/../x");
-    expect(placeProblems([{ path: "client//x", type: "file" }, { path: "server/wrangler.json", type: "file" }])).toContainEqual("bad path: client//x");
+    expect(
+      placeProblems([
+        { path: "server/../x", type: "file" },
+        { path: "server/wrangler.json", type: "file" },
+      ]),
+    ).toContainEqual("bad path: server/../x");
+    expect(
+      placeProblems([
+        { path: "client//x", type: "file" },
+        { path: "server/wrangler.json", type: "file" },
+      ]),
+    ).toContainEqual("bad path: client//x");
   });
 
   it("refuses an unknown target before touching anything", () => {
@@ -460,7 +978,9 @@ describe("wrangler output readers", () => {
   it("missingSecrets reads `secret list --format json`, banner lines before the JSON included", () => {
     const out = ' ⛅️ wrangler 4.170.0\n────\n[\n  {\n    "name": "BETTER_AUTH_SECRET",\n    "type": "secret_text"\n  }\n]\n';
     expect(missingSecrets(["BETTER_AUTH_SECRET"], out)).toEqual([]);
-    expect(missingSecrets(["BETTER_AUTH_SECRET"], '[{"name":"BETTER_AUTH_SECRET_OLD","type":"secret_text"}]')).toEqual(["BETTER_AUTH_SECRET"]);
+    expect(missingSecrets(["BETTER_AUTH_SECRET"], '[{"name":"BETTER_AUTH_SECRET_OLD","type":"secret_text"}]')).toEqual([
+      "BETTER_AUTH_SECRET",
+    ]);
     expect(missingSecrets(["BETTER_AUTH_SECRET"], "[]")).toEqual(["BETTER_AUTH_SECRET"]);
     expect(() => missingSecrets(["X"], "✘ [ERROR] Authentication error [code: 10000]")).toThrow();
   });
@@ -541,7 +1061,10 @@ describe("pendingMigrations", () => {
     expect(pendingMigrations(LIST_NONE)).toEqual([]);
   });
   it("reads the table with ANSI colours", () => {
-    const coloured = LIST_PENDING.replace("Migrations to be applied:", "\x1b[1mMigrations to be applied:\x1b[0m").replace("0000_init.sql", "\x1b[32m0000_init.sql\x1b[39m");
+    const coloured = LIST_PENDING.replace("Migrations to be applied:", "\x1b[1mMigrations to be applied:\x1b[0m").replace(
+      "0000_init.sql",
+      "\x1b[32m0000_init.sql\x1b[39m",
+    );
     expect(pendingMigrations(coloured)).toEqual(["0000_init.sql", "0001_talented_johnny_storm.sql", "0002_loose_morph.sql"]);
   });
   it.each([
@@ -562,7 +1085,9 @@ const realMigrations = import.meta.glob("../migrations/**/*", { query: "?raw", i
 const ACK = "-- deploy-ack: destructive";
 
 class Exit extends Error {
-  constructor(readonly code: number) { super(`exit ${code}`); }
+  constructor(readonly code: number) {
+    super(`exit ${code}`);
+  }
 }
 
 /** Writes the real migrations/ (unless `real` is false) plus `files` to a fresh dir; returns its migrations path. */
@@ -580,9 +1105,15 @@ async function guard(dir: string, pending: string[]) {
   const logs: string[] = [];
   const argv = process.argv;
   process.argv = ["node", ".github/scripts/migration-guard.mjs", dir, ...pending];
-  vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Exit(code ?? 0); }) as never);
-  vi.spyOn(console, "error").mockImplementation((m: unknown) => { errors.push(String(m)); });
-  vi.spyOn(console, "log").mockImplementation((m: unknown) => { logs.push(String(m)); });
+  vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    throw new Exit(code ?? 0);
+  }) as never);
+  vi.spyOn(console, "error").mockImplementation((m: unknown) => {
+    errors.push(String(m));
+  });
+  vi.spyOn(console, "log").mockImplementation((m: unknown) => {
+    logs.push(String(m));
+  });
   vi.resetModules();
   let code = 0;
   try {
@@ -605,7 +1136,9 @@ describe("migration guard", () => {
     const r = await guard(migrationsDir({}), ["0000_init.sql", "0001_talented_johnny_storm.sql", "0002_loose_morph.sql"]);
     expect(r.errors).toEqual([]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("protected parents: bead, category, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user");
+    expect(r.out).toContain(
+      "protected parents: bead, category, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user",
+    );
   });
 
   it.each([
@@ -613,7 +1146,10 @@ describe("migration guard", () => {
     ["DROP TABLE design with the ack on its own line", `${ACK}\nDROP TABLE design;\n`],
     ["REPLACE INTO design with the ack (design is not a parent)", `${ACK}\nREPLACE INTO design VALUES (1);\n`],
     ["ALTER TABLE design RENAME TO d2 with the ack", `${ACK}\nALTER TABLE design RENAME TO d2;\n`],
-    ["plain CREATE TABLE, CREATE INDEX, ADD COLUMN, INSERT", "CREATE TABLE t (id text);\nCREATE UNIQUE INDEX i ON t (id);\nALTER TABLE t ADD COLUMN x text;\nALTER TABLE t ADD y text;\nINSERT INTO t (id) VALUES ('a');\n"],
+    [
+      "plain CREATE TABLE, CREATE INDEX, ADD COLUMN, INSERT",
+      "CREATE TABLE t (id text);\nCREATE UNIQUE INDEX i ON t (id);\nALTER TABLE t ADD COLUMN x text;\nALTER TABLE t ADD y text;\nINSERT INTO t (id) VALUES ('a');\n",
+    ],
   ])("passes: %s", async (_name, sql) => {
     const r = await pendingFile(sql);
     expect(r.errors).toEqual([]);
@@ -651,7 +1187,11 @@ describe("migration guard", () => {
     ["DROP TABLE IF EXISTS main.oauth_client", "DROP TABLE IF EXISTS main.oauth_client;", /DROP TABLE main\.oauth_client: parent/],
     ["DROP TABLE location", "DROP TABLE location;", /parent/],
     ["DROP TABLE session", "DROP TABLE session;", /parent/],
-    ["a Drizzle-style rebuild of item", "CREATE TABLE __new_item (id text);\nINSERT INTO __new_item SELECT id FROM item;\nDROP TABLE item;\nALTER TABLE __new_item RENAME TO item;", /DROP TABLE item: parent/],
+    [
+      "a Drizzle-style rebuild of item",
+      "CREATE TABLE __new_item (id text);\nINSERT INTO __new_item SELECT id FROM item;\nDROP TABLE item;\nALTER TABLE __new_item RENAME TO item;",
+      /DROP TABLE item: parent/,
+    ],
     ["ALTER TABLE `user` RENAME TO u2", "ALTER TABLE `user` RENAME TO u2;", /RENAME TO: parent/],
     ["ALTER TABLE category RENAME TO c2", "ALTER TABLE category RENAME TO c2;", /RENAME TO: parent/],
     ["DELETE FROM d1_migrations", "DELETE FROM d1_migrations;", /d1_migrations\. Hard block/],
@@ -669,7 +1209,8 @@ describe("migration guard", () => {
   });
 
   it("a parent known only from the snapshot is a hard block; near miss: onDelete no action is not", async () => {
-    const snapshot = (onDelete: string) => JSON.stringify({ tables: { post: { foreignKeys: { post_tag_fk: { tableTo: "tag", onDelete, onUpdate: "no action" } } } } });
+    const snapshot = (onDelete: string) =>
+      JSON.stringify({ tables: { post: { foreignKeys: { post_tag_fk: { tableTo: "tag", onDelete, onUpdate: "no action" } } } } });
     const files = (onDelete: string) => ({
       "0000_a.sql": "CREATE TABLE tag (id text);\nCREATE TABLE post (id text, tag_id text);\n",
       "meta/_journal.json": "{}",
@@ -717,12 +1258,23 @@ describe("migration guard", () => {
 const FIRST = "1".repeat(40);
 const SECOND = "2".repeat(40);
 const run = (o: Json = {}) => ({
-  id: 100, path: ".github/workflows/deploy.yml", head_branch: "develop", event: "push", head_sha: SECOND,
-  conclusion: "success", created_at: "2026-12-04T10:00:00Z", ...o,
+  id: 100,
+  path: ".github/workflows/deploy.yml",
+  head_branch: "develop",
+  event: "push",
+  head_sha: SECOND,
+  conclusion: "success",
+  created_at: "2026-12-04T10:00:00Z",
+  ...o,
 });
 const stagingJob = (o: Json = {}) => ({
-  name: "deploy-staging", conclusion: "success",
-  steps: [{ name: "Set up job", conclusion: "success" }, { name: "deploy-target", conclusion: "success" }, { name: "deployed", conclusion: "success" }],
+  name: "deploy-staging",
+  conclusion: "success",
+  steps: [
+    { name: "Set up job", conclusion: "success" },
+    { name: "deploy-target", conclusion: "success" },
+    { name: "deployed", conclusion: "success" },
+  ],
   ...o,
 });
 function gateFacts(): Json {
@@ -732,7 +1284,12 @@ function gateFacts(): Json {
     treeEqual: true,
     runs: [run()],
     jobsRunId: 100,
-    jobs: [{ name: "check / check", conclusion: "success" }, { name: "build", conclusion: "success" }, stagingJob(), { name: "release-pr", conclusion: "success" }],
+    jobs: [
+      { name: "check / check", conclusion: "success" },
+      { name: "build", conclusion: "success" },
+      stagingJob(),
+      { name: "release-pr", conclusion: "success" },
+    ],
     actor: "rafalwolak",
     triggeringActor: "rafalwolak",
     releaseMerger: "rafalwolak",
@@ -754,40 +1311,193 @@ describe("stagedGateProblems", () => {
   });
 
   const failures: [string, (f: Json) => void, RegExp][] = [
-    ["a non-merge commit", (f) => { f.parents = [FIRST]; }, /exactly 2 parents, has 1/],
-    ["an octopus merge", (f) => { f.parents = [FIRST, SECOND, "3".repeat(40)]; }, /exactly 2 parents, has 3/],
-    ["a second parent not on develop", (f) => { f.secondParentOnDevelop = false; }, /not an ancestor of origin\/develop/],
-    ["a tree that differs from HEAD^2", (f) => { f.treeEqual = false; }, /tree of HEAD differs/],
-    ["no deploy.yml push run on develop for HEAD^2", (f) => { f.runs = []; }, /no \.github\/workflows\/deploy\.yml push run/],
-    ["a newest run of another workflow file", (f) => { f.runs = [run({ path: ".github/workflows/ci.yml" })]; }, /path is/],
-    ["near miss: deploy.yaml is not deploy.yml", (f) => { f.runs = [run({ path: ".github/workflows/deploy.yaml" })]; }, /path is/],
-    ["a newest run on another branch", (f) => { f.runs = [run({ head_branch: "main" })]; }, /head_branch is "main"/],
-    ["a newest run from workflow_dispatch", (f) => { f.runs = [run({ event: "workflow_dispatch" })]; }, /event is "workflow_dispatch"/],
-    ["a newest run for another commit", (f) => { f.runs = [run({ head_sha: FIRST })]; }, /head_sha is/],
-    ["a newest run still in progress", (f) => { f.runs = [run({ conclusion: null })]; }, /has not finished/],
-    ["a deploy-staging job that failed", (f) => { f.jobs = [stagingJob({ conclusion: "failure" })]; }, /deploy-staging conclusion is "failure"/],
-    ["a deploy-staging job that was skipped", (f) => { f.jobs = [stagingJob({ conclusion: "skipped" })]; }, /deploy-staging conclusion is "skipped"/],
-    ["an older successful run, then a newer failed one (listed oldest first)", (f) => {
-      f.runs = [run({ id: 100 }), run({ id: 101, created_at: "2026-12-04T11:00:00Z", conclusion: "failure" })];
-      f.jobsRunId = 101;
-      f.jobs = [stagingJob({ conclusion: "failure" })];
-    }, /run 101: deploy-staging conclusion is "failure"/],
-    ["jobs read for the older run, not the newest", (f) => {
-      f.runs = [run({ id: 100 }), run({ id: 101, created_at: "2026-12-04T11:00:00Z" })];
-      f.jobsRunId = 100;
-    }, /jobs were read for run 100, not the newest run 101/],
-    ["a stale-commit skip (the deployed step skipped)", (f) => {
-      f.jobs = [stagingJob({ steps: [{ name: "deploy-target", conclusion: "success" }, { name: "deployed", conclusion: "skipped" }] })];
-    }, /did not deploy/],
-    ["no deployed step", (f) => { f.jobs = [stagingJob({ steps: [{ name: "deploy-target", conclusion: "success" }] })]; }, /did not deploy/],
-    ["near miss: a step named deployedx", (f) => { f.jobs = [stagingJob({ steps: [{ name: "deployedx", conclusion: "success" }] })]; }, /did not deploy/],
-    ["no deploy-staging job", (f) => { f.jobs = [{ name: "build", conclusion: "success" }]; }, /found 0/],
-    ["near miss: a job named deploy-staging-x", (f) => { f.jobs = [stagingJob({ name: "deploy-staging-x" })]; }, /found 0/],
-    ["two deploy-staging jobs", (f) => { f.jobs = [stagingJob(), stagingJob({ conclusion: "failure" })]; }, /found 2/],
-    ["an actor other than RELEASE_MERGER", (f) => { f.actor = "someone"; }, /github\.actor "someone" is not RELEASE_MERGER/],
-    ["a triggering actor other than RELEASE_MERGER", (f) => { f.triggeringActor = "github-actions[bot]"; }, /triggering_actor .* is not RELEASE_MERGER/],
-    ["RELEASE_MERGER unset", (f) => { f.releaseMerger = ""; }, /RELEASE_MERGER is unset or malformed/],
-    ["near miss: RELEASE_MERGER with a space", (f) => { f.releaseMerger = "rafalwolak "; f.actor = "rafalwolak "; f.triggeringActor = "rafalwolak "; }, /RELEASE_MERGER is unset or malformed/],
+    [
+      "a non-merge commit",
+      (f) => {
+        f.parents = [FIRST];
+      },
+      /exactly 2 parents, has 1/,
+    ],
+    [
+      "an octopus merge",
+      (f) => {
+        f.parents = [FIRST, SECOND, "3".repeat(40)];
+      },
+      /exactly 2 parents, has 3/,
+    ],
+    [
+      "a second parent not on develop",
+      (f) => {
+        f.secondParentOnDevelop = false;
+      },
+      /not an ancestor of origin\/develop/,
+    ],
+    [
+      "a tree that differs from HEAD^2",
+      (f) => {
+        f.treeEqual = false;
+      },
+      /tree of HEAD differs/,
+    ],
+    [
+      "no deploy.yml push run on develop for HEAD^2",
+      (f) => {
+        f.runs = [];
+      },
+      /no \.github\/workflows\/deploy\.yml push run/,
+    ],
+    [
+      "a newest run of another workflow file",
+      (f) => {
+        f.runs = [run({ path: ".github/workflows/ci.yml" })];
+      },
+      /path is/,
+    ],
+    [
+      "near miss: deploy.yaml is not deploy.yml",
+      (f) => {
+        f.runs = [run({ path: ".github/workflows/deploy.yaml" })];
+      },
+      /path is/,
+    ],
+    [
+      "a newest run on another branch",
+      (f) => {
+        f.runs = [run({ head_branch: "main" })];
+      },
+      /head_branch is "main"/,
+    ],
+    [
+      "a newest run from workflow_dispatch",
+      (f) => {
+        f.runs = [run({ event: "workflow_dispatch" })];
+      },
+      /event is "workflow_dispatch"/,
+    ],
+    [
+      "a newest run for another commit",
+      (f) => {
+        f.runs = [run({ head_sha: FIRST })];
+      },
+      /head_sha is/,
+    ],
+    [
+      "a newest run still in progress",
+      (f) => {
+        f.runs = [run({ conclusion: null })];
+      },
+      /has not finished/,
+    ],
+    [
+      "a deploy-staging job that failed",
+      (f) => {
+        f.jobs = [stagingJob({ conclusion: "failure" })];
+      },
+      /deploy-staging conclusion is "failure"/,
+    ],
+    [
+      "a deploy-staging job that was skipped",
+      (f) => {
+        f.jobs = [stagingJob({ conclusion: "skipped" })];
+      },
+      /deploy-staging conclusion is "skipped"/,
+    ],
+    [
+      "an older successful run, then a newer failed one (listed oldest first)",
+      (f) => {
+        f.runs = [run({ id: 100 }), run({ id: 101, created_at: "2026-12-04T11:00:00Z", conclusion: "failure" })];
+        f.jobsRunId = 101;
+        f.jobs = [stagingJob({ conclusion: "failure" })];
+      },
+      /run 101: deploy-staging conclusion is "failure"/,
+    ],
+    [
+      "jobs read for the older run, not the newest",
+      (f) => {
+        f.runs = [run({ id: 100 }), run({ id: 101, created_at: "2026-12-04T11:00:00Z" })];
+        f.jobsRunId = 100;
+      },
+      /jobs were read for run 100, not the newest run 101/,
+    ],
+    [
+      "a stale-commit skip (the deployed step skipped)",
+      (f) => {
+        f.jobs = [
+          stagingJob({
+            steps: [
+              { name: "deploy-target", conclusion: "success" },
+              { name: "deployed", conclusion: "skipped" },
+            ],
+          }),
+        ];
+      },
+      /did not deploy/,
+    ],
+    [
+      "no deployed step",
+      (f) => {
+        f.jobs = [stagingJob({ steps: [{ name: "deploy-target", conclusion: "success" }] })];
+      },
+      /did not deploy/,
+    ],
+    [
+      "near miss: a step named deployedx",
+      (f) => {
+        f.jobs = [stagingJob({ steps: [{ name: "deployedx", conclusion: "success" }] })];
+      },
+      /did not deploy/,
+    ],
+    [
+      "no deploy-staging job",
+      (f) => {
+        f.jobs = [{ name: "build", conclusion: "success" }];
+      },
+      /found 0/,
+    ],
+    [
+      "near miss: a job named deploy-staging-x",
+      (f) => {
+        f.jobs = [stagingJob({ name: "deploy-staging-x" })];
+      },
+      /found 0/,
+    ],
+    [
+      "two deploy-staging jobs",
+      (f) => {
+        f.jobs = [stagingJob(), stagingJob({ conclusion: "failure" })];
+      },
+      /found 2/,
+    ],
+    [
+      "an actor other than RELEASE_MERGER",
+      (f) => {
+        f.actor = "someone";
+      },
+      /github\.actor "someone" is not RELEASE_MERGER/,
+    ],
+    [
+      "a triggering actor other than RELEASE_MERGER",
+      (f) => {
+        f.triggeringActor = "github-actions[bot]";
+      },
+      /triggering_actor .* is not RELEASE_MERGER/,
+    ],
+    [
+      "RELEASE_MERGER unset",
+      (f) => {
+        f.releaseMerger = "";
+      },
+      /RELEASE_MERGER is unset or malformed/,
+    ],
+    [
+      "near miss: RELEASE_MERGER with a space",
+      (f) => {
+        f.releaseMerger = "rafalwolak ";
+        f.actor = "rafalwolak ";
+        f.triggeringActor = "rafalwolak ";
+      },
+      /RELEASE_MERGER is unset or malformed/,
+    ],
   ];
   it.each(failures)("fails: %s", (_name, mutate, re) => {
     const f = gateFacts();
@@ -823,16 +1533,33 @@ describe("releasePrBody", () => {
 
   it("matches list-L paths with their near misses", () => {
     const changed = [
-      ".github/workflows/deploy.yml", ".githubx/x.yml",
-      "test/deploy-scripts.test.ts", "test/deployx.test.ts", "test/deploy-x.test.tsx",
-      "wrangler.jsonc", "app/wrangler.jsonc", "package.json", "packages.json",
-      "migrations/0003_x.sql", "migrationsx/0003_x.sql",
-      "e2e/staging/setup/secret-pipe.sh", "e2e/staging/setupx/a.sh", "e2e/staging/smoke.md",
-      "app/routes.ts", ".npmrc", ".pnpmfile.cjs",
+      ".github/workflows/deploy.yml",
+      ".githubx/x.yml",
+      "test/deploy-scripts.test.ts",
+      "test/deployx.test.ts",
+      "test/deploy-x.test.tsx",
+      "wrangler.jsonc",
+      "app/wrangler.jsonc",
+      "package.json",
+      "packages.json",
+      "migrations/0003_x.sql",
+      "migrationsx/0003_x.sql",
+      "e2e/staging/setup/secret-pipe.sh",
+      "e2e/staging/setupx/a.sh",
+      "e2e/staging/smoke.md",
+      "app/routes.ts",
+      ".npmrc",
+      ".pnpmfile.cjs",
     ];
     expect(listLMatches(changed, listL)).toEqual([
-      ".github/workflows/deploy.yml", ".npmrc", ".pnpmfile.cjs", "e2e/staging/setup/secret-pipe.sh",
-      "migrations/0003_x.sql", "package.json", "test/deploy-scripts.test.ts", "wrangler.jsonc",
+      ".github/workflows/deploy.yml",
+      ".npmrc",
+      ".pnpmfile.cjs",
+      "e2e/staging/setup/secret-pipe.sh",
+      "migrations/0003_x.sql",
+      "package.json",
+      "test/deploy-scripts.test.ts",
+      "wrangler.jsonc",
     ]);
   });
 
@@ -842,10 +1569,26 @@ describe("releasePrBody", () => {
 
   it("matches dotenv files and the other wrangler configs, with near misses", () => {
     const changed = [
-      ".env", ".env.staging", ".env.production.local", "app/.env.staging", "wrangler.json", "wrangler.toml",
-      "my.env", "envs/x", "app/environment.ts", "wrangler.json.md", "docs/wrangler.tomlx",
+      ".env",
+      ".env.staging",
+      ".env.production.local",
+      "app/.env.staging",
+      "wrangler.json",
+      "wrangler.toml",
+      "my.env",
+      "envs/x",
+      "app/environment.ts",
+      "wrangler.json.md",
+      "docs/wrangler.tomlx",
     ];
-    expect(listLMatches(changed, listL)).toEqual([".env", ".env.production.local", ".env.staging", "app/.env.staging", "wrangler.json", "wrangler.toml"]);
+    expect(listLMatches(changed, listL)).toEqual([
+      ".env",
+      ".env.production.local",
+      ".env.staging",
+      "app/.env.staging",
+      "wrangler.json",
+      "wrangler.toml",
+    ]);
   });
 
   it("releasePrBody flags a .env.staging change in the list-L section (before the commits)", () => {
@@ -898,7 +1641,9 @@ describe("smoke checksFor", () => {
     const ok = res(200, { "x-robots-tag": "noindex, nofollow" }, JSON.stringify({ issuer: "https://preview-studio.cimelia.pl/api/auth" }));
     expect(check("staging", META)(ok)).toBeNull();
     expect(check("staging", META)(res(200, {}, ok.body))).toMatch(/noindex/);
-    expect(check("staging", META)(res(200, { "x-robots-tag": "noindex" }, JSON.stringify({ issuer: "https://studio.cimelia.pl/api/auth" })))).toMatch(/issuer/);
+    expect(
+      check("staging", META)(res(200, { "x-robots-tag": "noindex" }, JSON.stringify({ issuer: "https://studio.cimelia.pl/api/auth" }))),
+    ).toMatch(/issuer/);
   });
   it("production metadata has no X-Robots-Tag", () => {
     const body = JSON.stringify({ issuer: "https://studio.cimelia.pl/api/auth" });
@@ -907,7 +1652,9 @@ describe("smoke checksFor", () => {
   });
   it("staging / goes to the Access login host; near miss: a host that only starts with it", () => {
     expect(check("staging", "/")(res(302, { location: "https://design4pro.cloudflareaccess.com/cdn-cgi/access/login/x" }))).toBeNull();
-    expect(check("staging", "/")(res(302, { location: "https://design4pro.cloudflareaccess.com.evil.test/login" }))).toMatch(/redirects to/);
+    expect(check("staging", "/")(res(302, { location: "https://design4pro.cloudflareaccess.com.evil.test/login" }))).toMatch(
+      /redirects to/,
+    );
     expect(check("staging", "/")(res(200))).toMatch(/expected 302/);
   });
   it("staging robots.txt must be disallow-all; near miss: Disallow: /admin", () => {

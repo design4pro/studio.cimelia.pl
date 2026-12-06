@@ -38,7 +38,17 @@ export type PalettePanelProps = {
 };
 
 /** Plan §3.12 palette panel: pick the colour to paint with, see need against stock, add and remove colours. */
-export function PalettePanel({ palette, stats, active, designSize, onSelect, onRemove, onAddBead, onAddCustom, onSymbol }: PalettePanelProps) {
+export function PalettePanel({
+  palette,
+  stats,
+  active,
+  designSize,
+  onSelect,
+  onRemove,
+  onAddBead,
+  onAddCustom,
+  onSymbol,
+}: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
   const full = palette.length >= MAX_COLORS;
@@ -169,7 +179,11 @@ function PaletteRow({
         onClick={onSelect}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
       >
-        <PaletteSwatch hex={entry.hex} symbol={entry.symbol} className={cn(active && "ring-2 ring-foreground ring-offset-2 ring-offset-accent")} />
+        <PaletteSwatch
+          hex={entry.hex}
+          symbol={entry.symbol}
+          className={cn(active && "ring-2 ring-foreground ring-offset-2 ring-offset-accent")}
+        />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-medium">{entry.label}</span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">{meta}</span>

@@ -37,7 +37,10 @@ export function decodeEntities(text: string) {
     return ENTITIES[code.toLowerCase()] ?? m;
   });
 }
-const clean = (html: string) => decodeEntities(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+const clean = (html: string) =>
+  decodeEntities(html.replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
 
 function parseNumber(text: string | null | undefined) {
   if (!text) return null;
@@ -79,7 +82,9 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 /** IdoSell shops (royal-stone.pl and many other PL shops) render specs as a "dictionary". */
 function dictionaryAttributes(html: string) {
   const attrs = new Map<string, string[]>();
-  for (const m of html.matchAll(/dictionary__name_txt"[^>]*>([\s\S]*?)<\/span>([\s\S]*?)(?=dictionary__name_txt|<\/section>|id="product_questions_list"|$)/g)) {
+  for (const m of html.matchAll(
+    /dictionary__name_txt"[^>]*>([\s\S]*?)<\/span>([\s\S]*?)(?=dictionary__name_txt|<\/section>|id="product_questions_list"|$)/g,
+  )) {
     const name = clean(m[1]).toLowerCase();
     const values = [...m[2].matchAll(/dictionary__value_txt"[^>]*>([\s\S]*?)<\/span>/g)].map((v) => clean(v[1]));
     if (name && values.length && !attrs.has(name)) attrs.set(name, values);
@@ -182,16 +187,32 @@ export function parsePackage(...texts: (string | null)[]): { size: number; unit:
     const m = text.replace(",", ".").match(/(\d+(?:\.\d+)?)\s*(g|gr|gram\w*|szt\.?|pcs|sztuk\w*|m|mb|metr\w*|szpul\w*|spool)\b/i);
     if (!m) continue;
     const unitWord = m[2].toLowerCase();
-    const unit: Unit = unitWord.startsWith("g") ? "g"
-      : unitWord.startsWith("szt") || unitWord === "pcs" ? "pcs"
-      : unitWord.startsWith("szpul") || unitWord === "spool" ? "spool"
-      : "m";
+    const unit: Unit = unitWord.startsWith("g")
+      ? "g"
+      : unitWord.startsWith("szt") || unitWord === "pcs"
+        ? "pcs"
+        : unitWord.startsWith("szpul") || unitWord === "spool"
+          ? "spool"
+          : "m";
     return { size: Number(m[1]), unit };
   }
   return null;
 }
 
-const KNOWN_BRANDS = ["Toho", "Miyuki", "Preciosa", "Swarovski", "Matubo", "Czech", "Superduo", "Nymo", "KO", "FireLine", "S-Lon", "Griffin"];
+const KNOWN_BRANDS = [
+  "Toho",
+  "Miyuki",
+  "Preciosa",
+  "Swarovski",
+  "Matubo",
+  "Czech",
+  "Superduo",
+  "Nymo",
+  "KO",
+  "FireLine",
+  "S-Lon",
+  "Griffin",
+];
 
 /** "Toho Round 8/0 Transparent Cobalt [10g]" → color "Transparent Cobalt". */
 function colorFromName(name: string, parts: { brand?: string | null; series?: string | null; sizeLabel?: string | null }) {
@@ -204,7 +225,10 @@ function colorFromName(name: string, parts: { brand?: string | null; series?: st
       if (word) rest = rest.replace(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"), " ");
     }
   }
-  rest = rest.replace(/\b\d+(?:[.,]\d+)?\s*(mm|g|gr|szt\.?)\b/gi, " ").replace(/\s+/g, " ").trim();
+  rest = rest
+    .replace(/\b\d+(?:[.,]\d+)?\s*(mm|g|gr|szt\.?)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return rest.replace(/^[-–—,:\s]+|[-–—,:\s]+$/g, "") || null;
 }
 
@@ -271,7 +295,7 @@ export function parseProductPage(html: string, sourceUrl: string): ImportedProdu
 
   const brand = brandName
     ? (KNOWN_BRANDS.find((b) => b.toLowerCase() === brandName.toLowerCase()) ?? brandName)
-    : KNOWN_BRANDS.find((b) => name && new RegExp(`\\b${b}\\b`, "i").test(name)) ?? null;
+    : (KNOWN_BRANDS.find((b) => name && new RegExp(`\\b${b}\\b`, "i").test(name)) ?? null);
 
   const sizeLabel = name?.match(/\b(\d{1,2}\/0)\b/)?.[1] ?? attr(attrs, "rozmiar")?.match(/\b(\d{1,2}\/0)\b/)?.[1] ?? null;
 
@@ -294,8 +318,9 @@ export function parseProductPage(html: string, sourceUrl: string): ImportedProdu
   const currency = currencyRaw && (CURRENCIES as readonly string[]).includes(currencyRaw) ? (currencyRaw as Currency) : null;
 
   const imageRaw = product?.image;
-  const image = str(Array.isArray(imageRaw) ? imageRaw[0] : typeof imageRaw === "object" && imageRaw ? (imageRaw as Json).url : imageRaw)
-    ?? metaContent(html, "og:image");
+  const image =
+    str(Array.isArray(imageRaw) ? imageRaw[0] : typeof imageRaw === "object" && imageRaw ? (imageRaw as Json).url : imageRaw) ??
+    metaContent(html, "og:image");
   let imageUrl: string | null = null;
   try {
     imageUrl = image ? new URL(image, sourceUrl).toString() : null;
@@ -313,7 +338,7 @@ export function parseProductPage(html: string, sourceUrl: string): ImportedProdu
   const mpn = str(product?.mpn) ?? str(product?.productID)?.replace(/^mpn:/, "") ?? null;
   return {
     name,
-    brand: brand ? brand.toUpperCase() === "TOHO" ? "TOHO" : brand : null,
+    brand: brand ? (brand.toUpperCase() === "TOHO" ? "TOHO" : brand) : null,
     series,
     manufacturerCode: attr(attrs, "kod produktu", "kod producenta", "symbol", "product code", "mpn") ?? (mpn || null),
     sku: str(product?.sku),

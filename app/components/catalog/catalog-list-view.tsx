@@ -79,10 +79,7 @@ export function CatalogListView({ beads, total, facets, limit, archivedCount = 0
       ) : (
         <>
           <CatalogToolbar facets={facets} />
-          <div
-            aria-busy={busy}
-            className={cn("flex flex-col gap-6 transition-opacity", busy && "pointer-events-none opacity-60")}
-          >
+          <div aria-busy={busy} className={cn("flex flex-col gap-6 transition-opacity", busy && "pointer-events-none opacity-60")}>
             {beads.length === 0 ? (
               <Empty className="border">
                 <EmptyHeader>

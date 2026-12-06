@@ -14,7 +14,13 @@ export function hexToRgb(hex: string): [number, number, number] | null {
 
 /** Lowercase #rrggbb. Channels are rounded and clamped to 0–255. */
 export function rgbToHex(rgb: [number, number, number]): string {
-  return `#${rgb.map((c) => Math.min(255, Math.max(0, Math.round(c))).toString(16).padStart(2, "0")).join("")}`;
+  return `#${rgb
+    .map((c) =>
+      Math.min(255, Math.max(0, Math.round(c)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 // D65 reference white, matching the sRGB matrix below.

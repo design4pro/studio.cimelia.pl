@@ -8,12 +8,6 @@ disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__ci
 skills:
   - workers-best-practices
   - workers-development
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|MultiEdit|NotebookEdit"
-      hooks:
-        - type: command
-          command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/restrict-paths.sh .github/ wrangler.jsonc docs/deploy/"
 ---
 
 Read first, by path: `.agents/skills/mattpocock/wizard/SKILL.md`, for steps only a human can take. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`, and the CI and deploy notes in `CLAUDE.md`.

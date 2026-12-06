@@ -36,12 +36,7 @@ export type Claims = { aud?: unknown; iss?: unknown; exp?: unknown; nbf?: unknow
  * A token signed with `key`. `claims` overrides the defaults (aud array with AUD, iss = team origin, valid for a
  * day); a claim set to `undefined` is left out. `header` overrides the JOSE header (alg RS256, the key's kid).
  */
-export async function mint(
-  key: TestKey,
-  claims: Claims = {},
-  header: Record<string, unknown> = {},
-  teamDomain = TEAM,
-) {
+export async function mint(key: TestKey, claims: Claims = {}, header: Record<string, unknown> = {}, teamDomain = TEAM) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(JSON.stringify({ alg: "RS256", kid: key.kid, typ: "JWT", ...header }));
   const all = { aud: [AUD], iss: teamOrigin(teamDomain), iat: now, nbf: now, exp: now + 86400, type: "app", ...claims };
@@ -53,11 +48,13 @@ export async function mint(
 /** A fake certs fetcher serving `keys`, plus public_cert(s) entries that must never be used. */
 export function certsFetcher(keys: TestKey[], onlyInPublicCert: TestKey[] = []) {
   const pem = (k: TestKey) => ({ kid: k.kid, cert: "-----BEGIN CERTIFICATE-----\nnot-used\n-----END CERTIFICATE-----\n", jwk: k.jwk });
-  return vi.fn(async (_url: string): Promise<unknown> => ({
-    keys: keys.map((k) => k.jwk),
-    public_cert: onlyInPublicCert[0] ? pem(onlyInPublicCert[0]) : undefined,
-    public_certs: onlyInPublicCert.map(pem),
-  }));
+  return vi.fn(
+    async (_url: string): Promise<unknown> => ({
+      keys: keys.map((k) => k.jwk),
+      public_cert: onlyInPublicCert[0] ? pem(onlyInPublicCert[0]) : undefined,
+      public_certs: onlyInPublicCert.map(pem),
+    }),
+  );
 }
 
 /** A request carrying the Access header (when `jwt` is given). */

@@ -24,11 +24,7 @@ export function authPageLoader(request: Request, context: Readonly<RouterContext
   return { next: url.searchParams.get("next") ?? "", oauthQuery: query ?? "" };
 }
 
-export async function authPageAction(
-  request: Request,
-  context: Readonly<RouterContextProvider>,
-  mode: "signin" | "signup",
-) {
+export async function authPageAction(request: Request, context: Readonly<RouterContextProvider>, mode: "signin" | "signup") {
   const form = await request.formData();
   const email = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");

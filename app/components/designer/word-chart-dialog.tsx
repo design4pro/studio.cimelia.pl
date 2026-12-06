@@ -56,7 +56,19 @@ export type WordChartDialogProps = {
  * Copy: `navigator.clipboard.writeText`; on success a toast, on refusal an error toast and the text is selected
  * so the user can copy it by hand.
  */
-export function WordChartDialog({ open, onOpenChange, name, stitch, cols, rows, cells, palette, corner, onCornerChange, returnFocusRef }: WordChartDialogProps) {
+export function WordChartDialog({
+  open,
+  onOpenChange,
+  name,
+  stitch,
+  cols,
+  rows,
+  cells,
+  palette,
+  corner,
+  onCornerChange,
+  returnFocusRef,
+}: WordChartDialogProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const preRef = useRef<HTMLPreElement>(null);
@@ -86,7 +98,11 @@ export function WordChartDialog({ open, onOpenChange, name, stitch, cols, rows, 
     const legend = palette
       .map((p, index) => ({ symbol: p.symbol, code: p.code ?? null, label: p.label, count: counts[index], hex: p.hex }))
       .filter((l) => l.count > 0);
-    const lines = wordChart(rules.chart(start), cells, palette.map((p) => p.symbol));
+    const lines = wordChart(
+      rules.chart(start),
+      cells,
+      palette.map((p) => p.symbol),
+    );
     const text = formatWordChart({ title: name, legend, lines }, words);
     return { legend, text };
   }, [open, rules, start, cells, palette, name, words]);

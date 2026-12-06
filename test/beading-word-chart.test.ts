@@ -25,7 +25,11 @@ describe("wordChart: runs along the pick-up order", () => {
     // cells (index → value): 0:A 1:A 2:B 3:B 4:B 5:A ; picked up 0…5
     const cells = Int8Array.from([0, 0, 1, 1, 1, 0]);
     const [line] = wordChart([row([1], "ltr", [0, 1, 2, 3, 4, 5])], cells, ["A", "B"]);
-    expect(runs(line)).toEqual([[2, "A"], [3, "B"], [1, "A"]]);
+    expect(runs(line)).toEqual([
+      [2, "A"],
+      [3, "B"],
+      [1, "A"],
+    ]);
     expect(line).toMatchObject({ rows: [1], dir: "ltr" });
   });
 
@@ -33,14 +37,23 @@ describe("wordChart: runs along the pick-up order", () => {
     // Index order would be A A B B; pick-up order 0, 2, 1, 3 gives A B A B.
     const cells = Int8Array.from([0, 0, 1, 1]);
     const [line] = wordChart([row([3], "rtl", [0, 2, 1, 3])], cells, ["A", "B"]);
-    expect(runs(line)).toEqual([[1, "A"], [1, "B"], [1, "A"], [1, "B"]]);
+    expect(runs(line)).toEqual([
+      [1, "A"],
+      [1, "B"],
+      [1, "A"],
+      [1, "B"],
+    ]);
     expect(line.dir).toBe("rtl");
   });
 
   it("empty cells are runs with symbol null", () => {
     const cells = Int8Array.from([0, E, E, 1]);
     const [line] = wordChart([row([1], "ltr", [0, 1, 2, 3])], cells, ["A", "B"]);
-    expect(runs(line)).toEqual([[1, "A"], [2, null], [1, "B"]]);
+    expect(runs(line)).toEqual([
+      [1, "A"],
+      [2, null],
+      [1, "B"],
+    ]);
   });
 
   it("a line of only empty cells is one null run", () => {
@@ -75,8 +88,23 @@ describe("formatWordChart: text", () => {
         title: "Test",
         legend,
         lines: [
-          { rows: [1, 2], dir: "ltr", runs: [{ count: 3, symbol: "A" }, { count: 2, symbol: "C" }, { count: 1, symbol: null }] },
-          { rows: [3], dir: "rtl", runs: [{ count: 2, symbol: "A" }, { count: 1, symbol: null }] },
+          {
+            rows: [1, 2],
+            dir: "ltr",
+            runs: [
+              { count: 3, symbol: "A" },
+              { count: 2, symbol: "C" },
+              { count: 1, symbol: null },
+            ],
+          },
+          {
+            rows: [3],
+            dir: "rtl",
+            runs: [
+              { count: 2, symbol: "A" },
+              { count: 1, symbol: null },
+            ],
+          },
         ],
       },
       words,
@@ -101,7 +129,14 @@ describe("formatWordChart: text", () => {
         title: "Full",
         legend,
         lines: [
-          { rows: [1, 2], dir: "ltr", runs: [{ count: 3, symbol: "A" }, { count: 3, symbol: "C" }] },
+          {
+            rows: [1, 2],
+            dir: "ltr",
+            runs: [
+              { count: 3, symbol: "A" },
+              { count: 3, symbol: "C" },
+            ],
+          },
           { rows: [3], dir: "rtl", runs: [{ count: 3, symbol: "A" }] },
         ],
       },
@@ -117,8 +152,22 @@ describe("formatWordChart: text", () => {
         title: "One gap",
         legend,
         lines: [
-          { rows: [1, 2], dir: "ltr", runs: [{ count: 3, symbol: "A" }, { count: 3, symbol: "C" }] },
-          { rows: [3], dir: "rtl", runs: [{ count: 2, symbol: "A" }, { count: 1, symbol: null }] },
+          {
+            rows: [1, 2],
+            dir: "ltr",
+            runs: [
+              { count: 3, symbol: "A" },
+              { count: 3, symbol: "C" },
+            ],
+          },
+          {
+            rows: [3],
+            dir: "rtl",
+            runs: [
+              { count: 2, symbol: "A" },
+              { count: 1, symbol: null },
+            ],
+          },
         ],
       },
       words,
@@ -128,7 +177,20 @@ describe("formatWordChart: text", () => {
 
   it("strand line: `Strand (→): 4A, 1B`", () => {
     const text = formatWordChart(
-      { title: "S", legend: [], lines: [{ rows: [], dir: "ltr", runs: [{ count: 4, symbol: "A" }, { count: 1, symbol: "B" }] }] },
+      {
+        title: "S",
+        legend: [],
+        lines: [
+          {
+            rows: [],
+            dir: "ltr",
+            runs: [
+              { count: 4, symbol: "A" },
+              { count: 1, symbol: "B" },
+            ],
+          },
+        ],
+      },
       words,
     );
     expect(text.split("\n")).toContain("Strand (→): 4A, 1B");
@@ -137,7 +199,14 @@ describe("formatWordChart: text", () => {
   it("uses the words it is given (pl)", () => {
     const pl: WordChartWords = { row: (n) => `Rząd ${n}`, rows: (a, b) => `Rzędy ${a}–${b}`, strand: "Sznur", empty: "_ = puste" };
     const text = formatWordChart(
-      { title: "T", legend: [], lines: [{ rows: [1, 2], dir: "rtl", runs: [{ count: 1, symbol: "A" }] }, { rows: [3], dir: "ltr", runs: [{ count: 1, symbol: "A" }] }] },
+      {
+        title: "T",
+        legend: [],
+        lines: [
+          { rows: [1, 2], dir: "rtl", runs: [{ count: 1, symbol: "A" }] },
+          { rows: [3], dir: "ltr", runs: [{ count: 1, symbol: "A" }] },
+        ],
+      },
       pl,
     );
     expect(text).toContain("Rzędy 1–2 (←): 1A\n");
@@ -294,7 +363,16 @@ describe("formatWordChart: the design name stays on one line", () => {
       {
         title: "Two\nlines",
         legend: [{ symbol: "A", code: null, label: "Black", count: 1 }],
-        lines: [{ rows: [1], dir: "ltr", runs: [{ count: 1, symbol: "A" }, { count: 1, symbol: null }] }],
+        lines: [
+          {
+            rows: [1],
+            dir: "ltr",
+            runs: [
+              { count: 1, symbol: "A" },
+              { count: 1, symbol: null },
+            ],
+          },
+        ],
       },
       words,
     );
