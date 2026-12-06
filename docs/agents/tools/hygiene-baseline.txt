@@ -1,12 +1,12 @@
-# Known hits for hygiene.py (check:hygiene in docs/agents/checks.md). One per line:
+# Known hits for hygiene.py (run in CI as the last "Team checks" step). One per line:
 #   <kind> <path>[:<line>] <hash> — <reason>
 # kind is home, binary, large or leak:<pattern>. <hash> pins the entry to the content of its line
 # (12 hex of sha256; binary and large: of the file), so a changed value, a second pattern on the
 # line or a moved line is a new hit, and the old entry is stale (exit 1). Regenerate with
 #   python3 -I docs/agents/tools/hygiene.py --base origin/develop --candidates --baseline /dev/null
-# and keep the reasons. Only the improver edits this file, after the user approves; a new entry
-# needs a reason. Docs that quote the bare prefix as a grep pattern (checks.md: git grep -n
-# '/Users/') or a placeholder (/Users/<name>) are not hits, so they need no entry. Checked 2026-12-05.
+# and keep the reasons. Edit this file only with the user's approval; a new entry needs a reason.
+# Docs that quote the bare prefix as a grep pattern (git grep -n '/Users/') or a placeholder
+# (/Users/<name>) are not hits, so they need no entry. Checked 2026-12-05.
 
 # Fake values that the scripts feed their stubs. The p48 probes came in 521ad21 (staging harness, T6
 # probes); secret-pipe.test.sh:50-51 came in f2965d0 (secret-pipe.sh and its T10 test).
@@ -23,4 +23,3 @@ leak:assigned-secret e2e/staging/probes/p46-headers.sh:59 8a28400aba68 — fake 
 
 # Fake home paths of another machine, used as test input.
 home test/deploy-scripts.test.ts:214 1326acdb6a03 — fake userConfigPath of "someone" in the P47 identity test (ignored paths)
-home docs/agents/proposals/2026-12-04-team-into-studio/test_move_team.py:110 4520a6c357f3 — fake "someone" home path the move tool's REDACT test must redact

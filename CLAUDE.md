@@ -2,7 +2,7 @@
 
 Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio**, and the agent team that builds it. On disk it is the `studio/` folder of the brand folder `cimelia.pl/`, which also keeps `dns-cimelia-pl.md` and the git worktrees in `.worktrees/`.
 
-Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipelines and lessons: `docs/agents/README.md`. Plans: `docs/plans/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
+Sessions opened here start as `matt` (`.claude/settings.json`). Team map and skills: `docs/agents/README.md`. Code judgement rules: `CODING_STANDARDS.md`. Matt's dated memory: `docs/wiki/`. Plans: `docs/plans/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
 
 ## App
 
@@ -61,7 +61,7 @@ Run it in a scratch folder outside this project (`../../cimelia-scratch/<slug>/`
 </important>
 
 <important if="a spec, plan, brief, test or code you write depends on how workerd, the URL parser or a library behaves">
-**Probe runtime behaviour before you rely on it.** This covers URL normalisation, request framing such as Content-Length, header handling and error types. Cite a probe: a test run in workerd, or the docs, quoted. Until then, mark the claim `unverified`. The chief gets each `unverified` claim probed (usually by `tester`) before code that depends on it is written.
+**Probe runtime behaviour before you rely on it.** This covers URL normalisation, request framing such as Content-Length, header handling and error types. Cite a probe: a test run in workerd, or the docs, quoted. Until then, mark the claim `unverified`. Matt gets each `unverified` claim probed (usually by `scout`, or `bug-hunter` for a runtime probe in workerd) before code that depends on it is written.
 </important>
 
 <important if="you are about to run a production action: pnpm run deploy, pnpm db:migrate:remote, wrangler secret, git push, or anything in Cloudflare that changes state">

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Repo hygiene in one command (item X2 of docs/agents/proposals/2026-12-05-workstreams-optimization.md;
-check:hygiene in docs/agents/checks.md).
+"""Repo hygiene in one command: home paths, binaries, token-shaped strings and large files in what git
+would commit.
 
   hygiene.py --base <ref> [--repo DIR] [--baseline FILE]
 
@@ -24,9 +24,9 @@ usage error. Output: one line per hit (`new ...` or `known ...`), `stale baselin
 entries that match no hit, last line `hygiene: ok` or `hygiene: <n> new[, <m> stale]`. Exit 1 on a
 new hit or a stale entry; 2 on a usage error, a leak_check.py run that did not end with its summary
 line or whose count differs from its HIT lines, or a base git cannot resolve or that has no merge
-base with HEAD (a shallow CI checkout may lack the ref or its history: C1, C8 in the batch-2
-ci-lines.md, unverified). --candidates prints only the new hits, in baseline form without the
-reason, and exits 0 (the improver adds the reasons after the user approves); with
+base with HEAD (a shallow CI checkout may lack the ref or its history; ci.yml fetches full
+history). --candidates prints only the new hits, in baseline form without the
+reason, and exits 0 (add the reasons with the user's approval); with
 --baseline /dev/null it lists every hit, which is how the baseline is regenerated.
 """
 import argparse

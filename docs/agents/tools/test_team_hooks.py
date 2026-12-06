@@ -1,66 +1,62 @@
 #!/usr/bin/env python3
-"""Tests for the team hooks and the shipped team config (plan
-docs/plans/move-team-into-studio.md §6.2, MH1-MH15; MH16 from proposal 2026-12-05-team-move-retros T1;
-MH17 from its H1).
+"""Tests for the team hooks and the shipped team config (MH1-MH6 restrict-paths.sh, MH11-MH16 the
+committed config and agents, MH17 guard-secret-paths.py).
 
   python3 -I docs/agents/tools/test_team_hooks.py [<repo root>]
 
 Run from the repo root (CI does, in the "Team checks" step); the root defaults
-to the cwd. MH1-MH10 and MH17 run the hooks against temp folders or fixed
+to the cwd. MH1-MH6 and MH17 run the hooks against temp folders or fixed
 inputs; MH11-MH16 read the committed files of the root. Needs bash and jq (restrict-paths.sh uses jq).
-This file is live (the move tool scans it for old paths), so old-form strings
-below are built by concatenation.
+Old-form strings below are built by concatenation.
 """
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 ROOT = os.path.abspath(sys.argv.pop(1) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else os.getcwd())
 HOOKS = os.path.join(ROOT, ".claude", "hooks")
 RESTRICT = os.path.join(HOOKS, "restrict-paths.sh")
-GATE = os.path.join(HOOKS, "verifier-gate.py")
-COVERAGE = os.path.join(ROOT, "docs", "agents", "tools", "coverage.py")
-GUARD_CASES = os.path.join(ROOT, "docs", "agents", "proposals", "2026-12-04-after-3a", "test_guard_secrets.py")
+GUARD_CASES = os.path.join(ROOT, "docs", "agents", "tools", "test_guard_secrets.py")
 GUARD_PATHS = os.path.join(HOOKS, "guard-secret-paths.py")
 
 OLD_DIR = "--dir" + " studio"                   # the old form, never in a shipped value
-OLD_TABLE = "studio" + "/e2e/demo.coverage.md"  # an old-form table path
 
-# Plan §3.4 (a copy: this test runs in CI after the move tool is history).
+# The roster: each agent's restrict-paths.sh prefixes (None: no path hook). Read-only agents and the
+# app-code writers (builder, bug-hunter) have none.
 PREFIXES = {
-    "chief": None, "researcher": None, "verifier": None, "security-auditor": None, "implementer": None,
-    "planner": "docs/plans/",
-    "retro": "docs/retro/ .claude/agent-memory/retro/",
-    "tester": "test/ e2e/",
-    "content-i18n": "app/locales/ docs/content/",
-    "deployer": ".github/ wrangler.jsonc docs/deploy/",
-    "designer": "app/components/ app/routes/ app/app.css app/root.tsx public/ DESIGN.md docs/design/",
-    "improver": ".claude/agents/ .claude/skills/ .claude/agent-memory/improver/ CLAUDE.md docs/agents/",
+    "matt": None, "builder": None, "bug-hunter": None, "integrator": None, "spec-writer": None, "slicer": None,
+    "triager": None, "standards-reviewer": None, "spec-reviewer": None, "warden": None,
+    "cartographer": "docs/research/",
+    "scout": "docs/research/",
+    "glossarist": "GLOSSARY.md docs/adr/",
+    "prototyper": "app/ prototype/",
+    "surveyor": "docs/architecture/",
+    "retrospector": "docs/retro/ docs/wiki/",
+    "stylist": "app/components/ app/routes/ app/app.css app/root.tsx public/ DESIGN.md docs/design/",
+    "translator": "app/locales/ docs/content/",
+    "releaser": ".github/ wrangler.jsonc docs/deploy/",
 }
+READ_ONLY = {"integrator", "spec-writer", "slicer", "triager", "standards-reviewer", "spec-reviewer", "warden"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 CIMELIA_WRITES = ["mcp__cimelia__" + t for t in (
     "adjust_stock", "archive_item", "create_category", "create_item", "create_location",
     "import_from_url", "import_to_catalog", "update_item")]
 PREVIEW_WRITES = [w.replace("mcp__cimelia__", "mcp__cimelia-preview__") for w in CIMELIA_WRITES]
 PLAYWRIGHT_RISKY = ["mcp__playwright__browser_run_code_unsafe", "mcp__playwright__browser_file_upload"]  # H4
 RUN_CODE, FILE_UPLOAD = PLAYWRIGHT_RISKY
-BROWSER_WORKERS = {"tester", "designer", "verifier"}  # H4 revised: they keep RUN_CODE for docs/agents/browser-checks.md
+BROWSER_WORKERS = {"bug-hunter", "stylist"}  # they keep RUN_CODE for browser checks (each agent file lists the setup)
 ALLOW = ["Bash(pnpm typecheck)", "Bash(pnpm test*)", "Bash(pnpm build)", "Bash(pnpm dev)",
          "Bash(pnpm db:generate)", "Bash(pnpm db:migrate:local)", "Bash(pnpm exec vitest *)",
          "mcp__playwright__*", "mcp__shadcn__*"]
 DENY = ["Read(**/.dev.vars)", "Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)",
         "Edit(**/.dev.vars)", "Edit(**/.env)"]
 ADDITIONAL_DIRECTORIES = []  # plan Q7: none in the PR
-TEAM_CHECKS = ["python3 -I docs/agents/tools/team_map.py --check",
-               "python3 -I docs/agents/tools/test_team_hooks.py",
+TEAM_CHECKS = ["python3 -I docs/agents/tools/test_team_hooks.py",
                "python3 -I docs/agents/tools/test_team_tools.py",
-               "python3 -I docs/agents/tools/lessons_lint.py",
-               "python3 -I docs/agents/tools/plan_lint.py --changed --base origin/develop",
                "python3 -I docs/agents/tools/hygiene.py --base origin/develop"]
 
 
@@ -117,111 +113,6 @@ class RestrictPaths(unittest.TestCase):
         self.assertEqual(self.run_hook({"notebook_path": f"{self.root}/docs/n.ipynb"}).returncode, 2)
 
 
-# --- verifier-gate.py (MH7-MH10) ------------------------------------------------------
-
-PLAN = """# Demo
-
-## 5. Acceptance criteria
-
-- **D1.** The demo works.
-
-## 6. Tests
-
-| Id | Case |
-|---|---|
-| DT1 | the demo case |
-"""
-TABLE_OK = "| Id | Clause | Covered by | Note |\n|---|---|---|---|\n| D1 | works | smoke row 1 | |\n| DT1 | case | t.test.ts: demo | |\n"
-TABLE_BAD = "| Id | Clause | Covered by | Note |\n|---|---|---|---|\n| D1 | works | smoke row 1 | |\n"
-SHIM = """#!/bin/sh
-printf '%s\\n' "$*" >> "$SHIM_LOG/$(basename "$0").log"
-if [ "$(basename "$0")" = git ]; then printf '?? e2e/x.js\\n'; exit 0; fi
-exit "${SHIM_EXIT:-0}"
-"""
-
-
-class VerifierGate(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = os.path.join(self.tmp.name, "repo")
-        os.makedirs(os.path.join(self.root, "docs", "plans"))
-        os.makedirs(os.path.join(self.root, "docs", "agents", "tools"))
-        os.makedirs(os.path.join(self.root, "e2e"))
-        with open(COVERAGE, encoding="utf-8") as f:
-            self.write("docs/agents/tools/coverage.py", f.read())
-        self.write("docs/plans/demo.md", PLAN)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def write(self, rel, text, mtime=None):
-        path = os.path.join(self.root, rel)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-        if mtime is not None:
-            os.utime(path, (mtime, mtime))
-
-    def gate(self, prompt, subagent="verifier", path_prefix=None, **env):
-        e = env_with(CLAUDE_PROJECT_DIR=self.root, **env)
-        if path_prefix:
-            e["PATH"] = path_prefix + os.pathsep + e.get("PATH", "")
-        data = {"tool_input": {"subagent_type": subagent, "prompt": prompt, "description": "d"}}
-        return subprocess.run([sys.executable, "-I", GATE], input=json.dumps(data), capture_output=True,
-                              text=True, env=e, cwd=self.root)
-
-    def shims(self):
-        d = os.path.join(self.tmp.name, "bin")
-        os.makedirs(d)
-        for name in ("git", "pnpm"):
-            p = os.path.join(d, name)
-            with open(p, "w") as f:
-                f.write(SHIM)
-            os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
-        return d
-
-    def test_mh7_passes(self):
-        with open(GATE, encoding="utf-8") as f:
-            self.assertNotIn("Candidate for", f.read(), "the shipped hook is not a candidate (App. §A.5, rev 4)")
-        self.assertEqual(self.gate("Plan: docs/plans/demo.md", subagent="tester").returncode, 0)
-        self.assertEqual(self.gate("Plan: none\nCheck the docs.").returncode, 0)
-
-    def test_mh8_no_table_blocks(self):
-        r = self.gate("Plan: docs/plans/demo.md\nReview it.")
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("e2e/<slug>.coverage.md", r.stderr)
-        self.write(OLD_TABLE.split("/", 1)[1], TABLE_OK)  # a real table at e2e/demo.coverage.md
-        r = self.gate(f"Plan: docs/plans/demo.md\nTable: {OLD_TABLE}")
-        self.assertEqual(r.returncode, 2, "an old-form table path must not count as naming the table")
-
-    def test_mh9_table_age_and_check(self):
-        now = time.time()
-        prompt = "Plan: docs/plans/demo.md\nTable: e2e/demo.coverage.md"
-        self.write("docs/plans/demo.md", PLAN, mtime=now)
-        self.write("e2e/demo.coverage.md", TABLE_OK, mtime=now - 60)
-        self.assertEqual(self.gate(prompt, VERIFIER_GATE_SKIP_GUARD="1").returncode, 2)
-        self.write("e2e/demo.coverage.md", TABLE_OK, mtime=now + 60)
-        self.assertEqual(self.gate(prompt, VERIFIER_GATE_SKIP_GUARD="1").returncode, 0)
-        self.write("e2e/demo.coverage.md", TABLE_BAD, mtime=now + 60)
-        self.assertEqual(self.gate(prompt, VERIFIER_GATE_SKIP_GUARD="1").returncode, 2)
-
-    def test_mh10_probe_guard_runs_in_root(self):
-        now = time.time()
-        self.write("docs/plans/demo.md", PLAN, mtime=now)
-        self.write("e2e/demo.coverage.md", TABLE_OK, mtime=now + 60)
-        self.write("e2e/x.js", "// probe\n")
-        bin_dir, log = self.shims(), os.path.join(self.tmp.name, "log")
-        os.makedirs(log)
-        prompt = "Plan: docs/plans/demo.md\nTable: e2e/demo.coverage.md"
-        r = self.gate(prompt, path_prefix=bin_dir, SHIM_LOG=log)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        with open(os.path.join(log, "git.log")) as f:
-            self.assertIn(f"-C {self.root} status --porcelain -- e2e", f.read())
-        with open(os.path.join(log, "pnpm.log")) as f:
-            self.assertIn(f"--dir {self.root} exec vitest run test/e2e-probe-guards.test.ts", f.read())
-        r = self.gate(prompt, path_prefix=bin_dir, SHIM_LOG=log, SHIM_EXIT="1")
-        self.assertEqual(r.returncode, 2)
-
-
 # --- shipped config (MH11-MH16) ------------------------------------------------------
 
 def read(rel):
@@ -257,7 +148,7 @@ class ShippedConfig(unittest.TestCase):
         self.assertEqual(p["ask"], CIMELIA_WRITES + PREVIEW_WRITES + [FILE_UPLOAD])  # H4 rev 3: no RUN_CODE in ask
         self.assertEqual(p["deny"], DENY)
         self.assertEqual(p.get("additionalDirectories", []), ADDITIONAL_DIRECTORIES)
-        self.assertEqual(s["agent"], "chief")
+        self.assertEqual(s["agent"], "matt")
         self.assertEqual(s["enabledMcpjsonServers"], ["shadcn", "cloudflare", "playwright"])
         pre = {e["matcher"]: e["hooks"] for e in s["hooks"]["PreToolUse"]}
         self.assertEqual(pre["Bash"], [{"type": "command",
@@ -281,24 +172,27 @@ class ShippedConfig(unittest.TestCase):
         d = os.path.join(ROOT, ".claude", "agents")
         names = sorted(n[:-3] for n in os.listdir(d) if n.endswith(".md"))
         self.assertEqual(names, sorted(PREFIXES))
+        self.assertEqual(len(names), 19)
+        skills = set()
+        for base in (".agents/skills", ".agents/skills/mattpocock", ".claude/skills"):
+            path = os.path.join(ROOT, base)
+            skills |= {n for n in os.listdir(path) if os.path.isdir(os.path.join(path, n))}
         for name, want in PREFIXES.items():
             with self.subTest(agent=name):
                 fm = frontmatter(read(f".claude/agents/{name}.md"))
+                self.assertRegex(fm, rf"(?m)^name: {re.escape(name)}$")
+                self.assertNotIn(name, skills, "an agent shares its name with a skill folder")
                 m = re.search(r'restrict-paths\.sh ([^"\\]+)', fm)
                 got = " ".join(m.group(1).split()) if m else None
                 self.assertEqual(got, want)
                 self.assertFalse(got and any(p.startswith("studio" + "/") for p in got.split()))
                 denied = {t.strip() for t in (re.search(r"^disallowedTools:(.*)$", fm, re.M) or [None, ""])[1].split(",")}
-                if name != "chief":
+                self.assertEqual(EDIT_TOOLS <= denied, name in READ_ONLY | {"matt"}, name)
+                if name != "matt":
                     self.assertLessEqual(set(CIMELIA_WRITES + PREVIEW_WRITES + [FILE_UPLOAD]), denied)
                     self.assertEqual(RUN_CODE in denied, name not in BROWSER_WORKERS)
-                if name not in ("chief", "deployer"):
+                if name not in ("matt", "releaser"):
                     self.assertIn("mcp__cloudflare__execute", denied)
-
-    def test_mh14_team_map_in_sync(self):
-        r = subprocess.run([sys.executable, "-I", "docs/agents/tools/team_map.py", "--check"], cwd=ROOT,
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_mh15_workflows(self):
         ci = read(".github/workflows/ci.yml").splitlines()
@@ -365,7 +259,7 @@ class GuardSecretPaths(unittest.TestCase):
             with self.subTest(tool=tool, input=ti):
                 self.assertEqual(self.run_hook(tool, ti).returncode, 0)
 
-    # Regression cases from verifier loop 1 on the apply (findings 1, 2, 3, 5).
+    # Regression cases (findings 1, 2, 3, 5).
 
     def test_mh17_example_templates_allowed(self):  # finding 1: a part ending `.example` is a template
         for tool, ti in (("Edit", {"file_path": DV + ".example"}),
