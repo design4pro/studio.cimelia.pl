@@ -529,3 +529,38 @@ describe("the differs note after the palette changes", () => {
     expect((await deducted(alice, d.id))?.differs).toBe(false);
   });
 });
+
+describe("which designs are deducted (the delete dialog's warning, ticket #35)", () => {
+  const everything = { limit: 24, offset: 0 } as never;
+  const flagsOf = async (u: U) => Object.fromEntries((await u.inv.designs.list(everything)).designs.map((d) => [d.name, d.deducted]));
+
+  it("marks a design deducted in the list and in `isDeducted`, and not one without a Deduction (near miss)", async () => {
+    const { bead } = await makeBead(alice, { code: "W-01", bpg: 100, item: { quantity: 10 } });
+    const used = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250], "Deducted cuff");
+    const fresh = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250], "Fresh cuff");
+    await alice.inv.designs.deductStock(used.id);
+
+    expect(await flagsOf(alice)).toEqual({ "Deducted cuff": true, "Fresh cuff": false });
+    expect(await alice.inv.designs.isDeducted(used.id)).toBe(true);
+    expect(await alice.inv.designs.isDeducted(fresh.id)).toBe(false);
+  });
+
+  it("clears after an Undo", async () => {
+    const { bead } = await makeBead(alice, { code: "W-02", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250], "Undone cuff");
+    await alice.inv.designs.deductStock(d.id);
+    await alice.inv.designs.undoDeduction(d.id);
+
+    expect(await flagsOf(alice)).toEqual({ "Undone cuff": false });
+    expect(await alice.inv.designs.isDeducted(d.id)).toBe(false);
+  });
+
+  it("does not show one user's Deduction to another", async () => {
+    const { bead } = await makeBead(alice, { code: "W-03", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250], "Alice cuff");
+    await alice.inv.designs.deductStock(d.id);
+
+    expect(await bob.inv.designs.isDeducted(d.id)).toBe(false);
+    expect(await flagsOf(bob)).toEqual({});
+  });
+});

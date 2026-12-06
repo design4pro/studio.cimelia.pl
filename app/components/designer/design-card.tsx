@@ -119,7 +119,10 @@ export function DesignCard({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("designs.list.deleteDescription", { name: design.name })}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t("designs.list.deleteDescription", { name: design.name })}
+              {design.deducted && <span className="mt-2 block text-foreground">{t("deduction.deleteWarning")}</span>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="tap-target">{t("designs.new.cancel")}</AlertDialogCancel>

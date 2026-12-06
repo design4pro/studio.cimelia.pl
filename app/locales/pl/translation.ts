@@ -845,6 +845,8 @@ const pl = {
       differs:
         "Projekt został zmieniony od tamtej pory. Liczby koralików nie zgadzają się już z tym, co odjęto. Cofnij i odejmij ponownie, żeby zaktualizować stan.",
     },
+    deleteWarning:
+      "Ten projekt jest odjęty od stanu. Po usunięciu projektu nie da się już cofnąć odjęcia. Zapisane ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
     errors: {
       conflict: "Ten projekt jest już odjęty od stanu. Lista jest teraz aktualna.",
       invalid: "Nie ma czego odjąć od stanu.",
