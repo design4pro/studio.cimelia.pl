@@ -1,0 +1,517 @@
+/**
+ * Bead Mode reducer (spec #26 seam B, ticket #28; ADR 0003). Pure module `~/lib/beading/bead-mode`.
+ *
+ * Expected values are literals worked out by hand from the stitch rules' reading order (cell i: column i % cols,
+ * grid row floor(i / cols), row 0 at the top) and from the mask encoding (6 Lines per character, Line i is bit i % 6
+ * of character floor(i / 6), base64url alphabet). Pictures use `.` for an empty cell and `0`-`9` for a bead.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  type BeadMode,
+  beadMode,
+  FLIPS,
+  MAX_DONE_LINES,
+  type Progress,
+  type ProgressAction,
+  ROTATIONS,
+  type ScreenDir,
+} from "~/lib/beading/bead-mode";
+import { decodeGrid, encodeMask, type Grid, isMaskText } from "~/lib/beading/grid";
+import { type Corner, stitchRules } from "~/lib/beading/stitches";
+
+type Stitch = "loom" | "peyote" | "brick" | "stringing";
+
+/** A design from a picture, one string per grid row. */
+function design(stitch: Stitch, picture: string[]): BeadMode {
+  const cols = picture[0].length;
+  const grid = decodeGrid(picture.join(""), cols, picture.length, 10);
+  if (!grid) throw new Error("bad picture");
+  return beadMode(stitchRules(stitch, cols, picture.length), grid);
+}
+
+const full = (cols: number, rows: number) => new Array<string>(rows).fill("0".repeat(cols));
+
+/** Progress at the start of `corner`, with the given overrides. */
+function at(bm: BeadMode, over: Partial<Progress> = {}, corner?: Corner): Progress {
+  const base = corner ? bm.reduce(bm.initial(), { type: "setCorner", corner }) : bm.initial();
+  return { ...base, ...over };
+}
+
+const run = (bm: BeadMode, p: Progress, ...actions: ProgressAction[]) => actions.reduce(bm.reduce, p);
+/** [line, bead] of a Progress. */
+const pos = (p: Progress) => [p.line, p.bead];
+const ok = (bm: BeadMode, raw: unknown) => {
+  const r = bm.normalise(raw);
+  if (!r.ok) throw new Error(`refused: ${r.reason}`);
+  return r.progress;
+};
+
+describe("starting place", () => {
+  it("starts on the first bead of the first Line that has one, nothing done, default view", () => {
+    const bm = design("loom", ["....", "..0.", "01.1"]);
+    expect(bm.initial()).toEqual({
+      corner: "top-left",
+      line: 1,
+      bead: 0,
+      done: "A",
+      rotate: 0,
+      flip: "none",
+      autoTurn: false,
+      view: "chart",
+    });
+    expect(bm.where(bm.initial()).cell).toBe(6);
+  });
+
+  it("null and non-objects normalise to the starting place", () => {
+    const bm = design("loom", full(3, 2));
+    for (const raw of [null, undefined, "x", 7]) expect(ok(bm, raw)).toEqual(bm.initial());
+  });
+
+  it("refuses rules and a grid of different sizes", () => {
+    const grid = decodeGrid("00000000", 4, 2, 1) as Grid;
+    expect(() => beadMode(stitchRules("loom", 2, 4), grid)).toThrow(RangeError);
+  });
+});
+
+describe("Bead steps", () => {
+  // Top-left loom: Line 0 reads cells 0, 1, 3 (cell 2 is empty); Line 1 is empty; Line 2 reads 8, 10, 11.
+  const bm = design("loom", ["01.2", "....", "3.45"]);
+
+  it("a step lands on a bead each time: empty cells are skipped and counted out", () => {
+    let p = bm.initial();
+    const cells = [bm.where(p).cell];
+    for (let i = 0; i < 5; i++) {
+      p = bm.reduce(p, { type: "nextBead" });
+      cells.push(bm.where(p).cell);
+    }
+    expect(cells).toEqual([0, 1, 3, 8, 10, 11]);
+  });
+
+  it("counts the bead within the Line over beads only", () => {
+    const p = run(bm, bm.initial(), { type: "nextBead" }, { type: "nextBead" });
+    expect(bm.where(p)).toMatchObject({ cell: 3, beadNumber: 3, beadCount: 3 });
+  });
+
+  it("rolls over at a Line end, over a Line with no beads, and back", () => {
+    const end = at(bm, { line: 0, bead: 2 });
+    expect(pos(bm.reduce(end, { type: "nextBead" }))).toEqual([2, 0]);
+    expect(pos(bm.reduce(at(bm, { line: 2, bead: 0 }), { type: "prevBead" }))).toEqual([0, 2]);
+  });
+
+  it("stops at the first and the last bead and returns the same Progress", () => {
+    const first = bm.initial();
+    expect(bm.reduce(first, { type: "prevBead" })).toBe(first);
+    const last = at(bm, { line: 2, bead: 2 });
+    expect(bm.reduce(last, { type: "nextBead" })).toBe(last);
+  });
+
+  it("a grid with no bead has nowhere to go", () => {
+    const empty = design("loom", ["...", "..."]);
+    const p = empty.initial();
+    expect(pos(p)).toEqual([0, 0]);
+    for (const type of ["nextBead", "prevBead", "nextLine", "prevLine"] as const) expect(empty.reduce(p, { type })).toBe(p);
+    expect(empty.where(p)).toMatchObject({ cell: -1, beadNumber: 0, beadCount: 0 });
+  });
+});
+
+describe("Line steps", () => {
+  const bm = design("loom", ["01.2", "....", "3.45", "....", "6..."]);
+
+  it("skip Lines with no beads and keep the chart's numbering", () => {
+    let p = bm.initial();
+    const rows = [bm.where(p).rows];
+    p = bm.reduce(p, { type: "nextLine" });
+    rows.push(bm.where(p).rows);
+    p = bm.reduce(p, { type: "nextLine" });
+    rows.push(bm.where(p).rows);
+    expect(rows).toEqual([[1], [3], [5]]);
+    expect(p.line).toBe(4);
+  });
+
+  it("go back to the first bead of the previous Line that has beads", () => {
+    const p = bm.reduce(at(bm, { line: 4, bead: 0 }), { type: "prevLine" });
+    expect(pos(p)).toEqual([2, 0]);
+    expect(bm.where(p).rows).toEqual([3]);
+  });
+
+  it("start at the first bead of the next Line, from anywhere in this one", () => {
+    expect(pos(bm.reduce(at(bm, { line: 0, bead: 2 }), { type: "nextLine" }))).toEqual([2, 0]);
+  });
+
+  it("stay put on the first and the last Line", () => {
+    const first = at(bm, { bead: 1 });
+    expect(bm.reduce(first, { type: "prevLine" })).toBe(first);
+    const last = at(bm, { line: 4 });
+    expect(bm.reduce(last, { type: "nextLine" })).toBe(last);
+  });
+});
+
+describe("reading order by stitch", () => {
+  it("peyote's first Line is Rows 1-2, then one Line per row", () => {
+    // 4 columns x 3 rows, bottom-left: 5 Lines. Rows 1-2 is the whole bottom grid row, left to right (cells 8-11).
+    const bm = design("peyote", full(4, 3));
+    const p = at(bm, {}, "bottom-left");
+    expect(bm.where(p)).toMatchObject({ rows: [1, 2], dir: "ltr", cell: 8, beadCount: 4 });
+    const second = bm.reduce(p, { type: "nextLine" });
+    // Row 3 runs against it: the odd columns of grid row 1, right to left (cells 7, 5).
+    expect(bm.where(second)).toMatchObject({ rows: [3], dir: "rtl", cell: 7, beadCount: 2 });
+    expect(bm.where(run(bm, second, { type: "nextLine" }, { type: "nextLine" }, { type: "nextLine" })).rows).toEqual([6]);
+  });
+
+  it("peyote's Done lines are 2 x rows - 1 Lines long, not chartRowCount", () => {
+    const bm = design("peyote", full(4, 3));
+    expect(bm.initial().done).toBe("A"); // 5 Lines: one character
+    const tall = design("peyote", full(2, 7)); // 13 Lines: three characters
+    expect(tall.initial().done).toBe("AAA");
+    // 12 Lines would be two characters; peyote has 2 x 7 - 1 = 13, so a two-character text is refused.
+    expect(tall.normalise({ done: "AA" })).toEqual({ ok: false, reason: "done" });
+  });
+
+  it("brick alternates the direction from the ladder", () => {
+    const bm = design("brick", full(3, 3));
+    const p = at(bm, {}, "top-right");
+    expect(bm.where(p)).toMatchObject({ rows: [1], dir: "rtl", cell: 2 });
+    expect(bm.where(bm.reduce(p, { type: "nextLine" }))).toMatchObject({ rows: [2], dir: "ltr", cell: 3 });
+  });
+
+  it("a stringing design is one Line with bead steps only", () => {
+    const bm = design("stringing", ["0.12"]);
+    const p = bm.initial();
+    expect(bm.where(p)).toMatchObject({ rows: [], cell: 0, beadCount: 3 });
+    expect(bm.reduce(p, { type: "nextLine" })).toBe(p);
+    expect(bm.reduce(p, { type: "prevLine" })).toBe(p);
+    expect(run(bm, p, { type: "nextBead" }, { type: "nextBead" }).bead).toBe(2);
+    expect(bm.where(run(bm, p, { type: "nextBead" }, { type: "nextBead" })).cell).toBe(3);
+  });
+
+  it("a stringing design ignores rotate, flip and auto-turn, stored or set", () => {
+    const bm = design("stringing", ["0123"]);
+    const stored = ok(bm, { rotate: 90, flip: "h", autoTurn: true, view: "split" });
+    expect(stored).toMatchObject({ rotate: 0, flip: "none", autoTurn: false, view: "split" });
+    const set = bm.reduce(bm.initial(), { type: "setView", rotate: 270, flip: "v", autoTurn: true, view: "word" });
+    expect(set).toMatchObject({ rotate: 0, flip: "none", autoTurn: false, view: "word" });
+  });
+
+  it("a stringing design steps beads with left and right and ignores up and down", () => {
+    const bm = design("stringing", ["012"]);
+    const p = bm.initial();
+    expect(pos(bm.reduce(p, { type: "move", dir: "right" }))).toEqual([0, 1]);
+    expect(bm.reduce(p, { type: "move", dir: "left" })).toBe(p);
+    const mid = at(bm, { bead: 1 });
+    expect(bm.reduce(mid, { type: "move", dir: "up" })).toBe(mid);
+    expect(bm.reduce(mid, { type: "move", dir: "down" })).toBe(mid);
+  });
+});
+
+describe("keys and swipes follow the view", () => {
+  // Where the chart's right and down axes point on screen for each view: flip first, then rotate clockwise.
+  // Worked out by hand on a screen with y down. Key: `${rotate}/${flip}`.
+  const AXES: Record<string, { right: ScreenDir; down: ScreenDir }> = {
+    "0/none": { right: "right", down: "down" },
+    "0/h": { right: "left", down: "down" },
+    "0/v": { right: "right", down: "up" },
+    "90/none": { right: "down", down: "left" },
+    "90/h": { right: "up", down: "left" },
+    "90/v": { right: "down", down: "right" },
+    "180/none": { right: "left", down: "up" },
+    "180/h": { right: "right", down: "up" },
+    "180/v": { right: "left", down: "down" },
+    "270/none": { right: "up", down: "right" },
+    "270/h": { right: "down", down: "right" },
+    "270/v": { right: "up", down: "left" },
+  };
+  const opposite: Record<ScreenDir, ScreenDir> = { up: "down", down: "up", left: "right", right: "left" };
+
+  // 3 x 3 loom from the top-left: Lines read left to right and advance down. Standing on the middle bead.
+  const bm = design("loom", full(3, 3));
+  const middle = at(bm, { line: 1, bead: 1 });
+
+  it("covers all twelve rotate and flip combinations", () => {
+    expect(Object.keys(AXES)).toHaveLength(ROTATIONS.length * FLIPS.length);
+  });
+
+  for (const rotate of ROTATIONS) {
+    for (const flip of FLIPS) {
+      const axes = AXES[`${rotate}/${flip}`];
+      const view = { rotate, flip };
+      it(`rotate ${rotate}, flip ${flip}: a direction on screen steps the way it points, Progress staying in chart terms`, () => {
+        const p = { ...middle, ...view };
+        const press = (dir: ScreenDir) => bm.reduce(p, { type: "move", dir });
+        // Toward the chart's right: next bead; its left: previous bead; its down: next Line; its up: previous Line.
+        expect(pos(press(axes.right))).toEqual([1, 2]);
+        expect(pos(press(opposite[axes.right]))).toEqual([1, 0]);
+        expect(pos(press(axes.down))).toEqual([2, 0]);
+        expect(pos(press(opposite[axes.down]))).toEqual([0, 0]);
+        // The view settings, the corner and the Done lines are not touched by a step.
+        expect(press(axes.right)).toMatchObject({ ...view, corner: "top-left", done: "A" });
+      });
+    }
+  }
+
+  it("changing the view never moves the place or the Done lines", () => {
+    const marked = run(bm, middle, { type: "setDone", done: true });
+    for (const rotate of ROTATIONS)
+      for (const flip of FLIPS) {
+        const p = bm.reduce(marked, { type: "setView", rotate, flip, autoTurn: true, view: "split" });
+        expect(p).toMatchObject({ corner: "top-left", line: 1, bead: 1, done: marked.done });
+      }
+  });
+
+  it("from a bottom-right start the Lines read right to left and advance up", () => {
+    const p = at(bm, { line: 1, bead: 1 }, "bottom-right");
+    // Unrotated: chart right is against the reading direction, chart up is the way Lines advance.
+    expect(pos(bm.reduce(p, { type: "move", dir: "left" }))).toEqual([1, 2]);
+    expect(pos(bm.reduce(p, { type: "move", dir: "right" }))).toEqual([1, 0]);
+    expect(pos(bm.reduce(p, { type: "move", dir: "up" }))).toEqual([2, 0]);
+    expect(pos(bm.reduce(p, { type: "move", dir: "down" }))).toEqual([0, 0]);
+  });
+
+  it("a key at a Line end rolls over like a step", () => {
+    const end = at(bm, { line: 0, bead: 2 });
+    expect(pos(bm.reduce(end, { type: "move", dir: "right" }))).toEqual([1, 0]);
+  });
+
+  describe("auto-turn", () => {
+    // 3 columns x 2 rows peyote, top-left: Rows 1-2 read left to right, Row 3 right to left, and so on.
+    const peyote = design("peyote", full(3, 2));
+    const start = at(peyote, { autoTurn: true });
+    const row3 = peyote.reduce(start, { type: "nextLine" });
+
+    it("turns the view half a turn on Lines that run against Line 1", () => {
+      expect(peyote.effectiveView(start)).toEqual({ rotate: 0, flip: "none" });
+      expect(peyote.effectiveView(row3)).toEqual({ rotate: 180, flip: "none" });
+      expect(peyote.effectiveView({ ...row3, rotate: 90 })).toEqual({ rotate: 270, flip: "none" });
+      expect(peyote.effectiveView({ ...row3, rotate: 270, flip: "h" })).toEqual({ rotate: 90, flip: "h" });
+      expect(peyote.effectiveView({ ...row3, autoTurn: false })).toEqual({ rotate: 0, flip: "none" });
+    });
+
+    it("makes the right arrow the next bead on every Line", () => {
+      const turned = { ...row3, bead: 0 };
+      expect(pos(peyote.reduce(turned, { type: "move", dir: "right" }))).toEqual([1, 1]);
+      // Without auto-turn Row 3 reads right to left on screen: left is the next bead, right the previous one.
+      const plain = { ...turned, autoTurn: false };
+      expect(pos(peyote.reduce(plain, { type: "move", dir: "left" }))).toEqual([1, 1]);
+      expect(pos(peyote.reduce({ ...plain, bead: 1 }, { type: "move", dir: "right" }))).toEqual([1, 0]);
+    });
+
+    it("loom reads every Line the same way, so auto-turn never turns it", () => {
+      const loom = design("loom", full(3, 2));
+      const p = loom.reduce(at(loom, { autoTurn: true }), { type: "nextLine" });
+      expect(loom.effectiveView(p)).toEqual({ rotate: 0, flip: "none" });
+    });
+  });
+});
+
+describe("Done lines", () => {
+  const bm = design("loom", full(2, 8)); // 8 Lines: two characters
+
+  it("are one bit per Line in the mask encoding, as long as the chart", () => {
+    expect(bm.initial().done).toBe("AA");
+    const p = run(bm, bm.initial(), { type: "setDone", done: true }, { type: "setDone", done: true, line: 6 });
+    // Line 0 is bit 0 of character 0 (B = 1); Line 6 is bit 0 of character 1.
+    expect(p.done).toBe("BB");
+    const all = [0, 1, 2, 3, 4, 5, 6, 7].reduce((q, line) => bm.reduce(q, { type: "setDone", done: true, line }), bm.initial());
+    expect(all.done).toBe("_D"); // 63 = "_"; Lines 6 and 7 are bits 0 and 1 = 3 = "D"
+  });
+
+  it("match the encoding the rest of the app uses for masks", () => {
+    const lines = [1, 5, 6];
+    const p = lines.reduce((q, line) => bm.reduce(q, { type: "setDone", done: true, line }), bm.initial());
+    const mask = new Uint8Array(8);
+    for (const line of lines) mask[line] = 1;
+    expect(p.done).toBe(encodeMask(mask));
+  });
+
+  it("marks the current Line, and unmarks it again", () => {
+    const p = bm.reduce(at(bm, { line: 3, bead: 0 }), { type: "setDone", done: true });
+    expect(bm.isDone(p, 3)).toBe(true);
+    expect(bm.isDone(p, 2)).toBe(false);
+    expect(bm.where(p).lineDone).toBe(true);
+    const back = bm.reduce(p, { type: "setDone", done: false });
+    expect(back.done).toBe("AA");
+  });
+
+  it("changes nothing for a Line that is out of range or already in that state", () => {
+    const p = bm.initial();
+    expect(bm.reduce(p, { type: "setDone", done: false })).toBe(p);
+    expect(bm.reduce(p, { type: "setDone", done: true, line: 8 })).toBe(p);
+    expect(bm.reduce(p, { type: "setDone", done: true, line: -1 })).toBe(p);
+    expect(bm.reduce(p, { type: "setDone", done: true, line: 1.5 })).toBe(p);
+    expect(bm.isDone(p, 8)).toBe(false);
+  });
+
+  it("are checked against the chart's length: wrong length, bad character or a bit past the last Line is refused", () => {
+    const refused = (done: string) => bm.normalise({ done });
+    expect(refused("AA")).toMatchObject({ ok: true });
+    expect(refused("A")).toEqual({ ok: false, reason: "done" });
+    expect(refused("AAA")).toEqual({ ok: false, reason: "done" });
+    expect(refused("A!")).toEqual({ ok: false, reason: "done" });
+    expect(refused("A+")).toEqual({ ok: false, reason: "done" });
+    // 8 Lines: character 1 holds Lines 6 and 7 (bits 0 and 1); bit 2 (E = 4) is past the last Line.
+    expect(refused("AD")).toMatchObject({ ok: true });
+    expect(refused("AE")).toEqual({ ok: false, reason: "done" });
+    expect(bm.normalise({ done: 5 })).toEqual({ ok: false, reason: "done" });
+  });
+
+  it("refuse more than 2 000 Lines, and take exactly 2 000", () => {
+    const loomLines = (n: number) => {
+      const grid = { cols: 1, rows: n, cells: new Int8Array(n) };
+      return beadMode(stitchRules("loom", 1, n), grid);
+    };
+    const exact = loomLines(MAX_DONE_LINES);
+    expect(exact.normalise({})).toMatchObject({ ok: true });
+    expect(exact.initial().done).toHaveLength(334);
+    expect(isMaskText(exact.initial().done, MAX_DONE_LINES)).toBe(true);
+    expect(loomLines(MAX_DONE_LINES + 1).normalise({})).toEqual({ ok: false, reason: "lines" });
+    // A text longer than 2 000 Lines can encode is refused before it is read.
+    expect(exact.normalise({ done: "A".repeat(335) })).toEqual({ ok: false, reason: "lines" });
+    expect(exact.normalise({ done: "A".repeat(333) })).toEqual({ ok: false, reason: "done" });
+  });
+
+  it("the tallest peyote the editor allows (1 000 rows) is 1 999 Lines and fits", () => {
+    const grid = decodeGrid("0".repeat(2000), 2, 1000, 1) as Grid;
+    const tall = beadMode(stitchRules("peyote", 2, 1000), grid);
+    expect(tall.initial().done).toHaveLength(334);
+    expect(tall.normalise({})).toMatchObject({ ok: true });
+  });
+});
+
+describe("Start corner", () => {
+  it("is checked against the corners the stitch allows, with a near miss on each side", () => {
+    const even = design("peyote", full(4, 3));
+    expect(even.corners).toEqual(["bottom-left", "top-right"]);
+    expect(even.normalise({ corner: "top-right" })).toMatchObject({ ok: true });
+    expect(even.normalise({ corner: "top-left" })).toEqual({ ok: false, reason: "corner" }); // odd count's corner
+    expect(even.normalise({ corner: "bottom-right" })).toEqual({ ok: false, reason: "corner" });
+    const odd = design("peyote", full(3, 3));
+    expect(odd.normalise({ corner: "top-left" })).toMatchObject({ ok: true });
+    expect(odd.normalise({ corner: "bottom-left" })).toEqual({ ok: false, reason: "corner" });
+    expect(odd.normalise({ corner: "TOP-LEFT" })).toEqual({ ok: false, reason: "corner" });
+    expect(odd.normalise({ corner: 3 })).toEqual({ ok: false, reason: "corner" });
+    expect(odd.normalise({ corner: null })).toEqual({ ok: false, reason: "corner" });
+  });
+
+  it("defaults to the first allowed corner; stringing allows only top-left", () => {
+    expect(design("peyote", full(4, 3)).initial().corner).toBe("bottom-left");
+    const strand = design("stringing", ["012"]);
+    expect(strand.corners).toEqual(["top-left"]);
+    expect(strand.normalise({ corner: "top-right" })).toEqual({ ok: false, reason: "corner" });
+  });
+
+  it("changing it resets the place and the Done lines and keeps the view", () => {
+    const bm = design("loom", full(3, 3));
+    const worked = run(
+      bm,
+      bm.initial(),
+      { type: "nextLine" },
+      { type: "setDone", done: true },
+      { type: "setView", rotate: 90, flip: "h", autoTurn: true, view: "split" },
+    );
+    const moved = bm.reduce(worked, { type: "setCorner", corner: "bottom-right" });
+    expect(moved).toEqual({
+      corner: "bottom-right",
+      line: 0,
+      bead: 0,
+      done: "A",
+      rotate: 90,
+      flip: "h",
+      autoTurn: true,
+      view: "split",
+    });
+  });
+
+  it("an unknown corner, or the corner already set, changes nothing", () => {
+    const peyote = design("peyote", full(4, 3));
+    const p = run(peyote, peyote.initial(), { type: "nextLine" });
+    expect(peyote.reduce(p, { type: "setCorner", corner: "top-left" })).toBe(p);
+    expect(peyote.reduce(p, { type: "setCorner", corner: "bottom-left" })).toBe(p);
+    expect(peyote.reduce(p, { type: "setCorner", corner: "top-right" }).corner).toBe("top-right");
+  });
+
+  it("reset goes back to the first bead and clears the Done lines, keeping corner and view", () => {
+    const bm = design("loom", full(3, 3));
+    const worked = run(bm, at(bm, { rotate: 180, view: "word" }, "top-right"), { type: "nextLine" }, { type: "setDone", done: true });
+    expect(bm.reduce(worked, { type: "reset" })).toEqual({
+      corner: "top-right",
+      line: 0,
+      bead: 0,
+      done: "A",
+      rotate: 180,
+      flip: "none",
+      autoTurn: false,
+      view: "word",
+    });
+  });
+});
+
+describe("normalising stored Progress", () => {
+  // Line 0: cells 0, 1; Line 1: empty; Line 2: cell 8; Line 3: empty.
+  const bm = design("loom", ["01..", "....", "2...", "...."]);
+
+  it("keeps a place that is on a bead", () => {
+    expect(pos(ok(bm, { line: 0, bead: 1 }))).toEqual([0, 1]);
+  });
+
+  it("clamps the Bead step to the Line and the Line to the chart", () => {
+    expect(pos(ok(bm, { line: 0, bead: 9 }))).toEqual([0, 1]);
+    expect(pos(ok(bm, { line: 0, bead: -3 }))).toEqual([0, 0]);
+    expect(pos(ok(bm, { line: 99, bead: 0 }))).toEqual([2, 0]);
+    expect(pos(ok(bm, { line: -5, bead: 1 }))).toEqual([0, 1]);
+  });
+
+  it("moves a place on a Line that has no beads to the next Line with beads, else back to the last one", () => {
+    expect(pos(ok(bm, { line: 1, bead: 4 }))).toEqual([2, 0]);
+    expect(pos(ok(bm, { line: 3, bead: 0 }))).toEqual([2, 0]);
+  });
+
+  it("treats numbers that are not whole as the nearest whole number toward zero, and junk as 0", () => {
+    expect(pos(ok(bm, { line: 0.9, bead: 1.9 }))).toEqual([0, 1]);
+    expect(pos(ok(bm, { line: "2", bead: Number.NaN }))).toEqual([0, 0]);
+    expect(pos(ok(bm, { line: Number.POSITIVE_INFINITY, bead: 0 }))).toEqual([0, 0]);
+  });
+
+  it("gives a view setting that is not a known value its default, and keeps the known ones", () => {
+    expect(ok(bm, { rotate: 45, flip: "x", autoTurn: "yes", view: "list" })).toMatchObject({
+      rotate: 0,
+      flip: "none",
+      autoTurn: false,
+      view: "chart",
+    });
+    expect(ok(bm, { rotate: 270, flip: "v", autoTurn: true, view: "word" })).toMatchObject({
+      rotate: 270,
+      flip: "v",
+      autoTurn: true,
+      view: "word",
+    });
+  });
+
+  it("returns the same Progress for one it already produced", () => {
+    const p = run(bm, bm.initial(), { type: "nextBead" }, { type: "setDone", done: true }, { type: "setView", rotate: 90 });
+    expect(ok(bm, p)).toEqual(p);
+  });
+
+  it("is checked against the grid as it is now: erased cells move the place", () => {
+    const before = design("loom", full(3, 3));
+    const stored = ok(before, { line: 1, bead: 2, done: "B" });
+    const after = design("loom", ["000", "...", "000"]);
+    expect(pos(ok(after, stored))).toEqual([2, 0]);
+    expect(ok(after, stored).done).toBe("B");
+  });
+});
+
+describe("setView", () => {
+  const bm = design("loom", full(3, 3));
+
+  it("changes only what it names, and returns the same Progress when nothing changes", () => {
+    const p = bm.initial();
+    expect(bm.reduce(p, { type: "setView", rotate: 90 })).toEqual({ ...p, rotate: 90 });
+    expect(bm.reduce(p, { type: "setView", view: "split" })).toEqual({ ...p, view: "split" });
+    expect(bm.reduce(p, { type: "setView" })).toBe(p);
+    expect(bm.reduce(p, { type: "setView", rotate: 0, flip: "none", autoTurn: false, view: "chart" })).toBe(p);
+  });
+
+  it("ignores a value that is not a known one", () => {
+    const p = bm.initial();
+    expect(bm.reduce(p, { type: "setView", rotate: 45 as never, flip: "x" as never, view: "list" as never })).toBe(p);
+  });
+});
