@@ -120,7 +120,7 @@ async function callWorker(request: Request) {
 async function signedIn() {
   const email = `cross-origin+${crypto.randomUUID()}@example.test`;
   const res = await callAuth<{ user: { id: string } }>(new Request(`${CANONICAL}/signup`), "/sign-up/email", {
-    body: { name: "Cross origin", email, password: `pw-${crypto.randomUUID()}` },
+    body: { name: "Cross origin", email, password: "test-password-123" },
   });
   if (!res.ok) throw new Error("sign-up failed");
   const cookie = res.headers
