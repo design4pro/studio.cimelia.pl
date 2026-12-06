@@ -49,7 +49,7 @@ export function BeadModeTopBar({
     <header className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon" className="tap-target shrink-0" asChild>
+          <Button variant="ghost" size="icon" className="shrink-0" asChild>
             <Link to={backTo} aria-label={t("beadMode.back")}>
               <ArrowLeftIcon />
             </Link>
@@ -79,7 +79,7 @@ export function BeadModeTopBar({
             <Button
               type="button"
               variant="ghost"
-              className="tap-target shrink-0 gap-2"
+              className="shrink-0 gap-2"
               onClick={onCornerClick}
               aria-label={`${t("beadMode.corner.button")}: ${cornerName}`}
             >
@@ -93,7 +93,7 @@ export function BeadModeTopBar({
 
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={t("beadMode.more")}>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("beadMode.more")}>
             <EllipsisVerticalIcon />
           </Button>
         </DropdownMenuTrigger>

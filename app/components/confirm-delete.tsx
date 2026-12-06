@@ -19,7 +19,7 @@ export function ConfirmDelete({ id, label, description }: { id: string; label: s
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="tap-target" aria-label={label}>
+        <Button variant="ghost" size="icon-sm" aria-label={label}>
           <Trash2Icon />
         </Button>
       </AlertDialogTrigger>
@@ -29,11 +29,11 @@ export function ConfirmDelete({ id, label, description }: { id: string; label: s
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+          <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
           {/* `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel. */}
           <Form method="post" className="contents">
             <input type="hidden" name="id" value={id} />
-            <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive" className="tap-target">
+            <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive">
               {label}
             </AlertDialogAction>
           </Form>

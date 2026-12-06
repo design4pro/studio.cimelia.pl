@@ -123,7 +123,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   return (
     <>
       <div className="flex flex-col gap-3">
-        <Button variant="ghost" size="sm" className="tap-target -ml-2 w-fit text-muted-foreground" asChild>
+        <Button variant="ghost" size="sm" className="-ml-2 w-fit text-muted-foreground" asChild>
           <Link to="/designs">
             <ArrowLeftIcon data-icon="inline-start" />
             {t("designs.editor.back")}
@@ -209,10 +209,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                   aria-labelledby="design-cord-label"
                   className="w-full"
                 >
-                  <ToggleGroupItem value="wire" className="tap-target flex-1">
+                  <ToggleGroupItem value="wire" className="flex-1">
                     {t("designs.new.cordWire")}
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="elastic" className="tap-target flex-1">
+                  <ToggleGroupItem value="elastic" className="flex-1">
                     {t("designs.new.cordElastic")}
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -280,10 +280,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                             setWidthUnit(v as "cols" | "mm");
                           }}
                         >
-                          <ToggleGroupItem value="cols" className="tap-target pointer-coarse:min-w-11">
+                          <ToggleGroupItem value="cols" className="pointer-coarse:min-w-11">
                             {t("designs.new.widthCols")}
                           </ToggleGroupItem>
-                          <ToggleGroupItem value="mm" className="tap-target pointer-coarse:min-w-11">
+                          <ToggleGroupItem value="mm" className="pointer-coarse:min-w-11">
                             {t("designs.new.widthMm")}
                           </ToggleGroupItem>
                         </ToggleGroup>
@@ -407,7 +407,6 @@ function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v
         <InputGroupAddon>
           <InputGroupButton
             size="icon-xs"
-            className="tap-target"
             aria-label={t("designs.editor.resize.decrease")}
             onClick={() => step(-1)}
             disabled={Number.isFinite(n) && n <= 2}
@@ -426,7 +425,7 @@ function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v
           className="text-center tabular-nums"
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" className="tap-target" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
+          <InputGroupButton size="icon-xs" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
             <PlusIcon />
           </InputGroupButton>
         </InputGroupAddon>
@@ -503,7 +502,7 @@ function SizeSummary({
         <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
       </CardContent>
       <CardFooter>
-        <Button type="submit" className="tap-target w-full" disabled={!canCreate || submitting}>
+        <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
           {submitting && <Spinner data-icon="inline-start" />}
           {t("designs.new.create")}
         </Button>

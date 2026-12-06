@@ -106,11 +106,11 @@ function CategoryForm({ categories, category, onDone }: { categories: Cat[]; cat
           {parentInvalid && <FieldError id={`parent-error-${idSuffix}`}>{t("categories.errors.parentInvalid")}</FieldError>}
         </Field>
         <Field orientation="horizontal">
-          <Button type="submit" disabled={busy} className="tap-target">
+          <Button type="submit" disabled={busy}>
             {category ? t("item.save") : t("categories.add")}
           </Button>
           {category && (
-            <Button type="button" variant="ghost" onClick={onDone} className="tap-target">
+            <Button type="button" variant="ghost" onClick={onDone}>
               {t("item.cancel")}
             </Button>
           )}

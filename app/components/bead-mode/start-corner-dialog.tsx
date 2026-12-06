@@ -114,11 +114,11 @@ export function StartCornerDialog({
 
         <DialogFooter>
           {!firstOpen && (
-            <Button type="button" variant="outline" className="tap-target" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("beadMode.setup.cancel")}
             </Button>
           )}
-          <Button type="button" variant={resets ? "destructive" : "default"} className="tap-target" onClick={confirm}>
+          <Button type="button" variant={resets ? "destructive" : "default"} onClick={confirm}>
             {firstOpen ? t("beadMode.setup.start") : resets ? t("beadMode.setup.changeAndReset") : t("beadMode.setup.change")}
           </Button>
         </DialogFooter>

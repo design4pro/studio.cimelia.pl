@@ -126,7 +126,7 @@ export function BeadModeView({
             <EmptyDescription>{t("beadMode.empty.description")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button asChild className="tap-target">
+            <Button asChild>
               <Link to={`/designs/${design.id}`}>
                 <PencilIcon data-icon="inline-start" />
                 {t("beadMode.empty.action")}

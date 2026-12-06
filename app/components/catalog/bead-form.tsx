@@ -167,11 +167,11 @@ export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled 
       </fieldset>
       <div className="flex justify-end gap-2">
         {cancelHref && (
-          <Button variant="outline" className="tap-target" asChild>
+          <Button variant="outline" asChild>
             <Link to={cancelHref}>{t("item.cancel")}</Link>
           </Button>
         )}
-        <Button type="submit" className="tap-target" disabled={disabled || busy}>
+        <Button type="submit" disabled={disabled || busy}>
           {busy && <Spinner data-icon="inline-start" />}
           {t("catalog.actions.save")}
         </Button>

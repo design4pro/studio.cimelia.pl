@@ -430,7 +430,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         <div className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="tap-target shrink-0" asChild>
+              <Button variant="ghost" size="icon" className="shrink-0" asChild>
                 <Link to="/designs" aria-label={t("designs.editor.back")}>
                   <ArrowLeftIcon />
                 </Link>
@@ -504,7 +504,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
           </div>
 
-          <Button variant="outline" className="tap-target mr-1 hidden shrink-0 lg:inline-flex" asChild>
+          <Button variant="outline" className="mr-1 hidden shrink-0 lg:inline-flex" asChild>
             <Link to={`/designs/${design.id}/work`}>
               <PlayIcon data-icon="inline-start" />
               {t("beadMode.open")}
@@ -513,13 +513,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button
-                ref={moreTriggerRef}
-                variant="ghost"
-                size="icon"
-                className="tap-target shrink-0"
-                aria-label={t("designs.editor.more")}
-              >
+              <Button ref={moreTriggerRef} variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.more")}>
                 <EllipsisVerticalIcon />
               </Button>
             </DropdownMenuTrigger>
@@ -736,8 +730,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               <DeleteDesignDescription name={meta.name} deducted={deducted} />
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" className="tap-target" onClick={remove}>
+              <AlertDialogCancel>{t("designs.settings.cancel")}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={remove}>
                 {t("designs.list.delete")}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -882,11 +876,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <AlertDescription>
                     <p>{t("designs.editor.addColorFirstHint")}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button size="sm" className="tap-target" onClick={() => setPickerOpen(true)}>
+                      <Button size="sm" onClick={() => setPickerOpen(true)}>
                         <SwatchBookIcon data-icon="inline-start" />
                         {t("designs.palette.addBead")}
                       </Button>
-                      <Button size="sm" variant="outline" className="tap-target" onClick={() => setCustomOpen(true)}>
+                      <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
                         <PlusIcon data-icon="inline-start" />
                         {t("designs.palette.addCustom")}
                       </Button>
@@ -916,7 +910,7 @@ function ViewItem({ value, label, children }: { value: GridView; label: string; 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <ToggleGroupItem value={value} aria-label={label} className="tap-target">
+        <ToggleGroupItem value={value} aria-label={label}>
           {children}
         </ToggleGroupItem>
       </TooltipTrigger>
@@ -929,7 +923,7 @@ function IconButton({ label, children, ...props }: React.ComponentProps<typeof B
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={label} {...props}>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={label} {...props}>
           {children}
         </Button>
       </TooltipTrigger>

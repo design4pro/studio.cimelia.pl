@@ -55,7 +55,7 @@ export function StockPanel({ beadId, stock, packageSize, unit, linkCandidates, o
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" className="tap-target flex-1" asChild>
+              <Button variant="outline" size="sm" className="flex-1" asChild>
                 <Link to={`/items/${stock.itemId}`}>
                   <ExternalLinkIcon data-icon="inline-start" />
                   {t("catalog.actions.openItem")}
@@ -63,7 +63,7 @@ export function StockPanel({ beadId, stock, packageSize, unit, linkCandidates, o
               </Button>
               <unlink.Form method="post" className="flex-1">
                 <input type="hidden" name="intent" value="unlinkItem" />
-                <Button type="submit" variant="ghost" size="sm" className="tap-target w-full" disabled={unlink.state !== "idle"}>
+                <Button type="submit" variant="ghost" size="sm" className="w-full" disabled={unlink.state !== "idle"}>
                   {unlink.state !== "idle" ? <Spinner data-icon="inline-start" /> : <UnlinkIcon data-icon="inline-start" />}
                   {t("catalog.actions.unlinkItem")}
                 </Button>
@@ -115,7 +115,7 @@ export function ItemLinkPicker({
           role="combobox"
           aria-expanded={open}
           aria-label={t("catalog.actions.linkItem")}
-          className="tap-target w-full justify-between"
+          className="w-full justify-between"
           disabled={busy}
         >
           <span className="flex items-center gap-1.5">

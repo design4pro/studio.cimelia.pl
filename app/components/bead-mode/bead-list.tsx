@@ -40,7 +40,7 @@ export function BeadList({ rows, actions }: BeadListProps) {
       <div className="lg:hidden">
         <Sheet>
           <SheetTrigger asChild>
-            <Button variant="outline" className="tap-target w-full justify-between">
+            <Button variant="outline" className="w-full justify-between">
               <span className="inline-flex items-center gap-2">
                 <ListIcon data-icon="inline-start" />
                 {t("beadMode.beadList.open")}

@@ -98,12 +98,10 @@ export function SettingsDialog({
             )}
           </FieldGroup>
           <DialogFooter>
-            <Button type="button" variant="outline" className="tap-target" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("designs.settings.cancel")}
             </Button>
-            <Button type="submit" className="tap-target">
-              {t("designs.settings.save")}
-            </Button>
+            <Button type="submit">{t("designs.settings.save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

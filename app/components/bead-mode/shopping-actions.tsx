@@ -27,7 +27,7 @@ export function ShoppingActions({ designId }: { designId: string }) {
   return (
     <div className="flex flex-col">
       <fetcher.Form method="post" action={`/designs/${designId}/shopping`}>
-        <Button type="submit" variant="outline" className="tap-target w-full" disabled={busy}>
+        <Button type="submit" variant="outline" className="w-full" disabled={busy}>
           <ShoppingCartIcon data-icon="inline-start" />
           {busy ? t("shoppingList.add.adding") : t("shoppingList.add.button")}
         </Button>

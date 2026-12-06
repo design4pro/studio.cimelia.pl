@@ -45,7 +45,7 @@ export function DesignListView({ designs, total, limit, onDuplicate, onDelete, c
     );
 
   const newButton = (
-    <Button className="tap-target" asChild>
+    <Button asChild>
       <Link to="/designs/new">
         <PlusIcon data-icon="inline-start" />
         {t("designs.list.new")}
@@ -123,7 +123,7 @@ export function DesignListView({ designs, total, limit, onDuplicate, onDelete, c
                 <EmptyTitle>{t("designs.list.noResults")}</EmptyTitle>
               </EmptyHeader>
               <EmptyContent>
-                <Button variant="outline" className="tap-target" asChild>
+                <Button variant="outline" asChild>
                   <Link to="/designs" replace>
                     <XIcon data-icon="inline-start" />
                     {t("designs.list.clearSearch")}
@@ -144,7 +144,6 @@ export function DesignListView({ designs, total, limit, onDuplicate, onDelete, c
             <div className="flex justify-center">
               <Button
                 variant="outline"
-                className="tap-target"
                 onClick={() =>
                   setParams(
                     (p) => {

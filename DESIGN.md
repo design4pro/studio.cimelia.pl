@@ -25,7 +25,7 @@ This file is a stub. So far it records only the tokens and patterns added for th
 
 | Utility | What it does |
 |---|---|
-| `tap-target` | On coarse pointers (`pointer: coarse`), sets a 44 × 44 px minimum size. It does nothing with a mouse, so dense desktop layouts stay compact. Use it on every button, link and toggle that may be tapped. For inputs, use `pointer-coarse:h-11` instead. |
+| `tap-target` | On coarse pointers (`pointer: coarse`), sets a 44 × 44 px minimum size. It does nothing with a mouse, so dense desktop layouts stay compact. `Button` (and so `AlertDialogAction`, `AlertDialogCancel`, `InputGroupButton`) and `Toggle` already have it (`pointer-coarse:min-h-11 pointer-coarse:min-w-11`), so don't add it to them. Use `tap-target` on other tappable elements: links, tabs, summaries, bare triggers. For inputs, use `pointer-coarse:h-11` instead. |
 | Touch toggles | `Toggle` (and so every `ToggleGroupItem`) has `pointer-coarse:min-h-11 pointer-coarse:min-w-11` in `app/components/ui/toggle.tsx`, so icon toggles are 44 × 44 px on touch. `ConfirmDelete`'s trash button has `tap-target`. |
 | `Alert variant="warning"` | A `bg-warning/10` box with a `border-warning/30` edge, the icon in `text-warning` and the text in `text-foreground` (the tinted background keeps it AA). For a warning inside a dialog: the delete warning for a subtracted design, the start-corner reset. |
 | Menu and select rows | `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioItem`, `DropdownMenuSubTrigger` and `SelectItem` have `pointer-coarse:min-h-11` in `app/components/ui/`, so every menu row is 44 px tall on touch. Don't add it again in a feature component. |
@@ -37,7 +37,7 @@ This file is a stub. So far it records only the tokens and patterns added for th
 - **Approximate values**: defaults show as "≈ value" with a "Default" badge. The user's own values show with a "Yours" badge and a reset button. The input holds only the user's value; leaving it empty means the default applies.
 - **Archived**: the swatch is dimmed and an "Archived" badge is shown. Archived items are hidden by default and shown with a "Show archived" toggle. The detail page shows a banner with Restore.
 - **Bead used in a design**: Delete opens a dialog instead of deleting. It says how many designs use the bead and lists up to 5 of their names in a bordered list (a grid icon, then the name on one line). If there are more, a last row shows "…". The dialog offers Archive (primary) and Cancel, with no Delete button.
-- **Dialog buttons**: every button in a dialog footer gets `tap-target`. When a footer button submits a `<Form>`, give the form `className="contents"`. Then the button itself sits in the footer row, and on a phone it spans the full width like Cancel does.
+- **Dialog buttons**: every button in a dialog footer is 44 px on touch through `Button`. When a footer button submits a `<Form>`, give the form `className="contents"`. Then the button itself sits in the footer row, and on a phone it spans the full width like Cancel does.
 - **Filters**: shown inline from `md` up. Below `md` they move into a bottom sheet behind a "Filters (n)" button. All filter state lives in the URL.
 - **Wide tables**: the first column (swatch and name) is sticky inside an `overflow-x-auto` container. Its background must be solid, including on hover. `SidebarInset` needs `min-w-0`, or a wide table makes the whole page scroll sideways.
 

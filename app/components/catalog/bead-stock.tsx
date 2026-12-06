@@ -106,7 +106,7 @@ export function AddToStockButton({
     <fetcher.Form method="post" action={action} className={className}>
       <input type="hidden" name="intent" value="addToStock" />
       <input type="hidden" name="id" value={beadId} />
-      <Button type="submit" variant={variant} size="sm" disabled={busy} aria-busy={busy} className="tap-target w-full">
+      <Button type="submit" variant={variant} size="sm" disabled={busy} aria-busy={busy} className="w-full">
         {busy ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
         {t("catalog.actions.addToStock")}
       </Button>

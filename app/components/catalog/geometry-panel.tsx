@@ -10,7 +10,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { cn } from "~/lib/utils";
 import { formatDecimalInput, geometryValue, rangeText } from "./format";
 import type { BeadGeometryView, GeometryField } from "./types";
 
@@ -111,7 +110,7 @@ export function GeometryPanel({ geometry, heavyFinish }: GeometryPanelProps) {
                       variant="ghost"
                       size="icon"
                       // Hidden (but keeps its space) while the default applies, so the inputs stay aligned.
-                      className={cn("tap-target", !custom && "invisible")}
+                      className={custom ? undefined : "invisible"}
                       aria-label={`${t("catalog.geometry.reset")}: ${name}`}
                       title={t("catalog.geometry.reset")}
                       disabled={saving}
@@ -133,7 +132,7 @@ export function GeometryPanel({ geometry, heavyFinish }: GeometryPanelProps) {
             ) : (
               <span />
             )}
-            <Button type="submit" className="tap-target shrink-0" disabled={saving}>
+            <Button type="submit" className="shrink-0" disabled={saving}>
               {saving && <Spinner data-icon="inline-start" />}
               {t("catalog.actions.save")}
             </Button>

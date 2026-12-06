@@ -28,8 +28,8 @@ export function ResetProgressDialog({ open, onOpenChange, onConfirm }: ResetProg
           <AlertDialogDescription>{t("beadMode.reset.description")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="tap-target">{t("beadMode.reset.cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" className="tap-target" onClick={onConfirm}>
+          <AlertDialogCancel>{t("beadMode.reset.cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>
             {t("beadMode.reset.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>

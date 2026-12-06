@@ -86,7 +86,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
             )}
             {deduction.differs && <p className="text-foreground">{t("deduction.done.differs")}</p>}
           </div>
-          <Button variant="outline" className="tap-target w-full" disabled={busy} aria-busy={busy} onClick={() => setConfirm("undo")}>
+          <Button variant="outline" className="w-full" disabled={busy} aria-busy={busy} onClick={() => setConfirm("undo")}>
             {busy ? <Spinner data-icon="inline-start" /> : <Undo2Icon data-icon="inline-start" />}
             {t("deduction.undo.button")}
           </Button>
@@ -95,7 +95,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
         <>
           <Button
             variant="outline"
-            className="tap-target w-full"
+            className="w-full"
             disabled={busy || subtractable === 0}
             aria-busy={busy}
             onClick={() => setConfirm("subtract")}
@@ -125,8 +125,8 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="tap-target">{t("deduction.cancel")}</AlertDialogCancel>
-            <AlertDialogAction className="tap-target" onClick={() => fetcher.submit(null, { method: "post", action: base })}>
+            <AlertDialogCancel>{t("deduction.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => fetcher.submit(null, { method: "post", action: base })}>
               {t("deduction.subtract.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -140,8 +140,8 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
             <AlertDialogDescription>{t("deduction.undo.description")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="tap-target">{t("deduction.cancel")}</AlertDialogCancel>
-            <AlertDialogAction className="tap-target" onClick={() => fetcher.submit(null, { method: "post", action: `${base}/undo` })}>
+            <AlertDialogCancel>{t("deduction.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => fetcher.submit(null, { method: "post", action: `${base}/undo` })}>
               {t("deduction.undo.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>

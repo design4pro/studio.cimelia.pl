@@ -44,14 +44,7 @@ export function PhotoPanel({ imageKey, alt }: { imageKey: string | null; alt: st
             }}
           />
           <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="tap-target flex-1"
-              disabled={busy}
-              onClick={() => fileRef.current?.click()}
-            >
+            <Button type="button" variant="outline" size="sm" className="flex-1" disabled={busy} onClick={() => fileRef.current?.click()}>
               {busy ? <Spinner data-icon="inline-start" /> : <ImageUpIcon data-icon="inline-start" />}
               {t("item.uploadImage")}
             </Button>
@@ -60,7 +53,6 @@ export function PhotoPanel({ imageKey, alt }: { imageKey: string | null; alt: st
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="tap-target"
                 aria-label={t("item.removeImage")}
                 disabled={busy}
                 onClick={() => fetcher.submit({ intent: "removeImage" }, { method: "post" })}

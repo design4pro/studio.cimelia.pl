@@ -62,11 +62,11 @@ export function PalettePanel({
 
   const addButtons = (
     <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" size="sm" className="tap-target" onClick={onAddBead} disabled={full}>
+      <Button variant="outline" size="sm" onClick={onAddBead} disabled={full}>
         <SwatchBookIcon data-icon="inline-start" />
         <span className="truncate">{t("designs.palette.addBead")}</span>
       </Button>
-      <Button variant="outline" size="sm" className="tap-target" onClick={onAddCustom} disabled={full}>
+      <Button variant="outline" size="sm" onClick={onAddCustom} disabled={full}>
         <PlusIcon data-icon="inline-start" />
         <span className="truncate">{t("designs.palette.addCustom")}</span>
       </Button>
@@ -116,10 +116,9 @@ export function PalettePanel({
             <AlertDialogDescription>{t("designs.palette.removeConfirm", countParams(removingCount, i18n.language))}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>{t("designs.settings.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              className="tap-target"
               onClick={() => {
                 if (removing != null) onRemove(removing);
                 setRemoving(null);
@@ -207,7 +206,7 @@ function PaletteRow({
       <Button
         variant="ghost"
         size="icon-sm"
-        className="tap-target shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground"
+        className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground"
         aria-label={t("designs.palette.remove", { name: entry.label })}
         onClick={onRemove}
       >

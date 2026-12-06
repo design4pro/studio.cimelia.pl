@@ -126,7 +126,6 @@ export function ShoppingRow({ item }: { item: ShoppingListItem }) {
               disabled={adding}
               aria-busy={adding}
               aria-label={t("shoppingList.toStock.label", { name: item.name })}
-              className="tap-target"
             >
               {adding ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
               {adding ? t("shoppingList.toStock.adding") : t("shoppingList.toStock.button")}

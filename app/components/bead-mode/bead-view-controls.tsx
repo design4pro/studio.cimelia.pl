@@ -56,7 +56,7 @@ export function BeadViewControls({ view, rotate, flip, autoTurn, strand, canAuto
             type="button"
             variant="ghost"
             size="icon"
-            className={cn("tap-target shrink-0", !hasMenuItems && "sm:hidden")}
+            className={cn("shrink-0", !hasMenuItems && "sm:hidden")}
             aria-label={t("beadMode.view.menu")}
           >
             <SlidersHorizontalIcon />
@@ -72,7 +72,7 @@ export function BeadViewControls({ view, rotate, flip, autoTurn, strand, canAuto
               <Button
                 type="button"
                 variant="outline"
-                className="tap-target w-full justify-start gap-2"
+                className="w-full justify-start gap-2"
                 aria-label={t("beadMode.view.rotateNow", { deg: rotate })}
                 onClick={() => onChange({ rotate: ((rotate + 90) % 360) as Rotate })}
               >
