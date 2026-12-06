@@ -17,3 +17,45 @@ Domain terms of Cimelia Studio, each with where it lives. Tables are in `app/ser
 **Core schema**: the one zod schema per entity that an inventory module parses its input with, also given to MCP as the tool `inputSchema`. Plain types only, no string coercion. `app/lib/schemas.ts`.
 
 **Form adapter**: turns form strings into values for a core schema (empty string to null, `"2,5"` to 2.5, comma-separated tags) before the module parses them; used only by UI routes. `app/lib/form-input.ts` (planned in `docs/plans/2026-12-06-service-input-parsing.md`).
+
+## Bead Mode and stock
+
+**Bead Mode**:
+The full-screen view for following a **Design** bead by bead while beading it.
+_Avoid_: tracker, work mode
+
+**Start corner**:
+The corner of a **Design** where reading begins; each stitch allows only some corners.
+_Avoid_: origin, start point
+
+**Line**:
+One step of the reading order from a **Start corner**: one row as a beader counts it, two for peyote's first line ("Rows 1–2"), or the whole strand for stringing.
+_Avoid_: row (a row is one row of the grid), round
+
+**Bead step**:
+One bead picked up in a **Line**. "Stitch" stays the technique of a **Design** (loom, peyote, brick, stringing).
+_Avoid_: stitch, cell
+
+**Done line**:
+A **Line** marked finished in **Progress**.
+_Avoid_: completed row
+
+**Progress**:
+The saved place in **Bead Mode** for one **Design**: its **Start corner**, **Line**, **Bead step**, **Done lines** and view settings.
+_Avoid_: tracker state, session
+
+**Deduction**:
+The one subtraction of a **Design**'s beads from stock, at most once per **Design**, recorded as **Stock movements** with reason "used". Its record is "the deduction's lines": per **Item**, the amount subtracted and the amount short, plus the colours skipped and why.
+_Avoid_: consumption, usage, snapshot
+
+**Undo (of a Deduction)**:
+Adding back the amounts in the deduction's lines as **Stock movements** with reason "adjustment"; afterwards the **Design** may have a new **Deduction**.
+_Avoid_: revert, refund
+
+**Shortfall**:
+How much more of a **Bead** a **Design** needs than its linked **Item** holds, in the bead's unit.
+_Avoid_: deficit, missing stock
+
+**Shopping list item**:
+One catalog **Bead** to buy, with a quantity; a user has at most one per **Bead**.
+_Avoid_: order, cart item
