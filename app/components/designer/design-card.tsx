@@ -83,7 +83,12 @@ export function DesignCard({
         </div>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="tap-target relative z-10 shrink-0" aria-label={`${t("designs.list.actions")}: ${design.name}`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="tap-target relative z-10 shrink-0"
+              aria-label={`${t("designs.list.actions")}: ${design.name}`}
+            >
               <EllipsisIcon />
             </Button>
           </DropdownMenuTrigger>

@@ -11,7 +11,7 @@ import { BEAD_UNITS, COLOR_FAMILIES, CURRENCIES, FINISHES, SHAPES } from "~/lib/
 import { formatDecimalInput } from "./format";
 
 export type BeadFormProps = {
-  /** Field values keyed like `beadInputSchema` (name, brand, series, manufacturerCode, shape, sizeLabel, …). */
+  /** Field values keyed like `beadCreateSchema` (name, brand, series, manufacturerCode, shape, sizeLabel, …). */
   values: Record<string, unknown>;
   /** `z.flattenError(...).fieldErrors` from the action. */
   errors?: Record<string, string[] | undefined>;
@@ -103,10 +103,22 @@ export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled 
             <FieldGroup>
               <div className="grid gap-4 @sm:grid-cols-2">
                 {text("sizeLabel", t("item.fields.sizeLabel"), { hint: t("item.fields.sizeLabelHint") })}
-                {select("shape", t("item.fields.shape"), SHAPES.map((s) => ({ value: s, label: t(`enums.shape.${s}`) })))}
-                {select("finish", t("item.fields.finish"), FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })))}
+                {select(
+                  "shape",
+                  t("item.fields.shape"),
+                  SHAPES.map((s) => ({ value: s, label: t(`enums.shape.${s}`) })),
+                )}
+                {select(
+                  "finish",
+                  t("item.fields.finish"),
+                  FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) })),
+                )}
                 {text("colorName", t("item.fields.colorName"))}
-                {select("colorFamily", t("item.fields.colorFamily"), COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })))}
+                {select(
+                  "colorFamily",
+                  t("item.fields.colorFamily"),
+                  COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })),
+                )}
                 {text("material", t("item.fields.material"))}
               </div>
             </FieldGroup>
@@ -120,9 +132,19 @@ export function BeadForm({ values, errors, intent, hidden, cancelHref, disabled 
             <FieldGroup>
               <div className="grid grid-cols-[1fr_7rem] gap-4">
                 {text("packageSize", t("item.fields.packageSize"), { decimal: true })}
-                {select("unit", t("item.fields.unit"), BEAD_UNITS.map((u) => ({ value: u, label: t(`enums.unit.${u}`) })), false)}
+                {select(
+                  "unit",
+                  t("item.fields.unit"),
+                  BEAD_UNITS.map((u) => ({ value: u, label: t(`enums.unit.${u}`) })),
+                  false,
+                )}
                 {text("price", t("item.fields.price"), { decimal: true })}
-                {select("currency", t("item.fields.currency"), CURRENCIES.map((c) => ({ value: c, label: c })), false)}
+                {select(
+                  "currency",
+                  t("item.fields.currency"),
+                  CURRENCIES.map((c) => ({ value: c, label: c })),
+                  false,
+                )}
               </div>
               {text("supplier", t("item.fields.supplier"))}
               {text("sourceUrl", t("item.fields.sourceUrl"), { type: "url" })}

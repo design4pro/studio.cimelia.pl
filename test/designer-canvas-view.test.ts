@@ -134,7 +134,8 @@ describe("cellRect (A30)", () => {
     for (const dpr of [1, 2, 3]) {
       for (const z of [1, 64]) {
         const v = view({ pxPerMm: z, dpr });
-        for (let i = 0; i < 6; i++) expect(cellRect(loom, v, i + 1).x, `dpr ${dpr} z ${z}`).toBe(cellRect(loom, v, i).x + cellRect(loom, v, i).w);
+        for (let i = 0; i < 6; i++)
+          expect(cellRect(loom, v, i + 1).x, `dpr ${dpr} z ${z}`).toBe(cellRect(loom, v, i).x + cellRect(loom, v, i).w);
       }
     }
   });

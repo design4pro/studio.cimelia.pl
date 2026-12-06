@@ -92,7 +92,6 @@ const MCP_ACCEPT = { accept: "application/json, text/event-stream" };
 /** tools/list on /mcp through the Worker entry (CORS included). */
 const mcp = (token: string) => callWorker(callMcp(CANONICAL, token, "Bearer", MCP_ACCEPT));
 
-
 async function consentId(userId: string, clientId: string) {
   const rows = await consentRows(userId, clientId);
   expect(rows, "consent rows").toHaveLength(1);
@@ -135,7 +134,11 @@ function statements(file: string) {
 
 async function runCheck() {
   const [skip, refreshLeft, accessLeft, pairs, opaque] = await Promise.all(
-    statements(checkSql).map((sql) => env.DB.prepare(sql).all<Record<string, unknown>>().then((r) => r.results)),
+    statements(checkSql).map((sql) =>
+      env.DB.prepare(sql)
+        .all<Record<string, unknown>>()
+        .then((r) => r.results),
+    ),
   );
   return {
     skipConsent: Number(skip![0]!.n),
@@ -218,7 +221,9 @@ describe("Disconnect ends access tokens on /mcp (AC2, AC3, AC4)", () => {
     const lib = await snapshot(await callWorker(callMcp(CANONICAL, "not-a-token", "DPoP", { ...MCP_ACCEPT, dpop: proof })));
     // The helper as handleMcp calls it after a consent check fails, on a DPoP request with a valid proof
     // (as probe P7 does): the library only reaches our check for a token that verifies.
-    const ours = await snapshot(unauthorized(callMcp(CANONICAL, "not-a-token", "DPoP", { dpop: proof }), { resource: RESOURCE }, "access revoked"));
+    const ours = await snapshot(
+      unauthorized(callMcp(CANONICAL, "not-a-token", "DPoP", { dpop: proof }), { resource: RESOURCE }, "access revoked"),
+    );
     log("C3 DPoP ours", ours, "library", lib);
     expect(lib.status).toBe(401);
     expect(ours.status).toBe(lib.status);
@@ -293,7 +298,10 @@ describe("Settings action input (AC8)", () => {
     const beforeA = await rowCounts(a.userId, a.clientId);
     const beforeB = await rowCounts(b.userId, a.clientId);
     expect(await postSettings(a.userId, { intent: "revoke", id: bConsent })).toEqual({ status: 404, data: { error: "not_found" } });
-    expect(await postSettings(a.userId, { intent: "revoke", id: bConsent, userId: b.userId })).toEqual({ status: 404, data: { error: "not_found" } });
+    expect(await postSettings(a.userId, { intent: "revoke", id: bConsent, userId: b.userId })).toEqual({
+      status: 404,
+      data: { error: "not_found" },
+    });
     expect(await rowCounts(a.userId, a.clientId)).toEqual(beforeA);
     expect(await rowCounts(b.userId, a.clientId)).toEqual(beforeB);
     expect((await refresh(H, a.clientId, b.refreshToken!)).status).toBe(200);
@@ -303,7 +311,10 @@ describe("Settings action input (AC8)", () => {
     const x = await issueToken(H);
     const y = await issueToken(H, { user: x });
     for (const fields of [{ intent: "revoke" }, { intent: "revoke", id: "" }, { intent: "revoke", id: "x".repeat(201) }]) {
-      expect(await postSettings(x.userId, fields), JSON.stringify(fields).slice(0, 60)).toEqual({ status: 400, data: { error: "invalid" } });
+      expect(await postSettings(x.userId, fields), JSON.stringify(fields).slice(0, 60)).toEqual({
+        status: 400,
+        data: { error: "invalid" },
+      });
     }
     const beforeY = await rowCounts(x.userId, y.clientId);
     const res = await postSettings(x.userId, { intent: "revoke", id: await consentId(x.userId, x.clientId), clientId: y.clientId });
@@ -361,11 +372,11 @@ describe("Concurrency and atomicity (AC4, AC11)", () => {
   it("C12: two Disconnects at once → no rejection other than InventoryError not_found; no rows remain", async () => {
     const g = await issueToken(H);
     const id = await consentId(g.userId, g.clientId);
-    const results = await Promise.allSettled([
-      connectedAppService(db, g.userId).revoke(id),
-      connectedAppService(db, g.userId).revoke(id),
-    ]);
-    log("C12 results", results.map((r) => (r.status === "fulfilled" ? "ok" : `${(r.reason as InventoryError).code}`)));
+    const results = await Promise.allSettled([connectedAppService(db, g.userId).revoke(id), connectedAppService(db, g.userId).revoke(id)]);
+    log(
+      "C12 results",
+      results.map((r) => (r.status === "fulfilled" ? "ok" : `${(r.reason as InventoryError).code}`)),
+    );
     for (const r of results) {
       if (r.status === "rejected") {
         expect(r.reason).toBeInstanceOf(InventoryError);

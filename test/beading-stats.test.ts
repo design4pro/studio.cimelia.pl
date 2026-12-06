@@ -25,11 +25,24 @@ type PaletteStat = Parameters<typeof designStats>[0]["palette"][number];
 const entry = (p: Partial<PaletteStat> = {}): PaletteStat => ({ beadsPerGram: null, lengthMm: null, stock: null, ...p });
 
 const loom = (grid: Grid, palette: PaletteStat[], claspMm: number | null = 10) =>
-  designStats({ stitch: "loom", cord: null, cols: grid.cols, rows: grid.rows, claspMm, grid, design: { beadW: 1.43, beadH: 2.1 }, palette });
+  designStats({
+    stitch: "loom",
+    cord: null,
+    cols: grid.cols,
+    rows: grid.rows,
+    claspMm,
+    grid,
+    design: { beadW: 1.43, beadH: 2.1 },
+    palette,
+  });
 
 describe("designStats: counts and grams (A6)", () => {
   it("counts each colour and gives grams from its beads per gram (rounded to 0.1 g)", () => {
-    const s = loom(filled(10, 10, [50, 30, 3]), [entry({ beadsPerGram: 100 }), entry({ beadsPerGram: 100 }), entry({ beadsPerGram: null })]);
+    const s = loom(filled(10, 10, [50, 30, 3]), [
+      entry({ beadsPerGram: 100 }),
+      entry({ beadsPerGram: 100 }),
+      entry({ beadsPerGram: null }),
+    ]);
     expect(s.colors.map((c) => c.count)).toEqual([50, 30, 3]);
     expect(s.colors.map((c) => c.index)).toEqual([0, 1, 2]);
     expect(s.colors[0].grams).toBeCloseTo(0.5, 9);
@@ -158,12 +171,7 @@ describe("makePreview", () => {
     // 4 x 4 grid, max 2 -> 2 x 2 blocks of 2 x 2 cells.
     // Block TL: one cell of colour 1, rest empty. Block TR: all empty.
     // Block BL: three of colour 2, one of colour 0. Block BR: all colour 0.
-    const g = gridOf(4, 4, [
-      1, -1, -1, -1,
-      -1, -1, -1, -1,
-      2, 2, 0, 0,
-      0, 2, 0, 0,
-    ]);
+    const g = gridOf(4, 4, [1, -1, -1, -1, -1, -1, -1, -1, 2, 2, 0, 0, 0, 2, 0, 0]);
     const colors = [{ hex: "#000000" }, { hex: "#111111" }, { hex: "#222222" }];
     const p = makePreview(g, colors, 2);
     expect(p).toMatchObject({ cols: 2, rows: 2, cells: "1.20" });
@@ -196,7 +204,16 @@ describe("palette symbols (§3.5)", () => {
 // Written red first in step 3a.2. Cylinder 11/0: H (beadW) 1.3 mm, D (beadH) 1.6 mm.
 describe("designStats: peyote and brick sizes (3a)", () => {
   const stats = (stitch: "peyote" | "brick", cols: number, rows: number) =>
-    designStats({ stitch, cord: null, cols, rows, claspMm: 10, grid: createGrid(cols, rows), design: { beadW: 1.3, beadH: 1.6 }, palette: [] });
+    designStats({
+      stitch,
+      cord: null,
+      cols,
+      rows,
+      claspMm: 10,
+      grid: createGrid(cols, rows),
+      design: { beadW: 1.3, beadH: 1.6 },
+      palette: [],
+    });
 
   it("peyote 10 × 10: beadwork rows·D + D/2 = 16.8 mm, width cols·H = 13 mm, finished + clasp", () => {
     const s = stats("peyote", 10, 10);
@@ -246,6 +263,9 @@ describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {
 
   it("loom and stringing are unchanged", () => {
     expect(threadEstimate({ stitch: "loom", cord: null, cols: 10, rows: 79, beadworkLengthMm: 165.9, widthMm: 14.3 }).kind).toBe("loom");
-    expect(threadEstimate({ stitch: "stringing", cord: "wire", cols: 1, rows: 115, beadworkLengthMm: 165, widthMm: 2.1 })).toMatchObject({ kind: "wire", totalCm: 40 });
+    expect(threadEstimate({ stitch: "stringing", cord: "wire", cols: 1, rows: 115, beadworkLengthMm: 165, widthMm: 2.1 })).toMatchObject({
+      kind: "wire",
+      totalCm: 40,
+    });
   });
 });

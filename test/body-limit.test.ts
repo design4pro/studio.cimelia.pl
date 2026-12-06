@@ -19,7 +19,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
-import { beadInputSchema, designCreateSchema, itemInputSchema } from "~/lib/schemas";
+import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
@@ -49,17 +49,43 @@ vi.mock("virtual:react-router/server-build", async () => {
     "routes/signup": { id: "routes/signup", parentId: "root", path: "signup", module: { loader: signup.loader, action: signup.action } },
     "routes/logout": { id: "routes/logout", parentId: "root", path: "logout", module: { loader: logout.loader, action: logout.action } },
     "routes/app-layout": { id: "routes/app-layout", parentId: "root", module: { middleware: layout.middleware } },
-    "routes/item-new": { id: "routes/item-new", parentId: "routes/app-layout", path: "items/new", module: { loader: itemNew.loader, action: itemNew.action } },
-    "routes/item": { id: "routes/item", parentId: "routes/app-layout", path: "items/:id", module: { loader: item.loader, action: item.action } },
+    "routes/item-new": {
+      id: "routes/item-new",
+      parentId: "routes/app-layout",
+      path: "items/new",
+      module: { loader: itemNew.loader, action: itemNew.action },
+    },
+    "routes/item": {
+      id: "routes/item",
+      parentId: "routes/app-layout",
+      path: "items/:id",
+      module: { loader: item.loader, action: item.action },
+    },
     "routes/catalog-new": { id: "routes/catalog-new", parentId: "routes/app-layout", path: "catalog/new", module: handlers(catalogNew) },
     "routes/catalog-bead": { id: "routes/catalog-bead", parentId: "routes/app-layout", path: "catalog/:id", module: handlers(catalogBead) },
     "routes/design": { id: "routes/design", parentId: "routes/app-layout", path: "designs/:id", module: handlers(design) },
-    "routes/design-save": { id: "routes/design-save", parentId: "routes/app-layout", path: "designs/:id/save", module: handlers(designSave) },
+    "routes/design-save": {
+      id: "routes/design-save",
+      parentId: "routes/app-layout",
+      path: "designs/:id/save",
+      module: handlers(designSave),
+    },
   };
   const assetRoutes = Object.fromEntries(
     Object.values(routes).map((r) => [
       r.id,
-      { id: r.id, parentId: "parentId" in r ? r.parentId : undefined, path: r.path, module: "", hasAction: "action" in r.module, hasLoader: "loader" in r.module, hasClientAction: false, hasClientLoader: false, hasClientMiddleware: false, hasErrorBoundary: false },
+      {
+        id: r.id,
+        parentId: "parentId" in r ? r.parentId : undefined,
+        path: r.path,
+        module: "",
+        hasAction: "action" in r.module,
+        hasLoader: "loader" in r.module,
+        hasClientAction: false,
+        hasClientLoader: false,
+        hasClientMiddleware: false,
+        hasErrorBoundary: false,
+      },
     ]),
   );
   return {
@@ -205,7 +231,7 @@ async function signUp() {
 
 async function itemFor(userId: string) {
   const inv = inventory(createDb(env.DB), userId);
-  return inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+  return inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
 }
 
 // Load the server build (root + every route module above) once, outside any test's 5 s budget.
@@ -368,7 +394,10 @@ describe("Worker body limit: gap cases", () => {
 
   it("control: OPTIONS /mcp preflight still answers 204 with CORS headers", async () => {
     const res = await callWorker(
-      new Request(`${ORIGIN}/mcp`, { method: "OPTIONS", headers: { origin: "https://inspector.example", "access-control-request-method": "POST" } }),
+      new Request(`${ORIGIN}/mcp`, {
+        method: "OPTIONS",
+        headers: { origin: "https://inspector.example", "access-control-request-method": "POST" },
+      }),
     );
     expect(res.status).toBe(204);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
@@ -467,7 +496,7 @@ describe("Worker: single-fetch image upload (what the UI's fetcher posts)", () =
 
 async function beadFor(userId: string) {
   const inv = inventory(createDb(env.DB), userId);
-  return inv.beads.create(beadInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", manufacturerCode: "DB-0010" }));
+  return inv.beads.create({ name: "Miyuki Delica DB-0010", brand: "Miyuki", manufacturerCode: "DB-0010" });
 }
 
 /**

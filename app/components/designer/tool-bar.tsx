@@ -165,21 +165,16 @@ function ToolTip({ spec, colorCount }: { spec: ToolSpec; colorCount: number }) {
 /** A key name inside a tooltip (the tooltip is dark on light, so the key is a faint chip of the tooltip text). */
 function TipKey({ children }: { children: React.ReactNode }) {
   return (
-    <kbd data-slot="kbd" className="ml-1 inline-flex h-4.5 min-w-4.5 items-center justify-center bg-background/15 px-1 font-sans text-[0.7rem] font-medium">
+    <kbd
+      data-slot="kbd"
+      className="ml-1 inline-flex h-4.5 min-w-4.5 items-center justify-center bg-background/15 px-1 font-sans text-[0.7rem] font-medium"
+    >
       {children}
     </kbd>
   );
 }
 
-function ToolItems({
-  specs,
-  colorCount,
-  side,
-}: {
-  specs: readonly ToolSpec[];
-  colorCount: number;
-  side: "right" | "top";
-}) {
+function ToolItems({ specs, colorCount, side }: { specs: readonly ToolSpec[]; colorCount: number; side: "right" | "top" }) {
   const label = useToolLabel();
   return specs.map((spec) => {
     const disabled = needsMoreColors(spec.id, colorCount);
@@ -256,19 +251,11 @@ function ToolRail({
             {showMirror && (
               <>
                 {mirrorH && (
-                  <OptionToggle
-                    label={t("designs.editor.mirrorH")}
-                    pressed={symmetry.h}
-                    onPressedChange={(h) => onSymmetry({ h })}
-                  >
+                  <OptionToggle label={t("designs.editor.mirrorH")} pressed={symmetry.h} onPressedChange={(h) => onSymmetry({ h })}>
                     <FlipHorizontal2Icon />
                   </OptionToggle>
                 )}
-                <OptionToggle
-                  label={t("designs.editor.mirrorV")}
-                  pressed={symmetry.v}
-                  onPressedChange={(v) => onSymmetry({ v })}
-                >
+                <OptionToggle label={t("designs.editor.mirrorV")} pressed={symmetry.v} onPressedChange={(v) => onSymmetry({ v })}>
                   <FlipVertical2Icon />
                 </OptionToggle>
               </>
@@ -329,7 +316,13 @@ function OptionToggle({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Toggle size="lg" aria-label={label} pressed={pressed} onPressedChange={onPressedChange} className="tap-target pointer-coarse:min-w-11">
+        <Toggle
+          size="lg"
+          aria-label={label}
+          pressed={pressed}
+          onPressedChange={onPressedChange}
+          className="tap-target pointer-coarse:min-w-11"
+        >
           {children}
         </Toggle>
       </TooltipTrigger>
@@ -377,7 +370,10 @@ function SecondColorPicker({
               {entry ? (
                 <PaletteSwatch hex={entry.hex} symbol={entry.symbol} />
               ) : (
-                <span aria-hidden className="inline-flex size-9 items-center justify-center rounded-md border border-dashed border-muted-foreground/60 text-muted-foreground">
+                <span
+                  aria-hidden
+                  className="inline-flex size-9 items-center justify-center rounded-md border border-dashed border-muted-foreground/60 text-muted-foreground"
+                >
                   <BlendIcon className="size-4" />
                 </span>
               )}
@@ -388,14 +384,32 @@ function SecondColorPicker({
       </Tooltip>
       <PopoverContent side={side} align="start" className="w-auto max-w-[min(20rem,calc(100vw-2rem))]">
         <p className="px-0.5 text-xs font-medium text-muted-foreground">{name}</p>
-        <SwatchGrid palette={palette} value={color2} label={name} onPick={(i) => { onColor2(i); setOpen(false); }} />
+        <SwatchGrid
+          palette={palette}
+          value={color2}
+          label={name}
+          onPick={(i) => {
+            onColor2(i);
+            setOpen(false);
+          }}
+        />
       </PopoverContent>
     </Popover>
   );
 }
 
 /** Palette colours as a radio grid of swatches (36 px, 44 px on touch). */
-function SwatchGrid({ palette, value, label, onPick }: { palette: PaletteView[]; value: number; label: string; onPick: (index: number) => void }) {
+function SwatchGrid({
+  palette,
+  value,
+  label,
+  onPick,
+}: {
+  palette: PaletteView[];
+  value: number;
+  label: string;
+  onPick: (index: number) => void;
+}) {
   return (
     <div role="radiogroup" aria-label={label} className="grid max-h-72 grid-cols-6 gap-1 overflow-y-auto p-0.5 pointer-coarse:grid-cols-5">
       {palette.map((p, i) => (
@@ -409,7 +423,11 @@ function SwatchGrid({ palette, value, label, onPick }: { palette: PaletteView[];
           onClick={() => onPick(i)}
           className="tap-target inline-flex items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <PaletteSwatch hex={p.hex} symbol={p.symbol} className={cn(i === value && "ring-2 ring-foreground ring-offset-2 ring-offset-popover")} />
+          <PaletteSwatch
+            hex={p.hex}
+            symbol={p.symbol}
+            className={cn(i === value && "ring-2 ring-foreground ring-offset-2 ring-offset-popover")}
+          />
         </button>
       ))}
     </div>
@@ -481,13 +499,23 @@ function BottomBar({
               >
                 <MoreIcon />
                 {/* A small corner mark: this button opens more tools. */}
-                {moreActive && <span aria-hidden className="absolute right-1 bottom-1 size-1.5 bg-current opacity-60 [clip-path:polygon(100%_0,100%_100%,0_100%)]" />}
+                {moreActive && (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 bottom-1 size-1.5 bg-current opacity-60 [clip-path:polygon(100%_0,100%_100%,0_100%)]"
+                  />
+                )}
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="top">{moreLabel}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent side="top" align="start" collisionPadding={8} className="max-h-[min(32rem,var(--radix-dropdown-menu-content-available-height))] min-w-56">
+        <DropdownMenuContent
+          side="top"
+          align="start"
+          collisionPadding={8}
+          className="max-h-[min(32rem,var(--radix-dropdown-menu-content-available-height))] min-w-56"
+        >
           <DropdownMenuRadioGroup value={tool} onValueChange={(v) => onTool(v as EditorTool)}>
             {moreSpecs.map((spec, i) => {
               const Icon = spec.icon;
@@ -528,11 +556,7 @@ function BottomBar({
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 {onShapeFilled && (
-                  <DropdownMenuCheckboxItem
-                    checked={!!shapeFilled}
-                    onCheckedChange={(f) => onShapeFilled(f)}
-                    onSelect={keepOpen}
-                  >
+                  <DropdownMenuCheckboxItem checked={!!shapeFilled} onCheckedChange={(f) => onShapeFilled(f)} onSelect={keepOpen}>
                     <FilledShapeIcon tool={tool} />
                     {t("designs.editor.filled")}
                   </DropdownMenuCheckboxItem>
@@ -540,7 +564,11 @@ function BottomBar({
                 {onColor2 && palette && (
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger disabled={!!color2Reason} aria-describedby={color2Reason ? color2HintId : undefined}>
-                      {entry2 ? <PaletteSwatch hex={entry2.hex} symbol={entry2.symbol} className="size-5 rounded-sm text-[0.6rem]" /> : <BlendIcon />}
+                      {entry2 ? (
+                        <PaletteSwatch hex={entry2.hex} symbol={entry2.symbol} className="size-5 rounded-sm text-[0.6rem]" />
+                      ) : (
+                        <BlendIcon />
+                      )}
                       <span className="truncate">
                         {t("designs.editor.secondColor")}
                         {entry2 && <span className="text-muted-foreground"> · {entry2.label}</span>}
@@ -566,11 +594,21 @@ function BottomBar({
           {/* Below sm the zoom buttons don't fit the bar; they live here (pinch zooms too). */}
           <DropdownMenuSeparator className="sm:hidden" />
           <DropdownMenuGroup className="sm:hidden">
-            <DropdownMenuItem onSelect={(e) => { keepOpen(e); onZoom("in"); }}>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                keepOpen(e);
+                onZoom("in");
+              }}
+            >
               <ZoomInIcon />
               {t("designs.editor.zoomIn")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={(e) => { keepOpen(e); onZoom("out"); }}>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                keepOpen(e);
+                onZoom("out");
+              }}
+            >
               <ZoomOutIcon />
               {t("designs.editor.zoomOut")}
             </DropdownMenuItem>

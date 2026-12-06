@@ -15,6 +15,7 @@ import { callAuth } from "~/server/auth-call";
 import { getDb } from "~/server/db/client";
 import { getHostConfig } from "~/server/hosts";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/settings";
 import { pageTitle } from "~/lib/page-title";
@@ -52,7 +53,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   try {
     await inventory(getDb(), user.id).connectedApps.revoke(input.data.id);
   } catch (e) {
-    if (e instanceof InventoryError && e.code === "not_found") return data({ error: "not_found" as const }, { status: 404 });
+    if (e instanceof InventoryError && e.code === "not_found") {
+      const { status, body } = toHttp(e);
+      return data(body as { error: "not_found" }, { status });
+    }
     throw e;
   }
   return { ok: true as const };

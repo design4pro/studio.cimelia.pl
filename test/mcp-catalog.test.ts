@@ -5,7 +5,6 @@
  */
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beadInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -19,21 +18,23 @@ import royalStone from "./fixtures/royal-stone-toho-round-8-0-cobalt.html?raw";
 const db = createDb(env.DB);
 const BASE = "https://studio.example";
 const URL_ = "https://royal-stone.pl/pl/products/toho/toho-round/toho-round-8-0-3-0mm/toho-round-8-0-transparent-cobalt-10g-24581.html";
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
 );
 
 async function makeUser(prefix: string) {
   const id = `${prefix}-${crypto.randomUUID()}`;
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   const inv = inventory(db, id);
   const fetchProduct = vi.fn(async (_url: string): Promise<ImportedProduct> => parseProductPage(royalStone, URL_));
   return { id, inv, fetchProduct, tools: catalogTools(inv, BASE, { fetchProduct }) };
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
 
-const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
 
 /** ImportError with the §3.13 constructor (code, message, status?). */
 const CodedImportError = ImportError as unknown as new (code: string, message: string, status?: number) => ImportError;
@@ -52,15 +53,21 @@ beforeEach(async () => {
   alice = await makeUser("mcp-alice");
   bob = await makeUser("mcp-bob");
   // The shop image download (storeRemoteImage -> safeFetch -> fetch) gets a real PNG.
-  vi.spyOn(globalThis, "fetch").mockImplementation((async () =>
-    new Response(PNG.slice(), { status: 200, headers: { "content-type": "image/png" } })) as typeof fetch);
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    (async () => new Response(PNG.slice(), { status: 200, headers: { "content-type": "image/png" } })) as typeof fetch,
+  );
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe("searchCatalog", () => {
   it("returns only the caller's beads, serialized without userId/archivedAt, with absolute URLs", async () => {
     const key = await storeImage(alice.id, PNG.slice());
-    const a = await withPhoto(await alice.inv.beads.create(bead({ brand: "TOHO", manufacturerCode: "TR-08-8", sizeLabel: "8/0", series: "Round", colorHex: "#0047AB" })), key);
+    const a = await withPhoto(
+      await alice.inv.beads.create(
+        bead({ brand: "TOHO", manufacturerCode: "TR-08-8", sizeLabel: "8/0", series: "Round", colorHex: "#0047AB" }),
+      ),
+      key,
+    );
     await bob.inv.beads.create(bead({ name: "Bob's bead" }));
 
     const out = await alice.tools.searchCatalog({});
@@ -105,7 +112,11 @@ describe("searchCatalog", () => {
 
 describe("importToCatalog", () => {
   it("save false: no rows written; existingBead set for Alice when she has it, null for Bob", async () => {
-    const none = (await alice.tools.importToCatalog({ url: URL_, save: false })) as { product: ImportedProduct; existingBead: unknown; matchingItem: unknown };
+    const none = (await alice.tools.importToCatalog({ url: URL_, save: false })) as {
+      product: ImportedProduct;
+      existingBead: unknown;
+      matchingItem: unknown;
+    };
     expect(none.product.manufacturerCode).toBe("TR-08-8");
     expect(none.existingBead).toBeNull();
     expect((await alice.inv.beads.search({ limit: 200, offset: 0, showArchived: true })).total).toBe(0);

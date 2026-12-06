@@ -12,11 +12,12 @@ import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { formObject } from "~/lib/format";
-import { itemInputSchema } from "~/lib/schemas";
+import { formInput } from "~/lib/form-input";
+import { itemCreateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
-import { deleteImage, ImageError, storeRemoteImage } from "~/server/images";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item-new";
@@ -32,7 +33,15 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 type ActionResult =
-  | { intent: "import"; ok: true; values: Record<string, unknown>; imageUrl: string | null; existing: { id: string; name: string; quantity: number; unit: string } | null; packageSize: number | null; unit: string }
+  | {
+      intent: "import";
+      ok: true;
+      values: Record<string, unknown>;
+      imageUrl: string | null;
+      existing: { id: string; name: string; quantity: number; unit: string } | null;
+      packageSize: number | null;
+      unit: string;
+    }
   | { intent: "import"; ok: false }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
@@ -71,35 +80,23 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   const values = formObject(form);
-  const parsed = itemInputSchema.safeParse(values);
-  if (!parsed.success) {
-    return data<ActionResult>({ intent: "create", values, errors: parsed.error.flatten().fieldErrors }, { status: 400 });
-  }
-  let imageKey = parsed.data.imageKey ?? null;
-  // Set only when this request copied the photo into R2; it is removed again if the item isn't created.
-  let storedKey: string | null = null;
-  if (!imageKey && values.importImageUrl) {
-    try {
-      imageKey = storedKey = await storeRemoteImage(user.id, values.importImageUrl);
-    } catch (e) {
-      if (!(e instanceof ImageError)) throw e;
-    }
-  }
+  const input = formInput(itemCreateSchema, values);
   let itemId: string;
   try {
-    itemId = (await inv.items.create({ ...parsed.data, imageKey })).id;
+    // The service parses first and copies the photo of an imported page only when the input is valid.
+    itemId = (await inv.items.create(input, { remoteImageUrl: values.importImageUrl })).id;
   } catch (e) {
-    if (storedKey) await deleteImage(user.id, storedKey);
     if (e instanceof InventoryError && e.code === "duplicate") {
-      const existing = parsed.data.manufacturerCode ? await inv.items.findByCode(parsed.data.manufacturerCode, parsed.data.brand) : null;
-      return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: 409 });
+      const code = input.manufacturerCode?.trim();
+      const existing = code ? await inv.items.findByCode(code, input.brand?.trim()) : null;
+      return data<ActionResult>({ intent: "create", values, duplicateId: existing?.id }, { status: INVENTORY_ERROR_STATUS.duplicate });
     }
     if (e instanceof InventoryError && e.code === "invalid") {
       // Drop a rejected photo key so the next submit can save the item without it.
       const { imageKey: _rejected, ...rest } = values;
       return data<ActionResult>(
-        { intent: "create", values: e.field === "imageKey" ? rest : values, errors: refErrors(e.field) },
-        { status: 400 },
+        { intent: "create", values: e.field === "imageKey" ? rest : values, errors: e.fields ?? refErrors(e.field) },
+        { status: INVENTORY_ERROR_STATUS.invalid },
       );
     }
     throw e;
@@ -119,8 +116,7 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
     else toast.error(t("import.failed"));
   }, [actionData, t]);
 
-  const values =
-    actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
+  const values = actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
   const formKey = imported ? JSON.stringify(imported.values) : "manual";
 
   return (

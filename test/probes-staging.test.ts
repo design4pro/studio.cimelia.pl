@@ -1,15 +1,14 @@
 /**
  * T6, the probes that run inside workerd (plan docs/plans/studio-staging.md §6.1, §6.2, §7.1). Each `describe`
  * names its probe ID. The shell probes live in e2e/staging/probes/ (p3-vitest-env.sh, p46-headers.sh,
- * p47-place.sh) and run outside studio/ (§6.2); the coverage file e2e/studio-staging.coverage.md lists which
- * probes are still to be written as tests.
+ * p47-place.sh) and run outside studio/ (§6.2).
  *
  * P32 (workerd's URL parser resolves `\` and `%2e%2e` before the bypass decision) is pinned in test/app-env.test.ts.
  */
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-describe("P3: the test config is the top level of wrangler.jsonc (vitest.config.ts environment \"\")", () => {
+describe('P3: the test config is the top level of wrangler.jsonc (vitest.config.ts environment "")', () => {
   // e2e/staging/probes/p3-vitest-env.sh runs this test with CLOUDFLARE_ENV=staging exported: with the pin it passes;
   // in a control copy without the pin it must fail (that is what P3 found before the pin).
   it("APP_ENV is production and no Access var is bound, whatever CLOUDFLARE_ENV says", () => {

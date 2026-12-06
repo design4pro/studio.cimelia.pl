@@ -3,15 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "~/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "~/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
@@ -103,9 +95,7 @@ export function AdjustStockDialog({
               <FieldLabel htmlFor="note">{t("item.note")}</FieldLabel>
               <Input id="note" name="note" />
             </Field>
-            {fetcher.data?.error && (
-              <FieldError>{t(`item.errors.${fetcher.data.error}` as "item.errors.invalid")}</FieldError>
-            )}
+            {fetcher.data?.error && <FieldError>{t(`item.errors.${fetcher.data.error}` as "item.errors.invalid")}</FieldError>}
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" disabled={busy}>

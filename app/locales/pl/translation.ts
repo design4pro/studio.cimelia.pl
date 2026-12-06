@@ -5,7 +5,8 @@ const pl = {
   app: { name: "Cimelia Studio", tagline: "Twoje materiały do biżuterii w jednym miejscu" },
   staging: {
     badge: "Wersja testowa",
-    badgeDescription: "To testowa kopia Cimelia Studio z osobnymi danymi. Zmiany wprowadzone tutaj nie wpływają na właściwą aplikację pod adresem studio.cimelia.pl.",
+    badgeDescription:
+      "To testowa kopia Cimelia Studio z osobnymi danymi. Zmiany wprowadzone tutaj nie wpływają na właściwą aplikację pod adresem studio.cimelia.pl.",
   },
   ui: {
     close: "Zamknij",
@@ -232,10 +233,14 @@ const pl = {
       deleteConfirm: "Usunąć „{{name}}”?",
       deleteDescription: "Tego nie można cofnąć. Produkt w magazynie zostanie, ale nie będzie już połączony z tym koralikiem.",
       inUseTitle: "Ten koralik jest użyty w projekcie",
-      inUseDescription_one: "„{{name}}” jest użyty w {{count}} projekcie, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekt go zachowa.",
-      inUseDescription_few: "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
-      inUseDescription_many: "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
-      inUseDescription_other: "„{{name}}” jest użyty w {{count}} projektu, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
+      inUseDescription_one:
+        "„{{name}}” jest użyty w {{count}} projekcie, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekt go zachowa.",
+      inUseDescription_few:
+        "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
+      inUseDescription_many:
+        "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
+      inUseDescription_other:
+        "„{{name}}” jest użyty w {{count}} projektu, więc nie można go usunąć. Zamiast tego zarchiwizuj go: zniknie z katalogu i z wyboru koralików, a projekty go zachowają.",
       inUseArchivedDescription_one: "„{{name}}” jest użyty w {{count}} projekcie, więc nie można go usunąć. Jest już zarchiwizowany.",
       inUseArchivedDescription_few: "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Jest już zarchiwizowany.",
       inUseArchivedDescription_many: "„{{name}}” jest użyty w {{count}} projektach, więc nie można go usunąć. Jest już zarchiwizowany.",
@@ -264,7 +269,8 @@ const pl = {
       importErrors: {
         invalid_url: "To nie jest poprawny link. Wklej pełny adres zaczynający się od https://.",
         blocked_host: "Z tego adresu nie można importować. Wklej link do produktu skopiowany ze strony sklepu.",
-        redirect: "Ten link przekierowuje w miejsce, którego nie da się odczytać. Otwórz go w przeglądarce i wklej adres strony, która się otworzy.",
+        redirect:
+          "Ten link przekierowuje w miejsce, którego nie da się odczytać. Otwórz go w przeglądarce i wklej adres strony, która się otworzy.",
         http_status: "Sklep zwrócił błąd {{status}}. Sprawdź, czy strona produktu nadal się otwiera, albo dodaj koralik ręcznie.",
         not_html: "Ten link nie prowadzi do strony internetowej. Wklej link do strony produktu, a nie do zdjęcia ani pliku.",
         too_large: "Ta strona jest za duża, żeby ją odczytać. Sprawdź, czy link otwiera jeden produkt, albo dodaj koralik ręcznie.",
@@ -305,7 +311,8 @@ const pl = {
       reset: "Przywróć domyślną",
       approx: "Wartości domyślne są przybliżone. Zależą od partii i wykończenia.",
       noDefault: "Brak wartości domyślnych dla tego rozmiaru. Wpisz własne, żeby używać tego koralika w projektach.",
-      heavyFinish: "Koraliki metaliczne, galwanizowane oraz ze srebrnym, złotym lub kolorowym wnętrzem są cięższe, więc w gramie może być ich mniej.",
+      heavyFinish:
+        "Koraliki metaliczne, galwanizowane oraz ze srebrnym, złotym lub kolorowym wnętrzem są cięższe, więc w gramie może być ich mniej.",
       uncertain: "szacunkowo",
       override: "Twoja wartość: {{field}}",
     },
@@ -493,7 +500,8 @@ const pl = {
         paste: "Wklej",
         repeat: "Powtórz",
         repeatTimes: "Ile razy",
-        repeatHint: "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
+        repeatHint:
+          "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
         clear: "Odznacz",
       },
       resize: {
@@ -549,7 +557,8 @@ const pl = {
           arrows: "Strzałki",
           esc: "Esc",
         },
-        screenReaderHint: "Używasz czytnika ekranu? Na siatce włącz tryb formularza (focus mode), żeby docierały do niej strzałki i spacja.",
+        screenReaderHint:
+          "Używasz czytnika ekranu? Na siatce włącz tryb formularza (focus mode), żeby docierały do niej strzałki i spacja.",
       },
     },
     palette: {
@@ -689,7 +698,8 @@ const pl = {
       countRowPairs: "Liczba par rzędów (para = 2 rzędy peyote)",
     },
     selection: {
-      brickRowPairs: "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
+      brickRowPairs:
+        "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
     },
   },
   import: {
@@ -733,6 +743,11 @@ const pl = {
     items_many: "{{count}} produktów",
     items_other: "{{count}} produktu",
     empty: "Brak kategorii.",
+    errors: {
+      parentInvalid:
+        "Nie można wybrać tej kategorii nadrzędnej: to ta sama kategoria, jej podkategoria albo już nie istnieje. Wybierz inną.",
+      notFound: "Ta kategoria już nie istnieje. Odśwież stronę.",
+    },
   },
   locations: {
     title: "Miejsca",
@@ -750,7 +765,8 @@ const pl = {
     language: "Język",
     languageSaved: "Zapisano język",
     mcp: "Agenci AI (MCP)",
-    mcpDescription: "Połącz Claude lub innego klienta MCP, aby mógł przeszukiwać i aktualizować Twój magazyn. Poprosimy o zalogowanie i zgodę na dostęp.",
+    mcpDescription:
+      "Połącz Claude lub innego klienta MCP, aby mógł przeszukiwać i aktualizować Twój magazyn. Poprosimy o zalogowanie i zgodę na dostęp.",
     mcpUrl: "Adres serwera MCP",
     copy: "Kopiuj",
     copied: "Skopiowano",
@@ -765,22 +781,57 @@ const pl = {
   enums: {
     unit: { g: "g", pcs: "szt.", m: "m", spool: "szpula", pack: "opak." },
     shape: {
-      round: "Okrągły", cube: "Kostka", cylinder: "Cylinder", bugle: "Rurka", drop: "Kropla",
-      triangle: "Trójkąt", hex: "Heksagon", magatama: "Magatama", peanut: "Orzeszek",
-      bicone: "Bicone", rondelle: "Rondelka", other: "Inny",
+      round: "Okrągły",
+      cube: "Kostka",
+      cylinder: "Cylinder",
+      bugle: "Rurka",
+      drop: "Kropla",
+      triangle: "Trójkąt",
+      hex: "Heksagon",
+      magatama: "Magatama",
+      peanut: "Orzeszek",
+      bicone: "Bicone",
+      rondelle: "Rondelka",
+      other: "Inny",
     },
     finish: {
-      transparent: "Transparentne", opaque: "Nieprzezroczyste", matte: "Matowe", metallic: "Metaliczne",
-      galvanized: "Galwanizowane", "permanent-finish": "Permanent finish", "silver-lined": "Srebrzone wewnątrz",
-      "gold-lined": "Złocone wewnątrz", "color-lined": "Barwione wewnątrz", "inside-color": "Kolor wewnątrz",
-      ab: "AB / Tęczowe", luster: "Perłowe (luster)", ceylon: "Ceylon", rainbow: "Tęczowe",
-      frosted: "Szronione", "gilt-lined": "Złocone wewnątrz (gilt)", other: "Inne",
+      transparent: "Transparentne",
+      opaque: "Nieprzezroczyste",
+      matte: "Matowe",
+      metallic: "Metaliczne",
+      galvanized: "Galwanizowane",
+      "permanent-finish": "Permanent finish",
+      "silver-lined": "Srebrzone wewnątrz",
+      "gold-lined": "Złocone wewnątrz",
+      "color-lined": "Barwione wewnątrz",
+      "inside-color": "Kolor wewnątrz",
+      ab: "AB / Tęczowe",
+      luster: "Perłowe (luster)",
+      ceylon: "Ceylon",
+      rainbow: "Tęczowe",
+      frosted: "Szronione",
+      "gilt-lined": "Złocone wewnątrz (gilt)",
+      other: "Inne",
     },
     colorFamily: {
-      white: "Biały", black: "Czarny", gray: "Szary", silver: "Srebrny", gold: "Złoty",
-      bronze: "Brązowy metaliczny", brown: "Brązowy", beige: "Beżowy", red: "Czerwony", pink: "Różowy",
-      orange: "Pomarańczowy", yellow: "Żółty", green: "Zielony", teal: "Morski", blue: "Niebieski",
-      purple: "Fioletowy", clear: "Bezbarwny", multi: "Wielokolorowy",
+      white: "Biały",
+      black: "Czarny",
+      gray: "Szary",
+      silver: "Srebrny",
+      gold: "Złoty",
+      bronze: "Brązowy metaliczny",
+      brown: "Brązowy",
+      beige: "Beżowy",
+      red: "Czerwony",
+      pink: "Różowy",
+      orange: "Pomarańczowy",
+      yellow: "Żółty",
+      green: "Zielony",
+      teal: "Morski",
+      blue: "Niebieski",
+      purple: "Fioletowy",
+      clear: "Bezbarwny",
+      multi: "Wielokolorowy",
     },
     reason: { purchase: "Zakup", used: "Zużycie", adjustment: "Korekta", gift: "Prezent" },
   },

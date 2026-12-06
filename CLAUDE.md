@@ -1,43 +1,55 @@
 # Cimelia Studio
 
-Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio**, and the agent team that builds it. On disk it is the `studio/` folder of the brand folder `cimelia.pl/`, which also keeps `dns-cimelia-pl.md` and the git worktrees in `.worktrees/`.
+Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio** (live at https://studio.cimelia.pl), and the agent team that builds it. Sessions start as `matt` (`.claude/agents/matt.md`). Code judgement rules: `CODING_STANDARDS.md`; domain terms: `GLOSSARY.md`; Matt's memory: `docs/wiki/`.
 
-Sessions opened here start as `chief` (`.claude/settings.json`). Team map, pipelines and lessons: `docs/agents/README.md`. Plans: `docs/plans/`. Retros: `docs/retro/`. Deploy records: `docs/deploy/`. Features, MCP setup and deploy steps: `README.md`.
+**Stack:** React Router 8 (framework mode, SSR) on Cloudflare Workers, Vite 8, D1 + Drizzle, R2, Better Auth, `@modelcontextprotocol/server`, shadcn/ui on Tailwind v4, i18next en/pl, zod 4. pnpm only (never npm or yarn), from the repo root.
 
-## App
+## Project map
 
-- **Domain:** the live app is at https://studio.cimelia.pl. `inventory.cimelia.pl` and the `workers.dev` host answer with a 308 to studio (`REDIRECT_HOSTS`, `app/server/hosts.ts`). The Worker, D1 database and R2 bucket keep their `cimelia-inventory` names (see `wrangler.jsonc`).
-- **Stack:** React Router 8 (framework mode, SSR) on Cloudflare Workers, Vite 8 + `@cloudflare/vite-plugin`, D1 + Drizzle, R2 (`IMAGES`), Better Auth (email/password, JWT, OAuth provider, MCP plugin), `@modelcontextprotocol/server`, shadcn/ui (Radix + Base UI, lucide) on Tailwind v4 (tokens are in `app/app.css`, there is no tailwind config), i18next en/pl, zod 4.
-- **Entry:** `workers/app.ts` runs, in order: the 308 for old hosts, the 403 for a write from another origin (`app/server/origin-check.ts`), the CORS preflight for `/mcp` and `/.well-known`, the body-size check (`app/server/body-limit.ts`), then `/mcp`, `/.well-known`, `/api/auth` and React Router.
-- **Service layer:** `app/server/inventory/*`, shared by the UI routes and the MCP tools (`app/server/mcp/`).
-- **Import:** `app/server/import/` fetches shop pages (royal-stone.pl) and parses JSON-LD, OpenGraph and the attribute table. Fixtures are in `test/fixtures/`.
-- **Tests:** Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations applied (`test/apply-migrations.ts`).
-- **Skills:** `react-router` and `shadcn` are in `.agents/skills/`, linked from `.claude/skills/`.
+- `workers/app.ts` - Worker entry: host redirects, origin check, CORS, body limit, then `/mcp`, `/.well-known`, `/api/auth`, React Router
+- `app/routes/`, `app/components/` - UI routes and components
+- `app/server/inventory/` - service layer, shared by UI routes and MCP tools
+- `app/server/mcp/` - MCP tools
+- `app/server/import/` - shop-page import (royal-stone.pl)
+- `app/server/db/` - Drizzle schema (`schema.ts`), generated `auth-schema.ts`
+- `app/locales/{en,pl}` - UI strings
+- `test/` - Vitest (workerd); `e2e/` - Playwright
+- `.claude/agents/` - the agent team (overview: `docs/agents/README.md`)
+- `docs/plans/` - plans; `docs/deploy/` - deploy records; `README.md` - features, MCP setup, deploy steps
 
-## Commands
+Done = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass.
 
-pnpm only (never npm or yarn). Run scripts from the repo root: `pnpm <script>`. Done = `pnpm typecheck` and `pnpm test` both pass.
+Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print them. When a tool call is denied, stop and report what was denied and why you needed it.
 
-```
-pnpm typecheck
-pnpm test                  # Vitest in workerd
-pnpm dev                   # http://localhost:5173; needs .dev.vars and pnpm db:migrate:local
-pnpm db:migrate:local
-pnpm db:generate           # after editing app/server/db/schema.ts
-pnpm run deploy            # production: the user's yes first
-pnpm db:migrate:remote     # production: the user's yes first
-wrangler secret ...        # production: the user's yes first
-```
+<important if="you need to run commands to build, test, lint, migrate or generate code">
 
-## Rules for every task
+| Command | What it does |
+|---|---|
+| `pnpm lint` / `pnpm lint:fix` | Biome check / apply safe fixes |
+| `pnpm typecheck` | wrangler types + react-router typegen + tsc |
+| `pnpm test` / `pnpm test:watch` | Vitest in workerd |
+| `pnpm test:e2e` | Playwright (chromium) on port 5180 with its own empty local D1; first run: `pnpm exec playwright install chromium` |
+| `pnpm dev` | http://localhost:5173; needs `.dev.vars` and `pnpm db:migrate:local` |
+| `pnpm build` / `pnpm preview` | Production build / build and serve it locally |
+| `pnpm db:migrate:local` | Apply migrations to the local D1 |
+| `pnpm db:generate` | Generate a migration after editing `app/server/db/schema.ts` |
+| `pnpm auth:generate` | Regenerate `app/server/db/auth-schema.ts` from the Better Auth config |
+| `pnpm run deploy` | Production deploy: the user's yes first |
+| `pnpm db:migrate:remote` | Production D1 migrations: the user's yes first |
+| `pnpm db:migrate:staging` | Staging D1 migrations: the user's yes first |
+| `wrangler secret ...` | Secrets: the user's yes first |
+</important>
 
-- **One session changes this checkout at a time.** If a `pnpm` script fails with a store or `node_modules` path you did not expect, stop and report it. Do not reinstall.
-- Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list, test for or print them. To copy the app somewhere, use `rsync --exclude '.dev.vars*' --exclude '.env*'`. `.claude/hooks/guard-secrets.py` (Bash) and `.claude/hooks/guard-secret-paths.py` (file tools) enforce this.
-- **A denial means stop.** If a tool call or command is denied or blocked by a hook, do not look for another way to reach the same target. Stop and report what was denied and why you needed it.
-- **The user's constraints in a brief override your own checklist.** If a brief says, for example, "no remote commands", skip any checklist step that would break it, and report that step as not run.
+<important if="a pnpm script fails with a store or node_modules path you did not expect">
+Stop and report it; do not reinstall.
+</important>
 
-<important if="you are reading a retro, deploy record, proposal or finished plan written before 2026-12-04">
-Those files use the old layout, where the team lived in the brand folder: there `studio/X` means `X` here, `pnpm --dir studio <script>` means `pnpm <script>`, and `git -C studio` means `git`.
+<important if="you are an agent working from a brief">
+The user's limits in the brief, quoted word for word, override your own habits.
+</important>
+
+<important if="you are about to run a production or remote action: pnpm run deploy, pnpm db:migrate:remote, pnpm db:migrate:staging, wrangler secret, git push, a merge, or anything in Cloudflare that changes state">
+It needs the user's explicit yes in chat, every time.
 </important>
 
 <important if="you are adding or changing business logic used by a UI route or an MCP tool">
@@ -48,26 +60,34 @@ Put it in the service layer (`app/server/inventory/*`), not in routes or tools.
 Every DB query on user data is scoped by `userId`. No exceptions, including MCP tools.
 </important>
 
-<important if="you are adding or changing UI strings">
-Every UI string goes into both `app/locales/en` and `app/locales/pl` (the `locales.test.ts` test checks key parity). Polish copy must read as native Polish.
-</important>
-
 <important if="you are changing the DB schema or migrations">
-Edit `app/server/db/schema.ts`, then run `pnpm db:generate`. Never hand-edit applied migrations.
+Edit `app/server/db/schema.ts`, then run `pnpm db:generate`. Never hand-edit applied migrations. `auth-schema.ts` comes from `pnpm auth:generate`.
 </important>
 
-<important if="you are about to run an install, build or probe that needs its own node_modules">
-Run it in a scratch folder outside this project (`../../cimelia-scratch/<slug>/` from this checkout, with its own `--store-dir`), never inside the repo.
+<important if="you are adding or changing UI strings">
+Every UI string goes into both `app/locales/en` and `app/locales/pl` (`test/locales.test.ts` checks key parity). Polish copy must read as native Polish.
 </important>
 
-<important if="a spec, plan, brief, test or code you write depends on how workerd, the URL parser or a library behaves">
-**Probe runtime behaviour before you rely on it.** This covers URL normalisation, request framing such as Content-Length, header handling and error types. Cite a probe: a test run in workerd, or the docs, quoted. Until then, mark the claim `unverified`. The chief gets each `unverified` claim probed (usually by `tester`) before code that depends on it is written.
+<important if="you are styling UI or adding components">
+Tailwind v4 tokens live in `app/app.css` (there is no tailwind config). shadcn/ui uses Radix + Base UI with lucide icons. The `shadcn` and `react-router` skills are in `.agents/skills/`, linked from `.claude/skills/`.
 </important>
 
-<important if="you are about to run a production action: pnpm run deploy, pnpm db:migrate:remote, wrangler secret, git push, or anything in Cloudflare that changes state">
-It needs the user's explicit yes in chat, every time.
+<important if="you are changing workers/app.ts, request handling, CORS, origin checks or request size limits">
+Order in `workers/app.ts`: 308 for old hosts, 403 for a write from another origin (`app/server/origin-check.ts`), CORS preflight for `/mcp` and `/.well-known`, body-size check (`app/server/body-limit.ts`), then `/mcp`, `/.well-known`, `/api/auth`, React Router.
+</important>
+
+<important if="you are working on hosts, domains, redirects or Cloudflare resource names">
+`inventory.cimelia.pl` and the `workers.dev` host answer with a 308 to studio (`REDIRECT_HOSTS`, `app/server/hosts.ts`). The Worker, D1 database and R2 bucket (`IMAGES` binding) keep their `cimelia-inventory` names (see `wrangler.jsonc`).
+</important>
+
+<important if="you are working on the shop-URL import">
+`app/server/import/` fetches shop pages and parses JSON-LD, OpenGraph and the attribute table. Fixtures are in `test/fixtures/`.
+</important>
+
+<important if="you are writing or running tests">
+Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations applied by `test/apply-migrations.ts`. Shop-import fixtures are in `test/fixtures/`. E2E uses port 5180 and its own empty local D1.
 </important>
 
 <important if="you are working on CI, branches, pull requests, merges or deploys">
-`.github/workflows/ci.yml` runs typecheck, tests and the team checks on every PR, and as the `check` job of `.github/workflows/deploy.yml`, so a red check also blocks deploys. Deploys are automatic: a merge into `develop` deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR; a merge into `main` deploys production (https://studio.cimelia.pl) at once, and only a tree that staging deployed. Only the user merges into `main`; that merge is the production yes.
+`.github/workflows/ci.yml` runs the checks on every PR (today typecheck and tests), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
 </important>

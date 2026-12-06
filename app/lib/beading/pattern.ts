@@ -105,8 +105,7 @@ function rectCells(cols: number, from: number, to: number, filled: boolean): num
   const { c0, c1, r0, r1 } = corners(cols, from, to);
   const out: number[] = [];
   for (let r = r0; r <= r1; r++)
-    for (let c = c0; c <= c1; c++)
-      if (filled || r === r0 || r === r1 || c === c0 || c === c1) out.push(r * cols + c);
+    for (let c = c0; c <= c1; c++) if (filled || r === r0 || r === r1 || c === c0 || c === c1) out.push(r * cols + c);
   return out;
 }
 
@@ -132,8 +131,7 @@ function ellipseCells(cols: number, from: number, to: number, filled: boolean): 
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
       if (!inside(c, r)) continue;
-      if (filled || !inside(c - 1, r) || !inside(c + 1, r) || !inside(c, r - 1) || !inside(c, r + 1))
-        out.push(r * cols + c);
+      if (filled || !inside(c - 1, r) || !inside(c + 1, r) || !inside(c, r - 1) || !inside(c, r + 1)) out.push(r * cols + c);
     }
   return out;
 }
@@ -302,8 +300,7 @@ export function applyTool(grid: Grid, op: ToolOp, options: PaintOptions = {}): P
       return paste(grid, op.at, op.block, mask);
     case "repeat": {
       const { top, bottom } = op.block;
-      if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || bottom < top || bottom >= grid.rows)
-        return EMPTY_PATCH;
+      if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || bottom < top || bottom >= grid.rows) return EMPTY_PATCH;
       if (!Number.isInteger(op.times) || op.times < 1) return EMPTY_PATCH;
       return repeat(grid, top, bottom, op.times, mask);
     }

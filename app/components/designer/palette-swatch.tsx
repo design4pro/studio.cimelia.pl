@@ -15,7 +15,10 @@ export function PaletteSwatch({ hex, symbol, className }: { hex: string; symbol?
   return (
     <span
       aria-hidden
-      className={cn("relative inline-flex size-9 shrink-0 items-center justify-center rounded-md font-mono text-sm font-semibold", className)}
+      className={cn(
+        "relative inline-flex size-9 shrink-0 items-center justify-center rounded-md font-mono text-sm font-semibold",
+        className,
+      )}
       style={{ backgroundColor: hex, color: inkFor(hex) }}
     >
       {symbol}

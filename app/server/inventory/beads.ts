@@ -1,15 +1,25 @@
 import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import type { z } from "zod";
 import { normalizeSizeLabel, resolveGeometry, type BeadGeometry } from "~/lib/beading/geometry";
 import type { Unit } from "~/lib/domain";
-import { beadInputSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
+import {
+  beadCreateSchema,
+  beadUpdateSchema,
+  itemCreateSchema,
+  type BeadFilter,
+  type BeadInput,
+  type BeadUpdate,
+  type ItemInput,
+} from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, design, item, type Bead, type Item } from "../db/schema";
 import type { ImportedProduct } from "../import";
-import { copyImage, deleteImage, ImageError, ownsImage, storeRemoteImage } from "../images";
+import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { categoryService } from "./categories";
 import { importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
+import { parseInput } from "./parse";
 import { escapeLike, isUniqueViolation } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
@@ -18,25 +28,22 @@ export type BeadStock = { itemId: string; itemName: string; quantity: number; un
 export type LinkCandidate = { id: string; name: string; manufacturerCode: string | null; imageKey: string | null };
 export type BeadWithStock = Bead & { stock: BeadStock | null; geometry: BeadGeometry };
 
-type Deps = {
-  storeRemoteImage: (userId: string, url: string) => Promise<string>;
-  copyImage: (userId: string, key: string) => Promise<string>;
-};
-const defaultDeps: Deps = { storeRemoteImage, copyImage };
-
 /** Bead ids per getMany query: a full palette (62) plus two user-id parameters is 64, under D1's 100 bound parameters. */
 const GET_MANY_CHUNK = 62;
 
-/** The columns a caller may write. Anything else in the input (id, userId, archivedAt, ...) is ignored. */
-const WRITABLE = Object.keys(beadInputSchema.shape) as (keyof BeadInput)[];
+type ParsedBeadCreate = z.output<typeof beadCreateSchema>;
+type ParsedBeadUpdate = z.output<typeof beadUpdateSchema>;
 
-function pickWritable(input: BeadUpdate) {
-  const out: Partial<Record<keyof BeadInput, unknown>> = {};
+/** The columns a caller may write. Anything else in the input (id, userId, archivedAt, ...) is ignored. */
+const WRITABLE = Object.keys(beadCreateSchema.shape) as (keyof ParsedBeadCreate)[];
+
+/** The parsed fields that are set, with the size label normalised the same way on every write ("11o" becomes "11/0"). */
+function pickWritable<T extends ParsedBeadUpdate>(input: T): T {
+  const out: Partial<Record<keyof ParsedBeadCreate, unknown>> = {};
   for (const key of WRITABLE) if (input[key] !== undefined) out[key] = input[key];
-  const values = out as BeadUpdate;
-  // Same normalisation on every write: "11o" → "11/0" (anything unrecognised is kept as typed), lowercase hex.
+  const values = out as T;
+  // Anything unrecognised is kept as typed.
   if (typeof values.sizeLabel === "string") values.sizeLabel = normalizeSizeLabel(values.sizeLabel) ?? values.sizeLabel;
-  if (typeof values.colorHex === "string") values.colorHex = values.colorHex.toLowerCase();
   return values;
 }
 
@@ -51,9 +58,9 @@ function compareSizes(a: string, b: string) {
   return a.localeCompare(b);
 }
 
-export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
+export function beadService(db: Db, userId: string, store: ImageStore = images(userId)) {
   const own = eq(bead.userId, userId);
-  const items = itemService(db, userId);
+  const items = itemService(db, userId, store);
   // The join also matches the user: a bead only ever shows the caller's own item.
   const linkedItem = and(eq(item.beadId, bead.id), eq(item.userId, userId));
   const inStock = and(isNotNull(item.id), isNull(item.archivedAt), sql`${item.quantity} > 0`)!;
@@ -91,7 +98,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   }
 
   async function getRow(id: string) {
-    const [row] = await db.select().from(bead).where(and(own, eq(bead.id, id)));
+    const [row] = await db
+      .select()
+      .from(bead)
+      .where(and(own, eq(bead.id, id)));
     return row ?? null;
   }
 
@@ -132,7 +142,11 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   async function findByCode(code: string, brand?: string | null) {
     const conds = [own, eq(sql`lower(${bead.manufacturerCode})`, code.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
-    const [row] = await db.select().from(bead).where(and(...conds)).limit(1);
+    const [row] = await db
+      .select()
+      .from(bead)
+      .where(and(...conds))
+      .limit(1);
     return row ?? null;
   }
 
@@ -151,14 +165,17 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
    * Insert plus auto-link of an unlinked item with the same brand + code, in one batch. `imageKey` is a
    * photo this service just stored for the bead (saveImported); it never comes from input.
    */
-  async function insert(input: BeadInput, imageKey: string | null = null): Promise<{ bead: Bead; linkedItemId: string | null }> {
-    const values = pickWritable(input) as BeadInput;
+  async function insert(input: ParsedBeadCreate, imageKey: string | null = null): Promise<{ bead: Bead; linkedItemId: string | null }> {
+    const values = pickWritable(input);
     assertImage(imageKey);
     if (values.manufacturerCode && (await findByCode(values.manufacturerCode, values.brand))) {
       throw new InventoryError("duplicate", `A bead with code ${values.manufacturerCode} already exists`);
     }
     const id = crypto.randomUUID();
-    const insertBead = db.insert(bead).values({ ...values, unit: values.unit ?? "g", imageKey, id, userId }).returning();
+    const insertBead = db
+      .insert(bead)
+      .values({ ...values, unit: values.unit ?? "g", imageKey, id, userId })
+      .returning();
     const match = await unlinkedItemFor(values.manufacturerCode, values.brand);
     try {
       if (!match) {
@@ -167,7 +184,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       }
       const [[row]] = await db.batch([
         insertBead,
-        db.update(item).set({ beadId: id }).where(and(eq(item.userId, userId), eq(item.id, match.id), isNull(item.beadId))),
+        db
+          .update(item)
+          .set({ beadId: id })
+          .where(and(eq(item.userId, userId), eq(item.id, match.id), isNull(item.beadId))),
       ]);
       return { bead: row, linkedItemId: match.id };
     } catch (e) {
@@ -216,9 +236,19 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
   /** Brands and sizes of all the user's beads (archived included, for "Show archived"), and the archived count. */
   async function facets() {
     const [brands, sizes, [{ archivedCount }]] = await Promise.all([
-      db.selectDistinct({ v: bead.brand }).from(bead).where(and(own, isNotNull(bead.brand))).orderBy(asc(bead.brand)),
-      db.selectDistinct({ v: bead.sizeLabel }).from(bead).where(and(own, isNotNull(bead.sizeLabel))),
-      db.select({ archivedCount: sql<number>`count(*)` }).from(bead).where(and(own, isNotNull(bead.archivedAt))),
+      db
+        .selectDistinct({ v: bead.brand })
+        .from(bead)
+        .where(and(own, isNotNull(bead.brand)))
+        .orderBy(asc(bead.brand)),
+      db
+        .selectDistinct({ v: bead.sizeLabel })
+        .from(bead)
+        .where(and(own, isNotNull(bead.sizeLabel))),
+      db
+        .select({ archivedCount: sql<number>`count(*)` })
+        .from(bead)
+        .where(and(own, isNotNull(bead.archivedAt))),
     ]);
     return {
       brands: brands.map((r) => r.v!),
@@ -227,11 +257,12 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     };
   }
 
-  async function create(input: BeadInput) {
-    return (await insert(input)).bead;
+  async function create(raw: BeadInput) {
+    return (await insert(parseInput(beadCreateSchema, raw))).bead;
   }
 
-  async function update(id: string, input: BeadUpdate) {
+  async function update(id: string, raw: BeadUpdate) {
+    const input = parseInput(beadUpdateSchema, raw);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
@@ -242,21 +273,54 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       if (clash && clash.id !== id) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
     }
     if (Object.keys(values).length === 0) return current;
-    const [row] = await db.update(bead).set(values).where(and(own, eq(bead.id, id))).returning();
+    const [row] = await db
+      .update(bead)
+      .set(values)
+      .where(and(own, eq(bead.id, id)))
+      .returning();
     return row;
   }
 
   /**
-   * Sets or clears the bead's photo: the route's image / removeImage intents, after storing the upload.
-   * The key must be under the user's own prefix. Returns the previous key so the caller can delete it.
+   * Replaces the bead's photo with an upload: stores the new one, points the row at it, then deletes the old one.
+   * An unknown bead is refused before anything is stored; if the write fails the new photo is deleted again.
+   * An image that is too large or not a supported type is an ImageError.
    */
-  async function setImage(id: string, imageKey: string | null) {
-    assertImage(imageKey);
+  async function replaceImage(id: string, body: ArrayBuffer | Uint8Array) {
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
-    const [row] = await db.update(bead).set({ imageKey }).where(and(own, eq(bead.id, id))).returning();
+    const key = await store.store(body);
+    let row: Bead | undefined;
+    try {
+      [row] = await db
+        .update(bead)
+        .set({ imageKey: key })
+        .where(and(own, eq(bead.id, id)))
+        .returning();
+    } catch (e) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw e;
+    }
+    if (!row) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw new InventoryError("not_found", "Bead not found");
+    }
+    await store.delete(current.imageKey);
+    return row;
+  }
+
+  /** Clears the bead's photo and deletes it from R2. */
+  async function removeImage(id: string) {
+    const current = await getRow(id);
+    if (!current) throw new InventoryError("not_found", "Bead not found");
+    const [row] = await db
+      .update(bead)
+      .set({ imageKey: null })
+      .where(and(own, eq(bead.id, id)))
+      .returning();
     if (!row) throw new InventoryError("not_found", "Bead not found");
-    return { bead: row, previousImageKey: current.imageKey };
+    await store.delete(current.imageKey);
+    return row;
   }
 
   async function setArchived(id: string, archived: boolean) {
@@ -284,7 +348,7 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       const { count } = await usage(id);
       throw new InventoryError("in_use", `This bead is used in ${count} design${count === 1 ? "" : "s"}. Archive it instead.`);
     }
-    await deleteImage(userId, deleted.imageKey);
+    await store.delete(deleted.imageKey);
   }
 
   async function previewImport(product: ImportedProduct) {
@@ -300,16 +364,19 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
    * the same brand + code is returned unchanged.
    */
   async function saveImported(product: ImportedProduct, edits: BeadUpdate = {}) {
-    const draft: BeadInput = { ...importedToBeadInput(product), ...pickWritable(edits) };
-    const existing = draft.manufacturerCode ? await findByCode(draft.manufacturerCode, draft.brand) : null;
+    const parsedEdits = pickWritable(parseInput(beadUpdateSchema, edits));
+    const rawDraft = { ...importedToBeadInput(product), ...parsedEdits };
+    const existing = rawDraft.manufacturerCode ? await findByCode(rawDraft.manufacturerCode, rawDraft.brand) : null;
     if (existing) {
       const linked = await get(existing.id);
       return { created: false, bead: existing, linkedItemId: linked?.stock?.itemId ?? null, imageStored: false };
     }
+    // Before the photo is fetched: a product the rules refuse (no name, a value out of range) stores nothing.
+    const draft = parseInput(beadCreateSchema, rawDraft);
     let imageKey: string | null = null;
     if (product.imageUrl) {
       try {
-        imageKey = await deps.storeRemoteImage(userId, product.imageUrl);
+        imageKey = await store.storeRemote(product.imageUrl);
       } catch (e) {
         if (!(e instanceof ImageError)) throw e;
       }
@@ -318,7 +385,7 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       const { bead: row, linkedItemId } = await insert(draft, imageKey);
       return { created: true, bead: row, linkedItemId, imageStored: imageKey != null };
     } catch (e) {
-      if (imageKey) await deleteImage(userId, imageKey);
+      if (imageKey) await store.delete(imageKey);
       throw e;
     }
   }
@@ -345,50 +412,52 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
       if (linked) return { created: false, item: linked };
     }
     // 3. A new item with the bead's fields and its own copy of the photo.
+    const categoryId =
+      opts.categoryId !== undefined
+        ? opts.categoryId
+        : await suggestCategoryId(
+            { categories: categoryService(db, userId) },
+            { brand: current.brand, series: current.series, categoryPath: [] },
+          );
+    const itemInput: ItemInput = {
+      name: current.name,
+      beadId: id,
+      categoryId,
+      locationId: opts.locationId ?? null,
+      brand: current.brand,
+      series: current.series,
+      manufacturerCode: current.manufacturerCode,
+      sizeLabel: current.sizeLabel,
+      sizeMm: current.diameterMm,
+      holeMm: current.holeMm,
+      shape: current.shape,
+      finish: current.finish,
+      colorName: current.colorName,
+      colorFamily: current.colorFamily,
+      material: current.material,
+      unit: current.unit,
+      packageSize: current.packageSize,
+      price: current.price,
+      currency: current.currency,
+      supplier: current.supplier,
+      sourceUrl: current.sourceUrl,
+      quantity: opts.quantity ?? current.packageSize ?? 0,
+    };
+    // Refuse a bead the item rules refuse before its photo is copied (items.create parses again).
+    parseInput(itemCreateSchema, itemInput);
     let imageKey: string | null = null;
     if (current.imageKey) {
       try {
-        imageKey = await deps.copyImage(userId, current.imageKey);
+        imageKey = await store.copy(current.imageKey);
       } catch (e) {
         if (!(e instanceof ImageError)) throw e;
       }
     }
     try {
-      const categoryId =
-        opts.categoryId !== undefined
-          ? opts.categoryId
-          : await suggestCategoryId(
-              { categories: categoryService(db, userId) },
-              { brand: current.brand, series: current.series, categoryPath: [] },
-            );
-      const created = await items.create({
-        name: current.name,
-        beadId: id,
-        categoryId,
-        locationId: opts.locationId ?? null,
-        brand: current.brand,
-        series: current.series,
-        manufacturerCode: current.manufacturerCode,
-        sizeLabel: current.sizeLabel,
-        sizeMm: current.diameterMm,
-        holeMm: current.holeMm,
-        shape: current.shape,
-        finish: current.finish,
-        colorName: current.colorName,
-        colorFamily: current.colorFamily,
-        material: current.material,
-        unit: current.unit,
-        packageSize: current.packageSize,
-        price: current.price,
-        currency: current.currency,
-        supplier: current.supplier,
-        sourceUrl: current.sourceUrl,
-        imageKey,
-        quantity: opts.quantity ?? current.packageSize ?? 0,
-      });
+      const created = await items.create({ ...itemInput, imageKey });
       return { created: true, item: created };
     } catch (e) {
-      if (imageKey) await deleteImage(userId, imageKey);
+      if (imageKey) await store.delete(imageKey);
       // A second "Add to stock" for the same bead lost the race (item_user_bead_uq): return the winner's item.
       if (e instanceof InventoryError && e.code === "already_linked") {
         const winner = (await get(id))?.stock;
@@ -404,7 +473,10 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     if (!(await getRow(id))) throw new InventoryError("not_found", "Bead not found");
     const alreadyLinked = () => new InventoryError("already_linked", "This item is linked to another bead", "itemId");
     if (itemId === null) {
-      await db.update(item).set({ beadId: null }).where(and(eq(item.userId, userId), eq(item.beadId, id)));
+      await db
+        .update(item)
+        .set({ beadId: null })
+        .where(and(eq(item.userId, userId), eq(item.beadId, id)));
       return (await get(id))!;
     }
     const target = await items.get(itemId);
@@ -448,9 +520,7 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     const text = q?.trim();
     if (text) {
       const pattern = `%${escapeLike(text)}%`;
-      conds.push(
-        or(sql`${item.name} like ${pattern} escape '\\'`, sql`${item.manufacturerCode} like ${pattern} escape '\\'`)!,
-      );
+      conds.push(or(sql`${item.name} like ${pattern} escape '\\'`, sql`${item.manufacturerCode} like ${pattern} escape '\\'`)!);
     }
     return db
       .select({ id: item.id, name: item.name, manufacturerCode: item.manufacturerCode, imageKey: item.imageKey })
@@ -469,7 +539,8 @@ export function beadService(db: Db, userId: string, deps: Deps = defaultDeps) {
     findByCode,
     create,
     update,
-    setImage,
+    replaceImage,
+    removeImage,
     setArchived,
     remove,
     saveImported,

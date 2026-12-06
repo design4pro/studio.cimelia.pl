@@ -90,7 +90,13 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   ];
   const edit: Row[] = [
     { action: k("undo"), combos: [[MOD, "Z"]] },
-    { action: k("redo"), combos: [[MOD, "Shift", "Z"], ["Ctrl", "Y"]] },
+    {
+      action: k("redo"),
+      combos: [
+        [MOD, "Shift", "Z"],
+        ["Ctrl", "Y"],
+      ],
+    },
     { action: k("copy"), combos: [[MOD, "C"]] },
     { action: k("paste"), combos: [[MOD, "V"]] },
     { action: k("clearSelection"), combos: [[t("designs.editor.shortcuts.keys.esc")]] },

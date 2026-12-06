@@ -37,9 +37,7 @@ export function BeadCard({ bead, addToStockAction }: { bead: BeadListItem; addTo
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="flex flex-col gap-0.5">
           {bead.manufacturerCode && (
-            <span className="truncate text-xs font-medium tracking-wide text-muted-foreground tabular-nums">
-              {bead.manufacturerCode}
-            </span>
+            <span className="truncate text-xs font-medium tracking-wide text-muted-foreground tabular-nums">{bead.manufacturerCode}</span>
           )}
           <Link
             to={`/catalog/${bead.id}`}

@@ -190,7 +190,7 @@ describe("mask codec, 6 cells per character (§3.15.1, F1)", () => {
     return m;
   }
 
-  it("hand-written example: cells 0 and 7 locked of 12 encode as \"BC\"", () => {
+  it('hand-written example: cells 0 and 7 locked of 12 encode as "BC"', () => {
     // Cell 0 is bit 0 of char 0 (1 → "B"); cell 7 is bit 1 of char 1 (2 → "C").
     expect(encodeMask(maskOf(12, [0, 7]))).toBe("BC");
     expect([...decodeMask("BC", 12)!]).toEqual([1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
@@ -212,7 +212,15 @@ describe("mask codec, 6 cells per character (§3.15.1, F1)", () => {
   });
 
   it("length is ceil(cells / 6): 1 → 1, 5 → 1, 6 → 1, 7 → 2, 12 → 2, 13 → 3, 30 000 → 5 000", () => {
-    for (const [cells, len] of [[1, 1], [5, 1], [6, 1], [7, 2], [12, 2], [13, 3], [30_000, 5_000]] as const) {
+    for (const [cells, len] of [
+      [1, 1],
+      [5, 1],
+      [6, 1],
+      [7, 2],
+      [12, 2],
+      [13, 3],
+      [30_000, 5_000],
+    ] as const) {
       expect(encodeMask(new Uint8Array(cells).fill(1)), String(cells)).toHaveLength(len);
     }
   });

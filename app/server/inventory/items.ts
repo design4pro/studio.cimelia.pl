@@ -1,9 +1,19 @@
+import type { z } from "zod";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
-import type { AdjustStockInput, ItemFilter, ItemInput, ItemUpdate } from "~/lib/schemas";
+import {
+  adjustStockSchema,
+  itemCreateSchema,
+  itemUpdateSchema,
+  type AdjustStockInput,
+  type ItemFilter,
+  type ItemInput,
+  type ItemUpdate,
+} from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { ownsImage } from "../images";
+import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
+import { parseInput } from "./parse";
 import { escapeLike, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 
@@ -13,43 +23,60 @@ export class InventoryError extends Error {
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,
+    /** Every failing field of an input that did not parse, with its messages (`parseInput`). Absent for other errors. */
+    public fields?: Record<string, string[]>,
   ) {
     super(message);
   }
 }
 
-export function itemService(db: Db, userId: string) {
+type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
+
+export function itemService(db: Db, userId: string, store: ImageStore = images(userId)) {
   const own = eq(item.userId, userId);
   const active = isNull(item.archivedAt);
 
-  async function assertRefs(input: Pick<ItemUpdate, "categoryId" | "locationId" | "imageKey" | "beadId">) {
+  async function assertRefs(input: Pick<ParsedItemUpdate, "categoryId" | "locationId" | "imageKey" | "beadId">) {
     if (input.imageKey && !ownsImage(userId, input.imageKey)) throw new InventoryError("invalid", "Image not found", "imageKey");
     if (input.beadId) {
-      const [b] = await db.select({ id: bead.id }).from(bead)
+      const [b] = await db
+        .select({ id: bead.id })
+        .from(bead)
         .where(and(eq(bead.userId, userId), eq(bead.id, input.beadId)));
       if (!b) throw new InventoryError("invalid", "Catalog bead not found", "beadId");
     }
     if (input.categoryId) {
-      const [c] = await db.select({ id: category.id }).from(category)
+      const [c] = await db
+        .select({ id: category.id })
+        .from(category)
         .where(and(eq(category.userId, userId), eq(category.id, input.categoryId)));
       if (!c) throw new InventoryError("invalid", "Category not found", "categoryId");
     }
     if (input.locationId) {
-      const [l] = await db.select({ id: location.id }).from(location)
+      const [l] = await db
+        .select({ id: location.id })
+        .from(location)
         .where(and(eq(location.userId, userId), eq(location.id, input.locationId)));
       if (!l) throw new InventoryError("invalid", "Location not found", "locationId");
     }
   }
 
   async function get(id: string) {
-    const [row] = await db.select().from(item).where(and(own, eq(item.id, id)));
+    const [row] = await db
+      .select()
+      .from(item)
+      .where(and(own, eq(item.id, id)));
     return row ?? null;
   }
 
   async function findByCode(manufacturerCode: string, brand?: string | null) {
     const conds = [own, eq(sql`lower(${item.manufacturerCode})`, manufacturerCode.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${item.brand})`, brand.toLowerCase()));
-    const [row] = await db.select().from(item).where(and(...conds)).limit(1);
+    const [row] = await db
+      .select()
+      .from(item)
+      .where(and(...conds))
+      .limit(1);
     return row ?? null;
   }
 
@@ -116,10 +143,13 @@ export function itemService(db: Db, userId: string) {
     if (filter.sizeLabel) conds.push(eq(item.sizeLabel, filter.sizeLabel));
 
     const order =
-      filter.sort === "updated" ? [desc(item.updatedAt)]
-      : filter.sort === "quantity" ? [asc(item.quantity), asc(item.name)]
-      : filter.sort === "code" ? [asc(item.manufacturerCode), asc(item.name)]
-      : [asc(item.name)];
+      filter.sort === "updated"
+        ? [desc(item.updatedAt)]
+        : filter.sort === "quantity"
+          ? [asc(item.quantity), asc(item.name)]
+          : filter.sort === "code"
+            ? [asc(item.manufacturerCode), asc(item.name)]
+            : [asc(item.name)];
 
     const where = and(...conds);
     const [rows, [{ total }]] = await Promise.all([
@@ -138,13 +168,17 @@ export function itemService(db: Db, userId: string) {
 
   /** Every low-stock item (no limit, so totals are complete) with to-buy, packs, cost, per-currency totals and skipped count. */
   async function lowStockReport(): Promise<RestockReport<ItemWithNames>> {
-    const rows = await selectWithNames()
-      .where(and(own, lowStock))
-      .orderBy(asc(item.quantity), asc(item.name));
+    const rows = await selectWithNames().where(and(own, lowStock)).orderBy(asc(item.quantity), asc(item.name));
     return restockReport(rows.map(withNames));
   }
 
-  async function create(input: ItemInput, opts: { reason?: "purchase" | "adjustment" } = {}) {
+  /**
+   * `opts.remoteImageUrl`: a photo to copy into R2 for the new item (unless `imageKey` is set). It is fetched only
+   * after the input parsed and the references and the code checked out, and removed again if the insert fails.
+   * A photo that cannot be fetched or is not an image is skipped; the item is still created.
+   */
+  async function create(raw: ItemInput, opts: { reason?: "purchase" | "adjustment"; remoteImageUrl?: string | null } = {}) {
+    const input = parseInput(itemCreateSchema, raw);
     await assertRefs(input);
     if (input.manufacturerCode && (await findByCode(input.manufacturerCode, input.brand))) {
       throw new InventoryError("duplicate", `An item with code ${input.manufacturerCode} already exists`);
@@ -152,13 +186,27 @@ export function itemService(db: Db, userId: string) {
     const quantity = input.quantity ?? 0;
     const id = crypto.randomUUID();
     const beadId = input.beadId !== undefined ? input.beadId : await unlinkedBeadFor(input.manufacturerCode, input.brand);
-    const values = { ...input, id, userId, quantity, beadId, tags: input.tags ?? [] };
+    // Set only when this call copied the photo into R2.
+    let storedKey: string | null = null;
+    if (!input.imageKey && opts.remoteImageUrl) {
+      try {
+        storedKey = await store.storeRemote(opts.remoteImageUrl);
+      } catch (e) {
+        if (!(e instanceof ImageError)) throw e;
+      }
+    }
+    const values = { ...input, imageKey: storedKey ?? input.imageKey, id, userId, quantity, beadId, tags: input.tags ?? [] };
     try {
       return await insertNew(id, values, quantity, opts.reason ?? "purchase");
     } catch (e) {
+      if (storedKey) await store.delete(storedKey);
       // item_user_bead_uq: the bead got (or already had) another stock item.
       if (isUniqueViolation(e, "item.bead_id")) {
         throw new InventoryError("already_linked", "This bead is already linked to another item", "beadId");
+      }
+      // Same brand + code inserted between the pre-check and the write.
+      if (isUniqueViolation(e, "item.manufacturer_code")) {
+        throw new InventoryError("duplicate", `An item with code ${input.manufacturerCode} already exists`, "manufacturerCode");
       }
       throw e;
     }
@@ -184,7 +232,8 @@ export function itemService(db: Db, userId: string) {
     return row;
   }
 
-  async function update(id: string, input: ItemUpdate) {
+  async function update(id: string, raw: ItemUpdate) {
+    const input = parseInput(itemUpdateSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
     // quantity changes only through adjustStock; the bead link only through beads.linkItem.
@@ -198,14 +247,74 @@ export function itemService(db: Db, userId: string) {
     }
     // Nothing left to write (e.g. only beadId or quantity was sent): skip the UPDATE, Drizzle refuses an empty SET.
     const hasValues = Object.values(rest).some((v) => v !== undefined);
-    const [row] = hasValues ? await db.update(item).set(rest).where(and(own, eq(item.id, id))).returning() : [current];
+    let row: typeof current;
+    if (hasValues) {
+      try {
+        [row] = await db
+          .update(item)
+          .set(rest)
+          .where(and(own, eq(item.id, id)))
+          .returning();
+      } catch (e) {
+        // Same brand + code written by someone else between the pre-check and the write.
+        if (isUniqueViolation(e, "item.manufacturer_code")) {
+          throw new InventoryError("duplicate", `An item with code ${code} already exists`, "manufacturerCode");
+        }
+        throw e;
+      }
+    } else {
+      row = current;
+    }
     if (quantity != null && quantity !== current.quantity) {
       return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
     }
     return row;
   }
 
-  async function adjustStock(id: string, input: AdjustStockInput) {
+  /**
+   * Replaces the item's photo with an upload: stores the new one, points the row at it, then deletes the old one.
+   * An unknown item is refused before anything is stored; if the write fails the new photo is deleted again.
+   * An image that is too large or not a supported type is an ImageError.
+   */
+  async function replaceImage(id: string, body: ArrayBuffer | Uint8Array) {
+    const current = await get(id);
+    if (!current) throw new InventoryError("not_found", "Item not found");
+    const key = await store.store(body);
+    let row: Item | undefined;
+    try {
+      [row] = await db
+        .update(item)
+        .set({ imageKey: key })
+        .where(and(own, eq(item.id, id)))
+        .returning();
+    } catch (e) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw e;
+    }
+    if (!row) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw new InventoryError("not_found", "Item not found");
+    }
+    await store.delete(current.imageKey);
+    return row;
+  }
+
+  /** Clears the item's photo and deletes it from R2. */
+  async function removeImage(id: string) {
+    const current = await get(id);
+    if (!current) throw new InventoryError("not_found", "Item not found");
+    const [row] = await db
+      .update(item)
+      .set({ imageKey: null })
+      .where(and(own, eq(item.id, id)))
+      .returning();
+    if (!row) throw new InventoryError("not_found", "Item not found");
+    await store.delete(current.imageKey);
+    return row;
+  }
+
+  async function adjustStock(id: string, raw: AdjustStockInput) {
+    const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
     const next = Math.round((current.quantity + input.delta) * 1000) / 1000;
@@ -217,7 +326,8 @@ export function itemService(db: Db, userId: string) {
     }
     // Both statements run in one D1 transaction; the movement records the quantity after the change.
     await db.batch([
-      db.update(item)
+      db
+        .update(item)
         .set({ quantity: sql`round(${item.quantity} + ${input.delta}, 3)` })
         .where(and(own, eq(item.id, id))),
       db.insert(stockMovement).select(
@@ -286,7 +396,20 @@ export function itemService(db: Db, userId: string) {
     };
   }
 
-  return { get, findByCode, search, lowStockReport, create, update, adjustStock, setArchived, movements, summary };
+  return {
+    get,
+    findByCode,
+    search,
+    lowStockReport,
+    create,
+    update,
+    replaceImage,
+    removeImage,
+    adjustStock,
+    setArchived,
+    movements,
+    summary,
+  };
 }
 
 export type ItemWithNames = Item & { categoryName: string | null; locationName: string | null };

@@ -68,14 +68,20 @@ export function DesignPreview({
       className={cn("block max-h-full max-w-full", className)}
     >
       {stitch === "loom" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
-      {empty && <path d={empty} strokeLinejoin="round" style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: r * 2 }} />}
+      {empty && (
+        <path d={empty} strokeLinejoin="round" style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: r * 2 }} />
+      )}
       <use href={`#${beadsId}`} style={edge} />
       <g id={beadsId} strokeLinejoin="round">
         {paths.map((p) => (
           <path
             key={p.index}
             d={p.d}
-            style={{ fill: `var(--bead-fill, ${p.fill})`, stroke: `var(--bead-stroke, ${p.fill})`, strokeWidth: `var(--bead-stroke-width, ${r * 2})` }}
+            style={{
+              fill: `var(--bead-fill, ${p.fill})`,
+              stroke: `var(--bead-stroke, ${p.fill})`,
+              strokeWidth: `var(--bead-stroke-width, ${r * 2})`,
+            }}
           />
         ))}
       </g>

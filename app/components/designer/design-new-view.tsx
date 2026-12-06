@@ -235,9 +235,30 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
 
               <TabsContent value="wrist">
                 <FieldGroup className="grid gap-5 sm:grid-cols-3">
-                  <UnitField id="wristCm" label={t("designs.new.wrist")} unit="cm" value={wrist} onChange={setWrist} hint={t("designs.new.wristHint")} />
-                  <UnitField id="easeCm" label={t("designs.new.ease")} unit="cm" value={easeText} onChange={setEase} hint={t("designs.new.easeHint")} />
-                  <UnitField id="claspMm" label={t("designs.new.clasp")} unit="mm" value={claspText} onChange={setClasp} hint={t("designs.new.claspHint")} />
+                  <UnitField
+                    id="wristCm"
+                    label={t("designs.new.wrist")}
+                    unit="cm"
+                    value={wrist}
+                    onChange={setWrist}
+                    hint={t("designs.new.wristHint")}
+                  />
+                  <UnitField
+                    id="easeCm"
+                    label={t("designs.new.ease")}
+                    unit="cm"
+                    value={easeText}
+                    onChange={setEase}
+                    hint={t("designs.new.easeHint")}
+                  />
+                  <UnitField
+                    id="claspMm"
+                    label={t("designs.new.clasp")}
+                    unit="mm"
+                    value={claspText}
+                    onChange={setClasp}
+                    hint={t("designs.new.claspHint")}
+                  />
                   {grid && (
                     <Field className="sm:col-span-3 sm:max-w-sm">
                       <div className="flex items-end justify-between gap-3">
@@ -253,7 +274,9 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                             // Keep the band about the same width when switching unit.
                             const n = parseDecimal(width);
                             if (Number.isFinite(n))
-                              setWidth(formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang));
+                              setWidth(
+                                formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang),
+                              );
                             setWidthUnit(v as "cols" | "mm");
                           }}
                         >
@@ -282,7 +305,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                   {grid && (
                     <Field>
                       <FieldLabel htmlFor="count-cols">{t("designs.new.cols")}</FieldLabel>
-                      <Input id="count-cols" inputMode="numeric" value={countCols} onChange={(e) => setCountCols(e.target.value)} className="pointer-coarse:h-11" />
+                      <Input
+                        id="count-cols"
+                        inputMode="numeric"
+                        value={countCols}
+                        onChange={(e) => setCountCols(e.target.value)}
+                        className="pointer-coarse:h-11"
+                      />
                     </Field>
                   )}
                   {peyote ? (
@@ -290,7 +319,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                   ) : (
                     <Field>
                       <FieldLabel htmlFor="count-rows">{grid ? t("designs.new.rows") : t("designs.stats.totalBeads")}</FieldLabel>
-                      <Input id="count-rows" inputMode="numeric" value={countRows} onChange={(e) => setCountRows(e.target.value)} className="pointer-coarse:h-11" />
+                      <Input
+                        id="count-rows"
+                        inputMode="numeric"
+                        value={countRows}
+                        onChange={(e) => setCountRows(e.target.value)}
+                        className="pointer-coarse:h-11"
+                      />
                     </Field>
                   )}
                 </FieldGroup>
@@ -336,7 +371,14 @@ function UnitField({
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <InputGroup className="pointer-coarse:h-11">
-        <InputGroupInput id={id} name={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} className="pointer-coarse:h-11" />
+        <InputGroupInput
+          id={id}
+          name={id}
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="pointer-coarse:h-11"
+        />
         <InputGroupAddon align="inline-end">
           <InputGroupText>{unit}</InputGroupText>
         </InputGroupAddon>
@@ -428,9 +470,15 @@ function SizeSummary({
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
           <dd className="text-right font-medium tabular-nums">
-            {ok ? (rules ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount }) : t("designs.palette.beads", countParams(plan.rows, lang))) : "–"}
+            {ok
+              ? rules
+                ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
+                : t("designs.palette.beads", countParams(plan.rows, lang))
+              : "–"}
             {ok && stitch === "peyote" && (
-              <span className="block text-xs font-normal text-muted-foreground">{t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}</span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
+              </span>
             )}
           </dd>
           {rules && (
@@ -478,9 +526,24 @@ function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
   if (stitch === "loom" || stitch === "brick") for (let r = 10; r < plan.rows; r += 10) ticks += `M${(r * step).toFixed(2)} 0v${w}`;
   return (
     <svg viewBox={`-1 -1 ${total + 2} ${w + 2}`} className="h-auto max-h-24 w-full" aria-hidden>
-      <rect width={len} height={w} rx={stitch === "stringing" ? w / 2 : 0.8} className={cn("fill-bead-empty stroke-foreground/40")} strokeWidth={0.4} />
+      <rect
+        width={len}
+        height={w}
+        rx={stitch === "stringing" ? w / 2 : 0.8}
+        className={cn("fill-bead-empty stroke-foreground/40")}
+        strokeWidth={0.4}
+      />
       {ticks && <path d={ticks} className="stroke-canvas-guide" strokeWidth={0.3} />}
-      {clasp > 0 && <rect x={len + 0.6} y={w * 0.2} width={Math.max(clasp - 0.6, 0.5)} height={w * 0.6} rx={w * 0.3} className="fill-muted-foreground/60" />}
+      {clasp > 0 && (
+        <rect
+          x={len + 0.6}
+          y={w * 0.2}
+          width={Math.max(clasp - 0.6, 0.5)}
+          height={w * 0.6}
+          rx={w * 0.3}
+          className="fill-muted-foreground/60"
+        />
+      )}
     </svg>
   );
 }

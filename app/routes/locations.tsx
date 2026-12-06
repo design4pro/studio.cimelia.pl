@@ -8,10 +8,12 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
 import { locationInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/locations";
 import { pageTitle } from "~/lib/page-title";
@@ -32,12 +34,13 @@ export async function action({ request, context }: Route.ActionArgs) {
       await locs.remove(values.id);
       return { ok: true };
     }
-    const parsed = locationInputSchema.safeParse(values);
-    if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
-    await locs.create(parsed.data);
+    await locs.create(formInput(locationInputSchema, values));
     return { ok: true };
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
 }

@@ -80,10 +80,13 @@ export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSampl
         const sampled = await sample();
         if (sampled) fetcher.submit({ intent: "color", colorHex: sampled, colorSource: "photo" }, { method: "post" });
       }
-      setParams((p) => {
-        p.delete("sample");
-        return p;
-      }, { replace: true, preventScrollReset: true });
+      setParams(
+        (p) => {
+          p.delete("sample");
+          return p;
+        },
+        { replace: true, preventScrollReset: true },
+      );
     };
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,9 +100,7 @@ export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSampl
         <CardTitle>{t("catalog.color.title")}</CardTitle>
         {draft.source && draft.hex && (
           <CardAction>
-            <Badge variant="outline">
-              {draft.source === "photo" ? t("catalog.color.fromPhoto") : t("catalog.color.manual")}
-            </Badge>
+            <Badge variant="outline">{draft.source === "photo" ? t("catalog.color.fromPhoto") : t("catalog.color.manual")}</Badge>
           </CardAction>
         )}
       </CardHeader>

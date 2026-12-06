@@ -19,7 +19,7 @@ import { RouterContextProvider } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeMask } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
-import { beadInputSchema, designCreateSchema } from "~/lib/schemas";
+import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
@@ -29,7 +29,10 @@ const db = createDb(env.DB);
 
 async function makeUser(prefix: string) {
   const id = `${prefix}-${crypto.randomUUID()}`;
-  await db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
+  await db
+    .insert(user)
+    .values({ id, name: id, email: `${id}@example.com` })
+    .onConflictDoNothing();
   return { id, inv: inventory(db, id) };
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
@@ -63,7 +66,11 @@ async function call(fn: () => Promise<unknown>): Promise<Out> {
   }
   if (out && typeof out === "object" && "init" in out && "data" in out) {
     const d = out as { data: unknown; init: { status?: number; headers?: HeadersInit } | null };
-    return { status: d.init?.status ?? 200, data: d.data as Out["data"], location: d.init?.headers ? new Headers(d.init.headers).get("location") : null };
+    return {
+      status: d.init?.status ?? 200,
+      data: d.data as Out["data"],
+      location: d.init?.headers ? new Headers(d.init.headers).get("location") : null,
+    };
   }
   return { status: 200, data: out as Out["data"], location: null };
 }
@@ -75,7 +82,8 @@ function form(fields: Record<string, string>) {
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
   return body;
 }
-const post = (path: string, fields: Record<string, string>) => new Request(`http://localhost${path}`, { method: "POST", body: form(fields) });
+const post = (path: string, fields: Record<string, string>) =>
+  new Request(`http://localhost${path}`, { method: "POST", body: form(fields) });
 
 type Handler = (args: unknown) => Promise<unknown>;
 type RouteName = "designs" | "design-new" | "design" | "design-save" | "design-bead-picker";
@@ -102,12 +110,19 @@ beforeAll(async () => {
 
 const loom = (extra: Record<string, unknown> = {}) =>
   designCreateSchema.parse({ name: "Loom cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10", ...extra });
-const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 11/0 Opaque Black", sizeLabel: "11/0", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 11/0 Opaque Black", sizeLabel: "11/0", ...extra });
 const custom = (symbol: string, hex = "#ff0000", label = "red") => ({ kind: "custom" as const, symbol, hex, label });
 const beadRef = (beadId: string, symbol: string) => ({ kind: "bead" as const, beadId, symbol });
 
 /** A valid save body for a 4 × 3 design: two cells of colour 0. */
-const body4x3 = (revision: string, palette: unknown[] = [custom("A")], grid = "00..........") => ({ revision, cols: 4, rows: 3, grid, mask: null, palette });
+const body4x3 = (revision: string, palette: unknown[] = [custom("A")], grid = "00..........") => ({
+  revision,
+  cols: 4,
+  rows: 3,
+  grid,
+  mask: null,
+  palette,
+});
 
 let alice: U;
 let bob: U;
@@ -122,14 +137,30 @@ describe("/designs/new action: create", () => {
     const { action } = await routeModule("design-new");
     return call(() => action({ request: post("/designs/new", { intent: "create", ...fields }), params: {}, context: sessionFor(u.id) }));
   };
-  const valid = { name: "Summer cuff", stitch: "loom", bead: "round-11", cols: "10", rows: "79", wristCm: "16", easeCm: "1,5", claspMm: "10" };
+  const valid = {
+    name: "Summer cuff",
+    stitch: "loom",
+    bead: "round-11",
+    cols: "10",
+    rows: "79",
+    wristCm: "16",
+    easeCm: "1,5",
+    claspMm: "10",
+  };
 
   it("valid input -> redirect to /designs/<id> of a new design with the planned size, owned by the caller only", async () => {
     const res = await create(alice, valid);
     expect(isRedirect(res), `status ${res.status}`).toBe(true);
     const id = /^\/designs\/([^/?]+)$/.exec(res.location ?? "")?.[1];
     expect(id, `redirect to /designs/:id, got ${res.location}`).toBeTruthy();
-    expect(await alice.inv.designs.get(id!)).toMatchObject({ name: "Summer cuff", stitch: "loom", cols: 10, rows: 79, beadSize: "11/0", userId: alice.id });
+    expect(await alice.inv.designs.get(id!)).toMatchObject({
+      name: "Summer cuff",
+      stitch: "loom",
+      cols: 10,
+      rows: 79,
+      beadSize: "11/0",
+      userId: alice.id,
+    });
     expect(await bob.inv.designs.get(id!)).toBeNull();
     expect((await bob.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
   });
@@ -331,7 +362,11 @@ describe("/designs/:id/save action (resource route)", () => {
     // Resolved ambiguity: the plan says "must be application/json". A media-type parameter does not change
     // the type (RFC 9110 §8.3.1), so `application/json; charset=utf-8` is accepted.
     const d = await alice.inv.designs.create(loom());
-    const res = await save(sessionFor(alice.id), d.id, saveRequest(d.id, JSON.stringify(body4x3(d.revision)), "application/json; charset=utf-8"));
+    const res = await save(
+      sessionFor(alice.id),
+      d.id,
+      saveRequest(d.id, JSON.stringify(body4x3(d.revision)), "application/json; charset=utf-8"),
+    );
     expect(res.status).toBe(200);
   });
 
@@ -548,7 +583,10 @@ describe("/designs/bead-picker?q=&size=&showArchived= (GET resource route)", () 
     return call(() => loader({ request: new Request(`http://localhost/designs/bead-picker${query}`), params: {}, context }));
   };
   const listOf = (data: unknown) => (Array.isArray(data) ? data : (data as { beads: unknown[] }).beads) as Record<string, unknown>[];
-  const names = (data: unknown) => listOf(data).map((b) => b.name as string).sort();
+  const names = (data: unknown) =>
+    listOf(data)
+      .map((b) => b.name as string)
+      .sort();
 
   it("returns only the signed-in user's beads (A7)", async () => {
     await alice.inv.beads.create(bead({ name: "Alice black" }));
@@ -695,7 +733,11 @@ describe("design limit -> 409", () => {
     const d = await alice.inv.designs.create(loom());
     const { action } = await routeModule("design");
     const res = await call(() =>
-      action({ request: post(`/designs/${d.id}`, { intent: "duplicate", name: "Copy" }), params: { id: d.id }, context: sessionFor(alice.id) }),
+      action({
+        request: post(`/designs/${d.id}`, { intent: "duplicate", name: "Copy" }),
+        params: { id: d.id },
+        context: sessionFor(alice.id),
+      }),
     );
     expect(res.status).toBe(409);
     expect(await total(alice)).toBe(500);
@@ -705,7 +747,9 @@ describe("design limit -> 409", () => {
     await seedDesigns(alice.id, 499);
     const d = await alice.inv.designs.create(loom());
     const { action } = await routeModule("designs");
-    const res = await call(() => action({ request: post("/designs", { intent: "duplicate", id: d.id, name: "Copy" }), params: {}, context: sessionFor(alice.id) }));
+    const res = await call(() =>
+      action({ request: post("/designs", { intent: "duplicate", id: d.id, name: "Copy" }), params: {}, context: sessionFor(alice.id) }),
+    );
     expect(res.status).toBe(409);
     expect(await total(alice)).toBe(500);
   });
@@ -717,7 +761,9 @@ describe("2b: /designs loader with ?collection=", () => {
   type ListData = { designs: { id: string; collection: string | null }[]; total: number; collections: string[]; collection: string | null };
   const listAs = async (u: U, query: string) => {
     const { loader } = await routeModule("designs");
-    const res = await call(() => loader({ request: new Request(`http://localhost/designs${query}`), params: {}, context: sessionFor(u.id) }));
+    const res = await call(() =>
+      loader({ request: new Request(`http://localhost/designs${query}`), params: {}, context: sessionFor(u.id) }),
+    );
     expect(res.status).toBe(200);
     return res.data as unknown as ListData;
   };
@@ -770,7 +816,9 @@ describe("2b: /designs loader with ?collection=", () => {
 
   it("signed out -> redirect to /login", async () => {
     const { loader } = await routeModule("designs");
-    const res = await call(() => loader({ request: new Request("http://localhost/designs?collection=Lato"), params: {}, context: signedOut() }));
+    const res = await call(() =>
+      loader({ request: new Request("http://localhost/designs?collection=Lato"), params: {}, context: signedOut() }),
+    );
     expect(isRedirect(res), `status ${res.status}`).toBe(true);
     expect(res.location).toMatch(/^\/login/);
   });
@@ -793,7 +841,13 @@ describe("3a: peyote and brick through the routes", () => {
     expect(isRedirect(res), `status ${res.status}`).toBe(true);
     const id = /^\/designs\/([^/?]+)$/.exec(res.location ?? "")?.[1];
     expect(id, `redirect to /designs/:id, got ${res.location}`).toBeTruthy();
-    expect(await alice.inv.designs.get(id!)).toMatchObject({ stitch: "peyote", cols: 10, rows: 10, beadShape: "cylinder", userId: alice.id });
+    expect(await alice.inv.designs.get(id!)).toMatchObject({
+      stitch: "peyote",
+      cols: 10,
+      rows: 10,
+      beadShape: "cylinder",
+      userId: alice.id,
+    });
     expect(await bob.inv.designs.get(id!)).toBeNull();
   });
 

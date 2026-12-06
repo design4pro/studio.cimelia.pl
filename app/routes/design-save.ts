@@ -1,6 +1,7 @@
 import type { DesignSaveInput } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design-save";
 
@@ -74,8 +75,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     return Response.json({ revision, updatedAt });
   } catch (e) {
     if (e instanceof InventoryError) {
-      const status = e.code === "not_found" ? 404 : e.code === "conflict" ? 409 : 400;
-      return Response.json(e.field ? { error: e.code, field: e.field } : { error: e.code }, { status });
+      const { status, body } = toHttp(e);
+      return Response.json(body, { status });
     }
     throw e;
   }

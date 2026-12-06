@@ -1,7 +1,7 @@
 /**
  * Coverage added by the tester's independent check of the OAuth revoke fix (plan
  * docs/plans/oauth-revoke-tokens.md rev 3, §5 and §6.2). Each test names the plan id or AC clause it
- * covers; the map is in e2e/oauth-revoke.coverage.md. The main cases live in test/connected-apps.test.ts.
+ * covers. The main cases live in test/connected-apps.test.ts.
  *
  * Same setup as connected-apps.test.ts: tokens from the real flow on the app's own `getAuth()` (with the
  * grant hooks), "the old code" is `makeAuth(CANONICAL, { hooks: false })`, the Disconnect goes through
@@ -106,7 +106,10 @@ describe("AC2 DPoP: Access-Control-Expose-Headers and Content-Type match the lib
     // Both straight from the handler (no withCors), so the Expose header is the challenge's own.
     const lib = await handleMcp(callMcp(CANONICAL, "not-a-token", "DPoP", { ...MCP_ACCEPT, dpop: proof }));
     const ours = unauthorized(callMcp(CANONICAL, "not-a-token", "DPoP", { dpop: proof }), { resource: RESOURCE }, "access revoked");
-    log("AC2 DPoP expose", { lib: lib.headers.get("access-control-expose-headers"), ours: ours.headers.get("access-control-expose-headers") });
+    log("AC2 DPoP expose", {
+      lib: lib.headers.get("access-control-expose-headers"),
+      ours: ours.headers.get("access-control-expose-headers"),
+    });
     expect(lib.status).toBe(401);
     expect(ours.status).toBe(lib.status);
     expect(ours.headers.get("content-type")).toBe("application/json");

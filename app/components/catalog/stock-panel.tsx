@@ -108,7 +108,15 @@ export function ItemLinkPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={t("catalog.actions.linkItem")} className="tap-target w-full justify-between" disabled={busy}>
+        <Button
+          variant="outline"
+          size="sm"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={t("catalog.actions.linkItem")}
+          className="tap-target w-full justify-between"
+          disabled={busy}
+        >
           <span className="flex items-center gap-1.5">
             {busy ? <Spinner data-icon="inline-start" /> : <Link2Icon data-icon="inline-start" />}
             {t("catalog.actions.linkItem")}
@@ -141,9 +149,7 @@ export function ItemLinkPicker({
                   <ItemThumb imageKey={item.imageKey} alt="" className="size-7 shrink-0" />
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">{item.name}</span>
-                    {item.manufacturerCode && (
-                      <span className="text-xs text-muted-foreground tabular-nums">{item.manufacturerCode}</span>
-                    )}
+                    {item.manufacturerCode && <span className="text-xs text-muted-foreground tabular-nums">{item.manufacturerCode}</span>}
                   </span>
                 </CommandItem>
               ))}
