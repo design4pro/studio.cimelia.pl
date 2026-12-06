@@ -5,12 +5,16 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { data } from "react-router";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
+import { BeadViewControls } from "~/components/bead-mode/bead-view-controls";
+import { useFullscreen, useKeepAwake } from "~/components/bead-mode/use-bead-device";
 import { useBeadProgress } from "~/components/bead-mode/use-bead-progress";
 import { beadMode, type Progress } from "~/lib/beading/bead-mode";
+import { screenDirection } from "~/lib/beading/bead-view";
 import { createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
 import { designBeadGeometry } from "~/lib/beading/sizing";
 import { stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { strandWrap } from "~/lib/beading/strand-wrap";
+import { wordChart } from "~/lib/beading/word-chart";
 import { toDesignStitch } from "~/lib/domain";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
@@ -33,7 +37,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       cols: doc.cols,
       rows: doc.rows,
       grid: doc.grid,
-      colors: doc.palette.map((p) => p.hex),
+      /** Palette order is the cell value: entry v is the colour of cells holding v. */
+      palette: doc.palette.map((p) => ({ symbol: p.symbol, hex: p.hex, label: p.label, code: p.kind === "bead" ? p.code : null })),
       beadSize: doc.beadSize,
       beadShape: doc.beadShape,
       /** A save in the editor changes it: the screen starts again from the new design (see the `key` below). */
@@ -52,9 +57,10 @@ function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loade
   const { t } = useTranslation();
   const { stitch, cols, rows } = design;
 
+  const colors = useMemo(() => design.palette.map((p) => p.hex), [design.palette]);
   const grid = useMemo(
-    () => decodeGrid(design.grid, cols, rows, design.colors.length) ?? createGrid(cols, rows),
-    [design.grid, cols, rows, design.colors.length],
+    () => decodeGrid(design.grid, cols, rows, design.palette.length) ?? createGrid(cols, rows),
+    [design.grid, cols, rows, design.palette.length],
   );
   const rules = useMemo(() => stitchRules(stitch, cols, rows), [stitch, cols, rows]);
   const mode = useMemo(() => beadMode(rules, grid), [rules, grid]);
@@ -74,6 +80,26 @@ function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loade
   // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the corner change.
   const doneLines = useMemo(() => lines.map((_, i) => mode.isDone(progress, i)), [lines, mode, progress.done]);
   const where = mode.where(progress);
+
+  // The view as shown on this Line (auto-turn adds a half turn on reversed Lines): the chart is drawn with it, and the
+  // direction label is the Line's reading direction after it. Progress itself stays in chart terms.
+  const shown = mode.effectiveView(progress);
+  const wordLines = useMemo(
+    () =>
+      wordChart(
+        lines,
+        grid.cells,
+        design.palette.map((p) => p.symbol),
+      ),
+    [lines, grid, design.palette],
+  );
+  const legend = useMemo(() => {
+    const counts = new Array<number>(design.palette.length).fill(0);
+    for (const v of grid.cells) if (v >= 0 && v < counts.length) counts[v]++;
+    return design.palette.flatMap((p, i) => (counts[i] > 0 ? [{ ...p, count: counts[i] }] : []));
+  }, [design.palette, grid]);
+  const fullscreen = useFullscreen();
+  useKeepAwake();
   // Progress to confirm before a corner change throws it away: anything but the start of this corner.
   const start = mode.reduce(progress, { type: "reset" });
 
@@ -86,7 +112,7 @@ function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loade
           rows: where.rows,
           beadNumber: where.beadNumber,
           beadCount: where.beadCount,
-          direction: where.dir,
+          direction: screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
           showDirection: stitch === "peyote" || stitch === "brick",
           lineDone: where.lineDone,
           firstLine: progress.line === filled[0],
@@ -103,13 +129,29 @@ function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loade
         layout,
         shape: design.beadShape,
         cells: grid.cells,
-        colors: design.colors,
+        colors,
         lines,
         doneLines,
         currentLine: progress.line,
         currentCell: where.cell,
+        rotate: shown.rotate,
+        flip: shown.flip,
         onFrameWidth: setFrameWidth,
       }}
+      view={progress.view}
+      wordChart={{ lines: wordLines, doneLines, currentLine: progress.line, legend }}
+      viewControls={
+        <BeadViewControls
+          view={progress.view}
+          rotate={progress.rotate}
+          flip={progress.flip}
+          autoTurn={progress.autoTurn}
+          strand={stitch === "stringing"}
+          canAutoTurn={stitch === "peyote" || stitch === "brick"}
+          fullscreen={fullscreen}
+          onChange={(patch) => dispatch({ type: "setView", ...patch })}
+        />
+      }
       place={place}
       corner={progress.corner}
       corners={mode.corners}

@@ -1,9 +1,26 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleIcon,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
+import type { ScreenDir } from "~/lib/beading/bead-mode";
 import { formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
+
+const DIRECTION_ICON: Record<ScreenDir, typeof ArrowRightIcon> = {
+  right: ArrowRightIcon,
+  left: ArrowLeftIcon,
+  down: ArrowDownIcon,
+  up: ArrowUpIcon,
+};
 
 /** Where the place is, as the counters show it. All numbers are 1-based. */
 export type BeadPlace = {
@@ -14,8 +31,8 @@ export type BeadPlace = {
   rows: readonly number[];
   beadNumber: number;
   beadCount: number;
-  /** Reading direction of the Line as shown on screen. */
-  direction: "ltr" | "rtl";
+  /** Reading direction of the Line as shown on screen, after rotate, flip and auto-turn (`screenDirection`). */
+  direction: ScreenDir;
   /** Show the direction (peyote and brick). */
   showDirection: boolean;
   lineDone: boolean;
@@ -66,7 +83,7 @@ export function BeadControls({
       : place.rows.length === 1
         ? t("beadMode.line.row", { n: n(place.rows[0]) })
         : t("beadMode.line.rows", { from: n(place.rows[0]), to: n(place.rows[place.rows.length - 1]) });
-  const DirectionIcon = place.direction === "ltr" ? ArrowRightIcon : ArrowLeftIcon;
+  const DirectionIcon = DIRECTION_ICON[place.direction];
   const endText = place.atEnd ? t("beadMode.ends.end") : place.atStart ? t("beadMode.ends.start") : null;
 
   return (
