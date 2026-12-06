@@ -59,3 +59,33 @@ _Avoid_: deficit, missing stock
 **Shopping list item**:
 One catalog **Bead** to buy, with a quantity; a user has at most one per **Bead**.
 _Avoid_: order, cart item
+
+## Print, share and design files
+
+**Print page**:
+The printable view of one **Design** at `/designs/:id/print`, outside the app layout, printed with the browser's print; it holds the cover, **Colour chart**, **Symbol chart**, **Legend**, word chart and thread, each switched on or off in the URL. Shows no stock or **Shortfall**.
+_Avoid_: PDF, booklet
+
+**Colour chart**:
+The grid of a **Design** drawn in its palette colours, as an SVG on the **Print page**, split by rows into page-sized blocks with the column ruler and row numbers on each page.
+_Avoid_: preview, pattern image
+
+**Symbol chart**:
+The grid of a **Design** drawn with each palette entry's symbol instead of its colour, laid out like the **Colour chart**.
+_Avoid_: black-and-white chart
+
+**Legend**:
+The table of a **Design**'s palette on the **Print page**: symbol, code, name, bead count and approximate grams per entry.
+_Avoid_: key, colour list
+
+**Share image**:
+A PNG of a **Design**'s grid made in the browser, with symbols on or off, for download only.
+_Avoid_: export, screenshot
+
+**Design file**:
+A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 1`), saved as `<slug>.cimelia.json`; it carries the grid, mask, palette and size settings, never ids, revision, preview, **Progress** or **Deduction**.
+_Avoid_: backup, JSON export
+
+**Design file import**:
+Creating a new **Design** from a **Design file**; a bead entry matches one of the user's **Beads** by brand + code, else it becomes a custom colour. Plain "import" stays the shop-URL import of `app/server/import/`.
+_Avoid_: import, restore, upload
