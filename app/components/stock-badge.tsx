@@ -9,7 +9,7 @@ export function StockBadge({ quantity, minQuantity, unit }: { quantity: number; 
   if (quantity <= 0) return <Badge variant="destructive">{t("item.outOfStock")}</Badge>;
   if (minQuantity != null && quantity <= minQuantity)
     return (
-      <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
+      <Badge variant="warning">
         {label} · {t("item.lowStock")}
       </Badge>
     );

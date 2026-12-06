@@ -157,7 +157,7 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
           <SheetTrigger asChild>
             <Button
               variant="outline"
-              className="tap-target md:hidden"
+              className="md:hidden"
               aria-label={activeCount ? `${t("catalog.filters")}, ${t("catalog.activeFilters", { count: activeCount })}` : undefined}
             >
               <SlidersHorizontalIcon data-icon="inline-start" />
@@ -175,13 +175,13 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
               <div className="flex flex-col">{toggles(true)}</div>
             </FieldGroup>
             <SheetFooter className="flex-row">
-              <Button variant="outline" className="tap-target flex-1" asChild>
+              <Button variant="outline" className="flex-1" asChild>
                 <Link to={clearHref} replace>
                   {t("catalog.clearFilters")}
                 </Link>
               </Button>
               <SheetClose asChild>
-                <Button className="tap-target flex-1">{t("catalog.showResults")}</Button>
+                <Button className="flex-1">{t("catalog.showResults")}</Button>
               </SheetClose>
             </SheetFooter>
           </SheetContent>
@@ -194,10 +194,10 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
           onValueChange={(v) => v && update("view", v === "grid" ? null : v)}
           aria-label={`${t("catalog.viewGrid")} / ${t("catalog.viewTable")}`}
         >
-          <ToggleGroupItem value="grid" aria-label={t("catalog.viewGrid")} className="tap-target">
+          <ToggleGroupItem value="grid" aria-label={t("catalog.viewGrid")}>
             <LayoutGridIcon />
           </ToggleGroupItem>
-          <ToggleGroupItem value="table" aria-label={t("catalog.viewTable")} className="tap-target">
+          <ToggleGroupItem value="table" aria-label={t("catalog.viewTable")}>
             <ListIcon />
           </ToggleGroupItem>
         </ToggleGroup>

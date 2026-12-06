@@ -190,7 +190,7 @@ function ToolItems({ specs, colorCount, side }: { specs: readonly ToolSpec[]; co
               disabled={disabled}
               aria-label={label(spec.id)}
               aria-keyshortcuts={spec.key ?? undefined}
-              className="tap-target pointer-coarse:min-w-11"
+              className="pointer-coarse:min-w-11"
             >
               <Icon />
             </ToggleGroupItem>
@@ -495,7 +495,7 @@ function BottomBar({
                 size="icon-lg"
                 aria-label={moreLabel}
                 data-active={moreActive ? "" : undefined}
-                className="tap-target relative data-active:bg-muted"
+                className="relative data-active:bg-muted"
               >
                 <MoreIcon />
                 {/* A small corner mark: this button opens more tools. */}
@@ -620,7 +620,7 @@ function BottomBar({
       {/* F2: no min-w-0 here; it would beat tap-target's 44 px min-width when the label is hidden. */}
       <Button
         variant="ghost"
-        className="tap-target gap-2 px-2"
+        className="gap-2 px-2"
         onClick={() => onPanel("palette")}
         aria-label={active ? `${t("designs.editor.palette")}: ${active.label}` : t("designs.editor.palette")}
       >
@@ -655,7 +655,7 @@ function BarButton({ label, children, ...props }: React.ComponentProps<typeof Bu
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={label} {...props}>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={label} {...props}>
           {children}
         </Button>
       </TooltipTrigger>

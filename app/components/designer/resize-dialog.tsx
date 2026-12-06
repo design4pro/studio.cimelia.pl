@@ -161,7 +161,7 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                 className="grid w-full grid-cols-2 sm:auto-cols-fr sm:grid-flow-col"
               >
                 {edges.map(({ id, label, icon: Icon }) => (
-                  <ToggleGroupItem key={id} value={id} className="tap-target w-full justify-start pointer-coarse:min-h-11">
+                  <ToggleGroupItem key={id} value={id} className="w-full justify-start pointer-coarse:min-h-11">
                     <Icon data-icon="inline-start" />
                     {label}
                   </ToggleGroupItem>
@@ -179,11 +179,11 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                 aria-label={t("designs.editor.resize.change")}
                 className="grid w-full grid-cols-2"
               >
-                <ToggleGroupItem value="add" className="tap-target w-full pointer-coarse:min-h-11">
+                <ToggleGroupItem value="add" className="w-full pointer-coarse:min-h-11">
                   <PlusIcon data-icon="inline-start" />
                   {t("designs.editor.resize.add")}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="remove" className="tap-target w-full pointer-coarse:min-h-11">
+                <ToggleGroupItem value="remove" className="w-full pointer-coarse:min-h-11">
                   <MinusIcon data-icon="inline-start" />
                   {t("designs.editor.resize.remove")}
                 </ToggleGroupItem>
@@ -195,7 +195,6 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                 <InputGroupAddon>
                   <InputGroupButton
                     size="icon-xs"
-                    className="tap-target"
                     aria-label={t("designs.editor.resize.decrease")}
                     onClick={() => step(-1)}
                     disabled={Number(countText) <= minCount}
@@ -214,12 +213,7 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                   className="text-center tabular-nums"
                 />
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    className="tap-target"
-                    aria-label={t("designs.editor.resize.increase")}
-                    onClick={() => step(1)}
-                  >
+                  <InputGroupButton size="icon-xs" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
                     <PlusIcon />
                   </InputGroupButton>
                 </InputGroupAddon>
@@ -249,10 +243,10 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" className="tap-target" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("designs.settings.cancel")}
             </Button>
-            <Button type="submit" className="tap-target" disabled={!!problem}>
+            <Button type="submit" disabled={!!problem}>
               {t("designs.editor.resize.apply")}
             </Button>
           </DialogFooter>

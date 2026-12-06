@@ -39,13 +39,13 @@ export function CatalogListView({ beads, total, facets, limit, archivedCount = 0
         description={catalogEmpty ? t("catalog.description") : t("catalog.count", { count: total })}
         actions={
           <>
-            <Button variant="outline" className="tap-target" asChild>
+            <Button variant="outline" asChild>
               <Link to="/catalog/new?tab=manual">
                 <PencilLineIcon data-icon="inline-start" />
                 {t("catalog.actions.addManual")}
               </Link>
             </Button>
-            <Button className="tap-target" asChild>
+            <Button asChild>
               <Link to="/catalog/new">
                 <DownloadIcon data-icon="inline-start" />
                 {t("catalog.actions.import")}
@@ -65,13 +65,13 @@ export function CatalogListView({ beads, total, facets, limit, archivedCount = 0
             <EmptyDescription>{t("catalog.empty.description")}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row flex-wrap justify-center">
-            <Button className="tap-target" asChild>
+            <Button asChild>
               <Link to="/catalog/new">
                 <DownloadIcon data-icon="inline-start" />
                 {t("catalog.actions.import")}
               </Link>
             </Button>
-            <Button variant="outline" className="tap-target" asChild>
+            <Button variant="outline" asChild>
               <Link to="/catalog/new?tab=manual">{t("catalog.actions.addManual")}</Link>
             </Button>
           </EmptyContent>
@@ -86,7 +86,7 @@ export function CatalogListView({ beads, total, facets, limit, archivedCount = 0
                   <EmptyTitle>{t("catalog.noResults")}</EmptyTitle>
                 </EmptyHeader>
                 <EmptyContent>
-                  <Button variant="outline" className="tap-target" asChild>
+                  <Button variant="outline" asChild>
                     <Link to={clearHref} replace>
                       <XIcon data-icon="inline-start" />
                       {t("catalog.clearFilters")}
@@ -107,7 +107,7 @@ export function CatalogListView({ beads, total, facets, limit, archivedCount = 0
             )}
             {beads.length < total && (
               <div className="flex justify-center">
-                <Button variant="outline" className="tap-target" onClick={() => update("limit", String(Math.min(200, limit + 60)))}>
+                <Button variant="outline" onClick={() => update("limit", String(Math.min(200, limit + 60)))}>
                   {t("catalog.showMore")}
                 </Button>
               </div>

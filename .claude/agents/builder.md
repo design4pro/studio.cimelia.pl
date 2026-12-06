@@ -15,7 +15,9 @@ Read first, by path: `.agents/skills/mattpocock/implement/SKILL.md`, `.agents/sk
 ## Job
 Implement the ticket or spec the brief names. Fetch it and its spec through `docs/agents/issue-tracker.md` and state its title first. Build with tdd, one red-green slice at a time, at the seams the spec names (they are agreed; a missing seam goes in your return). Typecheck and run single test files as you go, the full suite once at the end. Read the code you change and its tests, and follow the patterns there.
 
-In implement-spec mode, confirm your worktree is based on the integration branch (reset onto it if not) and merge the integration tip into your branch before you report done.
+In implement-spec mode your worktree starts from `main`'s HEAD, not the integration branch. Your first command is `git checkout -B <ticket branch> <integration branch>`; if git says the branch is checked out elsewhere, stop and report it. Report `git rev-parse HEAD` as your first line, before any work. Merge the integration tip into your branch before you report done.
+
+Name each spec decision a test covers in its title (`decision 33: ...`), and list the decision numbers that have no test in your report. A ticket's last commit updates its status line in `docs/plans/`, if the plan has one.
 
 Review belongs to Matt's reviewers, so skip the code-review step of the implement skill. Commit only when the brief says so.
 
@@ -30,7 +32,7 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 - Deploys, remote migrations, pushes and secrets are the user's. Commit only when the brief says so, on a feature branch, with a plain imperative message.
 
 ## Done when
-`pnpm typecheck` and `pnpm test` pass (and `pnpm lint` where `package.json` defines it); paste the last line of each. A failure you cannot explain is a finding with its test name, never "flaky".
+`pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. A failure you cannot explain is a finding with its test name, never "flaky".
 
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.

@@ -24,6 +24,7 @@ import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
 import { sessionContext } from "~/server/session";
+import { makeBead, makeDesign } from "./design-materials-fixtures";
 
 const db = createDb(env.DB);
 
@@ -903,5 +904,107 @@ describe("3a: peyote and brick through the routes", () => {
     const res = await call(() => action({ request, params: { id: d.id }, context: sessionFor(bob.id) }));
     expect(res.status).toBe(404);
     expect(await alice.inv.designs.get(d.id)).toMatchObject({ grid: "............", revision: d.revision });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec #26, ticket #34: Subtract (`/designs/:id/deduction`) and Undo (`/designs/:id/deduction/undo`), two resource
+// routes. Status codes: conflict -> 409, not_found -> 404, invalid -> 400. These Requests are built in JS and handed
+// to the action; the browser's own form framing is covered by e2e/tests/deduction.spec.ts.
+describe("Subtract and Undo (resource routes)", () => {
+  async function deductionRoutes() {
+    const subtract = (await import("~/routes/design-deduction")) as unknown as { action: Handler };
+    const undo = (await import("~/routes/design-deduction-undo")) as unknown as { action: Handler };
+    const run = (route: { action: Handler }, u: U | null, id: string, method = "POST") =>
+      call(() =>
+        route.action({
+          // `{}` as JSON: the routes refuse any other content type (415, test/design-deduction-route.test.ts).
+          request: new Request(`http://localhost/designs/${id}/deduction`, {
+            method,
+            body: "{}",
+            headers: { "content-type": "application/json" },
+          }),
+          params: { id },
+          context: u ? sessionFor(u.id) : signedOut(),
+        }),
+      );
+    return {
+      subtract: (u: U | null, id: string, method?: string) => run(subtract, u, id, method),
+      undo: (u: U | null, id: string, method?: string) => run(undo, u, id, method),
+    };
+  }
+  const stocked = async (u: U, code: string) => {
+    const { bead, itemId } = await makeBead(u, { code, bpg: 100, item: { quantity: 10 } });
+    return { itemId: itemId!, design: await makeDesign(u, [{ kind: "bead", beadId: bead.id }], [250]) };
+  };
+
+  it("Subtract answers 200 with what was subtracted; Subtract again -> 409, and the stock is taken once", async () => {
+    const { subtract } = await deductionRoutes();
+    const { itemId, design: d } = await stocked(alice, "RT-01");
+
+    const first = await subtract(alice, d.id);
+    expect(first.status).toBe(200);
+    expect(first.data).toMatchObject({ deduction: { lines: { items: [{ itemId, subtracted: 2.5, short: 0 }], skipped: [] } } });
+    const second = await subtract(alice, d.id);
+    expect(second.status).toBe(409);
+    expect(second.data).toEqual({ error: "conflict" });
+    expect((await alice.inv.items.get(itemId))?.quantity).toBe(7.5);
+  });
+
+  it("Subtract with nothing to subtract -> 400", async () => {
+    const { subtract } = await deductionRoutes();
+    const d = await makeDesign(alice, [{ kind: "custom", hex: "#ff0000", label: "Red" }], [100]);
+
+    const res = await subtract(alice, d.id);
+    expect(res.status).toBe(400);
+    expect(res.data).toEqual({ error: "invalid" });
+  });
+
+  it("Subtract on an unknown design -> 404; on another user's design -> 404 and nothing changes", async () => {
+    const { subtract } = await deductionRoutes();
+    const { itemId, design: d } = await stocked(alice, "RT-02");
+
+    expect((await subtract(alice, crypto.randomUUID())).status).toBe(404);
+    const res = await subtract(bob, d.id);
+    expect(res.status).toBe(404);
+    expect((await alice.inv.items.get(itemId))?.quantity).toBe(10);
+    expect((await alice.inv.designs.materials(d.id)).deduction).toBeNull();
+  });
+
+  it("Undo answers 200 and gives the stock back; Undo again -> 404 (no Deduction)", async () => {
+    const { subtract, undo } = await deductionRoutes();
+    const { itemId, design: d } = await stocked(alice, "RT-03");
+    await subtract(alice, d.id);
+
+    const first = await undo(alice, d.id);
+    expect(first.status).toBe(200);
+    expect((await alice.inv.items.get(itemId))?.quantity).toBe(10);
+    const second = await undo(alice, d.id);
+    expect(second.status).toBe(404);
+    expect(second.data).toEqual({ error: "not_found" });
+    expect((await subtract(alice, d.id)).status).toBe(200);
+  });
+
+  it("Undo of another user's Deduction or an unknown design -> 404, and the Deduction stays", async () => {
+    const { subtract, undo } = await deductionRoutes();
+    const { itemId, design: d } = await stocked(alice, "RT-04");
+    await subtract(alice, d.id);
+
+    expect((await undo(bob, d.id)).status).toBe(404);
+    expect((await undo(alice, crypto.randomUUID())).status).toBe(404);
+    expect((await alice.inv.items.get(itemId))?.quantity).toBe(7.5);
+    expect((await alice.inv.designs.materials(d.id)).deduction).not.toBeNull();
+  });
+
+  it("another method than POST -> 405; signed out -> a redirect to the login", async () => {
+    const { subtract, undo } = await deductionRoutes();
+    const { design: d } = await stocked(alice, "RT-05");
+
+    for (const route of [subtract, undo]) {
+      const res = await route(alice, d.id, "DELETE");
+      expect(res.status).toBe(405);
+      expect(isRedirect(await route(null, d.id))).toBe(true);
+    }
+    expect((await alice.inv.designs.materials(d.id)).deduction).toBeNull();
   });
 });

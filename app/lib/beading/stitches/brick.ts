@@ -64,6 +64,7 @@ export function brickRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: rows,
+    canAutoTurn: true,
     startCorners: CORNERS,
     // D3: the ladder (line 1) runs in the first direction, then lines alternate.
     chart(corner) {

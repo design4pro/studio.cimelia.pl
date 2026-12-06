@@ -87,7 +87,7 @@ export function BeadDetailView({
           </div>
           <div className="flex flex-wrap gap-2">
             {bead.sourceUrl && (
-              <Button variant="outline" className="tap-target" asChild>
+              <Button variant="outline" asChild>
                 <a href={bead.sourceUrl} target="_blank" rel="noreferrer noopener">
                   <ExternalLinkIcon data-icon="inline-start" />
                   {t("catalog.actions.openSource")}
@@ -96,7 +96,7 @@ export function BeadDetailView({
             )}
             {!archived && (
               <Form method="post">
-                <Button type="submit" name="intent" value="archive" variant="outline" className="tap-target">
+                <Button type="submit" name="intent" value="archive" variant="outline">
                   <ArchiveIcon data-icon="inline-start" />
                   {t("catalog.actions.archive")}
                 </Button>
@@ -104,7 +104,7 @@ export function BeadDetailView({
             )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="destructive" className="tap-target">
+                <Button variant="destructive">
                   <Trash2Icon data-icon="inline-start" />
                   {t("catalog.actions.delete")}
                 </Button>
@@ -140,11 +140,11 @@ export function BeadDetailView({
                     </ul>
                   </div>
                   <AlertDialogFooter>
-                    <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
                     {!archived && (
                       // `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel.
                       <Form method="post" className="contents">
-                        <AlertDialogAction type="submit" name="intent" value="archive" className="tap-target">
+                        <AlertDialogAction type="submit" name="intent" value="archive">
                           <ArchiveIcon data-icon="inline-start" />
                           {t("catalog.actions.archive")}
                         </AlertDialogAction>
@@ -159,9 +159,9 @@ export function BeadDetailView({
                     <AlertDialogDescription>{t("catalog.actions.deleteDescription")}</AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
                     <Form method="post" className="contents">
-                      <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive" className="tap-target">
+                      <AlertDialogAction type="submit" name="intent" value="delete" variant="destructive">
                         {t("catalog.actions.delete")}
                       </AlertDialogAction>
                     </Form>
@@ -179,7 +179,7 @@ export function BeadDetailView({
           <AlertTitle>{t("catalog.actions.archivedNotice")}</AlertTitle>
           <AlertAction>
             <Form method="post">
-              <Button type="submit" name="intent" value="unarchive" size="sm" className="tap-target">
+              <Button type="submit" name="intent" value="unarchive" size="sm">
                 <ArchiveRestoreIcon data-icon="inline-start" />
                 {t("catalog.actions.unarchive")}
               </Button>

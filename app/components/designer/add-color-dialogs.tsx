@@ -162,9 +162,7 @@ export function BeadPickerDialog({
           )}
         </div>
         <DialogFooter>
-          <Button className="tap-target" onClick={() => onOpenChange(false)}>
-            {t("designs.palette.done")}
-          </Button>
+          <Button onClick={() => onOpenChange(false)}>{t("designs.palette.done")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -256,12 +254,10 @@ export function CustomColorDialog({
             </Field>
           </FieldGroup>
           <DialogFooter>
-            <Button type="button" variant="outline" className="tap-target" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("designs.settings.cancel")}
             </Button>
-            <Button type="submit" className="tap-target">
-              {t("designs.palette.customAdd")}
-            </Button>
+            <Button type="submit">{t("designs.palette.customAdd")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

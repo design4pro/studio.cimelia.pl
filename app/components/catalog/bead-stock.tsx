@@ -14,17 +14,10 @@ import type { AddToStockResult, BeadStockView } from "./types";
 export function BeadStockBadge({ stock, link = false, className }: { stock: BeadStockView; link?: boolean; className?: string }) {
   const { t, i18n } = useTranslation();
   const label = formatQuantity(stock.quantity, stock.unit, t(`enums.unit.${stock.unit}`), i18n.language);
-  const variant = stock.quantity <= 0 ? "destructive" : stock.lowStock ? "outline" : "secondary";
+  const variant = stock.quantity <= 0 ? "destructive" : stock.lowStock ? "warning" : "secondary";
   const text = stock.quantity <= 0 ? t("item.outOfStock") : stock.lowStock ? `${label} · ${t("item.lowStock")}` : label;
   const badge = (
-    <Badge
-      variant={variant}
-      className={cn(
-        "tabular-nums",
-        stock.lowStock && stock.quantity > 0 && "border-amber-500/50 text-amber-700 dark:text-amber-400",
-        !link && className,
-      )}
-    >
+    <Badge variant={variant} className={cn("tabular-nums", !link && className)}>
       {text}
     </Badge>
   );
@@ -106,7 +99,7 @@ export function AddToStockButton({
     <fetcher.Form method="post" action={action} className={className}>
       <input type="hidden" name="intent" value="addToStock" />
       <input type="hidden" name="id" value={beadId} />
-      <Button type="submit" variant={variant} size="sm" disabled={busy} aria-busy={busy} className="tap-target w-full">
+      <Button type="submit" variant={variant} size="sm" disabled={busy} aria-busy={busy} className="w-full">
         {busy ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
         {t("catalog.actions.addToStock")}
       </Button>

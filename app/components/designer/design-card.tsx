@@ -7,7 +7,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -27,6 +26,7 @@ import { formatNumber } from "~/lib/format";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch } from "~/lib/domain";
+import { DeleteDesignDescription } from "./delete-design-description";
 import { DesignPreview } from "./design-preview";
 import type { DesignListItem } from "./types";
 
@@ -86,7 +86,7 @@ export function DesignCard({
             <Button
               variant="ghost"
               size="icon"
-              className="tap-target relative z-10 shrink-0"
+              className="relative z-10 shrink-0"
               aria-label={`${t("designs.list.actions")}: ${design.name}`}
             >
               <EllipsisIcon />
@@ -119,11 +119,11 @@ export function DesignCard({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("designs.list.deleteDescription", { name: design.name })}</AlertDialogDescription>
+            <DeleteDesignDescription name={design.name} deducted={design.deducted} />
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="tap-target">{t("designs.new.cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" className="tap-target" onClick={() => onDelete(design)}>
+            <AlertDialogCancel>{t("designs.new.cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => onDelete(design)}>
               {t("designs.list.delete")}
             </AlertDialogAction>
           </AlertDialogFooter>

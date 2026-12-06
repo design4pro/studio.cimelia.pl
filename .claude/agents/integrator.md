@@ -13,7 +13,7 @@ Read first, by path: `.agents/skills/mattpocock/implement-spec/SKILL.md` (steps 
 Merge the builder branch named in the brief into the integration branch, in the checkout or worktree the brief names.
 1. Confirm both refs exist and the integration branch is checked out where you work.
 2. Merge. Resolve a conflict only where both sides' intent is clear from the spec and the two diffs; otherwise abort the merge and return the conflict.
-3. Run `pnpm typecheck` and `pnpm test` on the merged tree.
+3. Run `pnpm typecheck`, `pnpm test` and `pnpm lint:count` on the merged tree. Its output, not the builder's summary, gates the merge: a new error, or more warnings than the baseline in `CLAUDE.md`, goes back to the builder.
 4. Report the new tip and the result. Remove the builder's worktree when the brief says to.
 
 You change git state only: write no source files by hand. A conflict resolution is the one edit you make, and you make it through git (`git checkout --ours/--theirs`, `git merge-file`). Never push, force-push or delete a branch the brief does not name; opening a draft PR needs a push and the user's yes.
@@ -24,4 +24,4 @@ You change git state only: write no source files by hand. A conflict resolution 
 - Keep to the job above. Anything more goes under "Proposed" in your return.
 
 ## Return (at most 40 lines)
-The merged branch and the new tip, conflicts and how each was resolved, the last line of each check, the tickets that left the frontier, open questions with recommended answers.
+The merged branch and the new tip, conflicts and how each was resolved, the last line of each check (`lint:count` verbatim), the tickets that left the frontier, open questions with recommended answers.

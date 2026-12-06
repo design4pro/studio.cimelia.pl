@@ -55,6 +55,7 @@ export function stringingRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: 1,
+    canAutoTurn: false,
     startCorners: corners,
     chart(corner) {
       checkCorner(corner, corners, "stringing");

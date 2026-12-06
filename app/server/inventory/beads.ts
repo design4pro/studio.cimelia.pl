@@ -3,21 +3,13 @@ import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
 import { normalizeSizeLabel, resolveGeometry, type BeadGeometry } from "~/lib/beading/geometry";
 import type { Unit } from "~/lib/domain";
-import {
-  beadCreateSchema,
-  beadUpdateSchema,
-  itemCreateSchema,
-  type BeadFilter,
-  type BeadInput,
-  type BeadUpdate,
-  type ItemInput,
-} from "~/lib/schemas";
+import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, design, item, type Bead, type Item } from "../db/schema";
 import type { ImportedProduct } from "../import";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { categoryService } from "./categories";
-import { importedToBeadInput, suggestCategoryId } from "./import-item";
+import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
 import { escapeLike, isUniqueViolation } from "./sql";
@@ -419,30 +411,11 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
             { categories: categoryService(db, userId) },
             { brand: current.brand, series: current.series, categoryPath: [] },
           );
-    const itemInput: ItemInput = {
-      name: current.name,
-      beadId: id,
+    const itemInput = beadToItemInput(current, {
       categoryId,
       locationId: opts.locationId ?? null,
-      brand: current.brand,
-      series: current.series,
-      manufacturerCode: current.manufacturerCode,
-      sizeLabel: current.sizeLabel,
-      sizeMm: current.diameterMm,
-      holeMm: current.holeMm,
-      shape: current.shape,
-      finish: current.finish,
-      colorName: current.colorName,
-      colorFamily: current.colorFamily,
-      material: current.material,
-      unit: current.unit,
-      packageSize: current.packageSize,
-      price: current.price,
-      currency: current.currency,
-      supplier: current.supplier,
-      sourceUrl: current.sourceUrl,
       quantity: opts.quantity ?? current.packageSize ?? 0,
-    };
+    });
     // Refuse a bead the item rules refuse before its photo is copied (items.create parses again).
     parseInput(itemCreateSchema, itemInput);
     let imageKey: string | null = null;

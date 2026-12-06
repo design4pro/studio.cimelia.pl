@@ -41,7 +41,7 @@ export function SaveStatusIndicator({ status, className }: { status: SaveStatus;
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
         (status === "error" || status === "conflict") && "text-destructive",
-        status === "offline" && "text-amber-700 dark:text-amber-400",
+        status === "offline" && "text-warning",
         className,
       )}
     >
@@ -64,11 +64,11 @@ export function ConflictBanner({ onReload, onKeepMine, busy }: { onReload: () =>
       <AlertTitle>{t("designs.save.conflictTitle")}</AlertTitle>
       <AlertDescription>{t("designs.save.conflictDescription")}</AlertDescription>
       <AlertAction className="static col-span-full mt-2 flex flex-wrap gap-2 sm:col-start-2">
-        <Button size="sm" variant="outline" className="tap-target" onClick={onReload} disabled={busy}>
+        <Button size="sm" variant="outline" onClick={onReload} disabled={busy}>
           <RefreshCwIcon data-icon="inline-start" />
           {t("designs.save.reload")}
         </Button>
-        <Button size="sm" className="tap-target" onClick={onKeepMine} disabled={busy}>
+        <Button size="sm" onClick={onKeepMine} disabled={busy}>
           {busy && <Spinner data-icon="inline-start" />}
           {t("designs.save.keepMine")}
         </Button>
@@ -88,8 +88,8 @@ export function LeaveDialog({ open, onStay, onLeave }: { open: boolean; onStay: 
           <AlertDialogDescription>{t("designs.save.leaveDescription")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="tap-target">{t("designs.save.stay")}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" className="tap-target" onClick={onLeave}>
+          <AlertDialogCancel>{t("designs.save.stay")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onLeave}>
             {t("designs.save.leave")}
           </AlertDialogAction>
         </AlertDialogFooter>

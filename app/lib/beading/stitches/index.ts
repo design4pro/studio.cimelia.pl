@@ -56,6 +56,8 @@ export type StitchRules = {
   rows: number;
   /** Rows as a beader counts them: peyote 2 × rows; loom and brick rows; stringing 1. */
   chartRowCount: number;
+  /** True when Lines alternate direction (peyote, brick), so auto-turn has something to turn; loom and stringing read every Line the same way. */
+  canAutoTurn: boolean;
   /** Valid start corners; [0] is the default. */
   startCorners: readonly Corner[];
   /** Pick-up order from `corner`; every cell exactly once. RangeError for a corner not in startCorners. */

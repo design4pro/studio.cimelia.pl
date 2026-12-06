@@ -1,28 +1,33 @@
 // Bead designs (plan bead-designer-phase-2 §3.9). Same closure pattern as beadService: every query is
 // scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
 // here, never taken from input.
-import { and, asc, count, desc, eq, getTableColumns, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
 import type { BeadGeometry } from "~/lib/beading/geometry";
-import { createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
+import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols } from "~/lib/beading/stitches";
+import { minCols, stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type Cord, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
   designSettingsSchema,
+  designTrackerSchema,
   type DesignCreateInput,
   type DesignFilter,
   type DesignSaveInput,
   type DesignSettingsInput,
+  type DesignTrackerInput,
   type SavePaletteEntry,
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { bead, design, type Design } from "../db/schema";
+import { bead, design, designDeduction, item, type DeductionLines, type Design } from "../db/schema";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
+import { deduct, undo } from "./deduction";
+import { deductionDiffers, materialRow, subtractableCount, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { escapeLike } from "./sql";
@@ -40,6 +45,13 @@ export type PaletteView = PaletteEntry & {
     stock: BeadStock | null;
   } | null;
 };
+export type DesignMaterials = {
+  rows: MaterialRow[];
+  /** How many colours a Deduction would subtract (`subtractableCount`): the one rule the Subtract button follows. */
+  subtractableCount: number;
+  /** The design's one Deduction, if any: when, what it took, and whether today's counts differ from it. */
+  deduction: { createdAt: Date; lines: DeductionLines; differs: boolean } | null;
+};
 export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
 export type DesignSummary = Pick<
   Design,
@@ -48,6 +60,8 @@ export type DesignSummary = Pick<
   preview: Preview;
   /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
   finishedLengthMm: number;
+  /** The design has a Deduction: deleting it drops the Undo (ADR 0001), which the delete dialog says. */
+  deducted: boolean;
 };
 
 /** Bead entries get their current hex, code and label from the bead row. */
@@ -87,6 +101,24 @@ function beadworkLength(
     design: geometry,
     palette: statsPalette,
   }).beadworkLengthMm;
+}
+
+/** Bead Mode for a stored design: its stitch's reading order over its grid (a grid that does not decode counts as empty). */
+type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "grid" | "trackerState"> & { palette: readonly unknown[] };
+
+function beadModeOf(row: TrackedRow): BeadMode {
+  const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
+  return beadMode(stitchRules(toDesignStitch(row.stitch), row.cols, row.rows), grid);
+}
+
+/**
+ * The saved Progress of a design row as the reducer reads it; null when there is none (the Start-corner setup is due)
+ * or when what is stored no longer fits the design. Takes a `DesignDoc` too, so the Bead Mode loader needs one read.
+ */
+export function storedProgress(row: TrackedRow): Progress | null {
+  if (row.trackerState == null) return null;
+  const result = beadModeOf(row).normalise(row.trackerState);
+  return result.ok ? result.progress : null;
 }
 
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
@@ -146,6 +178,13 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
           preview: design.preview,
           beadworkLengthMm: design.beadworkLengthMm,
           claspMm: design.claspMm,
+          // D1 returns an EXISTS as 0 or 1; the map below turns it into a boolean.
+          deducted: sql<number>`${exists(
+            db
+              .select({ one: sql`1` })
+              .from(designDeduction)
+              .where(and(eq(designDeduction.designId, design.id), eq(designDeduction.userId, userId))),
+          )}`,
         })
         .from(design)
         .where(where)
@@ -156,7 +195,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     ]);
     return {
       total,
-      designs: rows.map(({ beadworkLengthMm, claspMm, ...r }) => ({ ...r, finishedLengthMm: beadworkLengthMm + (claspMm ?? 0) })),
+      designs: rows.map(({ beadworkLengthMm, claspMm, deducted, ...r }) => ({
+        ...r,
+        finishedLengthMm: beadworkLengthMm + (claspMm ?? 0),
+        deducted: deducted === 1,
+      })),
     };
   }
 
@@ -274,6 +317,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     // A mask with nothing locked is stored as null (the schema already checked the format).
     const mask = encodeMask(decodeMask(v.mask, v.cols * v.rows));
 
+    // Progress follows the reading order, which depends on cols and rows only (ADR 0003): a size change resets it,
+    // a grid-only save keeps it. `undefined` leaves the column out of the update. The revision check below
+    // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
+    const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
+
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
     const paletteJson = JSON.stringify(palette);
     const next = crypto.randomUUID();
@@ -287,6 +335,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         cols: v.cols,
         rows: v.rows,
         beadworkLengthMm,
+        trackerState,
         revision: next,
         updatedAt: new Date(),
       })
@@ -345,7 +394,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   /**
-   * A copy with the given name, a new id and a new revision. One statement reads the source and writes the copy,
+   * A copy with the given name, a new id, a new revision and no Progress. One statement reads the source and writes the copy,
    * with the bead ownership check inside (plan §3.15.4, F4): a save that drops bead X and a delete of X running
    * at the same time cannot leave a copy that names a deleted bead. Refused with `limit` like `create`
    * (a soft cap). No row back: `not_found` when the source is gone, else `invalid` (field `palette`).
@@ -361,6 +410,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       id: sql<string>`${crypto.randomUUID()}`.as("id"),
       name: sql<string>`${newName}`.as("name"),
       revision: sql<string>`${crypto.randomUUID()}`.as("revision"),
+      // A copy starts with no Progress (ADR 0003); getTableColumns copies every column, so say it here.
+      trackerState: sql<null>`null`.as("tracker_state"),
       createdAt: now.as("created_at"),
       updatedAt: now.as("updated_at"),
     };
@@ -388,6 +439,130 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     throw new InventoryError("invalid", "A palette bead was not found", "palette");
   }
 
+  /**
+   * What the design needs, has and lacks: one row per palette colour with at least one bead, in palette order.
+   * `not_found` when the design is not the user's.
+   */
+  async function materials(id: string): Promise<DesignMaterials> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return materialsOf(row);
+  }
+
+  async function materialsOf(row: Design): Promise<DesignMaterials> {
+    const id = row.id;
+    const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
+    const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
+    const beads = await beadMap(row.palette);
+    const itemIds = [...beads.values()].flatMap((b) => (b.stock ? [b.stock.itemId] : []));
+    const itemRows = itemIds.length
+      ? await db
+          .select({ id: item.id, packageSize: item.packageSize, price: item.price, currency: item.currency })
+          .from(item)
+          .where(and(eq(item.userId, userId), inArray(item.id, itemIds)))
+      : [];
+    const priced = new Map(itemRows.map((r) => [r.id, r]));
+    const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
+
+    const rows = row.palette.flatMap((entry, index): MaterialRow[] => {
+      const count = counts[index];
+      if (count <= 0) return [];
+      const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
+      const stock = b?.stock ?? null;
+      const color: MaterialColor = {
+        beadId: b?.id ?? null,
+        code: b ? b.manufacturerCode : null,
+        label: b ? b.name : entry.label,
+        colorHex: b ? (b.colorHex ?? NO_COLOR_HEX) : entry.hex,
+        count,
+        beadsPerGram: b ? b.geometry.beadsPerGram : designBpg,
+        bead: b ? { unit: b.unit, packageSize: b.packageSize, price: b.price, currency: b.currency } : null,
+        item: stock
+          ? {
+              id: stock.itemId,
+              name: stock.itemName,
+              quantity: stock.quantity,
+              unit: stock.unit,
+              archived: stock.archived,
+              packageSize: priced.get(stock.itemId)?.packageSize ?? null,
+              price: priced.get(stock.itemId)?.price ?? null,
+              currency: priced.get(stock.itemId)?.currency ?? null,
+            }
+          : null,
+      };
+      return [materialRow(color)];
+    });
+    const [saved] = await db
+      .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
+      .from(designDeduction)
+      .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
+    const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
+    return { rows, subtractableCount: subtractableCount(rows), deduction };
+  }
+
+  /**
+   * The Deduction (ADR 0001): subtracts what the design needs from the linked stock items, once, from one read of
+   * `materials`. Returns when it was made and the lines it stored. `not_found` when the design is not the user's,
+   * `conflict` when it already has a Deduction, `invalid` when nothing would be subtracted. See `deduct`.
+   */
+  async function deductStock(id: string) {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return deduct(db, userId, row, await materialsOf(row));
+  }
+
+  /** Undo (ADR 0001): adds the Deduction's amounts back and deletes it, so a new Deduction is allowed. `not_found` without one. */
+  async function undoDeduction(id: string): Promise<void> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    await undo(db, userId, row);
+  }
+
+  /**
+   * The saved Progress of Bead Mode, as the reducer reads it; null when there is none (the Start-corner setup is due)
+   * or when what is stored no longer fits the design. `not_found` when the design is not the user's.
+   */
+  async function tracker(id: string): Promise<Progress | null> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return storedProgress(row);
+  }
+
+  /**
+   * Saves Bead Mode Progress (ADR 0003): normalised through the reducer against the stored stitch, size and grid
+   * (the corner and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
+   * bead that exists). Last write wins: no revision check, and the design's revision and `updatedAt` stay as they
+   * are, so a Progress write never conflicts with the editor's autosave. Returns what was stored. The write is
+   * guarded by the size it was checked against: `conflict` when the design was resized in between.
+   */
+  async function saveTracker(id: string, input: DesignTrackerInput): Promise<Progress> {
+    const v = parseInput(designTrackerSchema, input);
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    const result = beadModeOf(row).normalise(v);
+    if (!result.ok) {
+      throw new InventoryError("invalid", "Invalid Progress", result.reason === "corner" ? "corner" : "done");
+    }
+    const written = await db
+      .update(design)
+      .set({ trackerState: result.progress, updatedAt: sql`${design.updatedAt}` })
+      .where(and(own, eq(design.id, id), eq(design.cols, row.cols), eq(design.rows, row.rows)))
+      .returning({ id: design.id })
+      .get();
+    if (written) return result.progress;
+    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
+    throw new InventoryError("conflict", "The design was resized elsewhere");
+  }
+
+  /** Whether the design has a Deduction; false for a design that is not this user's. */
+  async function isDeducted(id: string): Promise<boolean> {
+    const [row] = await db
+      .select({ id: designDeduction.id })
+      .from(designDeduction)
+      .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
+    return row != null;
+  }
+
   async function remove(id: string): Promise<void> {
     const [row] = await db
       .delete(design)
@@ -396,5 +571,21 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     if (!row) throw new InventoryError("not_found", "Design not found");
   }
 
-  return { list, collections, get, create, save, revision, updateSettings, duplicate, remove };
+  return {
+    list,
+    collections,
+    get,
+    create,
+    save,
+    revision,
+    updateSettings,
+    duplicate,
+    materials,
+    deductStock,
+    undoDeduction,
+    isDeducted,
+    tracker,
+    saveTracker,
+    remove,
+  };
 }

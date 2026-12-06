@@ -25,10 +25,10 @@ Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print t
 
 | Command | What it does |
 |---|---|
-| `pnpm lint` / `pnpm lint:fix` | Biome check / apply safe fixes |
+| `pnpm lint` / `pnpm lint:fix` / `pnpm lint:count` | Biome check / apply safe fixes / one-line error and warning count. Agents run `rtk bypass pnpm run lint` (or `pnpm lint:count`) locally and quote the last lines; baseline 0 errors, 132 warnings |
 | `pnpm typecheck` | wrangler types + react-router typegen + tsc |
 | `pnpm test` / `pnpm test:watch` | Vitest in workerd |
-| `pnpm test:e2e` | Playwright (chromium) on port 5180 with its own empty local D1; first run: `pnpm exec playwright install chromium` |
+| `pnpm test:e2e` | Playwright (chromium) on port 5180 with its own empty local D1; parallel runs each set their own `E2E_PORT` (e.g. `E2E_PORT=5184 pnpm test:e2e`, state in `e2e/.tmp/state-<port>`); first run: `pnpm exec playwright install chromium` |
 | `pnpm dev` | http://localhost:5173; needs `.dev.vars` and `pnpm db:migrate:local` |
 | `pnpm build` / `pnpm preview` | Production build / build and serve it locally |
 | `pnpm db:migrate:local` | Apply migrations to the local D1 |
@@ -85,7 +85,7 @@ Order in `workers/app.ts`: 308 for old hosts, 403 for a write from another origi
 </important>
 
 <important if="you are writing or running tests">
-Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations applied by `test/apply-migrations.ts`. Shop-import fixtures are in `test/fixtures/`. E2E uses port 5180 and its own empty local D1.
+Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations applied by `test/apply-migrations.ts`. Shop-import fixtures are in `test/fixtures/`. E2E uses port 5180 (override with `E2E_PORT`) and its own empty local D1.
 </important>
 
 <important if="you are working on CI, branches, pull requests, merges or deploys">

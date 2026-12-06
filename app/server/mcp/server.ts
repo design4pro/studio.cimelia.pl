@@ -4,6 +4,7 @@ import { COLOR_FAMILIES, FINISHES, SHAPES } from "~/lib/domain";
 import {
   adjustStockSchema,
   categoryInputSchema,
+  designFilterSchema,
   itemCreateSchema,
   itemFilterSchema,
   itemUpdateSchema,
@@ -15,6 +16,7 @@ import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
 import { toMcp } from "../inventory-error";
+import type { DesignMaterials, DesignSummary } from "../inventory/designs";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
 import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
 
@@ -27,6 +29,35 @@ function serializeItem(item: Item & { categoryName?: string | null; locationName
     imageUrl: imageKey ? `${baseUrl}/images/${imageKey}` : null,
     appUrl: `${baseUrl}/items/${item.id}`,
     updatedAt: updatedAt.toISOString(),
+  };
+}
+
+/** A design for MCP clients: no grid, preview, palette or userId. */
+function serializeDesign(d: DesignSummary) {
+  return {
+    id: d.id,
+    name: d.name,
+    stitch: d.stitch,
+    size: { cols: d.cols, rows: d.rows, beadSize: d.beadSize },
+    collection: d.collection,
+    updatedAt: d.updatedAt.toISOString(),
+  };
+}
+
+/** What a design needs, per colour: no grid, palette or ids, only what an assistant needs to say what to buy. */
+function serializeMaterials({ rows, deduction }: DesignMaterials) {
+  return {
+    colors: rows.map((r) => ({
+      code: r.code,
+      label: r.label,
+      count: r.count,
+      approxGrams: r.grams,
+      stock: r.stock != null && r.unit ? { quantity: r.stock, unit: r.unit } : null,
+      shortfall: r.shortfall ? { amount: r.shortfall.amount, unit: r.shortfall.unit, packs: r.shortfall.packs } : null,
+      skipReason: r.skipReason,
+    })),
+    deducted: deduction != null,
+    deductedAt: deduction ? deduction.createdAt.toISOString() : null,
   };
 }
 
@@ -60,7 +91,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         "Quantities are in each item's `unit` (usually grams for beads). Use search_items before creating to avoid duplicates; " +
         "use adjust_stock (never update_item) to change quantities so history is kept. import_from_url reads shop product pages such as royal-stone.pl. " +
         "The bead catalog (beads the user uses or wants, with colour and size geometry) is separate from stock: use search_catalog before import_to_catalog. " +
-        "create_item links the new item to the catalog bead with the same brand + code automatically.",
+        "create_item links the new item to the catalog bead with the same brand + code automatically. " +
+        "Bead designs are read-only here: list_designs finds a design, get_design_materials says what it needs, has and lacks per colour; subtracting from stock is done in the app.",
     },
   );
 
@@ -230,6 +262,47 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       inputSchema: z.object(importToCatalogArgs),
     },
     (args) => guard(() => catalog.importToCatalog(args)),
+  );
+
+  server.registerTool(
+    "list_designs",
+    {
+      title: "List bead designs",
+      description:
+        "The user's bead designs (loom, peyote, brick, stringing), newest first, with text search on name and collection and paging. " +
+        "Per design: id, name, stitch, size (columns, rows and bead size), collection and updatedAt. Read-only; the pattern grid is not returned.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Free text matched against the design name and collection"),
+        collection: z.string().optional().describe("Exact collection name"),
+        limit: z.number().int().min(1).max(100).optional().describe("Default 24"),
+        offset: z.number().int().min(0).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ query, ...rest }) =>
+      guard(async () => {
+        const filter = designFilterSchema.parse({ ...rest, q: query });
+        const { total, designs } = await inv.designs.list(filter);
+        return { total, designs: designs.map(serializeDesign) };
+      }),
+  );
+
+  server.registerTool(
+    "get_design_materials",
+    {
+      title: "Get design materials",
+      description:
+        "What one bead design needs, has and lacks, per colour (bead code), for a design id from list_designs. " +
+        "Per colour: code (null for a custom colour), label, count of beads, approxGrams (≈, from beads per gram; null when unknown), " +
+        "stock (the linked stock item's quantity and unit, null without an item), shortfall (how much more is needed than is in stock, exact, " +
+        "in the stock item's unit when it is g or pcs, else the bead's unit; packs is a hint of whole packages to buy, null without a package size; " +
+        "shortfall is null when the need cannot be worked out) and skipReason (why this colour cannot be subtracted from stock: " +
+        "no_item, archived_item, unsupported_unit or no_beads_per_gram; null when it can). " +
+        "deducted says whether the design's beads were already subtracted from stock, and deductedAt when. Read-only; the pattern grid is not returned.",
+      inputSchema: z.object({ id: z.string().describe("Design id from list_designs") }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ id }) => guard(async () => serializeMaterials(await inv.designs.materials(id))),
   );
 
   server.registerTool(

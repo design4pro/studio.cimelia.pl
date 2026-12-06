@@ -191,9 +191,69 @@ export const design = sqliteTable(
     claspMm: real("clasp_mm"),
     cord: text("cord").$type<Cord>(),
     collection: text("collection"),
+    // Bead Mode Progress (ADR 0003): one nullable JSON document per design, null until the user starts. The shape is
+    // owned by the Bead Mode module; a save that changes cols or rows resets it, `duplicate` never copies it.
+    trackerState: text("tracker_state", { mode: "json" }).$type<Record<string, unknown>>(),
     ...timestamps,
   },
   (t) => [index("design_user_updated_idx").on(t.userId, t.updatedAt), index("design_user_collection_idx").on(t.userId, t.collection)],
+);
+
+/**
+ * Why a colour cannot be subtracted from stock, in the order the rules check:
+ * no linked item (a custom colour has none), an archived item, an item unit other than g or pcs, or a gram item
+ * whose bead has no beads per gram. Never guess a conversion (ADR 0001).
+ */
+export type SkipReason = "no_item" | "archived_item" | "unsupported_unit" | "no_beads_per_gram";
+
+/**
+ * The stored lines of a Deduction (ADR 0001). Undo reads only `itemId` and `subtracted` from `items`, so a deleted bead
+ * (`beadId` null) never loses the item to add back to. `skipped` lists the colours that could not be subtracted, with why.
+ */
+export type DeductionLines = {
+  items: {
+    itemId: string;
+    beadId: string | null;
+    code: string | null;
+    label: string;
+    unit: BeadUnit;
+    subtracted: number;
+    short: number;
+  }[];
+  skipped: { beadId: string | null; code: string | null; label: string; reason: SkipReason }[];
+};
+
+/** The one Deduction of a design (ADR 0001): unique on `design_id`, gone with the design; the stock movements stay. */
+export const designDeduction = sqliteTable(
+  "design_deduction",
+  {
+    id: id(),
+    userId: userId(),
+    designId: text("design_id")
+      .notNull()
+      .references(() => design.id, { onDelete: "cascade" }),
+    createdAt: timestamps.createdAt,
+    lines: text("lines", { mode: "json" }).$type<DeductionLines>().notNull(),
+  },
+  (t) => [uniqueIndex("design_deduction_design_uq").on(t.designId)],
+);
+
+/** A catalog bead to buy (ADR 0002): one row per user and bead, gone with the bead; the source design may go (set null). */
+export const shoppingItem = sqliteTable(
+  "shopping_item",
+  {
+    id: id(),
+    userId: userId(),
+    beadId: text("bead_id")
+      .notNull()
+      .references(() => bead.id, { onDelete: "cascade" }),
+    quantity: real("quantity").notNull(),
+    unit: text("unit").$type<BeadUnit>().notNull(),
+    boughtAt: integer("bought_at", { mode: "timestamp_ms" }),
+    sourceDesignId: text("source_design_id").references(() => design.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("shopping_item_user_bead_uq").on(t.userId, t.beadId)],
 );
 
 export type Bead = typeof bead.$inferSelect;
@@ -205,3 +265,5 @@ export type NewItem = typeof item.$inferInsert;
 export type StockMovement = typeof stockMovement.$inferSelect;
 export type Design = typeof design.$inferSelect;
 export type NewDesign = typeof design.$inferInsert;
+export type DesignDeduction = typeof designDeduction.$inferSelect;
+export type ShoppingItem = typeof shoppingItem.$inferSelect;

@@ -45,6 +45,7 @@ export function loomRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: rows,
+    canAutoTurn: false,
     startCorners: CORNERS,
     // D4: every row is picked up from the same side.
     chart(corner) {
