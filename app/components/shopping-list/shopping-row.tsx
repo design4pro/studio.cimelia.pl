@@ -55,6 +55,31 @@ function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
   }, [fetcher.state, fetcher.data, navigate, t, i18n.language]);
 }
 
+/** The fetcher keys of one row; the row and `ShoppingRowAnswers` share them, so both see the same fetchers. */
+const fetcherKeys = (id: string) => ({
+  bought: `shopping-bought-${id}`,
+  quantity: `shopping-quantity-${id}`,
+  stock: `shopping-stock-${id}`,
+});
+
+/**
+ * The toasts for one row's writes. The page renders it outside the sections, keyed by the row's id. A tick moves the
+ * row from "To buy" to "Bought", which mounts the row afresh, and React Router drops a fetcher's answer when its last
+ * user unmounts: an answer that landed in the same render as the tick's reload was lost (or, in dev, toasted twice by
+ * the new row). This component does not move, so each fetcher stays in use and each answer is toasted once.
+ */
+export function ShoppingRowAnswers({ id }: { id: string }) {
+  const keys = fetcherKeys(id);
+  const boughtFetcher = useFetcher({ key: keys.bought });
+  const quantityFetcher = useFetcher({ key: keys.quantity });
+  useActionError(boughtFetcher);
+  useActionError(quantityFetcher);
+  const stockFetcher = useFetcher<StockAnswer>({ key: keys.stock });
+  useActionError(stockFetcher, STOCK_ERRORS, "shoppingList.toStock.errors");
+  useStockToast(stockFetcher);
+  return null;
+}
+
 /**
  * One row of the shopping list: a tick for bought, the bead, how much to buy (an editable amount in the row's unit
  * with the packs as a hint) and Remove. Each write is its own fetcher, so one row's save never holds up another.
@@ -64,13 +89,11 @@ function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
 export function ShoppingRow({ item }: { item: ShoppingListItem }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const boughtFetcher = useFetcher({ key: `shopping-bought-${item.id}` });
-  const quantityFetcher = useFetcher({ key: `shopping-quantity-${item.id}` });
-  const stockFetcher = useFetcher<StockAnswer>({ key: `shopping-stock-${item.id}` });
-  useActionError(boughtFetcher);
-  useActionError(quantityFetcher);
-  useActionError(stockFetcher, STOCK_ERRORS, "shoppingList.toStock.errors");
-  useStockToast(stockFetcher);
+  // Their answers are toasted by `ShoppingRowAnswers`, which the page renders outside the sections.
+  const keys = fetcherKeys(item.id);
+  const boughtFetcher = useFetcher({ key: keys.bought });
+  const quantityFetcher = useFetcher({ key: keys.quantity });
+  const stockFetcher = useFetcher<StockAnswer>({ key: keys.stock });
   // The button stays disabled until the list has reloaded, so a second tap never races the first.
   const adding = stockFetcher.state !== "idle";
 

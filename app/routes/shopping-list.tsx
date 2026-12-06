@@ -3,9 +3,9 @@
 // is in `app/components/shopping-list/`.
 import { ShoppingCartIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { data } from "react-router";
+import { data, type ShouldRevalidateFunctionArgs } from "react-router";
 import { PageHeader } from "~/components/page-header";
-import { ShoppingRow } from "~/components/shopping-list/shopping-row";
+import { ShoppingRow, ShoppingRowAnswers } from "~/components/shopping-list/shopping-row";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
@@ -23,6 +23,15 @@ export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(mat
 export async function loader({ context }: Route.LoaderArgs) {
   const user = requireUser(context);
   return { items: await inventory(getDb(), user.id).shopping.list() };
+}
+
+/**
+ * RR skips revalidation after a 4xx action by default, yet a finished action still ends any older reload in flight. So a
+ * refusal that lands before the reload of a tick just sent threw that reload away, and the row fell back to "To buy"
+ * though it was saved as bought. The list reloads after a refusal too.
+ */
+export function shouldRevalidate({ actionStatus, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return actionStatus !== undefined && actionStatus >= 400 ? true : defaultShouldRevalidate;
 }
 
 /**
@@ -87,6 +96,10 @@ export default function ShoppingList({ loaderData }: Route.ComponentProps) {
           {bought.length > 0 && <Section title={t("shoppingList.bought")} items={bought} />}
         </div>
       )}
+      {/* Outside the sections, so a row that moves between them keeps its answers (see `ShoppingRowAnswers`). */}
+      {loaderData.items.map((item) => (
+        <ShoppingRowAnswers key={item.id} id={item.id} />
+      ))}
     </>
   );
 }

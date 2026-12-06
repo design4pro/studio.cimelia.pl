@@ -179,24 +179,55 @@ for (const vp of [
   });
 }
 
-test("add to stock is refused when the item is counted in another unit, and the row stays", async ({ page }) => {
-  await signUp(page);
-  const { id, bead, itemId } = await seedDesign(page);
-  expect((await page.request.post(`/designs/${id}/shopping`, { data: {} })).status()).toBe(200);
-  // The row is in grams; the stock item becomes a pieces item.
-  const changed = await page.request.post(`/items/${itemId}`, { form: { intent: "update", name: "Stock", unit: "pcs", quantity: "1" } });
-  expect(changed.status(), "change the unit").toBeLessThan(400);
+// The tick reloads the list, which moves the row from "To buy" to "Bought". A quick "Add to stock" after the tick races
+// that reload, and on a slow machine (CI) the two answers land in either order. Each order is pinned here by holding the
+// reload and the refusal in `page.route`:
+// - together: both in one render. The row is mounted afresh in "Bought", and the message was lost with the old row (or,
+//   in dev, shown twice by the new one).
+// - refusal first: the refusal ends the tick's reload unfinished, and React Router reloads nothing after a refused (4xx)
+//   action by default, so the row fell back to "To buy", unticked, though the server had it bought.
+for (const order of ["together", "refusal first"] as const) {
+  test(`add to stock is refused when the item is counted in another unit, and the row stays (answers land ${order})`, async ({ page }) => {
+    await signUp(page);
+    const { id, bead, itemId } = await seedDesign(page);
+    expect((await page.request.post(`/designs/${id}/shopping`, { data: {} })).status()).toBe(200);
+    // The row is in grams; the stock item becomes a pieces item.
+    const changed = await page.request.post(`/items/${itemId}`, { form: { intent: "update", name: "Stock", unit: "pcs", quantity: "1" } });
+    expect(changed.status(), "change the unit").toBeLessThan(400);
 
-  await page.goto("/shopping-list", { waitUntil: "networkidle" });
-  const row = page.getByRole("listitem").filter({ hasText: bead });
-  // Let the tick's save and the list's reload finish before the next click, so the click is not lost in the re-render.
-  const ticked = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/shopping-list") && r.request().method() === "POST");
-  await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
-  expect((await ticked).status()).toBe(200);
-  await expect(row.getByRole("checkbox", { name: `Bought: ${bead}` })).toBeChecked();
-  await page.waitForLoadState("networkidle");
-  await row.getByRole("button", { name: `Add to stock: ${bead}` }).click();
+    await page.goto("/shopping-list", { waitUntil: "networkidle" });
+    let reloadBack!: () => void;
+    let refusalBack!: () => void;
+    let releaseReload!: () => void;
+    const both = Promise.all([new Promise<void>((r) => (reloadBack = r)), new Promise<void>((r) => (refusalBack = r))]);
+    const reloadReleased = new Promise<void>((r) => (releaseReload = r));
+    let held = false;
+    await page.route(/\/shopping-list\.data/, async (route) => {
+      const req = route.request();
+      // Only the tick's reload is held; a later reload goes through.
+      const isReload = req.method() === "GET" && !held;
+      const isRefusal = req.method() === "POST" && (req.postData() ?? "").includes("intent=stock");
+      if (!isReload && !isRefusal) return route.continue();
+      if (isReload) held = true;
+      const response = await route.fetch();
+      (isReload ? reloadBack : refusalBack)();
+      await both;
+      if (order === "refusal first" && isReload) await reloadReleased;
+      // The page may have dropped the request by then.
+      await route.fulfill({ response }).catch(() => {});
+    });
 
-  await expect(page.getByText("counted in different units")).toBeVisible();
-  await expect(row).toBeVisible();
-});
+    const row = page.getByRole("listitem").filter({ hasText: bead });
+    await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
+    // The button shows as soon as the tick is sent, before the reload.
+    await row.getByRole("button", { name: `Add to stock: ${bead}` }).click();
+
+    // The message shows exactly once (a strict locator); then the row is under "Bought", ticked.
+    await expect(page.getByText("counted in different units")).toBeVisible();
+    releaseReload();
+    const bought = page.getByRole("region", { name: "Bought" }).getByRole("listitem").filter({ hasText: bead });
+    await expect(bought).toBeVisible();
+    await expect(bought.getByRole("checkbox", { name: `Bought: ${bead}` })).toBeChecked();
+    await expect(bought.getByRole("button", { name: `Add to stock: ${bead}` })).toBeEnabled();
+  });
+}
