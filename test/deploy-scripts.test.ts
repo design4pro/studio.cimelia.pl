@@ -1132,20 +1132,25 @@ const pendingFile = async (sql: string) => guard(migrationsDir({ "0003_x.sql": s
 describe("migration guard", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("passes the real migrations/ with all three pending, and names the nine protected parents", async () => {
-    const r = await guard(migrationsDir({}), ["0000_init.sql", "0001_talented_johnny_storm.sql", "0002_loose_morph.sql"]);
+  it("passes the real migrations/ with all four pending, and names the ten protected parents", async () => {
+    const r = await guard(migrationsDir({}), [
+      "0000_init.sql",
+      "0001_talented_johnny_storm.sql",
+      "0002_loose_morph.sql",
+      "0003_quiet_morlun.sql",
+    ]);
     expect(r.errors).toEqual([]);
     expect(r.code).toBe(0);
     expect(r.out).toContain(
-      "protected parents: bead, category, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user",
+      "protected parents: bead, category, design, item, location, oauth_client, oauth_refresh_token, oauth_resource, session, user",
     );
   });
 
   it.each([
     ["only a hand-run comment and SELECT 1", "-- applied by hand, see docs/deploy/manual-migrations/0003_x.sql\nSELECT 1;\n"],
-    ["DROP TABLE design with the ack on its own line", `${ACK}\nDROP TABLE design;\n`],
-    ["REPLACE INTO design with the ack (design is not a parent)", `${ACK}\nREPLACE INTO design VALUES (1);\n`],
-    ["ALTER TABLE design RENAME TO d2 with the ack", `${ACK}\nALTER TABLE design RENAME TO d2;\n`],
+    ["DROP TABLE stock_movement with the ack on its own line", `${ACK}\nDROP TABLE stock_movement;\n`],
+    ["REPLACE INTO stock_movement with the ack (stock_movement is not a parent)", `${ACK}\nREPLACE INTO stock_movement VALUES (1);\n`],
+    ["ALTER TABLE stock_movement RENAME TO d2 with the ack", `${ACK}\nALTER TABLE stock_movement RENAME TO d2;\n`],
     [
       "plain CREATE TABLE, CREATE INDEX, ADD COLUMN, INSERT",
       "CREATE TABLE t (id text);\nCREATE UNIQUE INDEX i ON t (id);\nALTER TABLE t ADD COLUMN x text;\nALTER TABLE t ADD y text;\nINSERT INTO t (id) VALUES ('a');\n",
@@ -1162,18 +1167,18 @@ describe("migration guard", () => {
     ["UPDATE and SET on separate lines", "UPDATE design\nSET name = 'x';"],
     ["ALTER TABLE t DROP col", "ALTER TABLE design DROP name;"],
     ["ALTER TABLE ADD CONSTRAINT", "ALTER TABLE design ADD CONSTRAINT c CHECK (1);"],
-    ["REPLACE INTO t", "REPLACE INTO design VALUES (1);"],
-    ["INSERT OR REPLACE INTO t", "INSERT OR REPLACE INTO design VALUES (1);"],
+    ["REPLACE INTO t", "REPLACE INTO stock_movement VALUES (1);"],
+    ["INSERT OR REPLACE INTO t", "INSERT OR REPLACE INTO stock_movement VALUES (1);"],
     ["DROP VIEW v", "DROP VIEW v;"],
     ["DROP TRIGGER tr", "DROP TRIGGER tr;"],
     ["PRAGMA foreign_keys=OFF", "PRAGMA foreign_keys=OFF;"],
-    ["ALTER TABLE design RENAME TO d2", "ALTER TABLE design RENAME TO d2;"],
+    ["ALTER TABLE stock_movement RENAME TO d2", "ALTER TABLE stock_movement RENAME TO d2;"],
     ["an upsert", "INSERT INTO t(a) VALUES(1) ON CONFLICT(a) DO UPDATE SET a=2;"],
     ["ON / CONFLICT DO NOTHING split across lines", "INSERT INTO t(a) VALUES(1) ON\nCONFLICT DO NOTHING;"],
     ["a statement after a string that holds --", "INSERT INTO t VALUES('--'); DROP TABLE x;"],
-    ["the ack inside a string literal", `INSERT INTO t VALUES('\n${ACK}\n'); DROP TABLE design;`],
-    ["the ack as a trailing comment", `DROP TABLE design; ${ACK}`],
-    ["near miss: the ack with a typo", "-- deploy-ack: destructiv\nDROP TABLE design;"],
+    ["the ack inside a string literal", `INSERT INTO t VALUES('\n${ACK}\n'); DROP TABLE stock_movement;`],
+    ["the ack as a trailing comment", `DROP TABLE stock_movement; ${ACK}`],
+    ["near miss: the ack with a typo", "-- deploy-ack: destructiv\nDROP TABLE stock_movement;"],
   ])("fails without the ack: %s", async (_name, sql) => {
     const r = await pendingFile(sql);
     expect(r.code).toBe(1);
@@ -1186,6 +1191,9 @@ describe("migration guard", () => {
     ['DROP TABLE "user"', 'DROP TABLE "user";', /DROP TABLE user: parent/],
     ["DROP TABLE IF EXISTS main.oauth_client", "DROP TABLE IF EXISTS main.oauth_client;", /DROP TABLE main\.oauth_client: parent/],
     ["DROP TABLE location", "DROP TABLE location;", /parent/],
+    // design became a parent in Phase 4: design_deduction cascades from it and shopping_item.source_design_id is set null.
+    ["DROP TABLE design", "DROP TABLE design;", /DROP TABLE design: parent/],
+    ["ALTER TABLE design RENAME TO d2", "ALTER TABLE design RENAME TO d2;", /RENAME TO: parent/],
     ["DROP TABLE session", "DROP TABLE session;", /parent/],
     [
       "a Drizzle-style rebuild of item",
