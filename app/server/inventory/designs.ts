@@ -1,9 +1,9 @@
 // Bead designs (plan bead-designer-phase-2 §3.9). Same closure pattern as beadService: every query is
 // scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
 // here, never taken from input.
-import { and, asc, count, desc, eq, getTableColumns, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { BeadGeometry } from "~/lib/beading/geometry";
-import { createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
+import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
@@ -21,8 +21,9 @@ import {
   type SavePaletteEntry,
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { bead, design, type Design } from "../db/schema";
+import { bead, design, designDeduction, item, type DeductionLines, type Design } from "../db/schema";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
+import { deductionDiffers, materialRow, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { escapeLike } from "./sql";
@@ -39,6 +40,11 @@ export type PaletteView = PaletteEntry & {
     geometry: BeadGeometry;
     stock: BeadStock | null;
   } | null;
+};
+export type DesignMaterials = {
+  rows: MaterialRow[];
+  /** The design's one Deduction, if any: when, what it took, and whether today's counts differ from it. */
+  deduction: { createdAt: Date; lines: DeductionLines; differs: boolean } | null;
 };
 export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
 export type DesignSummary = Pick<
@@ -396,6 +402,61 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     throw new InventoryError("invalid", "A palette bead was not found", "palette");
   }
 
+  /**
+   * What the design needs, has and lacks: one row per palette colour with at least one bead, in palette order.
+   * `not_found` when the design is not the user's.
+   */
+  async function materials(id: string): Promise<DesignMaterials> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
+    const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
+    const beads = await beadMap(row.palette);
+    const itemIds = [...beads.values()].flatMap((b) => (b.stock ? [b.stock.itemId] : []));
+    const itemRows = itemIds.length
+      ? await db
+          .select({ id: item.id, packageSize: item.packageSize, price: item.price, currency: item.currency })
+          .from(item)
+          .where(and(eq(item.userId, userId), inArray(item.id, itemIds)))
+      : [];
+    const priced = new Map(itemRows.map((r) => [r.id, r]));
+    const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
+
+    const rows = row.palette.flatMap((entry, index): MaterialRow[] => {
+      const count = counts[index];
+      if (count <= 0) return [];
+      const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
+      const stock = b?.stock ?? null;
+      const color: MaterialColor = {
+        beadId: b?.id ?? null,
+        code: b ? b.manufacturerCode : null,
+        label: b ? b.name : entry.label,
+        count,
+        beadsPerGram: b ? b.geometry.beadsPerGram : designBpg,
+        bead: b ? { unit: b.unit, packageSize: b.packageSize, price: b.price, currency: b.currency } : null,
+        item: stock
+          ? {
+              id: stock.itemId,
+              name: stock.itemName,
+              quantity: stock.quantity,
+              unit: stock.unit,
+              archived: stock.archived,
+              packageSize: priced.get(stock.itemId)?.packageSize ?? null,
+              price: priced.get(stock.itemId)?.price ?? null,
+              currency: priced.get(stock.itemId)?.currency ?? null,
+            }
+          : null,
+      };
+      return [materialRow(color)];
+    });
+    const [saved] = await db
+      .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
+      .from(designDeduction)
+      .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
+    const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
+    return { rows, deduction };
+  }
+
   async function remove(id: string): Promise<void> {
     const [row] = await db
       .delete(design)
@@ -404,5 +465,5 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     if (!row) throw new InventoryError("not_found", "Design not found");
   }
 
-  return { list, collections, get, create, save, revision, updateSettings, duplicate, remove };
+  return { list, collections, get, create, save, revision, updateSettings, duplicate, materials, remove };
 }
