@@ -18,7 +18,7 @@ import { ImageError, images, type ImageStore } from "../images";
 import { categoryService } from "./categories";
 import type { designService } from "./designs";
 import { beadToItemInput, suggestCategoryId } from "./import-item";
-import { InventoryError, itemService } from "./items";
+import { InventoryError, itemService, newItemRow } from "./items";
 import { parseInput } from "./parse";
 import { shortfallOf } from "./restock";
 import { isForeignKeyViolation, isUniqueViolation } from "./sql";
@@ -339,41 +339,11 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
           if (!(e instanceof ImageError)) throw e;
         }
       }
-      const now = new Date();
-      const values: Item = {
-        id: itemId,
-        userId,
-        categoryId: v.categoryId ?? null,
-        locationId: null,
-        name: v.name,
-        brand: v.brand ?? null,
-        series: v.series ?? null,
-        manufacturerCode: v.manufacturerCode ?? null,
-        sku: null,
-        sizeLabel: v.sizeLabel ?? null,
-        sizeMm: v.sizeMm ?? null,
-        holeMm: v.holeMm ?? null,
-        shape: v.shape ?? null,
-        material: v.material ?? null,
-        colorName: v.colorName ?? null,
-        colorFamily: v.colorFamily ?? null,
-        finish: v.finish ?? null,
-        unit: v.unit,
-        packageSize: v.packageSize ?? null,
-        quantity: row.quantity,
-        minQuantity: null,
-        price: v.price ?? null,
-        currency: v.currency ?? "PLN",
-        supplier: v.supplier ?? null,
-        sourceUrl: v.sourceUrl ?? null,
-        imageKey: copiedKey,
-        notes: null,
-        tags: [],
-        archivedAt: null,
-        beadId: b.id,
-        createdAt: now,
-        updatedAt: now,
-      };
+      // An item made from a bead with no currency gets PLN, the column's default.
+      const values = newItemRow(
+        { ...v, currency: v.currency ?? undefined },
+        { id: itemId, userId, quantity: row.quantity, beadId: b.id, imageKey: copiedKey },
+      );
       write = db.insert(item).select(db.select(selectionOf(values)).from(shoppingItem).where(rowIs));
     }
 
