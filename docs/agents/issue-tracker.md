@@ -16,6 +16,8 @@ Creating issues and labels follows the approved breakdown (the to-tickets quiz o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Label strings are in `docs/agents/triage-labels.md`.
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
+**Release close-out**: closing keywords (`Closes #n`) fire only for PRs into the default branch, so a PR into `develop` leaves its issues open. After a release to `main`, run `gh issue close <n> --repo design4pro/studio.cimelia.pl` for each issue the release PRs list (read them with `gh pr view <pr> --json closingIssuesReferences,body`).
+
 `gh` infers the repo from `git remote -v` inside a clone; pass `--repo design4pro/studio.cimelia.pl` anyway when a command runs from another folder or a worktree.
 
 File issues only into `design4pro/studio.cimelia.pl`. Never file into `mattpocock/skills` (the repo the skills come from). In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner`.
