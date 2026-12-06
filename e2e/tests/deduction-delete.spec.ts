@@ -56,7 +56,7 @@ async function seedTwoDesigns(page: Page): Promise<{ deducted: { id: string; nam
   };
   const deducted = await make(`Subtracted ${tag}`);
   const plain = await make(`Untouched ${tag}`);
-  const done = await page.request.post(`/designs/${deducted.id}/deduction`);
+  const done = await page.request.post(`/designs/${deducted.id}/deduction`, { data: {} });
   expect(done.status(), "subtract").toBe(200);
   return { deducted, plain };
 }

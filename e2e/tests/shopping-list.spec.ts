@@ -169,7 +169,7 @@ test("the shopping list is in the navigation, and adding again adds to the open 
   await signUp(page);
   const { id, bead } = await seedDesign(page);
   const add = async () => {
-    const res = await page.request.post(`/designs/${id}/shopping`);
+    const res = await page.request.post(`/designs/${id}/shopping`, { data: {} });
     expect(res.status()).toBe(200);
     return (await res.json()) as { added: { quantity: number }[] };
   };
@@ -196,7 +196,7 @@ for (const vp of [
     test("tick, add to stock: the item's stock rises and the row is gone", async ({ page }) => {
       await signUp(page);
       const { id, bead, itemId } = await seedDesign(page);
-      expect((await page.request.post(`/designs/${id}/shopping`)).status()).toBe(200);
+      expect((await page.request.post(`/designs/${id}/shopping`, { data: {} })).status()).toBe(200);
 
       await page.goto("/shopping-list", { waitUntil: "networkidle" });
       const row = page.getByRole("listitem").filter({ hasText: bead });
@@ -229,7 +229,7 @@ for (const vp of [
 test("add to stock is refused when the item is counted in another unit, and the row stays", async ({ page }) => {
   await signUp(page);
   const { id, bead, itemId } = await seedDesign(page);
-  expect((await page.request.post(`/designs/${id}/shopping`)).status()).toBe(200);
+  expect((await page.request.post(`/designs/${id}/shopping`, { data: {} })).status()).toBe(200);
   // The row is in grams; the stock item becomes a pieces item.
   const changed = await page.request.post(`/items/${itemId}`, { form: { intent: "update", name: "Stock", unit: "pcs", quantity: "1" } });
   expect(changed.status(), "change the unit").toBeLessThan(400);

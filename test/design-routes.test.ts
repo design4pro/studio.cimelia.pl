@@ -918,7 +918,12 @@ describe("Subtract and Undo (resource routes)", () => {
     const run = (route: { action: Handler }, u: U | null, id: string, method = "POST") =>
       call(() =>
         route.action({
-          request: new Request(`http://localhost/designs/${id}/deduction`, { method }),
+          // `{}` as JSON: the routes refuse any other content type (415, test/design-deduction-route.test.ts).
+          request: new Request(`http://localhost/designs/${id}/deduction`, {
+            method,
+            body: "{}",
+            headers: { "content-type": "application/json" },
+          }),
           params: { id },
           context: u ? sessionFor(u.id) : signedOut(),
         }),

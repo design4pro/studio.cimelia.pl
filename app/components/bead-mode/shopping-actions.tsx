@@ -26,12 +26,17 @@ export function ShoppingActions({ designId }: { designId: string }) {
 
   return (
     <div className="flex flex-col">
-      <fetcher.Form method="post" action={`/designs/${designId}/shopping`}>
-        <Button type="submit" variant="outline" className="w-full" disabled={busy}>
-          <ShoppingCartIcon data-icon="inline-start" />
-          {busy ? t("shoppingList.add.adding") : t("shoppingList.add.button")}
-        </Button>
-      </fetcher.Form>
+      {/* The route only takes `application/json` (the cross-site guard), so the button sends `{}`, not a form. */}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        disabled={busy}
+        onClick={() => fetcher.submit({}, { method: "post", action: `/designs/${designId}/shopping`, encType: "application/json" })}
+      >
+        <ShoppingCartIcon data-icon="inline-start" />
+        {busy ? t("shoppingList.add.adding") : t("shoppingList.add.button")}
+      </Button>
 
       {/* Always in the page (a live region must exist before its text changes); the gap above it only once it has text. */}
       <div role="status" className="flex flex-col gap-1 text-sm not-empty:mt-2">

@@ -48,6 +48,8 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
   const [confirm, setConfirm] = useState<"subtract" | "undo" | null>(null);
   const busy = fetcher.state !== "idle";
   const base = `/designs/${encodeURIComponent(designId)}/deduction`;
+  // The routes only take `application/json` (the cross-site guard), so an action with nothing to send sends `{}`.
+  const post = (action: string) => fetcher.submit({}, { method: "post", action, encType: "application/json" });
 
   const error = fetcher.data?.error ?? null;
   const unitLabel = (unit: BeadUnit) => t(`enums.unit.${unit}`);
@@ -126,9 +128,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("deduction.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => fetcher.submit(null, { method: "post", action: base })}>
-              {t("deduction.subtract.confirm")}
-            </AlertDialogAction>
+            <AlertDialogAction onClick={() => post(base)}>{t("deduction.subtract.confirm")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -141,9 +141,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("deduction.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => fetcher.submit(null, { method: "post", action: `${base}/undo` })}>
-              {t("deduction.undo.confirm")}
-            </AlertDialogAction>
+            <AlertDialogAction onClick={() => post(`${base}/undo`)}>{t("deduction.undo.confirm")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

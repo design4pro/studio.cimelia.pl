@@ -65,7 +65,12 @@ type Handler = (args: unknown) => Promise<unknown>;
 const addModule = async () => (await import("~/routes/design-shopping")) as unknown as { action: Handler };
 const listModule = async () => (await import("~/routes/shopping-list")) as unknown as { loader: Handler; action: Handler };
 
-const addRequest = (method = "POST") => new Request("http://localhost/designs/x/shopping", { method });
+const addRequest = (method = "POST", contentType: string | null = "application/json") =>
+  new Request("http://localhost/designs/x/shopping", {
+    method,
+    body: contentType === null ? undefined : "{}",
+    headers: contentType === null ? {} : { "content-type": contentType },
+  });
 const listPost = (fields: Record<string, string>) => {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
@@ -108,6 +113,22 @@ describe("POST /designs/:id/shopping", () => {
       replaced: [],
     });
     expect(await alice.inv.shopping.list()).toHaveLength(1);
+  });
+
+  it.each([
+    ["no content type", null],
+    ["a form post", "application/x-www-form-urlencoded"],
+    ["a near miss: application/jsonp", "application/jsonp"],
+  ])("answers 415 to %s and writes nothing (the cross-site guard)", async (_name, contentType) => {
+    const { design } = await shortDesign();
+    const { action } = await addModule();
+
+    const res = await call(() =>
+      action({ request: addRequest("POST", contentType), params: { id: design.id }, context: sessionFor(alice.id) }),
+    );
+
+    expect(res).toMatchObject({ status: 415, data: { error: "unsupported_media_type" } });
+    expect(await alice.inv.shopping.list()).toEqual([]);
   });
 
   it("answers 404 for another user's design and for an unknown one, and writes nothing", async () => {
