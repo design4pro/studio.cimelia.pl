@@ -5,12 +5,9 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { PAPERS, printSearch, printSections, type Paper, type PrintSection } from "~/lib/beading/print-sections";
+import { PAPERS, PRINT_SECTIONS, printSearch, printSections, type Paper } from "~/lib/beading/print-sections";
 import type { Corner } from "~/lib/beading/stitches";
 import { PrintSheet, type PrintDesign, type PrintLegendRow } from "./print-sheet";
-
-/** The sections this page draws. The Colour and Symbol charts (a later ticket) join the list when they are drawn. */
-const TOGGLES = ["cover", "legend", "words", "thread"] as const satisfies readonly PrintSection[];
 
 /** The CSS paper size for `@page`. */
 const PAGE_SIZE: Record<Paper, string> = { a4: "A4", letter: "letter" };
@@ -41,7 +38,7 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
           <span aria-hidden className="text-sm text-muted-foreground">
             {t("designs.print.sections")}
           </span>
-          {TOGGLES.map((section) => (
+          {PRINT_SECTIONS.map((section) => (
             <Label key={section} className="gap-2">
               <Checkbox checked={sections[section]} onCheckedChange={(on) => change({ section, on: on === true })} />
               {t(`designs.print.section.${section}`)}
@@ -76,7 +73,7 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
         className="print-sheet mx-auto my-6 w-full p-[12mm] shadow-sm print:m-0 print:max-w-none print:p-0 print:shadow-none"
         style={{ maxWidth: paper === "letter" ? "215.9mm" : "210mm" }}
       >
-        <PrintSheet design={design} legend={legend} corner={corner} sections={sections} />
+        <PrintSheet design={design} legend={legend} corner={corner} sections={sections} paper={paper} />
       </main>
     </div>
   );

@@ -3,8 +3,9 @@ import { signUp, uid } from "./helpers";
 
 // The Print page (spec #42, ticket #44): /designs/:id/print outside the app layout, its sections and paper in the URL,
 // printed with the browser's own print. The design is made through the app's own routes with the signed-in session.
-// Not covered here: the Colour and Symbol charts and the page blocks (later tickets), and Safari's `@page`
-// (an after-deploy check: print preview on the user's Safari).
+// The Colour and Symbol charts (ticket #49) are checked in the tests that follow the toggles: the PDF's page count
+// against `chartPages`, the blocks in the DOM, every row once.
+// Not covered here: Safari's `@page` and page breaks (an after-deploy check: print preview on the user's Safari).
 
 type Stitch = "loom" | "peyote" | "brick" | "stringing";
 type Seed = { stitch?: Stitch; cols: number; rows: number };
@@ -36,7 +37,7 @@ async function seedDesign(page: Page, { stitch = "loom", cols, rows }: Seed): Pr
 async function openPrint(page: Page, id: string, query = "") {
   await expect(async () => {
     await page.goto(`/designs/${id}/print${query}`, { waitUntil: "networkidle" });
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator("[data-slot=print-sheet]")).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
 }
 
@@ -189,6 +190,114 @@ test("Print opens from the editor menu", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Print" }).click();
   await expect(page).toHaveURL(new RegExp(`/designs/${id}/print$`));
   await expect(page.getByRole("region", { name: "Legend" })).toBeVisible();
+});
+
+// ---- Colour chart and Symbol chart (ticket #49) ----
+
+/**
+ * Pages `chartPages` gives the 10 × 130 loom `seedDesign` makes (11/0 round, 1.43 × 2.1 mm): 8 mm beads 11.748 mm tall,
+ * so A4's 259 mm holds 22 rows (6 pages) and Letter's 241.4 mm holds 20 (7 pages). The app's own modules are not imported
+ * here (the e2e project cannot include them); test/print-charts.test.ts proves `chartPages` gives these two numbers.
+ */
+const TALL_LOOM_PAGES = { a4: 6, letter: 7 } as const;
+function expectedPages(stitch: Stitch, cols: number, rows: number, paper: "a4" | "letter"): number {
+  expect([stitch, cols, rows], "expectedPages knows the tall loom only").toEqual(["loom", 10, 130]);
+  return TALL_LOOM_PAGES[paper];
+}
+
+/** The page count of the print layout as a PDF: `@page` decides the paper, the way the browser's print does. */
+async function pdfPages(page: Page): Promise<number> {
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  // A page object is `/Type /Page` (the page tree is `/Type /Pages`).
+  return (pdf.toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
+}
+
+const CHARTS_ONLY = "off=cover,legend,words,thread";
+
+for (const paper of ["a4", "letter"] as const) {
+  test(`a tall loom prints as many PDF pages as chartPages gives on ${paper === "a4" ? "A4" : "Letter"}, and a chart switched off drops its pages`, async ({
+    page,
+  }) => {
+    await signUp(page);
+    const { id } = await seedDesign(page, { cols: 10, rows: 130 });
+    const per = expectedPages("loom", 10, 130, paper);
+    expect(per, "a tall design needs several pages").toBeGreaterThan(3);
+    const paperQuery = paper === "letter" ? "&paper=letter" : "";
+
+    // Both charts: each is `per` pages.
+    await openPrint(page, id, `?${CHARTS_ONLY}${paperQuery}`);
+    expect(await pdfPages(page), "both charts").toBe(2 * per);
+    // The Legend after the charts starts its own page and adds nothing else.
+    await openPrint(page, id, `?off=cover,words,thread${paperQuery}`);
+    expect(await pdfPages(page), "both charts and the Legend").toBe(2 * per + 1);
+    // The Symbol chart off in the URL: only the Colour chart's pages are left.
+    await openPrint(page, id, `?off=cover,symbol,legend,words,thread${paperQuery}`);
+    expect(await pdfPages(page), "Colour chart only").toBe(per);
+    await expect(page.getByRole("region", { name: "Symbol chart" })).toHaveCount(0);
+    // And the Colour chart off: only the Symbol chart's.
+    await openPrint(page, id, `?off=cover,colour,legend,words,thread${paperQuery}`);
+    expect(await pdfPages(page), "Symbol chart only").toBe(per);
+    await expect(page.getByRole("region", { name: "Colour chart" })).toHaveCount(0);
+  });
+}
+
+test("Letter holds fewer rows a page than A4, from the bar as well as the URL", async ({ page }) => {
+  await signUp(page);
+  const { id } = await seedDesign(page, { cols: 10, rows: 130 });
+  await openPrint(page, id, "?off=cover,symbol,legend,words,thread");
+  const blocks = page.locator("[data-slot=chart-block]");
+  await expect(blocks).toHaveCount(expectedPages("loom", 10, 130, "a4"));
+  await page.getByRole("radio", { name: "Letter" }).click();
+  await expect(blocks).toHaveCount(expectedPages("loom", 10, 130, "letter"));
+  expect(expectedPages("loom", 10, 130, "letter")).toBeGreaterThan(expectedPages("loom", 10, 130, "a4"));
+});
+
+test("every row is printed once and in order, with the ruler and row numbers on each block", async ({ page }) => {
+  await signUp(page);
+  const { id } = await seedDesign(page, { cols: 10, rows: 130 });
+  await openPrint(page, id, "?off=cover,symbol,legend,words,thread");
+  const blocks = page.locator("[data-slot=chart-block]");
+  const count = await blocks.count();
+  expect(count).toBe(expectedPages("loom", 10, 130, "a4"));
+  const rowNumbers: number[] = [];
+  for (let b = 0; b < count; b++) {
+    // The SVG's texts: the ruler's 1..10 first, then this block's row numbers.
+    const labels = await blocks.nth(b).locator("svg text").allTextContents();
+    expect(labels.slice(0, 10), `block ${b} ruler`).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    rowNumbers.push(...labels.slice(10).map(Number));
+  }
+  expect(rowNumbers).toEqual(Array.from({ length: 130 }, (_, k) => k + 1));
+});
+
+test("loom, peyote, brick and stringing all draw every bead once in both charts, and the Symbol chart carries the symbols", async ({
+  page,
+}) => {
+  await signUp(page);
+  const designs = [
+    { stitch: "loom", cols: 6, rows: 6 },
+    { stitch: "peyote", cols: 6, rows: 6 },
+    { stitch: "brick", cols: 6, rows: 6 },
+    { stitch: "stringing", cols: 1, rows: 20 },
+  ] as const;
+  for (const spec of designs) {
+    const { id } = await seedDesign(page, spec);
+    await openPrint(page, id, "?off=cover,legend,words,thread");
+    const beads = spec.cols * spec.rows;
+    for (const [chart, symbols] of [
+      ["Colour chart", false],
+      ["Symbol chart", true],
+    ] as const) {
+      const section = page.getByRole("region", { name: chart });
+      await expect(section.locator("[data-slot=chart-block]"), `${spec.stitch} ${chart}`).toHaveCount(1);
+      // The outline path draws one rectangle (one `z`) for every bead.
+      const rects = await section.locator("svg path[fill=none]").getAttribute("d");
+      expect((rects?.match(/z/g) ?? []).length, `${spec.stitch} ${chart} beads`).toBe(beads);
+      // A and B alternate: half of the beads each, as text, in the Symbol chart only.
+      const a = section.locator("svg text", { hasText: /^A$/ });
+      await expect(a, `${spec.stitch} ${chart} symbols`).toHaveCount(symbols ? beads / 2 : 0);
+    }
+  }
 });
 
 test("another user's design is a 404", async ({ page, browser }) => {

@@ -717,7 +717,15 @@ const pl = {
     print: {
       back: "Wróć do projektu",
       sections: "Drukuj",
-      section: { cover: "Okładka", legend: "Legenda", words: "Opis słowny", thread: "Nici" },
+      section: {
+        cover: "Okładka",
+        colour: "Schemat kolorowy",
+        symbol: "Schemat z symbolami",
+        legend: "Legenda",
+        words: "Opis słowny",
+        thread: "Nici",
+      },
+      chart: { rows: "Rzędy {{from}}–{{to}}", beads: "Koraliki {{from}}–{{to}}", page: "Strona {{page}} z {{total}}" },
       paper: "Papier",
       paperSize: { a4: "A4", letter: "Letter" },
       button: "Drukuj",

@@ -682,7 +682,8 @@ export default {
     print: {
       back: "Back to the design",
       sections: "Print",
-      section: { cover: "Cover", legend: "Legend", words: "Word chart", thread: "Thread" },
+      section: { cover: "Cover", colour: "Colour chart", symbol: "Symbol chart", legend: "Legend", words: "Word chart", thread: "Thread" },
+      chart: { rows: "Rows {{from}}–{{to}}", beads: "Beads {{from}}–{{to}}", page: "Page {{page}} of {{total}}" },
       paper: "Paper",
       paperSize: { a4: "A4", letter: "Letter" },
       button: "Print",
