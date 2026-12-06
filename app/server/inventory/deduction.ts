@@ -4,11 +4,12 @@ import { and, eq, exists, gt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
-import { designDeduction, item, stockMovement, type DeductionLines } from "../db/schema";
+import { designDeduction, item, type DeductionLines } from "../db/schema";
 import type { DesignMaterials } from "./designs";
 import { InventoryError } from "./items";
 import type { MaterialRow } from "./design-materials";
 import { isForeignKeyViolation, isUniqueViolation } from "./sql";
+import { insertMovementFromItem } from "./stock-movement";
 
 type Line = DeductionLines["items"][number];
 
@@ -79,22 +80,16 @@ export async function deduct(
     .returning({ createdAt: designDeduction.createdAt });
   const writes = takes.flatMap(({ itemId, need }) => [
     // Only stock that is there is a movement: an item already at zero gets no zero-delta noise.
-    db.insert(stockMovement).select(
-      db
-        .select({
-          id: sql<string>`${crypto.randomUUID()}`.as("id"),
-          userId: item.userId,
-          itemId: item.id,
-          delta: sql<number>`round(${afterTaking(need)} - ${item.quantity}, 3)`.as("delta"),
-          quantityAfter: sql<number>`${afterTaking(need)}`.as("quantity_after"),
-          reason: sql<string>`'used'`.as("reason"),
-          note: sql<string>`${target.name}`.as("note"),
-          occurredAt: sql<number>`${now}`.as("occurred_at"),
-          createdAt: sql<number>`${now}`.as("created_at"),
-        })
-        .from(item)
-        .where(and(eq(item.userId, userId), eq(item.id, itemId), gt(item.quantity, 0))),
-    ),
+    insertMovementFromItem(db, {
+      userId,
+      itemId,
+      delta: sql`round(${afterTaking(need)} - ${item.quantity}, 3)`,
+      quantityAfter: afterTaking(need),
+      reason: "used",
+      note: target.name,
+      at: now,
+      when: gt(item.quantity, 0),
+    }),
     db
       .update(item)
       .set({ quantity: afterTaking(need) })
@@ -137,22 +132,16 @@ export async function undo(db: Db, userId: string, target: { id: string; name: s
   );
   const back = saved.lines.items.filter((l) => l.subtracted > 0);
   const writes = back.flatMap(({ itemId, subtracted }) => [
-    db.insert(stockMovement).select(
-      db
-        .select({
-          id: sql<string>`${crypto.randomUUID()}`.as("id"),
-          userId: item.userId,
-          itemId: item.id,
-          delta: sql<number>`${subtracted}`.as("delta"),
-          quantityAfter: sql<number>`round(${item.quantity} + ${subtracted}, 3)`.as("quantity_after"),
-          reason: sql<string>`'adjustment'`.as("reason"),
-          note: sql<string>`${`Undo: ${target.name}`}`.as("note"),
-          occurredAt: sql<number>`${now}`.as("occurred_at"),
-          createdAt: sql<number>`${now}`.as("created_at"),
-        })
-        .from(item)
-        .where(and(eq(item.userId, userId), eq(item.id, itemId), stillThere)),
-    ),
+    insertMovementFromItem(db, {
+      userId,
+      itemId,
+      delta: subtracted,
+      quantityAfter: sql`round(${item.quantity} + ${subtracted}, 3)`,
+      reason: "adjustment",
+      note: `Undo: ${target.name}`,
+      at: now,
+      when: stillThere,
+    }),
     db
       .update(item)
       .set({ quantity: sql`round(${item.quantity} + ${subtracted}, 3)` })

@@ -22,6 +22,7 @@ import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
 import { shortfallOf } from "./restock";
 import { isForeignKeyViolation, isUniqueViolation } from "./sql";
+import { insertMovementFromItem } from "./stock-movement";
 
 /** Why a design colour could not be put on the list: a custom colour has no catalog bead; a gram bead has no beads per gram. */
 export type NotAddedReason = "custom" | "no_beads_per_gram";
@@ -380,22 +381,18 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     try {
       [, , deleted] = await db.batch([
         write,
-        db.insert(stockMovement).select(
-          db
-            .select({
-              id: sql<string>`${movementId}`.as("id"),
-              userId: item.userId,
-              itemId: item.id,
-              delta: sql<number>`${row.quantity}`.as("delta"),
-              quantityAfter: item.quantity,
-              reason: sql<string>`'purchase'`.as("reason"),
-              note: sql<string | null>`${null}`.as("note"),
-              occurredAt: sql<number>`${Date.now()}`.as("occurred_at"),
-              createdAt: sql<number>`${Date.now()}`.as("created_at"),
-            })
-            .from(item)
-            .where(and(eq(item.userId, userId), eq(item.id, itemId), eq(item.beadId, b.id), rowStill)),
-        ),
+        insertMovementFromItem(db, {
+          id: movementId,
+          userId,
+          itemId,
+          delta: row.quantity,
+          // After the item write above, so it is the quantity the item holds now.
+          quantityAfter: item.quantity,
+          reason: "purchase",
+          note: null,
+          at: Date.now(),
+          when: and(eq(item.beadId, b.id), rowStill),
+        }),
         db
           .delete(shoppingItem)
           .where(
