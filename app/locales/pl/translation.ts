@@ -844,12 +844,18 @@ const pl = {
       lineShort: "{{label}}: −{{amount}}, brakowało {{short}}",
       differs:
         "Projekt został zmieniony od tamtej pory. Liczby koralików nie zgadzają się już z tym, co odjęto. Cofnij i odejmij ponownie, żeby zaktualizować stan.",
+      skip: {
+        no_item: "Nie odjęto: ten kolor nie miał połączonego produktu w magazynie.",
+        archived_item: "Nie odjęto: jego produkt w magazynie był zarchiwizowany.",
+        unsupported_unit: "Nie odjęto: jego produkt w magazynie nie był liczony w g ani w szt.",
+        no_beads_per_gram: "Nie odjęto: brakowało liczby koralików na gram, więc nie dało się policzyć gramów.",
+      },
     },
     deleteWarning:
       "Ten projekt jest odjęty od stanu. Usunięcie go skasuje też zapis odjęcia, więc nie będzie można go cofnąć. Ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
     errors: {
       conflict: "Ten projekt jest już odjęty od stanu. Lista jest teraz aktualna.",
-      invalid: "Nie ma czego odjąć: żaden kolor tego wzoru nie ma już zapasu.", // TODO(translator)
+      invalid: "Nie ma czego odjąć: żaden kolor tego projektu nie ma już zapasu na stanie.",
       not_found: "Nie ma tu czego cofać albo projektu już nie ma.",
       failed: "Coś poszło nie tak. Spróbuj ponownie.",
     },
@@ -930,7 +936,7 @@ const pl = {
       nothingShort: "Niczego nie brakuje: każdy kolor jest na stanie.",
       notAdded: "Nie dodano",
       replaced: "Zastąpiono",
-      replacedNote: "zmieniła się jednostka, więc {{was}} z listy zastąpiono ilością {{now}}.", // TODO(translator)
+      replacedNote: "zmieniła się jednostka, więc {{was}} z listy zastąpiono ilością {{now}}.",
       reason: {
         custom: "kolor własny nie ma koralika w katalogu, który można kupić.",
         no_beads_per_gram: "brak liczby koralików w gramie, więc nie da się wyliczyć ilości w gramach.",

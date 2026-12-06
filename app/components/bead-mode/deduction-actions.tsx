@@ -80,7 +80,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
                       <span className="font-medium text-foreground">{skip.label}</span>
                       {skip.code && <span className="font-mono text-xs"> {skip.code}</span>}
                       {": "}
-                      {t(`beadMode.beadList.skip.${skip.reason}`)}
+                      {t(`deduction.done.skip.${skip.reason}`)}
                     </span>
                   </li>
                 ))}

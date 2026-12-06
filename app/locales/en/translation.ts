@@ -803,6 +803,12 @@ export default {
       lineShort: "{{label}}: −{{amount}}, {{short}} short",
       differs:
         "The design has changed since. Its bead counts no longer match what was subtracted. Undo and subtract again to update your stock.",
+      skip: {
+        no_item: "Not subtracted: no stock item was linked to this colour.",
+        archived_item: "Not subtracted: its stock item was archived.",
+        unsupported_unit: "Not subtracted: its stock item was not counted in g or pcs.",
+        no_beads_per_gram: "Not subtracted: beads per gram was missing, so grams couldn't be worked out.",
+      },
     },
     /** Under the design delete dialog's text, for a design that has a Deduction (ticket #35, ADR 0001). */
     deleteWarning:
