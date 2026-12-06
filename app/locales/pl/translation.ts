@@ -820,6 +820,40 @@ const pl = {
       action: "Otwórz edytor",
     },
   },
+  /** Odejmowanie od stanu i cofanie, z listy koralików w Trybie nawlekania (spec #26, zgłoszenie #34). TODO(translator): wersja robocza, przejrzeć każdy napis. */
+  deduction: {
+    cancel: "Anuluj",
+    subtract: {
+      button: "Odejmij od stanu",
+      hint: "Odejmuje od stanu to, czego potrzebuje projekt, jednorazowo. Możesz to cofnąć.",
+      nothing: "Na razie nie ma czego odjąć: żaden kolor nie ma produktu w magazynie liczonego w g lub szt.",
+      title: "Odjąć od stanu?",
+      description:
+        "Kolory do odjęcia: {{number}}. Stan nigdy nie spadnie poniżej zera, a kolory, których nie da się odjąć, zostaną pominięte. Możesz to cofnąć.",
+      confirm: "Odejmij",
+    },
+    undo: {
+      button: "Cofnij odjęcie",
+      title: "Cofnąć odjęcie od stanu?",
+      description: "Te same ilości wrócą na stan, także do zarchiwizowanych produktów. Potem możesz odjąć ponownie.",
+      confirm: "Cofnij",
+    },
+    done: {
+      on: "Odjęto od stanu: {{date}}",
+      line: "{{label}}: −{{amount}}",
+      lineShort: "{{label}}: −{{amount}}, brakowało {{short}}",
+      differs:
+        "Projekt został zmieniony od tamtej pory. Liczby koralików nie zgadzają się już z tym, co odjęto. Cofnij i odejmij ponownie, żeby zaktualizować stan.",
+    },
+    deleteWarning:
+      "Ten projekt jest odjęty od stanu. Po usunięciu projektu nie da się już cofnąć odjęcia. Zapisane ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
+    errors: {
+      conflict: "Ten projekt jest już odjęty od stanu. Lista jest teraz aktualna.",
+      invalid: "Nie ma czego odjąć od stanu.",
+      not_found: "Nie ma tu czego cofać albo projektu już nie ma.",
+      failed: "Coś poszło nie tak. Spróbuj ponownie.",
+    },
+  },
   import: {
     title: "Import z linku do sklepu",
     description: "Wklej link do strony produktu, np. z royal-stone.pl. Uzupełnimy formularz do sprawdzenia.",

@@ -26,6 +26,8 @@ export default [
     route("designs/:id", "routes/design.tsx"),
     route("designs/:id/save", "routes/design-save.ts"),
     route("designs/:id/tracker", "routes/design-tracker.ts"),
+    route("designs/:id/deduction", "routes/design-deduction.ts"),
+    route("designs/:id/deduction/undo", "routes/design-deduction-undo.ts"),
     route("designs/:id/shopping", "routes/design-shopping.ts"),
     route("shopping-list", "routes/shopping-list.tsx"),
     route("settings", "routes/settings.tsx"),

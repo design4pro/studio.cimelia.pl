@@ -779,6 +779,41 @@ export default {
       action: "Open the designer",
     },
   },
+  /** Subtract from stock and Undo, from Bead Mode's bead list (spec #26, ticket #34). */
+  deduction: {
+    cancel: "Cancel",
+    subtract: {
+      button: "Subtract from stock",
+      hint: "Takes what this design needs from your stock, once. You can undo it.",
+      nothing: "Nothing to subtract yet: no colour has a stock item counted in g or pcs.",
+      title: "Subtract from stock?",
+      description:
+        "Colours to subtract: {{number}}. Stock never goes below zero, and colours that can't be subtracted are left out. You can undo it.",
+      confirm: "Subtract",
+    },
+    undo: {
+      button: "Undo subtraction",
+      title: "Undo the subtraction?",
+      description: "The same amounts go back to your stock, archived items included. Then you can subtract again.",
+      confirm: "Undo",
+    },
+    done: {
+      on: "Subtracted on {{date}}",
+      line: "{{label}}: −{{amount}}",
+      lineShort: "{{label}}: −{{amount}}, {{short}} short",
+      differs:
+        "The design has changed since. Its bead counts no longer match what was subtracted. Undo and subtract again to update your stock.",
+    },
+    /** Under the design delete dialog's text, for a design that has a Deduction (ticket #35, ADR 0001). */
+    deleteWarning:
+      "This design is subtracted from your stock. Deleting it also removes the subtraction, so you can't undo it. The stock movements stay and the beads are not added back.",
+    errors: {
+      conflict: "This design is already subtracted from stock. The list is up to date now.",
+      invalid: "There is nothing to subtract from stock.",
+      not_found: "There is nothing to undo here, or the design is gone.",
+      failed: "Something went wrong. Try again.",
+    },
+  },
   import: {
     title: "Import from a shop link",
     description: "Paste a product page link, e.g. from royal-stone.pl. We'll fill in the form for you to check.",

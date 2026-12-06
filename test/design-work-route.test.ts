@@ -15,7 +15,10 @@ function sessionFor(userId: string) {
   return context;
 }
 
-type LoaderData = { materials: { label: string; hex: string; count: number; grams: number | null; stock: number | null }[] };
+type LoaderData = {
+  materials: { label: string; hex: string; count: number; grams: number | null; stock: number | null }[];
+  deduction: { createdAt: string; differs: boolean; lines: { items: { subtracted: number; short: number }[] } } | null;
+};
 type Loader = (args: unknown) => Promise<LoaderData>;
 async function loaderFor(u: U, id: string): Promise<LoaderData> {
   const { loader } = (await import("~/routes/design-work")) as unknown as { loader: Loader };
@@ -73,5 +76,31 @@ describe("/designs/:id/work loader: the bead list", () => {
 
     expect(await refusedStatus(() => loaderFor(bob, d.id))).toBe(404);
     expect((await loaderFor(alice, d.id)).materials).toHaveLength(1);
+  });
+});
+
+// Spec #26, ticket #34: the bead list's "Subtracted on <date>" and the differs note come from the same loader.
+describe("/designs/:id/work loader: the Deduction", () => {
+  it("has no deduction before Subtract, then its date (as text, for the client), lines and whether the design differs", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-03", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [300]);
+    expect((await loaderFor(alice, d.id)).deduction).toBeNull();
+
+    const { createdAt } = await alice.inv.designs.deductStock(d.id);
+    const { deduction, materials } = await loaderFor(alice, d.id);
+
+    expect(deduction).toMatchObject({ createdAt: createdAt.toISOString(), differs: false });
+    expect(deduction?.lines.items).toEqual([expect.objectContaining({ subtracted: 1, short: 2 })]);
+    // The list is read after the Deduction: the stock it shows is what is left.
+    expect(materials[0].stock).toBe(0);
+  });
+
+  it("never gives user B user A's Deduction", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-04", bpg: 100, item: { quantity: 5 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [100]);
+    await alice.inv.designs.deductStock(d.id);
+
+    expect(await refusedStatus(() => loaderFor(bob, d.id))).toBe(404);
+    expect((await loaderFor(alice, d.id)).deduction).not.toBeNull();
   });
 });
