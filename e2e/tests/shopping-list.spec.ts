@@ -1,19 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signUp, uid } from "./helpers";
+import { seedBeadWithStock, seedLoomDesign, signUp, uid } from "./helpers";
 
 // The shopping list (spec #26, ticket #36): add a design's Shortfalls from the bead list of Bead Mode, then on the list
 // page tick a row bought, change its amount and remove it. Everything is made through the app's own routes with the
 // signed-in session (the designer and catalog are not the subject).
-
-/** The id a create route redirects to (`/items/:id`, `/catalog/:id`, `/designs/:id`). */
-async function createdId(page: Page, url: string, form: Record<string, string>): Promise<string> {
-  const res = await page.request.post(url, { form, maxRedirects: 0 });
-  const location = res.headers().location ?? "";
-  expect(res.status(), `${url}: ${res.status()}`).toBeLessThan(400);
-  const id = location.split("?")[0].split("/").pop() ?? "";
-  expect(id, `${url} redirected to "${location}"`).not.toBe("");
-  return id;
-}
 
 /**
  * A 20 × 20 loom with two colours: a catalog bead (100 beads per gram, linked to 1 g of stock in packs of 10 g) used for
@@ -21,46 +11,9 @@ async function createdId(page: Page, url: string, form: Record<string, string>):
  */
 async function seedDesign(page: Page): Promise<{ id: string; name: string; bead: string; itemId: string }> {
   const tag = uid();
-  const itemId = await createdId(page, "/items/new", {
-    intent: "create",
-    name: `Stock ${tag}`,
-    unit: "g",
-    quantity: "1",
-    packageSize: "10",
-  });
-  const bead = `Blue ${tag}`;
-  const beadId = await createdId(page, "/catalog/new", {
-    intent: "create",
-    name: bead,
-    brand: "TOHO",
-    manufacturerCode: `TR-${tag}`,
-    sizeLabel: "11/0",
-    beadsPerGram: "100",
-    unit: "g",
-    colorHex: "#2980b9",
-  });
-  const linked = await page.request.post(`/catalog/${beadId}`, { form: { intent: "linkItem", itemId } });
-  expect(linked.status(), "link item").toBeLessThan(400);
-
+  const { beadId, bead, itemId } = await seedBeadWithStock(page, tag, { quantity: "1", packageSize: "10" });
   const name = `Cuff ${tag}`;
-  const id = await createdId(page, "/designs/new", {
-    intent: "create",
-    name,
-    stitch: "loom",
-    bead: "round-11",
-    cols: "20",
-    rows: "20",
-    wristCm: "16,5",
-  });
-  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
-  const palette = [
-    { kind: "bead", beadId, symbol: "A" },
-    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "B" },
-  ];
-  const grid = "0".repeat(300) + "1".repeat(100);
-  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: 20, rows: 20, grid, mask: null, palette } });
-  expect(saved.status(), "save grid").toBe(200);
-  return { id, name, bead, itemId };
+  return { id: await seedLoomDesign(page, name, beadId), name, bead, itemId };
 }
 
 const viewports = [
