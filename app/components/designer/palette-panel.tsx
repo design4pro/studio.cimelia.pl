@@ -222,7 +222,7 @@ function StockLine({ stat }: { stat: ColorStat | undefined }) {
   if (!stat || stat.count === 0) return null;
   if (stat.stockState === "short") {
     return (
-      <Badge variant="destructive" className="tabular-nums">
+      <Badge variant="warning" className="tabular-nums">
         {t("designs.stats.short")}
       </Badge>
     );

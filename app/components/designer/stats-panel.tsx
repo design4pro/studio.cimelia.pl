@@ -71,7 +71,7 @@ export function StatsPanel({
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-0.5 text-right text-xs tabular-nums">
                     {c.stockState === "short" ? (
-                      <Badge variant="destructive">{t("designs.stats.short")}</Badge>
+                      <Badge variant="warning">{t("designs.stats.short")}</Badge>
                     ) : c.stockState === "ok" ? (
                       <Badge variant="secondary">{t("designs.stats.inStock")}</Badge>
                     ) : (
