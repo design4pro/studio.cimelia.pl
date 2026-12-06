@@ -7,6 +7,7 @@ import { data } from "react-router";
 import { BeadList, type BeadListRow } from "~/components/bead-mode/bead-list";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
 import { BeadViewControls } from "~/components/bead-mode/bead-view-controls";
+import { ShoppingActions } from "~/components/bead-mode/shopping-actions";
 import { useFullscreen, useKeepAwake } from "~/components/bead-mode/use-bead-device";
 import { useBeadProgress } from "~/components/bead-mode/use-bead-progress";
 import { beadMode, type Progress } from "~/lib/beading/bead-mode";
@@ -179,7 +180,7 @@ function BeadModeScreen({
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
-      aside={<BeadList rows={materials} />}
+      aside={<BeadList rows={materials} actions={<ShoppingActions designId={design.id} />} />}
       onPrevBead={() => dispatch({ type: "prevBead" })}
       onNextBead={() => dispatch({ type: "nextBead" })}
       onPrevLine={() => dispatch({ type: "prevLine" })}
