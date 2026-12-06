@@ -10,6 +10,7 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
 import { categoryInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
@@ -34,10 +35,9 @@ export async function action({ request, context }: Route.ActionArgs) {
       await cats.remove(values.id);
       return { ok: true };
     }
-    const parsed = categoryInputSchema.safeParse(values);
-    if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
-    if (values.intent === "update") await cats.update(values.id, parsed.data);
-    else await cats.create(parsed.data);
+    const input = formInput(categoryInputSchema, values);
+    if (values.intent === "update") await cats.update(values.id, input);
+    else await cats.create(input);
     return { ok: true };
   } catch (e) {
     if (e instanceof InventoryError) return data({ error: e.code }, { status: 400 });

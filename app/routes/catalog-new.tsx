@@ -1,7 +1,8 @@
 import { data, redirect } from "react-router";
 import { BeadNewView, type ImportPreview, type NewBeadActionData } from "~/components/catalog/bead-new-view";
 import { formObject } from "~/lib/format";
-import { beadInputSchema } from "~/lib/schemas";
+import { formInput } from "~/lib/form-input";
+import { beadCreateSchema, beadUpdateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError, type Inventory } from "~/server/inventory";
@@ -52,23 +53,24 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
 
     const values = formObject(form);
-    const parsed = beadInputSchema.safeParse(values);
-    if (!parsed.success) {
-      return data<NewBeadActionData>(
-        { intent, values, errors: parsed.error.flatten().fieldErrors, preview: await buildPreview(inv, url, product) },
-        { status: 400 },
-      );
-    }
+    // The form's fields are edits over what the page says; the module parses them and the merged bead.
+    const edits = formInput(beadUpdateSchema, values);
     let saved: Awaited<ReturnType<Inventory["beads"]["saveImported"]>>;
     try {
-      saved = await inv.beads.saveImported(product, parsed.data);
+      saved = await inv.beads.saveImported(product, edits);
     } catch (e) {
+      if (e instanceof InventoryError && e.code === "invalid" && e.fields) {
+        return data<NewBeadActionData>(
+          { intent, values, errors: e.fields, preview: await buildPreview(inv, url, product) },
+          { status: 400 },
+        );
+      }
       if (e instanceof InventoryError && e.code === "duplicate") {
         return data<NewBeadActionData>(
           {
             intent,
             values,
-            duplicate: await duplicateOf(inv, parsed.data.manufacturerCode, parsed.data.brand),
+            duplicate: await duplicateOf(inv, edits.manufacturerCode?.trim(), edits.brand?.trim()),
             preview: await buildPreview(inv, url, product),
           },
           { status: 409 },
@@ -94,17 +96,17 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   if (intent === "create") {
     const values = formObject(form);
-    const parsed = beadInputSchema.safeParse(values);
-    if (!parsed.success) {
-      return data<NewBeadActionData>({ intent, values, errors: parsed.error.flatten().fieldErrors }, { status: 400 });
-    }
+    const input = formInput(beadCreateSchema, values);
     let id: string;
     try {
-      id = (await inv.beads.create(parsed.data)).id;
+      id = (await inv.beads.create(input)).id;
     } catch (e) {
+      if (e instanceof InventoryError && e.code === "invalid" && e.fields) {
+        return data<NewBeadActionData>({ intent, values, errors: e.fields }, { status: 400 });
+      }
       if (e instanceof InventoryError && e.code === "duplicate") {
         return data<NewBeadActionData>(
-          { intent, values, duplicate: await duplicateOf(inv, parsed.data.manufacturerCode, parsed.data.brand) },
+          { intent, values, duplicate: await duplicateOf(inv, input.manufacturerCode?.trim(), input.brand?.trim()) },
           { status: 409 },
         );
       }

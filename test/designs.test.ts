@@ -10,7 +10,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
-import { beadInputSchema, beadUpdateSchema, designCreateSchema, designFilterSchema, designSettingsSchema } from "~/lib/schemas";
+import { beadUpdateSchema, designCreateSchema, designFilterSchema, designSettingsSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -92,15 +92,13 @@ function body(
 const gridStr = (prefix: string, cells: number) => prefix + ".".repeat(cells - prefix.length);
 
 const newBead = (u: U, extra: Record<string, unknown> = {}) =>
-  u.inv.beads.create(
-    beadInputSchema.parse({
-      name: "Toho Round 11/0 Cobalt",
-      sizeLabel: "11/0",
-      colorHex: "#1a2b3c",
-      manufacturerCode: `TR-${crypto.randomUUID().slice(0, 8)}`,
-      ...extra,
-    }),
-  );
+  u.inv.beads.create({
+    name: "Toho Round 11/0 Cobalt",
+    sizeLabel: "11/0",
+    colorHex: "#1a2b3c",
+    manufacturerCode: `TR-${crypto.randomUUID().slice(0, 8)}`,
+    ...extra,
+  });
 
 let alice: U;
 let bob: U;
@@ -246,7 +244,7 @@ describe("finishedLengthMm (A35)", () => {
   });
 
   it("after a save that paints stringing beads it grows by their lengths (a bead's own H, else the design's H)", async () => {
-    const b = await newBead(alice, { lengthMm: "3" });
+    const b = await newBead(alice, { lengthMm: 3 });
     const d = await alice.inv.designs.create(stringInput({ claspMm: "10" }));
     await alice.inv.designs.save(d.id, body(d, { grid: gridStr("001", 20), palette: [custom("A"), beadRef(b.id, "B")] }));
     expect((await summary(d.id)).finishedLengthMm).toBeCloseTo(10 + 2 * H11 + 3, 6);
@@ -346,7 +344,7 @@ describe("save", () => {
   });
 
   it("A14: a bead with no colour gets NO_COLOR_HEX", async () => {
-    const b = await newBead(alice, { colorHex: "" });
+    const b = await newBead(alice, { colorHex: null });
     const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
     await alice.inv.designs.save(d.id, body(d, { grid: "0.", palette: [beadRef(b.id, "A")] }));
     expect((await alice.inv.designs.get(d.id))!.palette[0].hex).toBe("#9ca3af");
@@ -984,6 +982,13 @@ describe("3a: peyote and brick designs (G14)", () => {
     const d = await alice.inv.designs.create(stitchInput("brick"));
     expect(d).toMatchObject({ stitch: "brick", cols: 10, rows: 10 });
     expect(await alice.inv.designs.get(d.id)).toMatchObject({ stitch: "brick" });
+  });
+
+  it("a refused create lists every failing field in `fields`, `field` is the first", async () => {
+    const e = await errorOf(alice.inv.designs.create(raw({ name: "", stitch: "peyote", cols: 1 })));
+    expect(e).toBeInstanceOf(InventoryError);
+    expect((e as InventoryError).field).toBe("name");
+    expect(Object.keys((e as InventoryError).fields ?? {}).sort()).toEqual(["cols", "name"]);
   });
 
   it("create with cols 1 -> invalid, field cols, for peyote and brick (service without the schema); nothing is stored", async () => {

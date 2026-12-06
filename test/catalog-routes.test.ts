@@ -10,7 +10,7 @@
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { beadInputSchema, designCreateSchema, itemInputSchema } from "~/lib/schemas";
+import { designCreateSchema } from "~/lib/schemas";
 import resources from "~/locales";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, user } from "~/server/db/schema";
@@ -103,9 +103,8 @@ async function routeModule(name: "catalog" | "catalog-new" | "catalog-bead" | "c
   return { loader: mod.loader as Handler, action: mod.action as Handler };
 }
 
-const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
-const item = (extra: Record<string, unknown> = {}) =>
-  itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
+const item = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
 
 /** Test setup: gives a bead a photo directly in D1 (imageKey is not writable through create/update input). */
 async function withPhoto<T extends { id: string }>(b: T, key: string) {
@@ -281,7 +280,7 @@ describe("/catalog/:id action: every intent in the §3.8 table", () => {
   });
 
   it("geometry: '2,5' stores 2.5, '1.1' stores 1.1, an empty field stores null (use default)", async () => {
-    const b = await alice.inv.beads.create(bead({ brand: "TOHO", series: "Round", sizeLabel: "8/0", lengthMm: "2.8", beadsPerGram: "40" }));
+    const b = await alice.inv.beads.create(bead({ brand: "TOHO", series: "Round", sizeLabel: "8/0", lengthMm: 2.8, beadsPerGram: 40 }));
     const res = await beadAction(alice, b.id, { intent: "geometry", diameterMm: "2,5", lengthMm: "", holeMm: "1.1", beadsPerGram: "" });
     expect(res.status).toBe(200);
     const after = await alice.inv.beads.get(b.id);
@@ -317,7 +316,7 @@ describe("/catalog/:id action: every intent in the §3.8 table", () => {
   });
 
   it("addToStock (from the stock panel): creates the linked item", async () => {
-    const b = await alice.inv.beads.create(bead({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(bead({ packageSize: 10 }));
     const res = await beadAction(alice, b.id, { intent: "addToStock" });
     expect(res.status).toBe(200);
     expect(res.data).toMatchObject({ created: true, itemId: expect.any(String) });
@@ -448,7 +447,7 @@ describe("/catalog loader and action", () => {
 
   it("action addToStock returns { itemId, created }; a second call returns created false", async () => {
     const { action } = await routeModule("catalog");
-    const b = await alice.inv.beads.create(bead({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(bead({ packageSize: 10 }));
     const run = (u: U) =>
       call(() => action({ request: post("/catalog", { intent: "addToStock", id: b.id }), params: {}, context: sessionFor(u.id) }));
     const first = await run(alice);

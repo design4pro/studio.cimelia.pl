@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
@@ -25,7 +24,7 @@ type Fields = {
   price?: number;
   currency?: "PLN" | "EUR" | "USD";
 };
-const make = (f: Fields) => itemInputSchema.parse({ unit: "g", ...f });
+const make = (f: Fields) => ({ unit: "g", ...f });
 
 // Calls the real low_stock_report tool through buildMcpServer, without OAuth.
 async function callLowStockReport(userId: string) {

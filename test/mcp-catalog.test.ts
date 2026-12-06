@@ -5,7 +5,6 @@
  */
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beadInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -35,7 +34,7 @@ async function makeUser(prefix: string) {
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
 
-const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
 
 /** ImportError with the §3.13 constructor (code, message, status?). */
 const CodedImportError = ImportError as unknown as new (code: string, message: string, status?: number) => ImportError;

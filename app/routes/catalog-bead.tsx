@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BeadDetailView } from "~/components/catalog/bead-detail-view";
 import type { ColorSampler, LinkCandidate } from "~/components/catalog/types";
 import { isHeavyFinish } from "~/lib/beading/geometry";
+import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
 import { beadUpdateSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
@@ -16,9 +17,14 @@ import type { Route } from "./+types/catalog-bead";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: `${loaderData?.bead.name ?? ""} · Cimelia` }];
 
+const COLOR_FIELDS = ["colorHex", "colorSource"] as const;
 const GEOMETRY_FIELDS = ["diameterMm", "lengthMm", "holeMm", "beadsPerGram"] as const;
-const colorSchema = beadUpdateSchema.pick({ colorHex: true, colorSource: true });
-const geometrySchema = beadUpdateSchema.pick({ diameterMm: true, lengthMm: true, holeMm: true, beadsPerGram: true });
+
+/** The named fields of a form, so an intent changes only those. */
+function pickFields(form: FormData, fields: readonly string[]) {
+  const values = formObject(form);
+  return Object.fromEntries(fields.flatMap((f) => (f in values ? [[f, values[f]]] : [])));
+}
 
 /** Browser only and loaded on first use, so `sample-image.client` never enters the server bundle. */
 const sampler: ColorSampler = (src) => import("~/lib/beading/sample-image.client").then((m) => m.sampleImageColor(src));
@@ -46,11 +52,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     switch (intent) {
       case "update": {
         const values = formObject(form);
-        const parsed = beadUpdateSchema.safeParse(values);
-        if (!parsed.success) return data({ errors: parsed.error.flatten().fieldErrors, values }, { status: 400 });
         try {
-          await inv.beads.update(params.id, parsed.data);
+          await inv.beads.update(params.id, formInput(beadUpdateSchema, values));
         } catch (e) {
+          if (e instanceof InventoryError && e.code === "invalid" && e.fields) return data({ errors: e.fields, values }, { status: 400 });
           if (e instanceof InventoryError && e.code === "duplicate") {
             return data({ errors: { manufacturerCode: ["duplicate"] }, values }, { status: 409 });
           }
@@ -59,17 +64,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return { ok: true };
       }
       case "color": {
-        const parsed = colorSchema.safeParse(formObject(form));
-        if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
-        await inv.beads.update(params.id, parsed.data);
+        await inv.beads.update(params.id, formInput(beadUpdateSchema, pickFields(form, COLOR_FIELDS)));
         return { ok: true };
       }
       case "geometry": {
-        // An empty field stores null ("use default"); "2,5" and "2.5" both parse (optPositive).
-        const values = Object.fromEntries(GEOMETRY_FIELDS.map((f) => [f, form.get(f) ?? undefined]));
-        const parsed = geometrySchema.safeParse(values);
-        if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
-        await inv.beads.update(params.id, parsed.data);
+        // An empty field stores null ("use default"); "2,5" and "2.5" both read as 2.5 (formInput).
+        await inv.beads.update(params.id, formInput(beadUpdateSchema, pickFields(form, GEOMETRY_FIELDS)));
         return { ok: true };
       }
       case "image": {

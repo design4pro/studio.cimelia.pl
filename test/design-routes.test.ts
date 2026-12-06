@@ -19,7 +19,7 @@ import { RouterContextProvider } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeMask } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
-import { beadInputSchema, designCreateSchema } from "~/lib/schemas";
+import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
@@ -110,8 +110,7 @@ beforeAll(async () => {
 
 const loom = (extra: Record<string, unknown> = {}) =>
   designCreateSchema.parse({ name: "Loom cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3, claspMm: "10", ...extra });
-const bead = (extra: Record<string, unknown> = {}) =>
-  beadInputSchema.parse({ name: "Toho Round 11/0 Opaque Black", sizeLabel: "11/0", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 11/0 Opaque Black", sizeLabel: "11/0", ...extra });
 const custom = (symbol: string, hex = "#ff0000", label = "red") => ({ kind: "custom" as const, symbol, hex, label });
 const beadRef = (beadId: string, symbol: string) => ({ kind: "bead" as const, beadId, symbol });
 

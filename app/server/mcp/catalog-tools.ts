@@ -50,9 +50,9 @@ export function serializeBead(bead: Bead & Partial<Pick<BeadWithStock, "stock" |
 }
 
 /**
- * Handlers for the catalog MCP tools. They throw InventoryError, ImportError or ZodError; `server.ts`
- * registers them behind its `guard`. The page is fetched only through `deps.fetchProduct` (importFromUrl)
- * and the photo only through storeRemoteImage, both on safeFetch.
+ * Handlers for the catalog MCP tools. They throw InventoryError, ImportError or ZodError (the filters are parsed
+ * here; the services parse the rest of their input); `server.ts` registers them behind its `guard`. The page is
+ * fetched only through `deps.fetchProduct` (importFromUrl) and the photo only through storeRemoteImage, both on safeFetch.
  */
 export function catalogTools(inv: Inventory, baseUrl: string, deps = { fetchProduct: importFromUrl }) {
   return {

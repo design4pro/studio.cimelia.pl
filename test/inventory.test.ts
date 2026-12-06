@@ -1,6 +1,5 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -25,19 +24,18 @@ describe("inventory service", () => {
     bob = await makeUser(`bob-${crypto.randomUUID()}`);
   });
 
-  const cobalt = () =>
-    itemInputSchema.parse({
-      name: "Toho Round 8/0 Transparent Cobalt",
-      brand: "TOHO",
-      manufacturerCode: "TR-08-8",
-      sizeLabel: "8/0",
-      colorFamily: "blue",
-      finish: "transparent",
-      unit: "g",
-      packageSize: "10",
-      quantity: "10",
-      minQuantity: "5",
-    });
+  const cobalt = () => ({
+    name: "Toho Round 8/0 Transparent Cobalt",
+    brand: "TOHO",
+    manufacturerCode: "TR-08-8",
+    sizeLabel: "8/0",
+    colorFamily: "blue",
+    finish: "transparent",
+    unit: "g",
+    packageSize: 10,
+    quantity: 10,
+    minQuantity: 5,
+  });
 
   it("creates an item with an initial purchase movement", async () => {
     const item = await alice.items.create(cobalt());

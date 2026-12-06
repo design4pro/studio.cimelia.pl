@@ -11,7 +11,7 @@ import { BEAD_UNITS, COLOR_FAMILIES, CURRENCIES, FINISHES, SHAPES } from "~/lib/
 import { formatDecimalInput } from "./format";
 
 export type BeadFormProps = {
-  /** Field values keyed like `beadInputSchema` (name, brand, series, manufacturerCode, shape, sizeLabel, …). */
+  /** Field values keyed like `beadCreateSchema` (name, brand, series, manufacturerCode, shape, sizeLabel, …). */
   values: Record<string, unknown>;
   /** `z.flattenError(...).fieldErrors` from the action. */
   errors?: Record<string, string[] | undefined>;
