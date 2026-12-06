@@ -6,6 +6,7 @@ import { connectedAppService } from "./connected-apps";
 import { designService } from "./designs";
 import { itemService } from "./items";
 import { locationService } from "./locations";
+import { shoppingService } from "./shopping";
 
 export { InventoryError } from "./items";
 
@@ -15,12 +16,14 @@ export { InventoryError } from "./items";
  */
 export function inventory(db: Db, userId: string, opts: { images?: ImageStore } = {}) {
   const store = opts.images ?? images(userId);
+  const designs = designService(db, userId);
   return {
     items: itemService(db, userId, store),
     categories: categoryService(db, userId),
     locations: locationService(db, userId),
     beads: beadService(db, userId, store),
-    designs: designService(db, userId),
+    designs,
+    shopping: shoppingService(db, userId, designs),
     connectedApps: connectedAppService(db, userId),
   };
 }

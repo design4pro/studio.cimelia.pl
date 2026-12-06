@@ -356,6 +356,17 @@ export const designFilterSchema = z.object({
 });
 export type DesignFilter = z.infer<typeof designFilterSchema>;
 
+// Shopping list (spec #26, ticket #36, ADR 0002). Only what the user sets on a row: the bead, the unit and the source
+// design are the server's, so a caller cannot name them.
+/** The most one shopping list row may ask for; a bead count or a weight far beyond any real order is a typo. */
+export const MAX_SHOPPING_QUANTITY = 1_000_000;
+export const shoppingUpdateSchema = z.object({
+  quantity: z.number().min(0.001).max(MAX_SHOPPING_QUANTITY).describe("How much to buy, in the row's own unit"),
+});
+export type ShoppingUpdateInput = z.infer<typeof shoppingUpdateSchema>;
+export const shoppingBoughtSchema = z.object({ bought: z.boolean() });
+export type ShoppingBoughtInput = z.infer<typeof shoppingBoughtSchema>;
+
 // ---------------------------------------------------------------------------------------------
 // Settings → Connected apps (plan oauth-revoke-tokens §3.4). Only fields the signed-in user sets: the
 // user id comes from the session and the client id from the consent row, never from the form.

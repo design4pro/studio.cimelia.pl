@@ -8,6 +8,7 @@ import { BeadList, type BeadListRow } from "~/components/bead-mode/bead-list";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
 import { BeadViewControls } from "~/components/bead-mode/bead-view-controls";
 import { DeductionActions, type DeductionView } from "~/components/bead-mode/deduction-actions";
+import { ShoppingActions } from "~/components/bead-mode/shopping-actions";
 import { useFullscreen, useKeepAwake } from "~/components/bead-mode/use-bead-device";
 import { useBeadProgress } from "~/components/bead-mode/use-bead-progress";
 import { beadMode, type Progress } from "~/lib/beading/bead-mode";
@@ -183,7 +184,17 @@ function BeadModeScreen({
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
-      aside={<BeadList rows={materials} actions={<DeductionActions designId={design.id} rows={materials} deduction={deduction} />} />}
+      aside={
+        <BeadList
+          rows={materials}
+          actions={
+            <div className="flex flex-col gap-3">
+              <ShoppingActions designId={design.id} />
+              <DeductionActions designId={design.id} rows={materials} deduction={deduction} />
+            </div>
+          }
+        />
+      }
       onPrevBead={() => dispatch({ type: "prevBead" })}
       onNextBead={() => dispatch({ type: "nextBead" })}
       onPrevLine={() => dispatch({ type: "prevLine" })}
