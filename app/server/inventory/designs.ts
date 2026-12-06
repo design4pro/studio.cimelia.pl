@@ -274,6 +274,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     // A mask with nothing locked is stored as null (the schema already checked the format).
     const mask = encodeMask(decodeMask(v.mask, v.cols * v.rows));
 
+    // Progress follows the reading order, which depends on cols and rows only (ADR 0003): a size change resets it,
+    // a grid-only save keeps it. `undefined` leaves the column out of the update. The revision check below
+    // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
+    const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
+
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
     const paletteJson = JSON.stringify(palette);
     const next = crypto.randomUUID();
@@ -287,6 +292,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         cols: v.cols,
         rows: v.rows,
         beadworkLengthMm,
+        trackerState,
         revision: next,
         updatedAt: new Date(),
       })
@@ -345,7 +351,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   /**
-   * A copy with the given name, a new id and a new revision. One statement reads the source and writes the copy,
+   * A copy with the given name, a new id, a new revision and no Progress. One statement reads the source and writes the copy,
    * with the bead ownership check inside (plan §3.15.4, F4): a save that drops bead X and a delete of X running
    * at the same time cannot leave a copy that names a deleted bead. Refused with `limit` like `create`
    * (a soft cap). No row back: `not_found` when the source is gone, else `invalid` (field `palette`).
@@ -361,6 +367,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       id: sql<string>`${crypto.randomUUID()}`.as("id"),
       name: sql<string>`${newName}`.as("name"),
       revision: sql<string>`${crypto.randomUUID()}`.as("revision"),
+      // A copy starts with no Progress (ADR 0003); getTableColumns copies every column, so say it here.
+      trackerState: sql<null>`null`.as("tracker_state"),
       createdAt: now.as("created_at"),
       updatedAt: now.as("updated_at"),
     };
