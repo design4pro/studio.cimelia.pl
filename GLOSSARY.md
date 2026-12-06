@@ -87,5 +87,5 @@ A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 1`
 _Avoid_: backup, JSON export
 
 **Design file import**:
-Creating a new **Design** from a **Design file**; a bead entry matches one of the user's **Beads** by brand + code, else it becomes a custom colour. Plain "import" stays the shop-URL import of `app/server/import/`.
+Creating a new **Design** from a **Design file**; a bead entry matches one of the user's **Beads** by brand + code (both trimmed, case ignored, like the other brand + code lookups), else it becomes a custom colour. Plain "import" stays the shop-URL import of `app/server/import/`.
 _Avoid_: import, restore, upload

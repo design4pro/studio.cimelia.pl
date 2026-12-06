@@ -379,24 +379,34 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   /**
-   * The index of each file colour in the palette → the id of the user's Bead it names, matched by brand
-   * (case-insensitive) and code (exact; the file's text is already trimmed) in one userId-scoped query. Archived Beads
-   * are included. A colour with no brand or no code is not looked up. When two Beads differ only in the case of their
-   * brand, the one whose brand is written the same way wins, then the lowest id. The entries go in as one JSON
-   * parameter: a palette of 62 colours would pass D1's limit of 100 bound parameters as separate ones.
+   * The index of each file colour in the palette → the id of the user's Bead it names, matched by brand and code, both
+   * ignoring case (the file's text is already trimmed), in one userId-scoped query. This is the rule of the brand + code
+   * lookups of `beads.findByCode` and `items.findByCode`: the column through SQL `lower`, the file's text through
+   * JS `toLowerCase`, so a non-ASCII letter folds the same way in all three. Archived Beads are included. A colour with
+   * no brand or no code is not looked up. When more than one Bead fits (the service refuses a second one that differs
+   * only in case, but older rows can), the one whose brand is written the same way wins, then the one whose code is, then
+   * the lowest id. The entries go in as one JSON parameter: a palette of 62 colours would pass D1's limit of 100 bound
+   * parameters as separate ones.
    */
   async function matchBeads(palette: DesignFile["palette"]): Promise<Map<number, string>> {
     const keys = JSON.stringify(
-      palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
+      palette.map((entry) =>
+        entry.kind === "bead" && entry.brand && entry.code
+          ? { brand: entry.brand, code: entry.code, brandKey: entry.brand.toLowerCase(), codeKey: entry.code.toLowerCase() }
+          : null,
+      ),
     );
     const rows = await db.all<{ idx: number; id: string }>(sql`
       select p.key as idx, b.id as id
       from json_each(${keys}) p
       join ${bead} b
         on b.user_id = ${userId}
-        and lower(b.brand) = lower(json_extract(p.value, '$.brand'))
-        and b.manufacturer_code = json_extract(p.value, '$.code')
-      order by p.key, (b.brand = json_extract(p.value, '$.brand')) desc, b.id`);
+        and lower(b.brand) = json_extract(p.value, '$.brandKey')
+        and lower(b.manufacturer_code) = json_extract(p.value, '$.codeKey')
+      order by p.key,
+        (b.brand = json_extract(p.value, '$.brand')) desc,
+        (b.manufacturer_code = json_extract(p.value, '$.code')) desc,
+        b.id`);
     const matches = new Map<number, string>();
     for (const row of rows) if (!matches.has(Number(row.idx))) matches.set(Number(row.idx), row.id);
     return matches;

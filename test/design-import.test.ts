@@ -10,7 +10,7 @@ import { SYMBOLS } from "~/lib/beading/palette";
 import { toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
-import { design } from "~/server/db/schema";
+import { bead, design } from "~/server/db/schema";
 import { inventory, InventoryError } from "~/server/inventory";
 import { MAX_DESIGNS_PER_USER } from "~/server/inventory/designs";
 import { makeBead, makeUser, type U } from "./design-materials-fixtures";
@@ -182,10 +182,34 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect(unmatched).toHaveLength(1);
   });
 
-  it("near miss: a code that differs only in case is another code (exact), so it is custom", async () => {
+  it("decision Q14 (user decided 2026-12-06): a code that differs only in case matches, as the brand and the item and bead lookups do", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-08" });
+    const { id, unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "tr-08"), custom("B")] }));
+    expect(unmatched).toEqual([]);
+    expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({ kind: "bead", beadId: bead.id, code: "TR-08" });
+  });
+
+  it("near miss: a code that differs by more than case (TR-08 vs TR-80, TR-8) is still custom", async () => {
     await makeBead(alice, { code: "TR-08" });
-    const { unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "tr-08"), custom("B")] }));
-    expect(unmatched).toHaveLength(1);
+    const { unmatched } = await alice.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "tr-80"), beadColour("B", "TOHO", "TR-8")] }),
+    );
+    expect(unmatched.map((u) => u.symbol)).toEqual(["A", "B"]);
+  });
+
+  it("decision Q14: two Beads that differ only in case (made outside the service, which refuses it): brand written the same way wins, then code written the same way, then the lowest id", async () => {
+    // `beads.create` refuses a second bead whose brand + code match case-insensitively, so the rows go in directly.
+    const row = (id: string, brand: string, code: string) => ({ id, userId: alice.id, name: `${brand} ${code}`, brand, manufacturerCode: code });
+    await db.insert(bead).values([row("b-2", "TOHO", "TR-08"), row("b-1", "toho", "TR-08"), row("b-3", "TOHO", "tr-08")]);
+    const pick = async (brand: string, code: string) => {
+      const { id } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", brand, code), custom("B")] }));
+      return ((await alice.inv.designs.get(id))!.palette[0] as { beadId: string }).beadId;
+    };
+    expect(await pick("toho", "TR-08")).toBe("b-1");
+    expect(await pick("TOHO", "TR-08")).toBe("b-2");
+    expect(await pick("TOHO", "tr-08")).toBe("b-3");
+    // Neither brand nor code is written the same way as a row's: the lowest id.
+    expect(await pick("Toho", "Tr-08")).toBe("b-1");
   });
 
   it("near miss: a colour with no brand is custom, even when a Bead has that code", async () => {
