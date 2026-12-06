@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
+import type { BeadUnit } from "~/lib/domain";
 import { formatQuantity } from "~/lib/format";
 import { AddToStockButton, AddToStockToast, BeadStockBadge } from "./bead-stock";
 import type { BeadStockView, LinkCandidate } from "./types";
@@ -17,7 +18,7 @@ export type StockPanelProps = {
   beadId: string;
   stock: BeadStockView | null;
   packageSize: number | null;
-  unit: "g" | "pcs";
+  unit: BeadUnit;
   /** Unlinked items to offer in "Link existing item". */
   linkCandidates: LinkCandidate[];
   /** Called as the user types in the picker, to load matching items (e.g. `fetcher.load("/catalog/link-candidates?q=…")`). Leave out to filter `linkCandidates` locally. */
@@ -54,7 +55,7 @@ export function StockPanel({ beadId, stock, packageSize, unit, linkCandidates, o
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" className="tap-target flex-1" asChild>
+              <Button variant="outline" size="sm" className="flex-1" asChild>
                 <Link to={`/items/${stock.itemId}`}>
                   <ExternalLinkIcon data-icon="inline-start" />
                   {t("catalog.actions.openItem")}
@@ -62,7 +63,7 @@ export function StockPanel({ beadId, stock, packageSize, unit, linkCandidates, o
               </Button>
               <unlink.Form method="post" className="flex-1">
                 <input type="hidden" name="intent" value="unlinkItem" />
-                <Button type="submit" variant="ghost" size="sm" className="tap-target w-full" disabled={unlink.state !== "idle"}>
+                <Button type="submit" variant="ghost" size="sm" className="w-full" disabled={unlink.state !== "idle"}>
                   {unlink.state !== "idle" ? <Spinner data-icon="inline-start" /> : <UnlinkIcon data-icon="inline-start" />}
                   {t("catalog.actions.unlinkItem")}
                 </Button>
@@ -114,7 +115,7 @@ export function ItemLinkPicker({
           role="combobox"
           aria-expanded={open}
           aria-label={t("catalog.actions.linkItem")}
-          className="tap-target w-full justify-between"
+          className="w-full justify-between"
           disabled={busy}
         >
           <span className="flex items-center gap-1.5">

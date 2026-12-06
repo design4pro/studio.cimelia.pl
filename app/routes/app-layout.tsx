@@ -7,6 +7,7 @@ import {
   PackageIcon,
   PlusIcon,
   SettingsIcon,
+  ShoppingCartIcon,
   SwatchBookIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const NAV_GROUPS: { label: "groupStock" | "groupStudio"; items: NavItem[] }[] = 
       { to: "/", key: "inventory", icon: PackageIcon, end: true },
       { to: "/items/new", key: "addItem", icon: PlusIcon },
       { to: "/low-stock", key: "lowStock", icon: TriangleAlertIcon },
+      { to: "/shopping-list", key: "shoppingList", icon: ShoppingCartIcon },
       { to: "/categories", key: "categories", icon: FolderTreeIcon },
       { to: "/locations", key: "locations", icon: MapPinIcon },
     ],

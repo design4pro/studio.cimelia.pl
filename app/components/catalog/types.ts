@@ -4,7 +4,7 @@
 // `BeadDetail`.
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import type { ColorSample } from "~/lib/beading/color";
-import type { ColorFamily, ColorSource, Currency, Finish, Shape } from "~/lib/domain";
+import type { BeadUnit, ColorFamily, ColorSource, Currency, Finish, Shape } from "~/lib/domain";
 import type { BeadStock, LinkCandidate as ServiceLinkCandidate } from "~/server/inventory/beads";
 
 export type { GeometryField } from "~/lib/beading/geometry";
@@ -30,7 +30,7 @@ export type BeadListItem = {
   colorHex: string | null;
   imageKey: string | null;
   packageSize: number | null;
-  unit: "g" | "pcs";
+  unit: BeadUnit;
   archivedAt: Date | null;
   stock: BeadStockView | null;
   geometry: BeadGeometryView;

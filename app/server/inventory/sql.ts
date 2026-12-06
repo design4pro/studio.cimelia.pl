@@ -12,6 +12,16 @@ export function isUniqueViolation(e: unknown, column?: string) {
   return false;
 }
 
+/** True for a SQLite FOREIGN KEY constraint failure (a row the write points at is gone), also when Drizzle wraps the D1 error in `cause`. */
+export function isForeignKeyViolation(e: unknown) {
+  let cur: unknown = e;
+  for (let depth = 0; cur instanceof Error && depth < 5; depth++) {
+    if (/FOREIGN KEY constraint failed/i.test(cur.message)) return true;
+    cur = cur.cause;
+  }
+  return false;
+}
+
 /** Escapes `\`, `%` and `_` for a LIKE pattern used with `escape '\'`, so user text is matched literally. */
 export function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);

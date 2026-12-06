@@ -291,6 +291,13 @@ describe("stitchRules: kind, chartRowCount, startCorners (G11)", () => {
     expect(stitchRules("stringing", 1, 10)).toMatchObject({ kind: "strand", chartRowCount: 1 });
   });
 
+  it("canAutoTurn: only the stitches whose Lines alternate direction (peyote, brick), never loom or stringing", () => {
+    expect(stitchRules("peyote", 6, 4).canAutoTurn).toBe(true);
+    expect(stitchRules("brick", 5, 3).canAutoTurn).toBe(true);
+    expect(stitchRules("loom", 3, 2).canAutoTurn).toBe(false);
+    expect(stitchRules("stringing", 1, 10).canAutoTurn).toBe(false);
+  });
+
   it("startCorners, default first: loom all 4; peyote even BL, TR; peyote odd TL, TR; brick all 4 from BL; stringing TL", () => {
     expect(stitchRules("loom", 3, 2).startCorners).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
     expect(stitchRules("peyote", 6, 4).startCorners).toEqual(["bottom-left", "top-right"]);

@@ -7,6 +7,7 @@ import {
   ListOrderedIcon,
   MoveHorizontalIcon,
   PaletteIcon,
+  PlayIcon,
   PlusIcon,
   Redo2Icon,
   ScalingIcon,
@@ -28,7 +29,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -68,6 +68,7 @@ import { useAutosave } from "~/lib/designer/use-autosave";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
+import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
@@ -91,6 +92,8 @@ export type DesignEditorProps = {
   onSettings: (form: FormData) => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** The design has a Deduction: the delete dialog warns that deleting drops the Undo (ticket #35). */
+  deducted: boolean;
   /** "Reload" in the conflict banner: navigate to the same URL with `?reload=<n>` so the editor remounts. */
   onReload: () => void;
 };
@@ -191,7 +194,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
  * Desktop (lg+): top bar, tool rail, canvas, side panel with Palette and Materials tabs.
  * Phone: top bar, canvas, bottom bar with tools; palette and materials open in a bottom sheet.
  */
-export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate, onDelete, onReload }: DesignEditorProps) {
+export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate, onDelete, deducted, onReload }: DesignEditorProps) {
   const { t, i18n } = useTranslation();
   const [keepingMine, setKeepingMine] = useState(false);
   const [state, dispatch] = useReducer(editorReducer, design, initEditor);
@@ -427,7 +430,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         <div className="flex h-14 shrink-0 items-center gap-1 border-b px-2 sm:px-3">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="tap-target shrink-0" asChild>
+              <Button variant="ghost" size="icon" className="shrink-0" asChild>
                 <Link to="/designs" aria-label={t("designs.editor.back")}>
                   <ArrowLeftIcon />
                 </Link>
@@ -457,7 +460,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Redo2Icon />
           </IconButton>
 
-          <div className="hidden items-center gap-0.5 lg:flex">
+          <div className="hidden items-center gap-0.5 full-bar:flex">
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
             <IconButton label={t("designs.editor.zoomOut")} onClick={() => dispatch({ type: "zoom", to: "out" })}>
               <ZoomOutIcon />
@@ -501,25 +504,36 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
           </div>
 
+          <Button variant="outline" className="mr-1 hidden shrink-0 full-bar:inline-flex" asChild>
+            <Link to={`/designs/${design.id}/work`}>
+              <PlayIcon data-icon="inline-start" />
+              {t("beadMode.open")}
+            </Link>
+          </Button>
+
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button
-                ref={moreTriggerRef}
-                variant="ghost"
-                size="icon"
-                className="tap-target shrink-0"
-                aria-label={t("designs.editor.more")}
-              >
+              <Button ref={moreTriggerRef} variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.more")}>
                 <EllipsisVerticalIcon />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
+              {/* Below `full-bar` Bead Mode opens from here; with room for it, it is a button in the bar. */}
+              <DropdownMenuGroup className="full-bar:hidden">
+                <DropdownMenuItem asChild>
+                  <Link to={`/designs/${design.id}/work`}>
+                    <PlayIcon />
+                    {t("beadMode.open")}
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator className="full-bar:hidden" />
               <DropdownMenuGroup>
                 <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                   <SettingsIcon />
                   {t("designs.editor.settings")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={fitWidth} className="lg:hidden">
+                <DropdownMenuItem onSelect={fitWidth} className="full-bar:hidden">
                   <MoveHorizontalIcon />
                   {t("designs.editor.zoomFit")}
                 </DropdownMenuItem>
@@ -532,9 +546,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.list.duplicate")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              {/* Below lg the view toggle and the shortcuts help live here; at lg and up they are in the bar. */}
-              <DropdownMenuSeparator className="lg:hidden" />
-              <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="lg:hidden">
+              {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
+              <DropdownMenuSeparator className="full-bar:hidden" />
+              <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="full-bar:hidden">
                 <DropdownMenuRadioItem value="color">
                   <DropletIcon />
                   {t("designs.editor.viewColor")}
@@ -544,7 +558,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.viewSymbol")}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
-              <DropdownMenuGroup className="lg:hidden">
+              <DropdownMenuGroup className="full-bar:hidden">
                 <DropdownMenuItem
                   onSelect={() => {
                     wordChartOpenerRef.current = moreTriggerRef.current;
@@ -572,6 +586,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       </>
     ),
     [
+      design.id,
       meta.name,
       status,
       state.undo.length,
@@ -712,11 +727,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-              <AlertDialogDescription>{t("designs.list.deleteDescription", { name: meta.name })}</AlertDialogDescription>
+              <DeleteDesignDescription name={meta.name} deducted={deducted} />
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" className="tap-target" onClick={remove}>
+              <AlertDialogCancel>{t("designs.settings.cancel")}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={remove}>
                 {t("designs.list.delete")}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -745,6 +760,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       cols,
       rows,
       deleteOpen,
+      deducted,
       leaveOpen,
       confirmLeave,
       cancelLeave,
@@ -860,11 +876,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <AlertDescription>
                     <p>{t("designs.editor.addColorFirstHint")}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button size="sm" className="tap-target" onClick={() => setPickerOpen(true)}>
+                      <Button size="sm" onClick={() => setPickerOpen(true)}>
                         <SwatchBookIcon data-icon="inline-start" />
                         {t("designs.palette.addBead")}
                       </Button>
-                      <Button size="sm" variant="outline" className="tap-target" onClick={() => setCustomOpen(true)}>
+                      <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
                         <PlusIcon data-icon="inline-start" />
                         {t("designs.palette.addCustom")}
                       </Button>
@@ -894,7 +910,7 @@ function ViewItem({ value, label, children }: { value: GridView; label: string; 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <ToggleGroupItem value={value} aria-label={label} className="tap-target">
+        <ToggleGroupItem value={value} aria-label={label}>
           {children}
         </ToggleGroupItem>
       </TooltipTrigger>
@@ -907,7 +923,7 @@ function IconButton({ label, children, ...props }: React.ComponentProps<typeof B
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" className="tap-target shrink-0" aria-label={label} {...props}>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={label} {...props}>
           {children}
         </Button>
       </TooltipTrigger>

@@ -9,6 +9,7 @@ import {
   type ItemInput,
   type ItemUpdate,
 } from "~/lib/schemas";
+import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
@@ -31,6 +32,53 @@ export class InventoryError extends Error {
 }
 
 type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
+type ParsedItemInput = z.output<typeof itemCreateSchema>;
+
+/**
+ * A new item as a full row, one value for every column in table order (what `insert … select` needs) and the same for
+ * every way an item is made. `input` is the parsed `itemCreateSchema`; what the server owns comes from `own`. An absent
+ * field is null, and an absent currency is PLN, the column's default.
+ */
+export function newItemRow(
+  input: ParsedItemInput,
+  own: { id: string; userId: string; quantity: number; beadId: string | null; imageKey: string | null },
+): Item {
+  const now = new Date();
+  return {
+    id: own.id,
+    userId: own.userId,
+    categoryId: input.categoryId ?? null,
+    locationId: input.locationId ?? null,
+    name: input.name,
+    brand: input.brand ?? null,
+    series: input.series ?? null,
+    manufacturerCode: input.manufacturerCode ?? null,
+    sku: input.sku ?? null,
+    sizeLabel: input.sizeLabel ?? null,
+    sizeMm: input.sizeMm ?? null,
+    holeMm: input.holeMm ?? null,
+    shape: input.shape ?? null,
+    material: input.material ?? null,
+    colorName: input.colorName ?? null,
+    colorFamily: input.colorFamily ?? null,
+    finish: input.finish ?? null,
+    unit: input.unit,
+    packageSize: input.packageSize ?? null,
+    quantity: own.quantity,
+    minQuantity: input.minQuantity ?? null,
+    price: input.price ?? null,
+    currency: input.currency === undefined ? "PLN" : input.currency,
+    supplier: input.supplier ?? null,
+    sourceUrl: input.sourceUrl ?? null,
+    imageKey: own.imageKey,
+    notes: input.notes ?? null,
+    tags: input.tags ?? [],
+    archivedAt: null,
+    beadId: own.beadId,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 export function itemService(db: Db, userId: string, store: ImageStore = images(userId)) {
   const own = eq(item.userId, userId);
@@ -195,7 +243,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         if (!(e instanceof ImageError)) throw e;
       }
     }
-    const values = { ...input, imageKey: storedKey ?? input.imageKey, id, userId, quantity, beadId, tags: input.tags ?? [] };
+    const values = newItemRow(input, { id, userId, quantity, beadId, imageKey: storedKey ?? input.imageKey ?? null });
     try {
       return await insertNew(id, values, quantity, opts.reason ?? "purchase");
     } catch (e) {
@@ -212,7 +260,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     }
   }
 
-  async function insertNew(id: string, values: typeof item.$inferInsert, quantity: number, reason: "purchase" | "adjustment") {
+  async function insertNew(id: string, values: Item, quantity: number, reason: "purchase" | "adjustment") {
     const insertItem = db.insert(item).values(values).returning();
     if (quantity > 0) {
       const [[row]] = await db.batch([
@@ -317,7 +365,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    const next = Math.round((current.quantity + input.delta) * 1000) / 1000;
+    const next = round3(current.quantity + input.delta);
     if (next < 0) {
       throw new InventoryError(
         "insufficient_stock",

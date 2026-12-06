@@ -100,7 +100,7 @@ export function SelectionBar({
             <Button
               variant="ghost"
               size="icon"
-              className="tap-target shrink-0"
+              className="shrink-0"
               aria-label={t("designs.editor.selection.clear")}
               aria-keyshortcuts="Escape"
               onClick={onClear}
@@ -122,7 +122,7 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
       <TooltipTrigger asChild>
         {/* A disabled button gets no pointer events, so the tooltip is on a wrapper. */}
         <span className="inline-flex">
-          <Button variant="ghost" className="tap-target shrink-0 gap-1.5 px-2" aria-label={label} {...props}>
+          <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label} {...props}>
             {children}
             <span className="hidden sm:inline">{label}</span>
           </Button>
@@ -170,7 +170,7 @@ function RepeatAction({
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                className="tap-target shrink-0 gap-1.5 px-2"
+                className="shrink-0 gap-1.5 px-2"
                 aria-label={label}
                 disabled={disabled}
                 aria-describedby={describedBy}
@@ -201,7 +201,6 @@ function RepeatAction({
               <InputGroupAddon>
                 <InputGroupButton
                   size="icon-xs"
-                  className="tap-target"
                   aria-label={t("designs.editor.resize.decrease")}
                   onClick={() => step(-1)}
                   disabled={times <= 1}
@@ -222,7 +221,6 @@ function RepeatAction({
               <InputGroupAddon align="inline-end">
                 <InputGroupButton
                   size="icon-xs"
-                  className="tap-target"
                   aria-label={t("designs.editor.resize.increase")}
                   onClick={() => step(1)}
                   disabled={times >= MAX_TIMES}
@@ -235,7 +233,7 @@ function RepeatAction({
               {t("designs.editor.selection.repeatHint")}
             </FieldDescription>
           </Field>
-          <Button type="submit" className="tap-target" disabled={!valid}>
+          <Button type="submit" disabled={!valid}>
             <Repeat2Icon data-icon="inline-start" />
             {label}
           </Button>

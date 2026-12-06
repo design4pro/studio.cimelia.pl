@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
@@ -324,6 +325,28 @@ export const designSaveSchema = z
   });
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
 
+/**
+ * JSON body of POST /designs/:id/tracker: Bead Mode Progress (ADR 0003), the fields a user sets and nothing else. Only
+ * the shape is checked here; the reducer's `normalise` checks the corner and the Done lines against the stored stitch
+ * and size and clamps the Line and the Bead step to a bead that exists. A field left out takes the reducer's default.
+ */
+export const designTrackerSchema = z.object({
+  corner: z.string().max(20).optional(),
+  line: z.number().finite().optional(),
+  bead: z.number().finite().optional(),
+  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 2 000-Line rule. */
+  done: z
+    .string()
+    .max(maskLength(MAX_CELLS))
+    .regex(/^[A-Za-z0-9_-]*$/)
+    .optional(),
+  rotate: z.literal([...ROTATIONS]).optional(),
+  flip: z.literal([...FLIPS]).optional(),
+  autoTurn: z.boolean().optional(),
+  view: z.literal([...BEAD_VIEWS]).optional(),
+});
+export type DesignTrackerInput = z.infer<typeof designTrackerSchema>;
+
 export const designFilterSchema = z.object({
   q: optText(100),
   /** 2b: the collection filter. */
@@ -332,6 +355,17 @@ export const designFilterSchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 export type DesignFilter = z.infer<typeof designFilterSchema>;
+
+// Shopping list (spec #26, ticket #36, ADR 0002). Only what the user sets on a row: the bead, the unit and the source
+// design are the server's, so a caller cannot name them.
+/** The most one shopping list row may ask for; a bead count or a weight far beyond any real order is a typo. */
+export const MAX_SHOPPING_QUANTITY = 1_000_000;
+export const shoppingUpdateSchema = z.object({
+  quantity: z.number().min(0.001).max(MAX_SHOPPING_QUANTITY).describe("How much to buy, in the row's own unit"),
+});
+export type ShoppingUpdateInput = z.infer<typeof shoppingUpdateSchema>;
+export const shoppingBoughtSchema = z.object({ bought: z.boolean() });
+export type ShoppingBoughtInput = z.infer<typeof shoppingBoughtSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Settings → Connected apps (plan oauth-revoke-tokens §3.4). Only fields the signed-in user sets: the

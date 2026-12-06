@@ -24,11 +24,11 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: `${loaderD
 export async function loader({ params, context }: Route.LoaderArgs) {
   const user = requireUser(context);
   const inv = inventory(getDb(), user.id);
-  const [design, facets] = await Promise.all([inv.designs.get(params.id), inv.beads.facets()]);
+  const [design, facets, deducted] = await Promise.all([inv.designs.get(params.id), inv.beads.facets(), inv.designs.isDeducted(params.id)]);
   if (!design) throw data(null, { status: 404 });
   const geometry = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
   const sizes = facets.sizes.includes(design.beadSize) ? facets.sizes : [design.beadSize, ...facets.sizes];
-  return { design, geometry, sizes };
+  return { design, geometry, sizes, deducted };
 }
 
 /** Intents: `settings` (designSettingsSchema), `duplicate` (`name`; redirects to the copy), `delete` (redirects to /designs). */
@@ -70,7 +70,7 @@ const errorOf = (result: unknown) =>
 
 export default function Design({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { design, geometry, sizes } = loaderData;
+  const { design, geometry, sizes, deducted } = loaderData;
   const [search] = useSearchParams();
   const navigate = useNavigate();
   // `?probe=1` turns on the R7/R10/R11 measurements (`window.__designerProbe`), as in the prototype.
@@ -118,6 +118,7 @@ export default function Design({ loaderData }: Route.ComponentProps) {
       onSettings={onSettings}
       onDuplicate={onDuplicate}
       onDelete={onDelete}
+      deducted={deducted}
       onReload={onReload}
     />
   );

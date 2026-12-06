@@ -162,7 +162,7 @@ export function WordChartDialog({
               {rules.startCorners.map((c) => {
                 const Icon = CORNER_ICON[c];
                 return (
-                  <ToggleGroupItem key={c} value={c} className="tap-target w-full min-w-0 justify-start pointer-coarse:min-h-11">
+                  <ToggleGroupItem key={c} value={c} className="w-full min-w-0 justify-start pointer-coarse:min-h-11">
                     <Icon data-icon="inline-start" />
                     <span className="truncate">{t(`designs.corner.${c}`)}</span>
                   </ToggleGroupItem>
@@ -204,10 +204,10 @@ export function WordChartDialog({
         </pre>
 
         <DialogFooter>
-          <Button type="button" variant="outline" className="tap-target" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("ui.close")}
           </Button>
-          <Button type="button" className="tap-target" onClick={copy} disabled={!chart} aria-controls={chartId}>
+          <Button type="button" onClick={copy} disabled={!chart} aria-controls={chartId}>
             <CopyIcon data-icon="inline-start" />
             {t("designs.wordChart.copy")}
           </Button>

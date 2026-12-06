@@ -116,7 +116,7 @@ export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSampl
           <Button
             type="button"
             variant="outline"
-            className="tap-target w-full"
+            className="w-full"
             onClick={() => void sample()}
             disabled={!photo || sampling}
             aria-describedby={!photo ? "color-no-photo" : undefined}
@@ -193,7 +193,7 @@ export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSampl
               </InputGroup>
             </div>
           </Field>
-          <Button type="submit" className="tap-target" disabled={!dirty || !draft.hex || saving}>
+          <Button type="submit" disabled={!dirty || !draft.hex || saving}>
             {saving && <Spinner data-icon="inline-start" />}
             {t("catalog.actions.save")}
           </Button>

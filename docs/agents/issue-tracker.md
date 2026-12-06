@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitHub issues on `design4pro/studio.cimelia.pl`. Use the `gh` CLI for all operations. It needs `gh` 2.94 or newer for the sub-issue and blocking flags (the repo's `gh` is 2.106).
 
-Creating issues and labels follows the approved breakdown (the to-tickets quiz or the wayfinder chart). While Matt runs in auto-accept, the accepted quiz or chart is that approval and the issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. When the user has switched auto-accept off ("ask me"), Matt shows the breakdown and publishes after the user says go. Pushes, merges, deploys and other remote writes still need the user's yes.
+Creating issues and labels follows the approved breakdown (the to-tickets quiz or the wayfinder chart). While Matt runs in auto-accept, the accepted quiz or chart is that approval and the issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. When the user has switched auto-accept off ("ask me"), Matt shows the breakdown and publishes after the user says go. Deploys, merges into `main` and other remote writes still need the user's yes; Matt pushes and merges into `develop` on green checks without one (`CLAUDE.md`).
 
 ## Conventions
 
@@ -15,6 +15,8 @@ Creating issues and labels follows the approved breakdown (the to-tickets quiz o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`.
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Label strings are in `docs/agents/triage-labels.md`.
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+
+**Release close-out**: closing keywords (`Closes #n`) fire only for PRs into the default branch, so a PR into `develop` leaves its issues open. After a release to `main`, run `gh issue close <n> --repo design4pro/studio.cimelia.pl` for each issue the release PRs list (read them with `gh pr view <pr> --json closingIssuesReferences,body`).
 
 `gh` infers the repo from `git remote -v` inside a clone; pass `--repo design4pro/studio.cimelia.pl` anyway when a command runs from another folder or a worktree.
 

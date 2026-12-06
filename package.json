@@ -16,6 +16,7 @@
 		"test:e2e": "playwright test",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
+		"lint:count": "biome check . --reporter=summary | grep -E '^(Checked|Found)' | paste -sd ' ' -",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply cimelia-inventory --local",
 		"db:migrate:remote": "wrangler d1 migrations apply cimelia-inventory --env-file /dev/null --config wrangler.jsonc --remote --env production",

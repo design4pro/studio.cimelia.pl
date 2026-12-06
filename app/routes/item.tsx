@@ -272,10 +272,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
                       <AlertDialogDescription>{t("item.archiveConfirmDescription")}</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel className="tap-target">{t("item.cancel")}</AlertDialogCancel>
+                      <AlertDialogCancel>{t("item.cancel")}</AlertDialogCancel>
                       {/* `contents`: the button, not the form, is the footer's flex item, so it spans the width on a phone like Cancel. */}
                       <Form method="post" className="contents">
-                        <AlertDialogAction type="submit" name="intent" value="archive" className="tap-target">
+                        <AlertDialogAction type="submit" name="intent" value="archive">
                           {t("item.archive")}
                         </AlertDialogAction>
                       </Form>

@@ -1,6 +1,6 @@
 // The one function the stats ("Materials") panel calls, and the server on create and save to store
 // `beadwork_length_mm` (plan bead-designer-phase-2 §3.6). Same function, same number. Pure.
-import type { Cord, Stitch } from "~/lib/domain";
+import type { BeadUnit, Cord, Stitch } from "~/lib/domain";
 import { beadsToGrams } from "./geometry";
 import { countColors, type Grid } from "./grid";
 import { stitchLayout } from "./stitches";
@@ -12,7 +12,7 @@ export type ColorStat = {
   /** Null when beads per gram is unknown. */
   grams: number | null;
   /** The bead's linked item (only g and pcs items; any other unit gives null and "unknown"). */
-  stock: { quantity: number; unit: "g" | "pcs"; archived: boolean } | null;
+  stock: { quantity: number; unit: BeadUnit; archived: boolean } | null;
   /** "ok", "short" (stock is less than need), "unknown" (no bpg for a gram item, no linked item, another unit). */
   stockState: "ok" | "short" | "unknown";
 };

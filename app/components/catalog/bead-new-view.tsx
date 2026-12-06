@@ -130,7 +130,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
                         aria-describedby={importFailed ? "catalog-url-error" : undefined}
                         className="pointer-coarse:h-11"
                       />
-                      <Button type="submit" className="tap-target" disabled={fetching}>
+                      <Button type="submit" disabled={fetching}>
                         {fetching ? <Spinner data-icon="inline-start" /> : <DownloadIcon data-icon="inline-start" />}
                         {fetching ? t("catalog.new.fetching") : t("catalog.new.fetch")}
                       </Button>

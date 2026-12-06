@@ -6,15 +6,23 @@ On 2026-12-06 the wiki started.
 
 ## Decisions
 
-_No pages yet._
+- [Phase 4 planning](2026-12-06-phase-4-planning.md): 2026-12-06, Bead Mode, Deduction, shopping list and MCP design tools specified (spec #26, tickets #27-#37, ADRs 0001-0003).
+- [Phase 4 build](2026-12-06-phase-4-build.md): 2026-12-06, CSRF per-route JSON, empty Deduction refused, warning token, `full-bar`, `canAutoTurn`; PR #38 status and follow-ups; update: #38 merged, release PR next.
+- [Auto push and merge rules](2026-12-06-auto-push-and-merge-rules.md): 2026-12-06, PR #40: Matt pushes, opens the PR and merges into `develop` on green; `main`, production, secrets, Cloudflare, force-push and data deletion still need a yes.
 
 ## User preferences
 
-_No pages yet._
+- [User preferences](user-preferences.md): 2026-12-06, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves.
 
 ## Recurring problems
 
-_No pages yet._
+- [Plan status lines go stale](plan-status-lines-go-stale.md): 2026-12-06, `docs/plans/` status lines lag shipped work; check git.
+- [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
+- [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
+
+## Retros
+
+- [Phase 4 retro](../retro/2026-12-06-phase-4-bead-mode.md): 2026-12-06, worktree base, lint wiring, e2e port and state, 11 candidates.
 
 ## Subsystems
 
