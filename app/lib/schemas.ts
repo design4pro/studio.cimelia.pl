@@ -134,7 +134,7 @@ export type ItemFilter = z.infer<typeof itemFilterSchema>;
 /** A positive number up to `max` (geometry overrides: 0 would break the gram converters). Accepts "2,5". */
 const optPositive = (max: number) => z.preprocess(toNumber, z.number().finite().positive().max(max).nullable().optional());
 
-// No imageKey: a bead's photo is set only through beads.setImage (the image / removeImage intents)
+// No imageKey: a bead's photo is set only through beads.replaceImage / removeImage (the image / removeImage intents)
 // and inside the service (saveImported, addToStock), never from form or tool input.
 export const beadCreateSchema = z.object({
   name: z.string().trim().min(1).max(200),

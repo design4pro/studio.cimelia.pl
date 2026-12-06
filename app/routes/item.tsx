@@ -32,7 +32,7 @@ import { formInput } from "~/lib/form-input";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
-import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
+import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item";
@@ -104,18 +104,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       case "image": {
         const file = form.get("image");
         if (!(file instanceof File) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return data({ error: "invalid" }, { status: 400 });
-        const existing = await inv.items.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Item not found");
-        const key = await storeImage(user.id, await file.arrayBuffer());
-        await inv.items.update(params.id, { imageKey: key });
-        await deleteImage(user.id, existing.imageKey);
+        await inv.items.replaceImage(params.id, await file.arrayBuffer());
         return { ok: true, toast: "saved" };
       }
       case "removeImage": {
-        const existing = await inv.items.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Item not found");
-        await inv.items.update(params.id, { imageKey: null });
-        await deleteImage(user.id, existing.imageKey);
+        await inv.items.removeImage(params.id);
         return { ok: true, toast: "saved" };
       }
       default:

@@ -93,6 +93,27 @@ export async function deleteImage(userId: string, key: string | null | undefined
   if (key && ownsImage(userId, key)) await env.IMAGES.delete(key);
 }
 
+/** The photo operations of one user, bound to their id. Inventory modules take this, so tests can fake it. */
+export type ImageStore = {
+  /** Stores the bytes (type sniffed, size capped) and returns the new key. Refusals are an ImageError. */
+  store(body: ArrayBuffer | Uint8Array): Promise<string>;
+  /** Downloads a shop image into R2 and returns its key. Any failure is an ImageError. */
+  storeRemote(url: string): Promise<string>;
+  /** Copies one of the user's images to a new key. A foreign or missing key is an ImageError. */
+  copy(key: string): Promise<string>;
+  /** Deletes one of the user's images. A foreign key, a null key or a missing object is a no-op. */
+  delete(key: string | null | undefined): Promise<void>;
+};
+
+export function images(userId: string): ImageStore {
+  return {
+    store: (body) => storeImage(userId, body),
+    storeRemote: (url) => storeRemoteImage(userId, url),
+    copy: (key) => copyImage(userId, key),
+    delete: (key) => deleteImage(userId, key),
+  };
+}
+
 export function ownsImage(userId: string, key: string) {
   return key.startsWith(`users/${userId}/`) && !key.includes("..");
 }

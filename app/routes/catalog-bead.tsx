@@ -10,7 +10,7 @@ import { formObject } from "~/lib/format";
 import { beadUpdateSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
-import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
+import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog-bead";
@@ -75,23 +75,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       case "image": {
         const file = form.get("image");
         if (!(file instanceof File) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return data({ error: "invalid" }, { status: 400 });
-        const existing = await inv.beads.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Bead not found");
-        const key = await storeImage(user.id, await file.arrayBuffer());
-        try {
-          await inv.beads.setImage(params.id, key);
-        } catch (e) {
-          await deleteImage(user.id, key);
-          throw e;
-        }
-        await deleteImage(user.id, existing.imageKey);
+        await inv.beads.replaceImage(params.id, await file.arrayBuffer());
         return { ok: true };
       }
       case "removeImage": {
-        const existing = await inv.beads.get(params.id);
-        if (!existing) throw new InventoryError("not_found", "Bead not found");
-        await inv.beads.setImage(params.id, null);
-        await deleteImage(user.id, existing.imageKey);
+        await inv.beads.removeImage(params.id);
         return { ok: true };
       }
       case "addToStock": {

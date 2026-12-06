@@ -10,7 +10,7 @@ import {
   type ItemUpdate,
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { deleteImage, ImageError, ownsImage, storeRemoteImage } from "../images";
+import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { parseInput } from "./parse";
@@ -32,7 +32,7 @@ export class InventoryError extends Error {
 
 type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
 
-export function itemService(db: Db, userId: string) {
+export function itemService(db: Db, userId: string, store: ImageStore = images(userId)) {
   const own = eq(item.userId, userId);
   const active = isNull(item.archivedAt);
 
@@ -190,7 +190,7 @@ export function itemService(db: Db, userId: string) {
     let storedKey: string | null = null;
     if (!input.imageKey && opts.remoteImageUrl) {
       try {
-        storedKey = await storeRemoteImage(userId, opts.remoteImageUrl);
+        storedKey = await store.storeRemote(opts.remoteImageUrl);
       } catch (e) {
         if (!(e instanceof ImageError)) throw e;
       }
@@ -199,7 +199,7 @@ export function itemService(db: Db, userId: string) {
     try {
       return await insertNew(id, values, quantity, opts.reason ?? "purchase");
     } catch (e) {
-      if (storedKey) await deleteImage(userId, storedKey);
+      if (storedKey) await store.delete(storedKey);
       // item_user_bead_uq: the bead got (or already had) another stock item.
       if (isUniqueViolation(e, "item.bead_id")) {
         throw new InventoryError("already_linked", "This bead is already linked to another item", "beadId");
@@ -268,6 +268,48 @@ export function itemService(db: Db, userId: string) {
     if (quantity != null && quantity !== current.quantity) {
       return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
     }
+    return row;
+  }
+
+  /**
+   * Replaces the item's photo with an upload: stores the new one, points the row at it, then deletes the old one.
+   * An unknown item is refused before anything is stored; if the write fails the new photo is deleted again.
+   * An image that is too large or not a supported type is an ImageError.
+   */
+  async function replaceImage(id: string, body: ArrayBuffer | Uint8Array) {
+    const current = await get(id);
+    if (!current) throw new InventoryError("not_found", "Item not found");
+    const key = await store.store(body);
+    let row: Item | undefined;
+    try {
+      [row] = await db
+        .update(item)
+        .set({ imageKey: key })
+        .where(and(own, eq(item.id, id)))
+        .returning();
+    } catch (e) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw e;
+    }
+    if (!row) {
+      await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
+      throw new InventoryError("not_found", "Item not found");
+    }
+    await store.delete(current.imageKey);
+    return row;
+  }
+
+  /** Clears the item's photo and deletes it from R2. */
+  async function removeImage(id: string) {
+    const current = await get(id);
+    if (!current) throw new InventoryError("not_found", "Item not found");
+    const [row] = await db
+      .update(item)
+      .set({ imageKey: null })
+      .where(and(own, eq(item.id, id)))
+      .returning();
+    if (!row) throw new InventoryError("not_found", "Item not found");
+    await store.delete(current.imageKey);
     return row;
   }
 
@@ -354,7 +396,20 @@ export function itemService(db: Db, userId: string) {
     };
   }
 
-  return { get, findByCode, search, lowStockReport, create, update, adjustStock, setArchived, movements, summary };
+  return {
+    get,
+    findByCode,
+    search,
+    lowStockReport,
+    create,
+    update,
+    replaceImage,
+    removeImage,
+    adjustStock,
+    setArchived,
+    movements,
+    summary,
+  };
 }
 
 export type ItemWithNames = Item & { categoryName: string | null; locationName: string | null };
