@@ -168,7 +168,12 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
       file({ palette: [beadColour("A", "TOHO", "TR-09", "#abcdef", "Pale blue"), custom("B")] }),
     );
     expect(unmatched).toEqual([{ symbol: "A", label: "Pale blue", brand: "TOHO", code: "TR-09" }]);
-    expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({ kind: "custom", symbol: "A", hex: "#abcdef", label: "Pale blue" });
+    expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({
+      kind: "custom",
+      symbol: "A",
+      hex: "#abcdef",
+      label: "Pale blue",
+    });
   });
 
   it("near miss: the code matches but the brand is another one (Miyuki vs TOHO) is custom, no guessing across brands", async () => {
@@ -224,12 +229,16 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
   it("near miss: two colours that name two different Beads are fine", async () => {
     await makeBead(alice, { code: "TR-08" });
     await makeBead(alice, { code: "TR-09" });
-    const { unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "TR-08"), beadColour("B", "TOHO", "TR-09")] }));
+    const { unmatched } = await alice.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "TR-08"), beadColour("B", "TOHO", "TR-09")] }),
+    );
     expect(unmatched).toEqual([]);
   });
 
   it("near miss: two colours with the same code and no Bead are both custom, not a clash", async () => {
-    const { unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "NOPE"), beadColour("B", "TOHO", "NOPE")] }));
+    const { unmatched } = await alice.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "NOPE"), beadColour("B", "TOHO", "NOPE")] }),
+    );
     expect(unmatched.map((u) => u.symbol)).toEqual(["A", "B"]);
   });
 
@@ -255,7 +264,9 @@ describe("importDesign: the user's own data only (decision Q2, userId scoping)",
 
   it("user B, who has no such Bead, gets a custom colour: A's Bead is never read", async () => {
     await makeBead(alice, { code: "TR-08" });
-    const { id, unmatched } = await bob.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "TR-08", "#abcdef", "From the file"), custom("B")] }));
+    const { id, unmatched } = await bob.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "TR-08", "#abcdef", "From the file"), custom("B")] }),
+    );
     expect(unmatched).toEqual([{ symbol: "A", label: "From the file", brand: "TOHO", code: "TR-08" }]);
     expect((await bob.inv.designs.get(id))!.palette[0]).toMatchObject({ kind: "custom", hex: "#abcdef", label: "From the file" });
   });
@@ -282,7 +293,9 @@ describe("importDesign: the user's own data only (decision Q2, userId scoping)",
   it("round trip across accounts: A's exported file imported by B matches B's Beads and keeps the pattern", async () => {
     const a = await makeBead(alice, { code: "TR-08" });
     const b = await makeBead(bob, { code: "TR-08" });
-    const source = await alice.inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3 }));
+    const source = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3 }),
+    );
     await alice.inv.designs.save(source.id, {
       revision: source.revision,
       cols: 4,
@@ -309,10 +322,7 @@ async function exportOf(u: U, designId: string): Promise<DesignFile> {
   const beads = new Map(
     (await u.inv.beads.getMany(ids)).map((b) => [b.id, { brand: b.brand, manufacturerCode: b.manufacturerCode }] as const),
   );
-  return toDesignFile(
-    { ...row, palette: row.palette.map(({ bead: _bead, ...entry }) => entry) },
-    beads,
-  );
+  return toDesignFile({ ...row, palette: row.palette.map(({ bead: _bead, ...entry }) => entry) }, beads);
 }
 
 describe("importDesign: round trip in one account", () => {
@@ -373,7 +383,9 @@ describe("importDesign: round trip in one account", () => {
 
   it("decision Q9/ADR 0003: a copy never copies the Progress or the Deduction of the source", async () => {
     const { bead } = await makeBead(alice, { code: "TR-08", item: { quantity: 100 } });
-    const source = await alice.inv.designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3 }));
+    const source = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3 }),
+    );
     await alice.inv.designs.save(source.id, {
       revision: source.revision,
       cols: 4,
@@ -405,7 +417,9 @@ describe("importDesign: refusals (decisions Q3, Q4, Q16, Q23)", () => {
   });
 
   it("duplicate symbols are invalid", async () => {
-    expect(await refused(file({ palette: [custom("A"), custom("A", "#000000", "Black")] }))).toMatch(/palette\.1\.symbol: This symbol is already used/);
+    expect(await refused(file({ palette: [custom("A"), custom("A", "#000000", "Black")] }))).toMatch(
+      /palette\.1\.symbol: This symbol is already used/,
+    );
     await nothingWritten();
   });
 
@@ -429,8 +443,15 @@ describe("importDesign: refusals (decisions Q3, Q4, Q16, Q23)", () => {
 describe("importDesign: the cap of designs (decision Q23)", () => {
   async function fill(n: number) {
     // Direct rows: 500 service creates would be slow. The shape is the minimum a design row needs.
-    const base = (await alice.inv.designs.create(designCreateSchema.parse({ name: "Base", stitch: "loom", bead: "round-11", cols: 2, rows: 2 })))!;
-    const rows = Array.from({ length: n - 1 }, (_, i) => ({ ...base, id: crypto.randomUUID(), name: `Filler ${i}`, revision: crypto.randomUUID() }));
+    const base = (await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Base", stitch: "loom", bead: "round-11", cols: 2, rows: 2 }),
+    ))!;
+    const rows = Array.from({ length: n - 1 }, (_, i) => ({
+      ...base,
+      id: crypto.randomUUID(),
+      name: `Filler ${i}`,
+      revision: crypto.randomUUID(),
+    }));
     for (let i = 0; i < rows.length; i += 3) await db.insert(design).values(rows.slice(i, i + 3));
   }
 
@@ -465,7 +486,9 @@ describe("importDesign: labels", () => {
 
   it("shortens the label of an unmatched bead colour too, and lists the shortened label", async () => {
     const long = "x".repeat(120);
-    const { unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "NOPE", "#abcdef", long), custom("B")] }));
+    const { unmatched } = await alice.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "NOPE", "#abcdef", long), custom("B")] }),
+    );
     expect(unmatched[0].label).toBe("x".repeat(80));
   });
 });

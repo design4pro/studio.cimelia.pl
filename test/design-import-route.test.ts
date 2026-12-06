@@ -50,7 +50,12 @@ beforeAll(async () => {
   await import("~/routes/design-import").catch(() => undefined);
 }, 30_000);
 
-const post = (u: U | null, body: BodyInit | null, headers: Record<string, string> = { "content-type": "application/json" }, method = "POST") =>
+const post = (
+  u: U | null,
+  body: BodyInit | null,
+  headers: Record<string, string> = { "content-type": "application/json" },
+  method = "POST",
+) =>
   importRoute().then(({ action }) =>
     call(() =>
       action({
@@ -156,7 +161,12 @@ describe("POST /designs/import", () => {
 
   it("409 { error: 'limit' } with 500 designs, the same refusal as New design", async () => {
     const base = await alice.inv.designs.create({ name: "Base", stitch: "loom", bead: "round-11", cols: 2, rows: 2 } as never);
-    const rows = Array.from({ length: MAX_DESIGNS_PER_USER - 1 }, (_, i) => ({ ...base, id: crypto.randomUUID(), name: `F${i}`, revision: crypto.randomUUID() }));
+    const rows = Array.from({ length: MAX_DESIGNS_PER_USER - 1 }, (_, i) => ({
+      ...base,
+      id: crypto.randomUUID(),
+      name: `F${i}`,
+      revision: crypto.randomUUID(),
+    }));
     for (let i = 0; i < rows.length; i += 3) await db.insert(design).values(rows.slice(i, i + 3));
     const res = await postJson(alice, file());
     expect(res.status).toBe(409);

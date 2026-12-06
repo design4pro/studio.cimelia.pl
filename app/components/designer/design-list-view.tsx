@@ -7,6 +7,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { DesignCard } from "./design-card";
+import { ImportDesignButton } from "./import-design-button";
 import type { DesignListItem } from "./types";
 
 export type DesignListViewProps = {
@@ -58,7 +59,12 @@ export function DesignListView({ designs, total, limit, onDuplicate, onDelete, c
       <PageHeader
         title={t("designs.list.title")}
         description={libraryEmpty ? t("designs.list.description") : t("designs.list.count", { count: total })}
-        actions={!libraryEmpty && newButton}
+        actions={
+          <>
+            <ImportDesignButton />
+            {!libraryEmpty && newButton}
+          </>
+        }
       />
 
       {libraryEmpty ? (

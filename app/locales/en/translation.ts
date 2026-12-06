@@ -640,6 +640,25 @@ export default {
       generic: "Couldn't do that. Reload the page and try again.",
       limit: "You've reached the limit of 500 designs. Delete one to make room.",
     },
+    /** Phase 5: Design file import (spec #42). */
+    import: {
+      button: "Import design file",
+      importing: "Importing…",
+      unmatched: {
+        title_one: "{{count}} colour was not matched",
+        title_other: "{{count}} colours were not matched",
+        description:
+          "These colours are not in your catalog under that brand and code, so the design has them as custom colours with the colour and name from the file. You can replace them with beads from your catalog in the editor.",
+        list: "Colours that were not matched",
+        noCode: "No brand or code in the file",
+        open: "Open design",
+      },
+      errors: {
+        not_json: "This file is not valid JSON, so it is not a Cimelia design file.",
+        too_large: "This file is too large to be a design file. The limit is 64 KB.",
+        invalid: "This design file was not imported.",
+      },
+    },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
     wordChart: {
       title: "Word chart",
