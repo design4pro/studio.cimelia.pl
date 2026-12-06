@@ -552,6 +552,39 @@ describe("the differs note after the palette changes", () => {
   });
 });
 
+describe("deleting a deducted design (ADR 0001: the movements stay, the beads are not added back)", () => {
+  it("drops the Deduction but leaves the `used` movements and the item quantities as they were", async () => {
+    const a = await makeBead(alice, { code: "X-01", bpg: 100, item: { quantity: 10 } });
+    const b = await makeBead(alice, { code: "X-02", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "bead", beadId: a.bead.id },
+        { kind: "bead", beadId: b.bead.id },
+      ],
+      [200, 300],
+      "Doomed cuff",
+    );
+    await alice.inv.designs.deductStock(d.id);
+    const before = {
+      quantities: [await quantityOf(alice, a.itemId!), await quantityOf(alice, b.itemId!)],
+      movements: [await movementsOf(alice, a.itemId!), await movementsOf(alice, b.itemId!)],
+    };
+    expect(before.quantities).toEqual([8, 0]);
+    expect(before.movements.flat().map((m) => [m.reason, m.note])).toEqual([
+      ["used", "Doomed cuff"],
+      ["used", "Doomed cuff"],
+    ]);
+
+    await alice.inv.designs.remove(d.id);
+
+    expect(await alice.inv.designs.get(d.id)).toBeNull();
+    expect(await alice.inv.designs.isDeducted(d.id)).toBe(false);
+    expect([await quantityOf(alice, a.itemId!), await quantityOf(alice, b.itemId!)]).toEqual(before.quantities);
+    expect([await movementsOf(alice, a.itemId!), await movementsOf(alice, b.itemId!)]).toEqual(before.movements);
+  });
+});
+
 describe("which designs are deducted (the delete dialog's warning, ticket #35)", () => {
   const everything = { limit: 24, offset: 0 } as never;
   const flagsOf = async (u: U) => Object.fromEntries((await u.inv.designs.list(everything)).designs.map((d) => [d.name, d.deducted]));
