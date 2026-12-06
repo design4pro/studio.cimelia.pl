@@ -38,7 +38,10 @@ export type BeadModeViewProps = {
   saveStatus?: SaveStatus;
   /** Ticket #32: rotate, flip and the view switch, shown in the top bar. */
   viewControls?: ReactNode;
-  /** Ticket #33 and later: the bead list, shown above the controls in the side column (from `lg`). */
+  /**
+   * The bead list (ticket #33): above the controls in the side column from `lg`, and below `lg` its own button at the
+   * top of the bottom panel. The slot is not hidden: the list decides what it shows at each size.
+   */
   aside?: ReactNode;
   onPrevBead: () => void;
   onNextBead: () => void;
@@ -131,7 +134,7 @@ export function BeadModeView({
             {...swipe}
             className="flex shrink-0 touch-none flex-col gap-4 border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:w-80 lg:justify-end lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-4 xl:w-96"
           >
-            {aside && <div className="hidden min-h-0 flex-1 lg:block">{aside}</div>}
+            {aside && <div className="min-h-0 lg:flex-1">{aside}</div>}
             <BeadControls
               place={place}
               strand={strand}

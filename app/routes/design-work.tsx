@@ -4,10 +4,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { data } from "react-router";
+import { BeadList, type BeadListRow } from "~/components/bead-mode/bead-list";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
 import { useBeadProgress } from "~/components/bead-mode/use-bead-progress";
 import { beadMode, type Progress } from "~/lib/beading/bead-mode";
-import { createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
+import { countColors, createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
 import { designBeadGeometry } from "~/lib/beading/sizing";
 import { stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { strandWrap } from "~/lib/beading/strand-wrap";
@@ -20,11 +21,22 @@ import type { Route } from "./+types/design-work";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: `${loaderData?.design.name ?? ""} · Cimelia` }];
 
-/** The design as Bead Mode draws it, and its saved Progress (null until the Start corner is confirmed or a step is made). */
+/**
+ * The design as Bead Mode draws it, its saved Progress (null until the Start corner is confirmed or a step is made),
+ * and the bead list: what the design needs, has and lacks per colour (ticket #33). Both reads are scoped to the
+ * signed-in user; another user's design is a 404 before any materials are read.
+ */
 export async function loader({ params, context }: Route.LoaderArgs) {
   const user = requireUser(context);
-  const doc = await inventory(getDb(), user.id).designs.get(params.id);
+  const inv = inventory(getDb(), user.id);
+  const doc = await inv.designs.get(params.id);
   if (!doc) throw data(null, { status: 404 });
+  const { rows } = await inv.designs.materials(params.id);
+  // `materials` lists the palette colours that hold at least one bead, in palette order: pair each with its swatch.
+  const grid = decodeGrid(doc.grid, doc.cols, doc.rows, doc.palette.length);
+  const counts = grid ? countColors(grid, doc.palette.length) : [];
+  const usedHex = doc.palette.flatMap((p, i) => (counts[i] > 0 ? [p.hex] : []));
+  // The two lists have the same length by construction; the fallback only keeps the type honest.
   return {
     design: {
       id: doc.id,
@@ -40,15 +52,24 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       revision: doc.revision,
     },
     progress: storedProgress(doc),
+    materials: rows.map((row, i): BeadListRow => ({ ...row, hex: usedHex[i] ?? "#808080" })),
   };
 }
 
 export default function DesignWork({ loaderData }: Route.ComponentProps) {
-  const { design, progress } = loaderData;
-  return <BeadModeScreen key={design.revision} design={design} saved={progress} />;
+  const { design, progress, materials } = loaderData;
+  return <BeadModeScreen key={design.revision} design={design} saved={progress} materials={materials} />;
 }
 
-function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loaderData"]["design"]; saved: Progress | null }) {
+function BeadModeScreen({
+  design,
+  saved,
+  materials,
+}: {
+  design: Route.ComponentProps["loaderData"]["design"];
+  saved: Progress | null;
+  materials: readonly BeadListRow[];
+}) {
   const { t } = useTranslation();
   const { stitch, cols, rows } = design;
 
@@ -116,6 +137,7 @@ function BeadModeScreen({ design, saved }: { design: Route.ComponentProps["loade
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
+      aside={<BeadList rows={materials} />}
       onPrevBead={() => dispatch({ type: "prevBead" })}
       onNextBead={() => dispatch({ type: "nextBead" })}
       onPrevLine={() => dispatch({ type: "prevLine" })}
