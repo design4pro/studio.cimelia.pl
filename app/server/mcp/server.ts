@@ -1,42 +1,21 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { COLOR_FAMILIES, CURRENCIES, FINISHES, MOVEMENT_REASONS, SHAPES, UNITS } from "~/lib/domain";
-import { itemFilterSchema, itemInputSchema, itemUpdateSchema } from "~/lib/schemas";
+import { COLOR_FAMILIES, FINISHES, SHAPES } from "~/lib/domain";
+import {
+  adjustStockSchema,
+  categoryInputSchema,
+  itemCreateSchema,
+  itemFilterSchema,
+  itemUpdateSchema,
+  locationInputSchema,
+  SORTS,
+} from "~/lib/schemas";
 import type { Db } from "../db/client";
 import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
 import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
-
-// MCP-facing schemas: plain types with descriptions (no form preprocessing),
-// validated again with the shared app schemas before reaching the service.
-const itemFields = {
-  name: z.string().min(1).describe("Display name, e.g. 'Toho Round 8/0 Transparent Cobalt'"),
-  categoryId: z.string().nullable().optional().describe("Category id from list_categories"),
-  locationId: z.string().nullable().optional().describe("Location id from list_locations"),
-  brand: z.string().nullable().optional().describe("Manufacturer, e.g. TOHO, Miyuki"),
-  series: z.string().nullable().optional().describe("Product line, e.g. Round, Treasure, Delica"),
-  manufacturerCode: z.string().nullable().optional().describe("Manufacturer/shop code, e.g. TR-08-8"),
-  sku: z.string().nullable().optional(),
-  sizeLabel: z.string().nullable().optional().describe("Seed bead size, e.g. 8/0, 11/0"),
-  sizeMm: z.number().nonnegative().nullable().optional(),
-  holeMm: z.number().nonnegative().nullable().optional(),
-  shape: z.enum(SHAPES).nullable().optional(),
-  material: z.string().nullable().optional(),
-  colorName: z.string().nullable().optional().describe("Manufacturer color name, e.g. 'Transparent Cobalt'"),
-  colorFamily: z.enum(COLOR_FAMILIES).nullable().optional(),
-  finish: z.enum(FINISHES).nullable().optional(),
-  unit: z.enum(UNITS).optional().describe("Stock unit; default g"),
-  packageSize: z.number().nonnegative().nullable().optional().describe("Amount in one shop package, in `unit`"),
-  minQuantity: z.number().nonnegative().nullable().optional().describe("Low stock alert threshold, in `unit`"),
-  price: z.number().nonnegative().nullable().optional().describe("Price per package"),
-  currency: z.enum(CURRENCIES).nullable().optional(),
-  supplier: z.string().nullable().optional(),
-  sourceUrl: z.url().nullable().optional(),
-  notes: z.string().nullable().optional(),
-  tags: z.array(z.string()).optional(),
-};
 
 function serializeItem(item: Item & { categoryName?: string | null; locationName?: string | null }, baseUrl: string) {
   const { userId: _u, imageKey, archivedAt, createdAt, updatedAt, ...rest } = item;
@@ -63,6 +42,14 @@ async function guard<T>(fn: () => Promise<T>) {
   try {
     return ok(await fn());
   } catch (e) {
+    // A refused input names every failing field, like the SDK's own validation message does.
+    if (e instanceof InventoryError && e.fields) {
+      return fail(
+        `Invalid input: ${Object.entries(e.fields)
+          .map(([field, msgs]) => `${field}: ${msgs.join(", ")}`)
+          .join("; ")}`,
+      );
+    }
     if (e instanceof InventoryError || e instanceof ImportError) return fail(e.message);
     if (e instanceof z.ZodError) return fail(`Invalid input: ${z.prettifyError(e)}`);
     throw e;
@@ -97,7 +84,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         shape: z.enum(SHAPES).optional(),
         sizeLabel: z.string().optional().describe("e.g. 8/0"),
         lowStockOnly: z.boolean().optional(),
-        sort: z.enum(["name", "updated", "quantity", "code"]).optional(),
+        sort: z.enum(SORTS).optional(),
         limit: z.number().int().min(1).max(200).optional(),
         offset: z.number().int().min(0).optional(),
       }),
@@ -146,9 +133,10 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     {
       title: "Create item",
       description: "Add a new item. `quantity` is the starting stock (recorded as a purchase). Fails if the brand + code already exists.",
-      inputSchema: z.object({ ...itemFields, quantity: z.number().nonnegative().optional() }),
+      // The photo and the catalog link are set by the service, never by a tool caller.
+      inputSchema: itemCreateSchema.omit({ imageKey: true, beadId: true }),
     },
-    (args) => guard(async () => serializeItem(await inv.items.create(itemInputSchema.parse(args)), baseUrl)),
+    (args) => guard(async () => serializeItem(await inv.items.create(args), baseUrl)),
   );
 
   server.registerTool(
@@ -156,10 +144,10 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     {
       title: "Update item",
       description: "Change item details. Only the given fields change. Quantity cannot be changed here; use adjust_stock.",
-      inputSchema: z.object({ id: z.string(), ...z.object(itemFields).partial().shape }),
+      inputSchema: z.object({ id: z.string() }).extend(itemUpdateSchema.omit({ imageKey: true, beadId: true, quantity: true }).shape),
       annotations: { idempotentHint: true },
     },
-    ({ id, ...fields }) => guard(async () => serializeItem(await inv.items.update(id, itemUpdateSchema.parse(fields)), baseUrl)),
+    ({ id, ...fields }) => guard(async () => serializeItem(await inv.items.update(id, fields), baseUrl)),
   );
 
   server.registerTool(
@@ -169,12 +157,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       description:
         "Add (positive delta) or remove (negative delta) stock, in the item's unit, and record it in the history. " +
         "Use reason 'purchase' for buying, 'used' for consumption in a project, 'adjustment' for corrections after counting.",
-      inputSchema: z.object({
-        id: z.string(),
-        delta: z.number().refine((n) => n !== 0, "delta must not be 0"),
-        reason: z.enum(MOVEMENT_REASONS),
-        note: z.string().max(500).optional(),
-      }),
+      inputSchema: z.object({ id: z.string() }).extend(adjustStockSchema.shape),
     },
     ({ id, ...input }) =>
       guard(async () => {
@@ -271,7 +254,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     {
       title: "Create category",
       description: "Add a category, optionally under a parent category.",
-      inputSchema: z.object({ name: z.string().min(1).max(80), parentId: z.string().optional() }),
+      inputSchema: categoryInputSchema,
     },
     (input) => guard(() => inv.categories.create(input)),
   );
@@ -292,7 +275,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     {
       title: "Create location",
       description: "Add a storage location.",
-      inputSchema: z.object({ name: z.string().min(1).max(80), description: z.string().max(300).optional() }),
+      inputSchema: locationInputSchema,
     },
     (input) => guard(() => inv.locations.create(input)),
   );

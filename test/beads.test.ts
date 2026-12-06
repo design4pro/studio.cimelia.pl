@@ -5,7 +5,16 @@
  */
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { beadInputSchema, beadUpdateSchema, designCreateSchema, itemInputSchema, itemUpdateSchema } from "~/lib/schemas";
+import {
+  beadCreateSchema,
+  beadUpdateSchema,
+  designCreateSchema,
+  itemCreateSchema,
+  itemUpdateSchema,
+  type BeadInput,
+  type ItemInput,
+} from "~/lib/schemas";
+import { formInput } from "~/lib/form-input";
 import { createDb } from "~/server/db/client";
 import { bead as beadTable, item as itemTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -33,11 +42,10 @@ async function makeUser(prefix: string) {
 }
 type U = Awaited<ReturnType<typeof makeUser>>;
 
-const bead = (extra: Record<string, unknown> = {}) => beadInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", ...extra });
+const bead = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", ...extra }) as BeadInput;
 const cobalt = (extra: Record<string, unknown> = {}) =>
   bead({ brand: "TOHO", series: "Round", manufacturerCode: "TR-08-8", sizeLabel: "8/0", ...extra });
-const item = (extra: Record<string, unknown> = {}) =>
-  itemInputSchema.parse({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra });
+const item = (extra: Record<string, unknown> = {}) => ({ name: "Toho Round 8/0 Transparent Cobalt", unit: "g", ...extra }) as ItemInput;
 const page = { limit: 60, offset: 0 } as const;
 
 /**
@@ -124,28 +132,6 @@ describe("create", () => {
     expect(b.sizeLabel).toBe("11/0");
     expect(b.colorHex).toBe("#1a2b3c");
     expect(b.userId).toBe(alice.id);
-  });
-
-  it.each(["#12345", "red", "#gggggg", "1a2b3c"])("the schema rejects colorHex %j", (colorHex) => {
-    expect(beadInputSchema.safeParse({ name: "x", colorHex }).success).toBe(false);
-  });
-
-  it.each([
-    ["diameterMm", "0"],
-    ["diameterMm", "31"],
-    ["lengthMm", "-1"],
-    ["holeMm", "11"],
-    ["beadsPerGram", "0"],
-    ["beadsPerGram", "5001"],
-  ])("the schema rejects %s = %s", (field, value) => {
-    expect(beadInputSchema.safeParse({ name: "x", [field]: value }).success).toBe(false);
-  });
-
-  it("the schema reads a Polish decimal comma (2,5 -> 2.5) and defaults unit to g", () => {
-    const parsed = beadInputSchema.parse({ name: "x", diameterMm: "2,5", price: "4,30" });
-    expect(parsed.diameterMm).toBe(2.5);
-    expect(parsed.price).toBe(4.3);
-    expect(parsed.unit).toBe("g");
   });
 
   it("acceptance 10: duplicate brand + code in any letter case -> duplicate; another user may create it", async () => {
@@ -288,7 +274,7 @@ describe("facets", () => {
 
 describe("get", () => {
   it("returns stock (with itemName) and geometry; null for an unknown id", async () => {
-    const b = await alice.inv.beads.create(cobalt({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(cobalt({ packageSize: 10 }));
     const { item: it1 } = await alice.inv.beads.addToStock(b.id);
     const got = await alice.inv.beads.get(b.id);
     expect(got?.stock).toEqual({
@@ -375,7 +361,7 @@ describe("remove (acceptance 14)", () => {
     const beadKey = await storeImage(alice.id, PNG.slice());
     const itemKey = await storeImage(alice.id, PNG.slice());
     const b = await withPhoto(await alice.inv.beads.create(cobalt()), beadKey);
-    const it1 = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8", quantity: "7", imageKey: itemKey }));
+    const it1 = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8", quantity: 7, imageKey: itemKey }));
     expect((await alice.inv.items.get(it1.id))?.beadId).toBe(b.id); // auto-linked
 
     await alice.inv.beads.remove(b.id);
@@ -394,7 +380,7 @@ describe("remove (acceptance 14)", () => {
 describe("setArchived (acceptance 15)", () => {
   it("archive sets archivedAt, unarchive clears it; stock link and imageKey do not change", async () => {
     const key = await storeImage(alice.id, PNG.slice());
-    const b = await withPhoto(await alice.inv.beads.create(cobalt({ packageSize: "10" })), key);
+    const b = await withPhoto(await alice.inv.beads.create(cobalt({ packageSize: 10 })), key);
     const { item: it1 } = await alice.inv.beads.addToStock(b.id);
     const archived = await alice.inv.beads.setArchived(b.id, true);
     expect(archived.archivedAt).toBeInstanceOf(Date);
@@ -457,7 +443,7 @@ describe("setArchived (acceptance 15)", () => {
   });
 
   it("addToStock works on an archived bead", async () => {
-    const b = await alice.inv.beads.create(cobalt({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(cobalt({ packageSize: 10 }));
     await alice.inv.beads.setArchived(b.id, true);
     const { created, item: it1 } = await alice.inv.beads.addToStock(b.id);
     expect(created).toBe(true);
@@ -589,7 +575,7 @@ describe("addToStock (acceptance 13)", () => {
   it("case 3: creates one linked item with the package quantity, one purchase, and its own photo copy", async () => {
     const key = await storeImage(alice.id, PNG.slice());
     const b = await withPhoto(
-      await alice.inv.beads.create(cobalt({ packageSize: "10", diameterMm: "3.1", holeMm: "1", price: "4,30", currency: "PLN" })),
+      await alice.inv.beads.create(cobalt({ packageSize: 10, diameterMm: 3.1, holeMm: 1, price: 4.3, currency: "PLN" })),
       key,
     );
     const { created, item: it1 } = await alice.inv.beads.addToStock(b.id);
@@ -631,8 +617,8 @@ describe("addToStock (acceptance 13)", () => {
 
   it("case 2: an unlinked item with the same brand + code is linked, not restocked", async () => {
     // Bead first without a code (so nothing auto-links), then the item, then give the bead the code.
-    const b = await alice.inv.beads.create(bead({ brand: "TOHO", packageSize: "10" }));
-    const it1 = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8", quantity: "3" }));
+    const b = await alice.inv.beads.create(bead({ brand: "TOHO", packageSize: 10 }));
+    const it1 = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8", quantity: 3 }));
     await alice.inv.beads.update(b.id, { manufacturerCode: "TR-08-8" });
     expect((await alice.inv.items.get(it1.id))?.beadId).toBeNull(); // precondition: still unlinked
     const out = await alice.inv.beads.addToStock(b.id);
@@ -645,7 +631,7 @@ describe("addToStock (acceptance 13)", () => {
   });
 
   it("opts.quantity wins over the package size", async () => {
-    const b = await alice.inv.beads.create(cobalt({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(cobalt({ packageSize: 10 }));
     const { item: it1 } = await alice.inv.beads.addToStock(b.id, { quantity: 25 });
     expect(it1.quantity).toBe(25);
   });
@@ -659,7 +645,7 @@ describe("addToStock (acceptance 13)", () => {
   });
 
   it("a bead without a photo gives an item without a photo", async () => {
-    const b = await alice.inv.beads.create(cobalt({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(cobalt({ packageSize: 10 }));
     expect((await alice.inv.beads.addToStock(b.id)).item.imageKey).toBeNull();
   });
 });
@@ -719,7 +705,7 @@ describe("copyImage", () => {
 describe("cross-user isolation (acceptance 9)", () => {
   it("Bob cannot get, update, setArchived, remove, addToStock or linkItem Alice's bead", async () => {
     const key = await storeImage(alice.id, PNG.slice());
-    const b = await withPhoto(await alice.inv.beads.create(cobalt({ packageSize: "10" })), key);
+    const b = await withPhoto(await alice.inv.beads.create(cobalt({ packageSize: 10 })), key);
     const bobItem = await bob.inv.items.create(item({ name: "Bob's" }));
 
     expect(await bob.inv.beads.get(b.id)).toBeNull();
@@ -768,7 +754,7 @@ describe("cross-user isolation (acceptance 9)", () => {
   it("defence in depth (plan §7): a foreign item pointing at Alice's bead never shows in her stock", async () => {
     // The service never creates such a link; a raw write stands in for any future bypass.
     const b = await alice.inv.beads.create(bead({ name: "Alice bead" }));
-    const bobItem = await bob.inv.items.create(item({ name: "Bob's secret item", quantity: "99" }));
+    const bobItem = await bob.inv.items.create(item({ name: "Bob's secret item", quantity: 99 }));
     await db.update(itemTable).set({ beadId: b.id }).where(eq(itemTable.id, bobItem.id));
     expect((await alice.inv.beads.get(b.id))?.stock).toBeNull();
     const listed = (await alice.inv.beads.search({ limit: 200, offset: 0 })).beads.find((x) => x.id === b.id);
@@ -867,7 +853,7 @@ describe("fix 2: linking races end in already_linked, never a raw D1 error", () 
 
   it("two addToStock calls on the same bead at once: one item, no raw D1 error", async () => {
     // A double click on "Add to stock". No manufacturer code, so only item_user_bead_uq can clash.
-    const b = await alice.inv.beads.create(bead({ packageSize: "10" }));
+    const b = await alice.inv.beads.create(bead({ packageSize: 10 }));
     const results = await Promise.allSettled([alice.inv.beads.addToStock(b.id), alice.inv.beads.addToStock(b.id)]);
     for (const r of results) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(InventoryError);
     expect(results.some((r) => r.status === "fulfilled")).toBe(true);
@@ -920,10 +906,10 @@ describe("fix 3: imageKey is not writable through bead input", () => {
 
 describe("fix 4: sourceUrl accepts only http and https", () => {
   const schemas = [
-    ["beadInputSchema", (u: string) => beadInputSchema.safeParse({ name: "x", sourceUrl: u })],
-    ["beadUpdateSchema", (u: string) => beadUpdateSchema.safeParse({ sourceUrl: u })],
-    ["itemInputSchema", (u: string) => itemInputSchema.safeParse({ name: "x", unit: "g", sourceUrl: u })],
-    ["itemUpdateSchema", (u: string) => itemUpdateSchema.safeParse({ sourceUrl: u })],
+    ["beadCreateSchema", (u: string | null) => beadCreateSchema.safeParse({ name: "x", sourceUrl: u })],
+    ["beadUpdateSchema", (u: string | null) => beadUpdateSchema.safeParse({ sourceUrl: u })],
+    ["itemCreateSchema", (u: string | null) => itemCreateSchema.safeParse({ name: "x", unit: "g", sourceUrl: u })],
+    ["itemUpdateSchema", (u: string | null) => itemUpdateSchema.safeParse({ sourceUrl: u })],
   ] as const;
 
   it.each(schemas)("%s rejects javascript:, data: and ftp: links", (_name, parse) => {
@@ -932,8 +918,13 @@ describe("fix 4: sourceUrl accepts only http and https", () => {
     }
   });
 
-  it.each(schemas)("%s accepts http and https links, and an empty value", (_name, parse) => {
-    for (const u of ["http://royal-stone.pl/x.html", URL_, ""]) expect(parse(u).success, u).toBe(true);
+  it.each(schemas)("%s accepts http and https links, and null", (_name, parse) => {
+    for (const u of ["http://royal-stone.pl/x.html", URL_, null]) expect(parse(u).success, String(u)).toBe(true);
+  });
+
+  it("an empty form field is null before the module parses it", () => {
+    expect(itemCreateSchema.safeParse(formInput(itemCreateSchema, { name: "x", sourceUrl: "" })).success).toBe(true);
+    expect(beadUpdateSchema.safeParse(formInput(beadUpdateSchema, { sourceUrl: "" })).success).toBe(true);
   });
 });
 

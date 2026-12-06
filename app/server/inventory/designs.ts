@@ -20,11 +20,11 @@ import {
   type DesignSettingsInput,
   type SavePaletteEntry,
 } from "~/lib/schemas";
-import type { z } from "zod";
 import type { Db } from "../db/client";
 import { bead, design, type Design } from "../db/schema";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
 import { InventoryError } from "./items";
+import { parseInput } from "./parse";
 import { escapeLike } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
@@ -49,15 +49,6 @@ export type DesignSummary = Pick<
   /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
   finishedLengthMm: number;
 };
-
-/** Parses with `schema`; a failure becomes InventoryError("invalid") naming the first field. */
-function parseOrInvalid<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
-  const parsed = schema.safeParse(input);
-  if (parsed.success) return parsed.data;
-  const issue = parsed.error.issues[0];
-  const field = issue?.path[0];
-  throw new InventoryError("invalid", issue?.message ?? "Invalid input", typeof field === "string" ? field : undefined);
-}
 
 /** Bead entries get their current hex, code and label from the bead row. */
 function beadEntry(
@@ -211,7 +202,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
    * Refused with `limit` when the user already has MAX_DESIGNS_PER_USER designs.
    */
   async function create(input: DesignCreateInput): Promise<Design> {
-    const v = parseOrInvalid(designCreateSchema, input);
+    const v = parseInput(designCreateSchema, input);
     await assertRoom();
     const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
     const cord = v.stitch === "stringing" ? (v.cord ?? null) : null;
@@ -252,7 +243,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
    */
   async function save(id: string, input: DesignSaveInput): Promise<{ revision: string; updatedAt: Date }> {
     // 1. Shape, alphabet, index range, uniqueness, caps.
-    const v = parseOrInvalid(designSaveSchema, input);
+    const v = parseInput(designSaveSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
     // The stitch comes from the stored row, never from input: a save cannot change it.
@@ -333,7 +324,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
 
   /** name, collection, wristCm, easeCm, claspMm, cord. Does not change `revision` or the grid. */
   async function updateSettings(id: string, input: DesignSettingsInput): Promise<Design> {
-    const v = parseOrInvalid(designSettingsSchema, input);
+    const v = parseInput(designSettingsSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
     const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord">> = {};
@@ -360,7 +351,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
    * (a soft cap). No row back: `not_found` when the source is gone, else `invalid` (field `palette`).
    */
   async function duplicate(id: string, name: string): Promise<Design> {
-    const { name: newName } = parseOrInvalid(designSettingsSchema.required({ name: true }).pick({ name: true }), { name });
+    const { name: newName } = parseInput(designSettingsSchema.required({ name: true }).pick({ name: true }), { name });
     if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
     await assertRoom();
     // Drizzle 0.45 needs every column, in table order (probe R20): copy them all, then override the new ones.

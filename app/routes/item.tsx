@@ -25,10 +25,10 @@ import { Card, CardContent } from "~/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { MOVEMENT_REASONS } from "~/lib/domain";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber, formObject, formatPrice } from "~/lib/format";
 import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
+import { formInput } from "~/lib/form-input";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
@@ -75,28 +75,23 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   try {
     switch (intent) {
       case "adjust": {
-        const amount = Number(String(form.get("amount") ?? "").replace(",", "."));
-        const sign = form.get("direction") === "remove" ? -1 : 1;
-        const parsed = adjustStockSchema.safeParse({
-          delta: Number.isFinite(amount) ? sign * Math.abs(amount) : NaN,
-          reason: form.get("reason"),
-          note: form.get("note"),
-        });
-        if (!parsed.success || !MOVEMENT_REASONS.includes(parsed.data.reason)) return data({ error: "invalid" }, { status: 400 });
-        await inv.items.adjustStock(params.id, parsed.data);
+        const values = formObject(form);
+        const amount = Number(String(values.amount ?? "").replace(",", "."));
+        const sign = values.direction === "remove" ? -1 : 1;
+        // The amount and direction become the signed delta here; reason and note go through the adapter.
+        const delta = Number.isFinite(amount) ? sign * Math.abs(amount) : Number.NaN;
+        await inv.items.adjustStock(params.id, { ...formInput(adjustStockSchema, values), delta });
         return { ok: true, toast: "saved" };
       }
       case "update": {
         const values = formObject(form);
-        const parsed = itemUpdateSchema.safeParse(values);
-        if (!parsed.success) return data({ errors: parsed.error.flatten().fieldErrors, values }, { status: 400 });
         try {
-          await inv.items.update(params.id, parsed.data);
+          await inv.items.update(params.id, formInput(itemUpdateSchema, values));
         } catch (e) {
           if (e instanceof InventoryError && e.code === "invalid") {
             // Drop a rejected photo key so the form doesn't send it again.
             const { imageKey: _rejected, ...rest } = values;
-            return data({ errors: refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
+            return data({ errors: e.fields ?? refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
           }
           throw e;
         }

@@ -1,7 +1,9 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Locale } from "~/lib/domain";
+import { categoryInputSchema, type CategoryInput } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { category, item } from "../db/schema";
+import { parseInput } from "./parse";
 
 export function slugify(value: string) {
   return (
@@ -91,7 +93,8 @@ export function categoryService(db: Db, userId: string) {
 
   return {
     list,
-    async create(input: { name: string; parentId?: string | null }) {
+    async create(raw: CategoryInput) {
+      const input = parseInput(categoryInputSchema, raw);
       const parentId = await assertParent(input.parentId);
       const [row] = await db
         .insert(category)
@@ -99,7 +102,8 @@ export function categoryService(db: Db, userId: string) {
         .returning();
       return row;
     },
-    async update(id: string, input: { name: string; parentId?: string | null }) {
+    async update(id: string, raw: CategoryInput) {
+      const input = parseInput(categoryInputSchema, raw);
       const parentId = await assertParent(input.parentId, id);
       const [row] = await db
         .update(category)

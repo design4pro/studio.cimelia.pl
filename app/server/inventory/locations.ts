@@ -1,6 +1,8 @@
 import { and, asc, eq, sql } from "drizzle-orm";
+import { locationInputSchema, type LocationInput } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { item, location } from "../db/schema";
+import { parseInput } from "./parse";
 
 export function locationService(db: Db, userId: string) {
   const own = eq(location.userId, userId);
@@ -17,14 +19,16 @@ export function locationService(db: Db, userId: string) {
         .where(own)
         .orderBy(asc(location.name));
     },
-    async create(input: { name: string; description?: string | null }) {
+    async create(raw: LocationInput) {
+      const input = parseInput(locationInputSchema, raw);
       const [row] = await db
         .insert(location)
         .values({ userId, name: input.name, description: input.description ?? null })
         .returning();
       return row;
     },
-    async update(id: string, input: { name: string; description?: string | null }) {
+    async update(id: string, raw: LocationInput) {
+      const input = parseInput(locationInputSchema, raw);
       const [row] = await db
         .update(location)
         .set({ name: input.name, description: input.description ?? null })

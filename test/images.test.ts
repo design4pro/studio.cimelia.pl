@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemInputSchema } from "~/lib/schemas";
 import { loader as imageLoader } from "~/routes/images";
 import { action as itemAction } from "~/routes/item";
 import { action as newItemAction } from "~/routes/item-new";
@@ -175,8 +174,7 @@ describe("image keys are scoped to their owner", () => {
     bobKey = await storeImage(bobId, PNG.slice().buffer);
   });
 
-  const input = (extra: Record<string, unknown> = {}) =>
-    itemInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
+  const input = (extra: Record<string, unknown> = {}) => ({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
 
   it("user A cannot create an item pointing at user B's image", async () => {
     const attempt = (async () => alice.items.create(input({ imageKey: bobKey })))();
@@ -338,8 +336,7 @@ describe("serveImage", () => {
 // Review loop 3, fix (c): InventoryError names the offending field so /items/new can
 // put the error under the right input.
 describe("items.create names the invalid reference field", () => {
-  const input = (extra: Record<string, unknown> = {}) =>
-    itemInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
+  const input = (extra: Record<string, unknown> = {}) => ({ name: "Miyuki Delica DB-0010", brand: "Miyuki", unit: "g", ...extra });
 
   async function errorOf(p: Promise<unknown>) {
     return p.then(
@@ -514,7 +511,7 @@ describe("item.tsx image upload refuses an oversize Content-Length before readin
   it("answers 400 and pulls nothing from the body", async () => {
     const id = `upl-${crypto.randomUUID()}`;
     const inv = await makeUser(id);
-    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     const { stream, meter, length, contentType } = meteredMultipart(4 * MAX_IMAGE_BYTES);
     const request = new Request(`http://localhost/items/${item.id}`, {
       method: "POST",
@@ -531,7 +528,7 @@ describe("item.tsx image upload refuses an oversize Content-Length before readin
   it("control: a small real PNG upload is still stored and attached", async () => {
     const id = `upl-${crypto.randomUUID()}`;
     const inv = await makeUser(id);
-    const item = await inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     const body = new FormData();
     body.set("intent", "image");
     body.set("image", new File([PNG], "bead.png", { type: "image/png" }));
@@ -566,9 +563,60 @@ describe("/items/new removes the copied shop photo when the item is not created"
         context: sessionFor(id),
       } as never),
     );
-    expect(globalThis.fetch).toHaveBeenCalled(); // the photo was actually downloaded
+    expect(globalThis.fetch).not.toHaveBeenCalled(); // the service refuses the category before it downloads the photo
     expect(res.init?.status).toBe(400);
     expect(Object.keys(res.data.errors ?? {})).toEqual(["categoryId"]);
+    expect(await objectsUnder(id)).toHaveLength(0);
+  });
+});
+
+// The duplicate check runs before the photo is copied, so only a conflict that appears while the photo
+// downloads reaches the DB insert after the photo is in R2. The conflicting item is written from inside
+// the fetch mock to simulate that race.
+describe("the copied shop photo is removed when the DB insert refuses the item after the photo is stored", () => {
+  function raceDuplicateDuringDownload(inv: Awaited<ReturnType<typeof makeUser>>, brand: string, code: string) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation((async () => {
+      await inv.items.create({ name: "Raced", brand, manufacturerCode: code, unit: "g" });
+      return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
+    }) as typeof fetch);
+  }
+
+  it("/items/new: the photo was downloaded and stored, then removed", async () => {
+    const id = `new-dup-${crypto.randomUUID()}`;
+    const inv = await makeUser(id);
+    const fetchSpy = raceDuplicateDuringDownload(inv, "Miyuki", "DB-0010");
+    const body = new FormData();
+    for (const [k, v] of Object.entries({
+      intent: "create",
+      name: "Miyuki Delica DB-0010",
+      brand: "Miyuki",
+      manufacturerCode: "DB-0010",
+      unit: "g",
+      importImageUrl: IMAGE_URL,
+    })) {
+      body.set(k, v);
+    }
+    await runAction(() =>
+      newItemAction({
+        request: new Request("http://localhost/items/new", { method: "POST", body }),
+        params: {},
+        context: sessionFor(id),
+      } as never),
+    ).then(
+      () => undefined,
+      () => undefined,
+    );
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(await objectsUnder(id)).toHaveLength(0);
+  });
+
+  it("saveImported: the photo was downloaded and stored, then removed", async () => {
+    const id = `si-dup-${crypto.randomUUID()}`;
+    const inv = await makeUser(id);
+    const p = product();
+    const fetchSpy = raceDuplicateDuringDownload(inv, p.brand!, p.manufacturerCode!);
+    await expect(saveImported(inv, id, p)).rejects.toBeDefined();
+    expect(fetchSpy).toHaveBeenCalled();
     expect(await objectsUnder(id)).toHaveLength(0);
   });
 });
@@ -591,7 +639,7 @@ describe("item.tsx update maps an invalid reference to its own field", () => {
     const bobId = `upd-b-${crypto.randomUUID()}`;
     const alice = await makeUser(aliceId);
     const bob = await makeUser(bobId);
-    const item = await alice.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+    const item = await alice.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
     return { aliceId, bobId, alice, bob, item };
   }
 
@@ -626,7 +674,7 @@ describe("saveImported removes the copied photo when create fails", () => {
       () => null,
       (e: unknown) => e,
     );
-    expect(globalThis.fetch).toHaveBeenCalled(); // the photo was actually downloaded
+    expect(globalThis.fetch).not.toHaveBeenCalled(); // the service refuses the category before it downloads the photo
     expect(err).toBeInstanceOf(InventoryError);
     expect((err as InventoryError).code).toBe("invalid");
     expect(await objectsUnder(id)).toHaveLength(0);
@@ -672,10 +720,9 @@ describe("catalog-bead.tsx image upload refuses an oversize Content-Length befor
 
   async function aliceBead(id: string) {
     const inv = await makeUser(id);
-    const { beadInputSchema } = (await import("~/lib/schemas")) as unknown as { beadInputSchema: { parse: (v: unknown) => never } };
-    return (inv as unknown as { beads: { create: (i: unknown) => Promise<{ id: string; imageKey: string | null }> } }).beads.create(
-      beadInputSchema.parse({ name: "Miyuki Delica DB-0010" }),
-    );
+    return (inv as unknown as { beads: { create: (i: unknown) => Promise<{ id: string; imageKey: string | null }> } }).beads.create({
+      name: "Miyuki Delica DB-0010",
+    });
   }
 
   function metered(fileBytes: number) {

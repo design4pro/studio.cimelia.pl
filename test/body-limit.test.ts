@@ -19,7 +19,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
-import { beadInputSchema, designCreateSchema, itemInputSchema } from "~/lib/schemas";
+import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
@@ -231,7 +231,7 @@ async function signUp() {
 
 async function itemFor(userId: string) {
   const inv = inventory(createDb(env.DB), userId);
-  return inv.items.create(itemInputSchema.parse({ name: "Miyuki Delica DB-0010", unit: "g" }));
+  return inv.items.create({ name: "Miyuki Delica DB-0010", unit: "g" });
 }
 
 // Load the server build (root + every route module above) once, outside any test's 5 s budget.
@@ -496,7 +496,7 @@ describe("Worker: single-fetch image upload (what the UI's fetcher posts)", () =
 
 async function beadFor(userId: string) {
   const inv = inventory(createDb(env.DB), userId);
-  return inv.beads.create(beadInputSchema.parse({ name: "Miyuki Delica DB-0010", brand: "Miyuki", manufacturerCode: "DB-0010" }));
+  return inv.beads.create({ name: "Miyuki Delica DB-0010", brand: "Miyuki", manufacturerCode: "DB-0010" });
 }
 
 /**
