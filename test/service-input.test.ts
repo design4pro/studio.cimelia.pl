@@ -377,6 +377,29 @@ describe("saveImported (R2)", () => {
   });
 });
 
+describe("misses are not_found", () => {
+  it("locations.update of an unknown id throws not_found", async () => {
+    const alice = await makeUser("alice");
+    expect(await errorOf(alice.inv.locations.update(crypto.randomUUID(), raw({ name: "Ghost" })))).toMatchObject({ code: "not_found" });
+  });
+
+  it("categories.remove of an unknown id throws not_found", async () => {
+    const alice = await makeUser("alice");
+    expect(await errorOf(alice.inv.categories.remove(crypto.randomUUID()))).toMatchObject({ code: "not_found" });
+  });
+
+  it("categories.remove of another user's id throws not_found and leaves the category and its children alone", async () => {
+    const alice = await makeUser("alice");
+    const bob = await makeUser("bob");
+    const parent = await alice.inv.categories.create(raw({ name: "Parent" }));
+    const child = await alice.inv.categories.create(raw({ name: "Child", parentId: parent.id }));
+    expect(await errorOf(bob.inv.categories.remove(parent.id))).toMatchObject({ code: "not_found" });
+    const rows = await alice.inv.categories.list();
+    expect(rows.find((c) => c.id === parent.id)?.name).toBe("Parent");
+    expect(rows.find((c) => c.id === child.id)?.parentId).toBe(parent.id);
+  });
+});
+
 describe("user isolation of parsed writes", () => {
   it("user B cannot update, adjust or rename user A's rows, and the refusal is not_found, not invalid", async () => {
     const alice = await makeUser("alice");
@@ -390,7 +413,7 @@ describe("user isolation of parsed writes", () => {
     expect(await errorOf(bob.inv.items.adjustStock(it1.id, raw({ delta: 1, reason: "purchase" })))).toMatchObject({ code: "not_found" });
     expect(await errorOf(bob.inv.beads.update(b.id, raw({ notes: "x" })))).toMatchObject({ code: "not_found" });
     expect(await errorOf(bob.inv.categories.update(cat.id, raw({ name: "Stolen" })))).toMatchObject({ code: "not_found" });
-    expect(await bob.inv.locations.update(loc.id, raw({ name: "Stolen" }))).toBeNull();
+    expect(await errorOf(bob.inv.locations.update(loc.id, raw({ name: "Stolen" })))).toMatchObject({ code: "not_found" });
 
     expect(await alice.inv.items.get(it1.id)).toMatchObject({ notes: null, quantity: 4, unit: "pcs" });
     expect((await alice.inv.categories.list())[0].name).toBe("Mine");

@@ -136,7 +136,7 @@ export function categoryService(db: Db, userId: string) {
         .select()
         .from(category)
         .where(and(own, eq(category.id, id)));
-      if (!row) return false;
+      if (!row) throw new InventoryError("not_found", "Category not found");
       await db.batch([
         db
           .update(category)
@@ -144,7 +144,6 @@ export function categoryService(db: Db, userId: string) {
           .where(and(own, eq(category.parentId, id))),
         db.delete(category).where(and(own, eq(category.id, id))),
       ]);
-      return true;
     },
     /** The category plus all of its descendants, for filtering. */
     async descendantIds(id: string) {

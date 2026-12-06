@@ -131,6 +131,26 @@ describe("categories route action", () => {
     expect(out).not.toBeInstanceOf(Error);
     expect((out as { init?: { status?: number } }).init?.status).toBe(404);
   });
+
+  it("delete of an unknown id answers 404 with { error: not_found }", async () => {
+    const id = `cat-route-${crypto.randomUUID()}`;
+    await makeUser(id);
+    const out = await run(id, { intent: "delete", id: crypto.randomUUID() });
+    expect(out).not.toBeInstanceOf(Error);
+    expect(out).toMatchObject({ init: { status: 404 }, data: { error: "not_found" } });
+  });
+
+  it("delete of another user's category answers 404 and keeps it", async () => {
+    const aliceId = `cat-route-${crypto.randomUUID()}`;
+    const bobId = `cat-route-${crypto.randomUUID()}`;
+    const alice = await makeUser(aliceId);
+    await makeUser(bobId);
+    const mine = await alice.categories.create({ name: "Mine" } as never);
+    const out = await run(bobId, { intent: "delete", id: mine.id });
+    expect(out).not.toBeInstanceOf(Error);
+    expect(out).toMatchObject({ init: { status: 404 }, data: { error: "not_found" } });
+    expect((await alice.categories.list()).some((c) => c.id === mine.id)).toBe(true);
+  });
 });
 
 describe("MCP create_category", () => {
