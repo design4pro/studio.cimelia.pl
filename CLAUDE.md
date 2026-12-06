@@ -36,7 +36,7 @@ Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print t
 | `pnpm auth:generate` | Regenerate `app/server/db/auth-schema.ts` from the Better Auth config |
 | `pnpm run deploy` | Production deploy: the user's yes first |
 | `pnpm db:migrate:remote` | Production D1 migrations: the user's yes first |
-| `pnpm db:migrate:staging` | Staging D1 migrations: the user's yes first |
+| `pnpm db:migrate:staging` | Staging D1 migrations: runs without a yes only as part of the deploy that a merge into `develop` triggers; a manual run needs the user's yes first |
 | `wrangler secret ...` | Secrets: the user's yes first |
 </important>
 
@@ -49,7 +49,7 @@ The user's limits in the brief, quoted word for word, override your own habits.
 </important>
 
 <important if="you are about to run a production or remote action: pnpm run deploy, pnpm db:migrate:remote, pnpm db:migrate:staging, wrangler secret, git push, a merge, or anything in Cloudflare that changes state">
-It needs the user's explicit yes in chat, every time.
+It needs the user's explicit yes in chat, every time, except the develop flow below. No yes needed (Matt only, never a subagent): pushing a finished feature or fix branch whose local checks are green, opening its PR into `develop`, turning on Auto-fix for it, and merging that PR once its checks are green (GitHub auto-merge if the repo allows it, otherwise `gh pr merge` after the checks pass). The staging deploy and staging D1 migrations that merge triggers run with it. Still needs a yes, every time: any merge into `main`, `pnpm run deploy`, `pnpm db:migrate:remote`, a manual `pnpm db:migrate:staging`, secrets, any Cloudflare change, a force-push, a push straight to `develop` or `main`, and deleting data.
 </important>
 
 <important if="you are adding or changing business logic used by a UI route or an MCP tool">
@@ -89,5 +89,5 @@ Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations appl
 </important>
 
 <important if="you are working on CI, branches, pull requests, merges or deploys">
-`.github/workflows/ci.yml` runs the checks on every PR (today typecheck and tests), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
+`.github/workflows/ci.yml` runs the checks on every PR (today typecheck and tests), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` (Matt may open and merge a PR into `develop` without a yes once its checks are green) deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
 </important>

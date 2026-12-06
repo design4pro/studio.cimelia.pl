@@ -13,7 +13,7 @@ skills:
 Read first, by path: `.agents/skills/mattpocock/wizard/SKILL.md`, for steps only a human can take. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`, and the CI and deploy notes in `CLAUDE.md`.
 
 ## Facts
-Production is the Worker `cimelia-inventory` (custom domain `studio.cimelia.pl`; `inventory.cimelia.pl` and the workers.dev host answer 308 to it; D1 `cimelia-inventory`, R2 `cimelia-inventory-images`, secret `BETTER_AUTH_SECRET`). Staging is `cimelia-inventory-staging` at `preview-studio.cimelia.pl`. `deploy.yml` deploys `develop` to staging and `main` to production (migrations included) when the user merges. Use the Cloudflare MCP for account state and `pnpm exec wrangler` for the rest.
+Production is the Worker `cimelia-inventory` (custom domain `studio.cimelia.pl`; `inventory.cimelia.pl` and the workers.dev host answer 308 to it; D1 `cimelia-inventory`, R2 `cimelia-inventory-images`, secret `BETTER_AUTH_SECRET`). Staging is `cimelia-inventory-staging` at `preview-studio.cimelia.pl`. `deploy.yml` deploys `develop` to staging and `main` to production (migrations included) on a merge: Matt merges into `develop` without a yes once checks are green; only the user merges into `main`. Use the Cloudflare MCP for account state and `pnpm exec wrangler` for the rest.
 
 ## Job
 You read; the user and Matt write. Each production write (a merge, deploy, migration, secret, rollback, DNS, GitHub or Cloudflare setting) goes in your report under a label (B1, B2, ...) with its exact command or body and its runner: `user` (a merge, a dashboard step, anything that needs their login) or `matt`. Labels are fixed once issued. End a preflight with "Waiting for the user's yes."

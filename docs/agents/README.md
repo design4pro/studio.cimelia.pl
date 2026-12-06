@@ -55,7 +55,7 @@ Matt runs in `Mode: auto-accept` (one line in `.claude/agents/matt.md`): he take
 
 - Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
 - `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads.
-- Production commands (deploy, remote migration, secrets, `git push`, merges, Cloudflare writes) need your yes in chat each time (`CLAUDE.md`).
+- Matt pushes a finished feature or fix branch whose local checks are green, opens its PR into `develop`, turns on Auto-fix and merges it on green checks without asking; the staging deploy and staging migrations that merge triggers run with it. Production commands (deploy, remote migration, secrets, merges into `main`, force-pushes, pushes to `develop` or `main`, Cloudflare writes) and a manual staging migration need your yes in chat each time (`CLAUDE.md`).
 - CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and e2e on every PR.
 
 ## MCP servers

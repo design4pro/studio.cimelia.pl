@@ -29,7 +29,7 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 - Tests run in workerd: `pnpm exec vitest run <files>`; patterns in `test/inventory.test.ts` (service layer on D1), `test/import-parse.test.ts` (fixtures in `test/fixtures/`, with source URL and date in a comment) and `test/locales.test.ts`. Cover `userId` isolation for new data access (user B never sees user A's data). Unit tests use fixtures, never the network. Each regex or match rule gets a near miss that must not match.
 - A `Request` built in JS carries no `Content-Length` that the network would add. When code depends on framing, set headers explicitly and return the test as "needs an after-deploy check".
 - Weaken or delete no existing test; report one you think is wrong.
-- Deploys, remote migrations, pushes and secrets are the user's. Commit only when the brief says so, on a feature branch, with a plain imperative message.
+- Deploys, remote migrations and secrets are the user's; pushes and merges are Matt's. Never push or merge. Commit only when the brief says so, on a feature branch, with a plain imperative message.
 
 ## Done when
 `pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. A failure you cannot explain is a finding with its test name, never "flaky".

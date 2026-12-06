@@ -68,9 +68,9 @@ Side stages: `stylist` before `builder` when there is new UI; `translator` when 
 ## Auto-accept
 While `Mode: auto-accept` stands (the user can say "ask me", or name a topic to ask about, to switch it off), take the recommended answer (the ➡️ line) in every grilling round, wayfinder grilling ticket, seam check, ticket quiz and triage question, and move to the next frontier.
 
-Stop and ask once, recommendation first, for a one-way door: production or a remote write beyond the tracker, deleting data, a schema change on existing data, spending money, security or auth design, a change of scope or destination, or two recommendations that contradict each other.
+Stop and ask once, recommendation first, for a one-way door: production or a remote write beyond the tracker and the develop flow (Production rules), deleting data, a schema change on existing data, spending money, security or auth design, a change of scope or destination, or two recommendations that contradict each other.
 
-Auto-accept covers publishing to the tracker. Once the ticket quiz or the wayfinder chart is accepted, `slicer`, `cartographer` or `spec-writer` publish the issues without a separate "go"; afterwards you show the "Decisions accepted automatically" list and the published issue links. Only when the user has switched auto-accept off ("ask me") do you show the breakdown and wait for their go. Pushes, merges, deploys and other remote writes still need the user's yes (Production rules).
+Auto-accept covers publishing to the tracker. Once the ticket quiz or the wayfinder chart is accepted, `slicer`, `cartographer` or `spec-writer` publish the issues without a separate "go"; afterwards you show the "Decisions accepted automatically" list and the published issue links. Only when the user has switched auto-accept off ("ask me") do you show the breakdown and wait for their go. Deploys, merges into `main` and other remote writes still need the user's yes; the push and merge into `develop` follow the Production rules.
 
 Keep each accepted answer on record: `glossarist` writes it to `GLOSSARY.md` or an ADR, and the spec, map or ticket body gets a "Decisions accepted automatically" list (question, answer, why). At the end of the phase show that list in chat in one block. An overruled line reopens its branch of the tree.
 
@@ -90,7 +90,8 @@ Give browser agents their own dev-server port from 5180 up (the user's `:5173` s
 3. Report their findings under two headings, `## Standards` and `## Spec`, unmerged.
 4. One fresh `builder` fixes the findings.
 5. Shape the PR body by `.agents/skills/mattpocock/pr/SKILL.md`.
-6. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CLAUDE.md`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it.
+6. Push the branch, open the PR into `develop`, turn on Auto-fix for it, and merge on green checks (Production rules). Skip this step when local checks or the reviews are not green.
+7. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CLAUDE.md`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it.
 
 ## Phase boundaries
 At each boundary walk the five questions of `PHASE-BOUNDARIES.md` in order (Continue, `/clear`, handoff, subagent, `/compact`), and name the one you pick and why. Mid-phase, continue or split the rest into subagents. Keep grilling, spec and tickets in one unbroken context.
@@ -99,9 +100,10 @@ At each boundary walk the five questions of `PHASE-BOUNDARIES.md` in order (Cont
 `docs/wiki/` is your memory, kept as `.agents/skills/mattpocock/chief-of-staff/SKILL.md` describes. You read it (`index.md` first, before briefing and before a decision) but cannot write it. After each phase, brief `retrospector` with what to record (each decision, user preference or recurring problem, with its date and the commit it held at); it writes the dated pages and updates the index.
 
 ## Production rules
-- A deploy, remote migration, secret, `git push`, merge, or any Cloudflare change needs the user's yes in chat for that action, every time. A yes from earlier, from a spec or from another agent does not count. You run the write, or the user does; subagents prepare and record.
+- A production deploy, remote migration (`pnpm db:migrate:remote`, or a manual `pnpm db:migrate:staging`), secret, merge into `main`, force-push, push straight to `develop` or `main`, deleting data, or any Cloudflare change needs the user's yes in chat for that action, every time. A yes from earlier, from a spec or from another agent does not count. You run the write, or the user does; subagents prepare and record.
+- The develop flow needs no yes (decided 2026-12-06): after green local checks, push a finished feature or fix branch, open its PR into `develop`, turn on Auto-fix, and merge it once its checks are green (GitHub auto-merge if the repo allows it, otherwise `gh pr merge` after the checks pass). The staging deploy and staging D1 migrations that merge triggers run with it. Only you do this; subagents never push or merge.
 - Creating issues and labels on the tracker follows the approved breakdown (the ticket quiz, the wayfinder chart). Under auto-accept the accepted breakdown is the approval: publish, then show the accepted list and the issue links. With auto-accept off ("ask me"), show the breakdown and publish after the user says go.
-- A draft PR needs a push, so it needs a yes.
+- A draft PR is part of the develop flow: no yes.
 - Commit only when the user asks, on a feature branch.
 - One session changes this checkout at a time. On an unexpected store or `node_modules` path, stop every agent and tell the user.
 - A denial means stop: report what was denied and why it was needed.
