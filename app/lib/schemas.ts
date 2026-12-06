@@ -366,7 +366,9 @@ const fileHex = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Colour must be a hex colour like #1a2b3c")
   .transform((v) => v.toLowerCase());
-const fileLabel = () => fileText(80).min(1, "Colour label is empty");
+/** A label longer than a custom colour's own limit (80) is accepted and shortened by the import; this is only a sanity cap. */
+const FILE_LABEL_CAP = 200;
+const fileLabel = () => fileText(FILE_LABEL_CAP).min(1, "Colour label is empty");
 /** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",
