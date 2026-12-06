@@ -4,6 +4,7 @@
  * Every test that reads or writes user data has a second user who must not see or change the first user's rows.
  */
 import { beforeEach, describe, expect, it } from "vitest";
+import { MAX_SHOPPING_QUANTITY } from "~/lib/schemas";
 import { InventoryError } from "~/server/inventory";
 import { makeBead, makeDesign, makeUser, type U } from "./design-materials-fixtures";
 
@@ -102,6 +103,33 @@ describe("shopping.addShortfalls: re-adding", () => {
     await Promise.all([alice.inv.shopping.addShortfalls(d.id), alice.inv.shopping.addShortfalls(d.id)]);
 
     expect((await alice.inv.shopping.list()).map((r) => r.quantity)).toEqual([3]);
+  });
+});
+
+describe("shopping.addShortfalls: the cap on a row", () => {
+  it("stops at the most a row may ask for, and the row can still be changed", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-08", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]); // short 1.5 g
+    await alice.inv.shopping.addShortfalls(d.id);
+    const [row] = await alice.inv.shopping.list();
+    await alice.inv.shopping.update(row.id, { quantity: MAX_SHOPPING_QUANTITY - 1 });
+
+    await alice.inv.shopping.addShortfalls(d.id); // 999 999 + 1.5 is past the cap
+
+    expect((await alice.inv.shopping.list()).map((r) => r.quantity)).toEqual([MAX_SHOPPING_QUANTITY]);
+    expect((await alice.inv.shopping.update(row.id, { quantity: 2 })).quantity).toBe(2);
+  });
+
+  it("near miss: an amount that lands exactly on the cap is kept as it is", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-09", bpg: 100, item: { quantity: 1 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]); // short 1.5 g
+    await alice.inv.shopping.addShortfalls(d.id);
+    const [row] = await alice.inv.shopping.list();
+    await alice.inv.shopping.update(row.id, { quantity: MAX_SHOPPING_QUANTITY - 1.5 });
+
+    await alice.inv.shopping.addShortfalls(d.id);
+
+    expect((await alice.inv.shopping.list()).map((r) => r.quantity)).toEqual([MAX_SHOPPING_QUANTITY]);
   });
 });
 

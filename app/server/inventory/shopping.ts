@@ -4,6 +4,7 @@ import { and, asc, eq, exists, getTableColumns, isNull, or, sql, type SQL } from
 import type { BatchItem } from "drizzle-orm/batch";
 import type { BeadUnit } from "~/lib/domain";
 import {
+  MAX_SHOPPING_QUANTITY,
   itemCreateSchema,
   shoppingBoughtSchema,
   shoppingUpdateSchema,
@@ -136,7 +137,8 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
           .onConflictDoUpdate({
             target: [shoppingItem.userId, shoppingItem.beadId],
             set: {
-              quantity: sql`round(case when ${shoppingItem.unit} = excluded.unit then ${shoppingItem.quantity} + excluded.quantity else excluded.quantity end, 3)`,
+              // At most the cap a row may be set to by hand (`shoppingUpdateSchema`), so a row never holds more than `update` could.
+              quantity: sql`min(${MAX_SHOPPING_QUANTITY}, round(case when ${shoppingItem.unit} = excluded.unit then ${shoppingItem.quantity} + excluded.quantity else excluded.quantity end, 3))`,
               unit: sql`excluded.unit`,
               sourceDesignId: sql`excluded.source_design_id`,
               boughtAt: null,
