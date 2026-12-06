@@ -27,7 +27,7 @@ import type { Db } from "../db/client";
 import { bead, design, designDeduction, item, type DeductionLines, type Design } from "../db/schema";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
 import { deduct, undo } from "./deduction";
-import { deductionDiffers, materialRow, type MaterialColor, type MaterialRow } from "./design-materials";
+import { deductionDiffers, materialRow, subtractableCount, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { escapeLike } from "./sql";
@@ -47,6 +47,8 @@ export type PaletteView = PaletteEntry & {
 };
 export type DesignMaterials = {
   rows: MaterialRow[];
+  /** How many colours a Deduction would subtract (`subtractableCount`): the one rule the Subtract button follows. */
+  subtractableCount: number;
   /** The design's one Deduction, if any: when, what it took, and whether today's counts differ from it. */
   deduction: { createdAt: Date; lines: DeductionLines; differs: boolean } | null;
 };
@@ -471,6 +473,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         beadId: b?.id ?? null,
         code: b ? b.manufacturerCode : null,
         label: b ? b.name : entry.label,
+        colorHex: b ? (b.colorHex ?? NO_COLOR_HEX) : entry.hex,
         count,
         beadsPerGram: b ? b.geometry.beadsPerGram : designBpg,
         bead: b ? { unit: b.unit, packageSize: b.packageSize, price: b.price, currency: b.currency } : null,
@@ -494,7 +497,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
-    return { rows, deduction };
+    return { rows, subtractableCount: subtractableCount(rows), deduction };
   }
 
   /**

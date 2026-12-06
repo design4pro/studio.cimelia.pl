@@ -35,6 +35,7 @@ describe("designs.materials: a colour with a gram item", () => {
         shortfall: { amount: 1.5, unit: "g", packs: 1, cost: { amount: 4, currency: "PLN" } },
         skipReason: null,
         need: 2.5,
+        colorHex: "#9ca3af",
       },
     ]);
   });
@@ -176,7 +177,60 @@ describe("designs.materials: skip reasons", () => {
       shortfall: null,
       skipReason: "no_item",
       need: null,
+      colorHex: "#ff0000",
     });
+  });
+});
+
+describe("designs.materials: the swatch of each row", () => {
+  it("gives each row the current hex of its own colour, whatever the empty palette entries between them", async () => {
+    const { bead } = await makeBead(alice, { code: "H-01", bpg: 100 });
+    await alice.inv.beads.update(bead.id, { colorHex: "#2980b9" });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "custom", hex: "#00ff00", label: "Unused green" },
+        { kind: "bead", beadId: bead.id },
+        { kind: "custom", hex: "#c0392b", label: "Red" },
+      ],
+      [0, 300, 100],
+    );
+
+    const { rows } = await alice.inv.designs.materials(d.id);
+
+    expect(rows.map((r) => [r.label, r.colorHex])).toEqual([
+      ["Bead H-01", "#2980b9"],
+      ["Red", "#c0392b"],
+    ]);
+  });
+});
+
+describe("designs.materials: how many colours a Deduction would subtract", () => {
+  it("counts the colours with no skip reason and a need above zero, and not the skipped ones or a need that rounds to 0 g", async () => {
+    const ok = await makeBead(alice, { code: "C-01", bpg: 100, item: { quantity: 10 } });
+    const pcs = await makeBead(alice, { code: "C-02", unit: "pcs", bpg: null, sizeLabel: "4 mm", item: { unit: "pcs", quantity: 10 } });
+    const archived = await makeBead(alice, { code: "C-03", bpg: 100, item: { quantity: 10, archived: true } });
+    const bare = await makeBead(alice, { code: "C-04", bpg: 100 });
+    const hair = await makeBead(alice, { code: "C-05", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "bead", beadId: ok.bead.id },
+        { kind: "bead", beadId: pcs.bead.id },
+        { kind: "bead", beadId: archived.bead.id },
+        { kind: "bead", beadId: bare.bead.id },
+        { kind: "bead", beadId: hair.bead.id },
+        { kind: "custom", hex: "#c0392b", label: "Red" },
+      ],
+      [100, 50, 100, 100, 4, 100], // C-05: 4 beads = 0.04 g, which rounds to 0.0 g
+    );
+
+    expect((await alice.inv.designs.materials(d.id)).subtractableCount).toBe(2);
+  });
+
+  it("is 0 for an empty design", async () => {
+    const d = await alice.inv.designs.create(loom());
+    expect((await alice.inv.designs.materials(d.id)).subtractableCount).toBe(0);
   });
 });
 

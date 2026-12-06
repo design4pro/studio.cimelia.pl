@@ -8,11 +8,8 @@ import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { MaterialRow } from "~/server/inventory/design-materials";
 
-/** One colour of the design as the list shows it: the service's row plus the colour's swatch. */
-export type BeadListRow = MaterialRow & { hex: string };
-
 export type BeadListProps = {
-  rows: readonly BeadListRow[];
+  rows: readonly MaterialRow[];
   /**
    * Where Subtract, Undo and the shopping-list button go (tickets #34 and #36): under the list, in the side column
    * from `lg` and in the sheet below it. Mounted once, in whichever of the two is in use, so their fetchers, dialogs
@@ -67,17 +64,17 @@ export function BeadList({ rows, actions }: BeadListProps) {
   );
 }
 
-function BeadListRows({ rows, className }: { rows: readonly BeadListRow[]; className?: string }) {
+function BeadListRows({ rows, className }: { rows: readonly MaterialRow[]; className?: string }) {
   return (
     <ul className={cn("divide-y", className)}>
       {rows.map((row) => (
-        <BeadListItem key={`${row.beadId ?? "custom"}:${row.hex}:${row.label}:${row.count}`} row={row} />
+        <BeadListItem key={`${row.beadId ?? "custom"}:${row.colorHex}:${row.label}:${row.count}`} row={row} />
       ))}
     </ul>
   );
 }
 
-function BeadListItem({ row }: { row: BeadListRow }) {
+function BeadListItem({ row }: { row: MaterialRow }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const unitLabel = (unit: Unit) => t(`enums.unit.${unit}`);
@@ -89,7 +86,7 @@ function BeadListItem({ row }: { row: BeadListRow }) {
       <span
         aria-hidden
         className="relative mt-0.5 size-7 shrink-0 rounded-md ring-1 ring-swatch-edge ring-inset"
-        style={{ backgroundColor: row.hex }}
+        style={{ backgroundColor: row.colorHex }}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3">

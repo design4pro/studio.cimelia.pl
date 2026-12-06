@@ -1,4 +1,4 @@
-import { MinusCircleIcon, Undo2Icon } from "lucide-react";
+import { InfoIcon, MinusCircleIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetcher } from "react-router";
@@ -18,14 +18,14 @@ import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { DeductionLines } from "~/server/db/schema";
-import type { MaterialRow } from "~/server/inventory/design-materials";
 
 /** The design's Deduction as the Bead Mode loader gives it: the date as text, whether the design differs, what was taken. */
 export type DeductionView = { createdAt: string; differs: boolean; lines: DeductionLines };
 
 export type DeductionActionsProps = {
   designId: string;
-  rows: readonly Pick<MaterialRow, "skipReason" | "need">[];
+  /** How many colours a Deduction would subtract (`designs.materials`): 0 disables the button and says why. */
+  subtractable: number;
   deduction: DeductionView | null;
 };
 
@@ -34,11 +34,12 @@ type Result = { error?: string };
 /**
  * "Subtract from stock" and "Undo" for the bead list (ticket #34, ADR 0001), each behind a confirm dialog. Before a
  * Deduction: the Subtract button, and a plain line instead of a tooltip when nothing could be subtracted (touch has no
- * hover). After: "Subtracted on <date>", what was taken, the "differs" note when the design changed since, and Undo.
+ * hover). After: "Subtracted on <date>", what was taken, the colours that were left out and why, the "differs" note
+ * when the design changed since, and Undo.
  * Posts to `/designs/:id/deduction` and `/deduction/undo` with a fetcher, so the page stays put; the loader then reads the
  * list and the Deduction again. Rendered in the side column and in the sheet, so it holds no state the other copy needs.
  */
-export function DeductionActions({ designId, rows, deduction }: DeductionActionsProps) {
+export function DeductionActions({ designId, subtractable, deduction }: DeductionActionsProps) {
   const { t, i18n } = useTranslation();
   const formatDate = useFormatDate();
   // One fetcher for both: its data is the answer to the last action, so an old refusal never outlives the next success.
@@ -47,7 +48,6 @@ export function DeductionActions({ designId, rows, deduction }: DeductionActions
   const busy = fetcher.state !== "idle";
   const base = `/designs/${encodeURIComponent(designId)}/deduction`;
 
-  const subtractable = rows.filter((r) => r.skipReason == null && (r.need ?? 0) > 0).length;
   const error = fetcher.data?.error ?? null;
   const unitLabel = (unit: "g" | "pcs") => t(`enums.unit.${unit}`);
 
@@ -68,6 +68,21 @@ export function DeductionActions({ designId, rows, deduction }: DeductionActions
                 </li>
               ))}
             </ul>
+            {deduction.lines.skipped.length > 0 && (
+              <ul className="flex flex-col gap-1 text-muted-foreground">
+                {deduction.lines.skipped.map((skip) => (
+                  <li key={`${skip.beadId ?? "custom"}:${skip.label}`} className="flex items-start gap-1.5">
+                    <InfoIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                    <span>
+                      <span className="font-medium text-foreground">{skip.label}</span>
+                      {skip.code && <span className="font-mono text-xs"> {skip.code}</span>}
+                      {": "}
+                      {t(`beadMode.beadList.skip.${skip.reason}`)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {deduction.differs && <p className="text-foreground">{t("deduction.done.differs")}</p>}
           </div>
           <Button variant="outline" className="tap-target w-full" disabled={busy} aria-busy={busy} onClick={() => setConfirm("undo")}>

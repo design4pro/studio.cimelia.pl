@@ -22,6 +22,8 @@ export type MaterialColor = {
   beadId: string | null;
   code: string | null;
   label: string;
+  /** The swatch: the bead's current hex (a grey when it has none), or the custom colour's. */
+  colorHex: string;
   /** At least 1. */
   count: number;
   /** The bead's resolved beads per gram; for a custom colour, the design bead's. */
@@ -36,6 +38,8 @@ export type MaterialRow = {
   beadId: string | null;
   code: string | null;
   label: string;
+  /** The swatch of the colour, as in `MaterialColor`. */
+  colorHex: string;
   count: number;
   /** ≈ grams, to 0.1; null when beads per gram is unknown. */
   grams: number | null;
@@ -84,6 +88,7 @@ export function materialRow(color: MaterialColor): MaterialRow {
     beadId: color.beadId,
     code: color.code,
     label: color.label,
+    colorHex: color.colorHex,
     count,
     grams,
     item: item ? { id: item.id, name: item.name, archived: item.archived } : null,
@@ -93,6 +98,11 @@ export function materialRow(color: MaterialColor): MaterialRow {
     skipReason,
     need: unit ? need : null,
   };
+}
+
+/** How many colours a Deduction would take from stock: no skip reason and a need above zero. */
+export function subtractableCount(rows: readonly MaterialRow[]): number {
+  return rows.filter((r) => r.skipReason == null && (r.need ?? 0) > 0).length;
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;

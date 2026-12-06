@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { data } from "react-router";
-import { BeadList, type BeadListRow } from "~/components/bead-mode/bead-list";
+import { BeadList } from "~/components/bead-mode/bead-list";
 import { BeadModeView } from "~/components/bead-mode/bead-mode-view";
 import { BeadViewControls } from "~/components/bead-mode/bead-view-controls";
 import { DeductionActions, type DeductionView } from "~/components/bead-mode/deduction-actions";
@@ -23,26 +23,23 @@ import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
 import { storedProgress } from "~/server/inventory/designs";
 import { requireUser } from "~/server/session";
+import type { MaterialRow } from "~/server/inventory/design-materials";
 import type { Route } from "./+types/design-work";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: `${loaderData?.design.name ?? ""} · Cimelia` }];
 
 /**
  * The design as Bead Mode draws it, its saved Progress (null until the Start corner is confirmed or a step is made),
- * and the bead list: what the design needs, has and lacks per colour (ticket #33). Both reads are scoped to the
- * signed-in user; another user's design is a 404 before any materials are read.
+ * and the bead list: what the design needs, has and lacks per colour (ticket #33), each row with its swatch, and how
+ * many colours Subtract would take. Every read is scoped to the signed-in user; another user's design is a 404 before
+ * any materials are read.
  */
 export async function loader({ params, context }: Route.LoaderArgs) {
   const user = requireUser(context);
   const inv = inventory(getDb(), user.id);
   const doc = await inv.designs.get(params.id);
   if (!doc) throw data(null, { status: 404 });
-  const { rows, deduction } = await inv.designs.materials(params.id);
-  // `materials` lists the palette colours that hold at least one bead, in palette order: pair each with its swatch.
-  const grid = decodeGrid(doc.grid, doc.cols, doc.rows, doc.palette.length);
-  const counts = grid ? countColors(grid, doc.palette.length) : [];
-  const usedHex = doc.palette.flatMap((p, i) => (counts[i] > 0 ? [p.hex] : []));
-  // The two lists have the same length by construction; the fallback only keeps the type honest.
+  const { rows, subtractableCount, deduction } = await inv.designs.materials(params.id);
   return {
     design: {
       id: doc.id,
@@ -59,25 +56,37 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       revision: doc.revision,
     },
     progress: storedProgress(doc),
-    materials: rows.map((row, i): BeadListRow => ({ ...row, hex: usedHex[i] ?? "#808080" })),
+    materials: rows,
+    subtractableCount,
     deduction: deduction ? { createdAt: deduction.createdAt.toISOString(), differs: deduction.differs, lines: deduction.lines } : null,
   };
 }
 
 export default function DesignWork({ loaderData }: Route.ComponentProps) {
-  const { design, progress, materials, deduction } = loaderData;
-  return <BeadModeScreen key={design.revision} design={design} saved={progress} materials={materials} deduction={deduction} />;
+  const { design, progress, materials, subtractableCount, deduction } = loaderData;
+  return (
+    <BeadModeScreen
+      key={design.revision}
+      design={design}
+      saved={progress}
+      materials={materials}
+      subtractable={subtractableCount}
+      deduction={deduction}
+    />
+  );
 }
 
 function BeadModeScreen({
   design,
   saved,
   materials,
+  subtractable,
   deduction,
 }: {
   design: Route.ComponentProps["loaderData"]["design"];
   saved: Progress | null;
-  materials: readonly BeadListRow[];
+  materials: readonly MaterialRow[];
+  subtractable: number;
   deduction: DeductionView | null;
 }) {
   const { t } = useTranslation();
@@ -120,8 +129,7 @@ function BeadModeScreen({
     [lines, grid, design.palette],
   );
   const legend = useMemo(() => {
-    const counts = new Array<number>(design.palette.length).fill(0);
-    for (const v of grid.cells) if (v >= 0 && v < counts.length) counts[v]++;
+    const counts = countColors(grid, design.palette.length);
     return design.palette.flatMap((p, i) => (counts[i] > 0 ? [{ ...p, count: counts[i] }] : []));
   }, [design.palette, grid]);
   const fullscreen = useFullscreen();
@@ -190,7 +198,7 @@ function BeadModeScreen({
           actions={
             <div className="flex flex-col gap-3">
               <ShoppingActions designId={design.id} />
-              <DeductionActions designId={design.id} rows={materials} deduction={deduction} />
+              <DeductionActions designId={design.id} subtractable={subtractable} deduction={deduction} />
             </div>
           }
         />

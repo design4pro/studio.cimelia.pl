@@ -16,7 +16,8 @@ function sessionFor(userId: string) {
 }
 
 type LoaderData = {
-  materials: { label: string; hex: string; count: number; grams: number | null; stock: number | null }[];
+  materials: { label: string; colorHex: string; count: number; grams: number | null; stock: number | null }[];
+  subtractableCount: number;
   deduction: { createdAt: string; differs: boolean; lines: { items: { subtracted: number; short: number }[] } } | null;
 };
 type Loader = (args: unknown) => Promise<LoaderData>;
@@ -63,11 +64,26 @@ describe("/designs/:id/work loader: the bead list", () => {
     const { materials } = await loaderFor(alice, d.id);
 
     // The unused first colour is not listed, so the blue and the red keep their own hex.
-    expect(materials.map((m) => [m.label, m.hex, m.count, m.stock])).toEqual([
+    expect(materials.map((m) => [m.label, m.colorHex, m.count, m.stock])).toEqual([
       ["Bead TR-01", "#2980b9", 300, 1],
       ["Red", "#c0392b", 100, null],
     ]);
     expect(materials[0].grams).toBe(3);
+  });
+
+  it("hands the screen how many colours Subtract would take, so it does not work the rule out again", async () => {
+    const ok = await makeBead(alice, { code: "TR-05", bpg: 100, item: { quantity: 5 } });
+    const bare = await makeBead(alice, { code: "TR-06", bpg: 100 });
+    const d = await makeDesign(
+      alice,
+      [
+        { kind: "bead", beadId: ok.bead.id },
+        { kind: "bead", beadId: bare.bead.id },
+      ],
+      [100, 100],
+    );
+
+    expect((await loaderFor(alice, d.id)).subtractableCount).toBe(1);
   });
 
   it("is not_found for another user's design: user B never sees user A's bead list", async () => {
