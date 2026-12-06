@@ -13,6 +13,8 @@ export default [
   route("designs/:id/tracker", "routes/design-tracker.ts"),
   // The Print page is outside the layout too: no navigation, toolbars or toasts on paper (spec #42, story 28).
   route("designs/:id/print", "routes/design-print.tsx"),
+  // The Design file download: a resource route with no UI, so it runs no layout loaders.
+  route("designs/:id/export", "routes/design-export.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
     route("items/new", "routes/item-new.tsx"),

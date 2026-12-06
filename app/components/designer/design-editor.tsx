@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   CopyIcon,
+  DownloadIcon,
   DropletIcon,
   EllipsisVerticalIcon,
   KeyboardIcon,
@@ -24,6 +25,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
   AlertDialog,
@@ -65,6 +67,7 @@ import {
   type EditorAction,
   type EditorState,
 } from "~/lib/designer/editor-state";
+import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
@@ -334,6 +337,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     await flush();
     onDuplicate();
   }, [flush, onDuplicate]);
+  // The Design file is what the server has (spec #42, Q18), so save first; a failed save gives no file that would look current.
+  const exportFile = useCallback(async () => {
+    if (!(await flush())) {
+      toast.error(t("designs.editor.exportUnsaved"));
+      return;
+    }
+    downloadFrom(`/designs/${encodeURIComponent(design.id)}/export`);
+  }, [flush, design.id, t]);
   const remove = useCallback(() => {
     const s = stateRef.current;
     dispatch({ type: "saved", version: s.version, revision: s.revision });
@@ -553,6 +564,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                     {t("designs.editor.print")}
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={exportFile}>
+                  <DownloadIcon />
+                  {t("designs.editor.exportFile")}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
               <DropdownMenuSeparator className="full-bar:hidden" />
@@ -609,6 +624,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       view,
       openShortcuts,
       duplicate,
+      exportFile,
       dispatch,
       t,
     ],

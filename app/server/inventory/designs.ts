@@ -3,6 +3,7 @@
 // here, never taken from input.
 import { and, asc, count, desc, eq, exists, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
+import { toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
@@ -595,6 +596,18 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     throw new InventoryError("conflict", "The design was resized elsewhere");
   }
 
+  /**
+   * The Design file of the saved design (spec #42, ticket #46, ADR 0004). Reads the user's design and the user's Beads
+   * (`beadMap` is scoped by userId): a colour takes brand and code from the current Bead; a colour whose Bead is gone,
+   * or is not this user's, is written as a custom colour with its stored hex and label. No Progress, Deduction, id,
+   * revision or preview is read into the file. `not_found` for any id that is not the user's. Writes nothing.
+   */
+  async function exportDesign(id: string): Promise<DesignFile> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return toDesignFile(row, await beadMap(row.palette));
+  }
+
   /** Whether the design has a Deduction; false for a design that is not this user's. */
   async function isDeducted(id: string): Promise<boolean> {
     const [row] = await db
@@ -628,6 +641,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     isDeducted,
     tracker,
     saveTracker,
+    exportDesign,
     remove,
   };
 }

@@ -465,6 +465,8 @@ export default {
       viewColor: "Colour view",
       viewSymbol: "Symbol view",
       resizeGrid: "Resize grid",
+      exportFile: "Export design file",
+      exportUnsaved: "Your changes could not be saved, so the file was not exported.",
       wordChart: "Word chart",
       print: "Print",
       cursorCell: "Row {{row}}, column {{col}}: {{color}}",
