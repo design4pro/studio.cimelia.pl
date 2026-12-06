@@ -7,6 +7,8 @@ export default [
   route("preferences", "routes/preferences.ts"),
   route("oauth/consent", "routes/oauth-consent.tsx"),
   route("images/*", "routes/images.ts"),
+  // Bead Mode fills the screen, so it sits outside the app layout.
+  route("designs/:id/work", "routes/design-work.tsx"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
     route("items/new", "routes/item-new.tsx"),
