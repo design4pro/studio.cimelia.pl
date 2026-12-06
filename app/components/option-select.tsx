@@ -14,6 +14,7 @@ export function OptionSelect({
   noneLabel,
   className,
   ariaLabel,
+  ariaDescribedBy,
   invalid,
 }: {
   name?: string;
@@ -27,6 +28,8 @@ export function OptionSelect({
   className?: string;
   /** Accessible name when no <label> points at the select (toolbar filters). */
   ariaLabel?: string;
+  /** Id of the element that describes the select, e.g. its error message. */
+  ariaDescribedBy?: string;
   /** Marks the trigger as invalid (red border, aria-invalid). */
   invalid?: boolean;
 }) {
@@ -37,7 +40,13 @@ export function OptionSelect({
       value={value}
       onValueChange={onValueChange}
     >
-      <SelectTrigger id={id} aria-label={ariaLabel} aria-invalid={invalid || undefined} className={className ?? "w-full"}>
+      <SelectTrigger
+        id={id}
+        aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid || undefined}
+        className={className ?? "w-full"}
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

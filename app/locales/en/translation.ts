@@ -706,6 +706,10 @@ export default {
     items_one: "{{count}} item",
     items_other: "{{count}} items",
     empty: "No categories yet.",
+    errors: {
+      parentInvalid: "This parent can't be used: it's this category, one of its subcategories, or it no longer exists. Pick another one.",
+      notFound: "This category no longer exists. Reload the page.",
+    },
   },
   locations: {
     title: "Locations",
