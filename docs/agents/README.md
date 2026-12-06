@@ -1,22 +1,68 @@
-# cimelia.pl agent team
+# Cimelia Studio agent team
 
-Sessions in this repo start as **chief** (`.claude/settings.json` → `"agent": "chief"`). The chief triages, delegates and reports; it does not edit files. To work with one agent directly: `claude --agent <name>`.
+Every session opened in this repo runs as **matt** (`.claude/settings.json` → `"agent": "matt"`). Matt reads each task and picks a route through Matt Pocock's skills, the way `ask-matt` does: grill it, chart it with wayfinder, prototype it, write a spec and tickets, or just build it. He runs every step that needs you (grilling rounds, seam checks, the ticket quiz) in his own thread and sends the AFK work to the stage agents below. He cannot edit files himself.
 
-| Agent | Job |
-|---|---|
-| chief | Triage, delegate, report |
-| implementer | App code |
-| tester | Unit and e2e tests |
-| verifier | One review per change: PASS or FAIL |
-| designer | UI and visual design, `DESIGN.md` |
-| content-i18n | en/pl strings and copy |
-| researcher | Docs and options (read-only) |
-| deployer | CI and releases (reads only) |
-| planner | Optional: plans for large features |
-| security-auditor | Optional: security review on request (read-only) |
+To start as another agent, run `claude --agent <name>`, or put `"agent": "<name>"` in your own `.claude/settings.local.json` in the main checkout (git-ignored). A stage agent started this way talks to you directly, so it can ask you its open questions.
 
-Pipelines and "done" are in `.claude/agents/chief.md`. Agents never read secrets files (`.dev.vars`, `.env*`). Production actions need the user's yes (`CLAUDE.md`).
+## Roster
 
-MCP servers: `shadcn`, `cloudflare` (only the deployer reads through it), `playwright`, and `cimelia` / `cimelia-preview` (the app's own MCP; no agent may call its write tools).
+All stage agents are AFK when Matt calls them: they never ask you, and return open questions with a recommended answer each. "Writes" is each agent's job scope, stated in its prompt (no hook enforces it); "none" means the agent has no Edit or Write tool.
 
-The old process (retros, lessons, proposals, team tools) is in git history up to commit 522aacc.
+| Agent | Stage (skill) | Model / effort | Writes |
+|---|---|---|---|
+| `matt` | orchestrator: ask-matt, grilling, handoff, wiki | opus / high | none |
+| `cartographer` | wayfinder, AFK side | opus / high | `docs/research/` (+ GitHub issues) |
+| `scout` | research | sonnet / medium | `docs/research/` |
+| `glossarist` | grill-with-docs, doc side (domain-modeling) | opus / medium | `GLOSSARY.md`, `docs/adr/` |
+| `prototyper` | prototype | sonnet / high | `app/`, `prototype/` |
+| `spec-writer` | to-spec | opus / high | none (GitHub issue) |
+| `slicer` | to-tickets | opus / medium | none (GitHub issues) |
+| `builder` | implement + tdd | sonnet / high | app code and tests |
+| `integrator` | implement-spec's merger | sonnet / medium | none (git merges) |
+| `standards-reviewer` | code-review, Standards axis | opus / high | none |
+| `spec-reviewer` | code-review, Spec axis | opus / high | none |
+| `bug-hunter` | diagnosing-bugs | opus / high | app code and tests |
+| `triager` | triage, AFK side | sonnet / medium | none (labels, comments) |
+| `surveyor` | improve-codebase-architecture | opus / medium | `docs/architecture/` |
+| `retrospector` | retro, and Matt's wiki | sonnet / medium | `docs/retro/`, `docs/wiki/` |
+| `stylist` | UI: shadcn, Tailwind tokens, `DESIGN.md` | opus / high | `app/components/`, `app/routes/`, `app/app.css`, `app/root.tsx`, `public/`, `DESIGN.md`, `docs/design/` |
+| `translator` | en/pl strings, native Polish | sonnet / medium | `app/locales/`, `docs/content/` |
+| `releaser` | CI, preflight, smoke checks, deploy record (reads only) | sonnet / medium | `.github/`, `wrangler.jsonc`, `docs/deploy/` |
+| `warden` | security review | opus / high | none |
+
+No agent shares a name with a skill, so `/code-review` the skill and the reviewer agents cannot be mixed up.
+
+## Skills
+
+- Matt Pocock's 40 skills are vendored and pinned in `.agents/skills/mattpocock/<skill>/` (source, commit and update steps: `SOURCE.md` there) and linked from `.claude/skills/<skill>`. Most of them are user-invoked (`disable-model-invocation: true`), so the model cannot call them with the Skill tool or preload them in agent frontmatter. Every agent reads the `SKILL.md` and its linked files **by path**, the first thing it does.
+- A personal skill at `~/.claude/skills/<name>` overrides a project skill of the same name, and you may have personal copies of `tdd`, `code-review`, `codebase-design`, `diagnosing-bugs`, `prototype`, `handoff`, `wizard` and `writing-for-agents`. Reading by path always gets the vendored copy.
+- Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`, `copywriting`, `copy-editing`.
+- Do not edit the vendored skill files; put repo rules in `CODING_STANDARDS.md`, here, and in the agent files.
+
+## Docs the agents read
+
+- `docs/agents/issue-tracker.md`: GitHub Issues on `design4pro/studio.cimelia.pl` (sub-issues, native blocking, the wayfinding queries). `docs/agents/triage-labels.md` maps roles to labels, `docs/agents/labels-to-create.sh` lists the labels that do not exist yet (a remote write: it runs only on your yes). `docs/agents/domain.md` says where `GLOSSARY.md` and `docs/adr/` live.
+- `CODING_STANDARDS.md`: the judgement rules that reviewers enforce.
+- `GLOSSARY.md`: the domain terms `glossarist` keeps.
+- `docs/wiki/`: Matt's dated memory (`index.md` first). Matt reads it; `retrospector` writes it from what Matt sends.
+- `docs/plans/`, `docs/retro/`, `docs/deploy/`: history and records. Files there written before 2026-12-06 use the old team's names and process.
+
+## Auto-accept
+
+Matt runs in `Mode: auto-accept` (one line in `.claude/agents/matt.md`): he takes the recommended answer in every grilling round, seam check, ticket quiz and triage question, and shows you the list of accepted answers at the end of each phase so you can overrule any line. Once the ticket quiz or the wayfinder chart is accepted this way, the tracker issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. If you say "ask me", he waits for your go before publishing. He still stops for a one-way door: production, deleting data, a schema change on existing data, spending, security or auth design, a change of scope, or conflicting recommendations. Say "ask me" to switch it off. Interactive grilling again is a one-word edit of that line.
+
+## Limits that apply
+
+- Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
+- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads.
+- Production commands (deploy, remote migration, secrets, `git push`, merges, Cloudflare writes) need your yes in chat each time (`CLAUDE.md`).
+- CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and e2e on every PR.
+
+## MCP servers
+
+- `shadcn`: the component registry.
+- `cloudflare`: the Cloudflare API (OAuth sign-in on first use with `/mcp`). Only `releaser` among subagents may call its `execute` tool, for reads; writes run in Matt's session on your yes.
+- `playwright`: a headless browser for `bug-hunter` and `stylist`.
+- `cimelia`: Cimelia Studio's own MCP endpoint on **production** (`studio.cimelia.pl/mcp`), with your real inventory. Listed in `.mcp.json` but not in `enabledMcpjsonServers`; sessions here get it from a local or user `claude mcp` entry. No subagent may call its write tools.
+
+Context7 (library docs) comes from your claude.ai connectors.

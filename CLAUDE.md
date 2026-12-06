@@ -1,6 +1,6 @@
 # Cimelia Studio
 
-Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio** (live at https://studio.cimelia.pl), and the agent team that builds it. Sessions start as `chief`.
+Cimelia is a jewelry-making brand. This repo (`design4pro/studio.cimelia.pl`, private) holds its app, **Cimelia Studio** (live at https://studio.cimelia.pl), and the agent team that builds it. Sessions start as `matt` (`.claude/agents/matt.md`). Code judgement rules: `CODING_STANDARDS.md`; domain terms: `GLOSSARY.md`; Matt's memory: `docs/wiki/`.
 
 **Stack:** React Router 8 (framework mode, SSR) on Cloudflare Workers, Vite 8, D1 + Drizzle, R2, Better Auth, `@modelcontextprotocol/server`, shadcn/ui on Tailwind v4, i18next en/pl, zod 4. pnpm only (never npm or yarn), from the repo root.
 
