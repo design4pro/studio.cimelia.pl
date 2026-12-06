@@ -148,11 +148,10 @@ export function BeadChart({
   } as CSSProperties;
 
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard (WCAG 2.1.1).
-    <div
+    <section
       ref={frameRef}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard (WCAG 2.1.1).
       tabIndex={0}
-      role="region"
       aria-label={regionLabel}
       className={cn(
         "relative min-h-0 min-w-0 overflow-auto overscroll-contain bg-canvas outline-none [scrollbar-gutter:stable] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
@@ -201,7 +200,7 @@ export function BeadChart({
           {ring && <Outline box={ring} rx={radius + short * 0.06} outer={6} inner={3} />}
         </svg>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -258,7 +257,10 @@ function beadPaths(layout: StitchLayout, cells: Int8Array, colors: readonly stri
     }
     if (done[i]) doneBeads += d;
     let parts = byColor.get(v);
-    if (!parts) byColor.set(v, (parts = []));
+    if (!parts) {
+      parts = [];
+      byColor.set(v, parts);
+    }
     parts.push(d);
   }
   const list = [...byColor].map(([index, parts]) => ({ index, fill: colors[index], d: parts.join("") }));

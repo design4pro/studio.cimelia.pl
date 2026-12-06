@@ -53,10 +53,10 @@ export function useBeadProgress({ designId, mode, saved }: { designId: string; m
   const revalidateRef = useRef(revalidate);
   revalidateRef.current = revalidate;
 
-  const clearRetry = () => {
+  const clearRetry = useCallback(() => {
     if (retryTimer.current != null) clearTimeout(retryTimer.current);
     retryTimer.current = null;
-  };
+  }, []);
 
   const send = useCallback(async (progress: Progress): Promise<Sent> => {
     if (isOffline()) return "offline";
@@ -117,7 +117,7 @@ export function useBeadProgress({ designId, mode, saved }: { designId: string; m
     });
     running.current = run;
     return run;
-  }, [send]);
+  }, [send, clearRetry]);
   flushRef.current = flush;
 
   const dirty = isDirty(state);
@@ -125,6 +125,7 @@ export function useBeadProgress({ designId, mode, saved }: { designId: string; m
   // --- Debounce: 1.5 s after the last step, at most 10 s after the first unsaved one; the retry timer owns the next
   // attempt after a failure, and a stale refusal waits for a newer step --------------------------------------------
   const firstDirtyAt = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `net` re-runs the effect after every save attempt, so it re-reads the retry and stale refs.
   useEffect(() => {
     if (!dirty) {
       firstDirtyAt.current = null;
@@ -204,7 +205,7 @@ export function useBeadProgress({ designId, mode, saved }: { designId: string; m
       mounted.current = false;
       clearRetry();
     };
-  }, []);
+  }, [clearRetry]);
 
   const status: SaveStatus = net === "idle" ? (dirty ? "pending" : "saved") : net;
   return { progress: state.progress, dispatch, status };

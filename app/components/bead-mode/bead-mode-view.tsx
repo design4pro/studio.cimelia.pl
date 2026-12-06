@@ -129,7 +129,8 @@ export function BeadModeView({
           <BeadChart {...chart} label={label} regionLabel={t("beadMode.chart.region")} className="flex-1" />
           <aside
             {...swipe}
-            className="flex shrink-0 touch-none flex-col gap-4 border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:w-80 lg:justify-end lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-4 xl:w-96">
+            className="flex shrink-0 touch-none flex-col gap-4 border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:w-80 lg:justify-end lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-4 xl:w-96"
+          >
             {aside && <div className="hidden min-h-0 flex-1 lg:block">{aside}</div>}
             <BeadControls
               place={place}

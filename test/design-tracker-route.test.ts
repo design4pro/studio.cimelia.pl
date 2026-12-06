@@ -224,7 +224,11 @@ describe("/designs/:id/tracker action (resource route)", () => {
 
   it("application/json with a charset parameter is still JSON -> 200", async () => {
     const d = await fullDesign(alice);
-    const res = await send(sessionFor(alice.id), d.id, trackerRequest(d.id, JSON.stringify({ line: 2 }), "application/json; charset=utf-8"));
+    const res = await send(
+      sessionFor(alice.id),
+      d.id,
+      trackerRequest(d.id, JSON.stringify({ line: 2 }), "application/json; charset=utf-8"),
+    );
     expect(res.status).toBe(200);
   });
 

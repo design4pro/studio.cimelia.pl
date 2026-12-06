@@ -204,7 +204,8 @@ describe("designs.saveTracker refuses what the design cannot hold", () => {
       expect(await alice.inv.designs.saveTracker(d.id, { rotate })).toMatchObject({ rotate });
     }
     for (const flip of ["none", "h", "v"] as const) expect(await alice.inv.designs.saveTracker(d.id, { flip })).toMatchObject({ flip });
-    for (const view of ["chart", "word", "split"] as const) expect(await alice.inv.designs.saveTracker(d.id, { view })).toMatchObject({ view });
+    for (const view of ["chart", "word", "split"] as const)
+      expect(await alice.inv.designs.saveTracker(d.id, { view })).toMatchObject({ view });
   });
 });
 
@@ -233,7 +234,15 @@ describe("designs.saveTracker is not a design save", () => {
 
   it("keys that are not user-settable are dropped: nothing but Progress is written", async () => {
     const d = await create(alice);
-    await alice.inv.designs.saveTracker(d.id, { line: 1, userId: "mallory", name: "Hacked", grid: "0", cols: 99, revision: "x", id: "y" } as never);
+    await alice.inv.designs.saveTracker(d.id, {
+      line: 1,
+      userId: "mallory",
+      name: "Hacked",
+      grid: "0",
+      cols: 99,
+      revision: "x",
+      id: "y",
+    } as never);
     const after = (await alice.inv.designs.get(d.id))!;
     expect(after).toMatchObject({ userId: alice.id, name: "Cuff", cols: 3, grid: "............", id: d.id });
     expect(Object.keys(after.trackerState ?? {}).sort()).toEqual(["autoTurn", "bead", "corner", "done", "flip", "line", "rotate", "view"]);
@@ -243,7 +252,14 @@ describe("designs.saveTracker is not a design save", () => {
     const d = await create(alice);
     await alice.inv.designs.saveTracker(d.id, { line: 3, done: "H" });
     const fresh = (await alice.inv.designs.get(d.id))!;
-    await alice.inv.designs.save(d.id, { revision: fresh.revision, cols: 3, rows: 12, grid: ".".repeat(36), mask: null, palette: [] } as never);
+    await alice.inv.designs.save(d.id, {
+      revision: fresh.revision,
+      cols: 3,
+      rows: 12,
+      grid: ".".repeat(36),
+      mask: null,
+      palette: [],
+    } as never);
     expect(await alice.inv.designs.tracker(d.id)).toBeNull();
     // 12 Lines need two characters; a stale tab still sends the one of the 4-Line chart.
     await expectInvalid(alice.inv.designs.saveTracker(d.id, { line: 3, done: "H" }), "done");
@@ -282,7 +298,14 @@ describe("designs.saveTracker is not a design save", () => {
     const resize = async () => {
       resized = true;
       const fresh = (await alice.inv.designs.get(d.id))!;
-      await alice.inv.designs.save(d.id, { revision: fresh.revision, cols: 3, rows: 12, grid: ".".repeat(36), mask: null, palette: [] } as never);
+      await alice.inv.designs.save(d.id, {
+        revision: fresh.revision,
+        cols: 3,
+        rows: 12,
+        grid: ".".repeat(36),
+        mask: null,
+        palette: [],
+      } as never);
     };
     // Follows the `update(...).set(...).where(...).returning(...)` chain and runs the resize just before `.get()` sends it.
     const beforeSend = <T extends object>(builder: T): T =>
@@ -318,7 +341,10 @@ describe("designs.saveTracker is not a design save", () => {
 
   it("a stored Progress that no longer fits the design reads as none", async () => {
     const d = await create(alice);
-    await db.update(design).set({ trackerState: { corner: "top-left", line: 0, bead: 0, done: "AAAA" } }).where(eq(design.id, d.id));
+    await db
+      .update(design)
+      .set({ trackerState: { corner: "top-left", line: 0, bead: 0, done: "AAAA" } })
+      .where(eq(design.id, d.id));
     expect(await alice.inv.designs.tracker(d.id)).toBeNull();
   });
 });
@@ -336,7 +362,11 @@ describe("designs.saveTracker and designs.tracker are scoped by user", () => {
   it("user B cannot read user A's Progress (not_found), and an unknown id is not_found for both", async () => {
     const d = await create(alice);
     await alice.inv.designs.saveTracker(d.id, { line: 2 });
-    for (const call of [bob.inv.designs.tracker(d.id), alice.inv.designs.tracker("no-such-design"), alice.inv.designs.saveTracker("no-such-design", {})]) {
+    for (const call of [
+      bob.inv.designs.tracker(d.id),
+      alice.inv.designs.tracker("no-such-design"),
+      alice.inv.designs.saveTracker("no-such-design", {}),
+    ]) {
       const e = await errorOf(call);
       expect(e).toBeInstanceOf(InventoryError);
       expect((e as InventoryError).code).toBe("not_found");

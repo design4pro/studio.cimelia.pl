@@ -5,7 +5,8 @@ import { swipeDirection } from "~/lib/beading/swipe";
 const KEY_DIR: Record<string, ScreenDir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 /** Where an arrow key belongs to something else: a dialog, a menu, a field, a radio group. */
-const OWN_KEYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="radiogroup"], input, textarea, select, [contenteditable="true"]';
+const OWN_KEYS =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="radiogroup"], input, textarea, select, [contenteditable="true"]';
 
 /**
  * Arrow keys and swipes step through the chart (ticket #30). Both give a direction on screen; the reducer's `move`

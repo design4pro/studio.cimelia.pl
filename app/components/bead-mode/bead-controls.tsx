@@ -155,6 +155,7 @@ function Stepper({
 }) {
   const bead = size === "bead";
   return (
+    // biome-ignore lint/a11y/useSemanticElements: the buttons are not form controls, and a fieldset is an unreliable grid container on iPad Safari.
     <div
       role="group"
       aria-label={counterLabel}
