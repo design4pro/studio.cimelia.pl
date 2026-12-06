@@ -460,7 +460,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Redo2Icon />
           </IconButton>
 
-          <div className="hidden items-center gap-0.5 lg:flex">
+          <div className="hidden items-center gap-0.5 full-bar:flex">
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
             <IconButton label={t("designs.editor.zoomOut")} onClick={() => dispatch({ type: "zoom", to: "out" })}>
               <ZoomOutIcon />
@@ -504,7 +504,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <Separator orientation="vertical" className="mx-1.5 data-[orientation=vertical]:h-5" />
           </div>
 
-          <Button variant="outline" className="mr-1 hidden shrink-0 lg:inline-flex" asChild>
+          <Button variant="outline" className="mr-1 hidden shrink-0 full-bar:inline-flex" asChild>
             <Link to={`/designs/${design.id}/work`}>
               <PlayIcon data-icon="inline-start" />
               {t("beadMode.open")}
@@ -518,8 +518,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
-              {/* Below lg Bead Mode opens from here; at lg and up it is a button in the bar. */}
-              <DropdownMenuGroup className="lg:hidden">
+              {/* Below `full-bar` Bead Mode opens from here; with room for it, it is a button in the bar. */}
+              <DropdownMenuGroup className="full-bar:hidden">
                 <DropdownMenuItem asChild>
                   <Link to={`/designs/${design.id}/work`}>
                     <PlayIcon />
@@ -527,13 +527,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator className="lg:hidden" />
+              <DropdownMenuSeparator className="full-bar:hidden" />
               <DropdownMenuGroup>
                 <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                   <SettingsIcon />
                   {t("designs.editor.settings")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={fitWidth} className="lg:hidden">
+                <DropdownMenuItem onSelect={fitWidth} className="full-bar:hidden">
                   <MoveHorizontalIcon />
                   {t("designs.editor.zoomFit")}
                 </DropdownMenuItem>
@@ -546,9 +546,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.list.duplicate")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              {/* Below lg the view toggle and the shortcuts help live here; at lg and up they are in the bar. */}
-              <DropdownMenuSeparator className="lg:hidden" />
-              <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="lg:hidden">
+              {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
+              <DropdownMenuSeparator className="full-bar:hidden" />
+              <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="full-bar:hidden">
                 <DropdownMenuRadioItem value="color">
                   <DropletIcon />
                   {t("designs.editor.viewColor")}
@@ -558,7 +558,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.viewSymbol")}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
-              <DropdownMenuGroup className="lg:hidden">
+              <DropdownMenuGroup className="full-bar:hidden">
                 <DropdownMenuItem
                   onSelect={() => {
                     wordChartOpenerRef.current = moreTriggerRef.current;

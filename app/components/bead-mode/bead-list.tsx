@@ -34,7 +34,14 @@ export function BeadList({ rows, actions }: BeadListProps) {
       <section aria-label={t("beadMode.beadList.title")} className="hidden h-full min-h-0 flex-col gap-3 lg:flex">
         <h2 className="font-heading text-base font-medium">{t("beadMode.beadList.title")}</h2>
         <BeadListRows rows={rows} className="min-h-0 flex-1 overflow-y-auto" />
-        {actions && wide !== false && <div className="border-t pt-3">{actions}</div>}
+        {/* The actions and their answers (the Deduction, the shopping-list result) can run long: they take at most half
+            the column and scroll there, so the list keeps its share and nothing spills over the panel below. The
+            inner padding keeps focus rings inside the scroller. */}
+        {actions && wide !== false && (
+          <div className="flex max-h-1/2 min-h-0 flex-col border-t pt-2">
+            <div className="-mx-1 min-h-0 overflow-y-auto px-1 py-1">{actions}</div>
+          </div>
+        )}
       </section>
 
       <div className="lg:hidden">
@@ -56,7 +63,10 @@ export function BeadList({ rows, actions }: BeadListProps) {
               <SheetDescription>{t("beadMode.beadList.description")}</SheetDescription>
             </SheetHeader>
             <BeadListRows rows={rows} className="min-h-0 flex-1 overflow-y-auto px-4" />
-            {actions && wide === false && <div className="border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{actions}</div>}
+            {/* Same cap as the side column, in viewport height, as the sheet's own height follows its content. */}
+            {actions && wide === false && (
+              <div className="max-h-[45dvh] overflow-y-auto border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{actions}</div>
+            )}
           </SheetContent>
         </Sheet>
       </div>

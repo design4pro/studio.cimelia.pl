@@ -5,6 +5,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The designer's top bar has room for every tool: from `lg` with a mouse, from `xl` on touch (44 px per tool). */
+@custom-variant full-bar {
+  @media (width >= 80rem) {
+    @slot;
+  }
+  @media (width >= 64rem) and (pointer: fine) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
@@ -106,7 +116,7 @@ body {
   --bead-empty: oklch(0.905 0 0);
   --canvas-guide: oklch(0 0 0 / 28%);
   /* Needs attention but is not an error: a Shortfall, low stock, saving offline. Text on --background passes AA (≈ 5:1). */
-  --warning: oklch(0.555 0.163 48.998);
+  --warning: oklch(0.5 0.145 47);
 }
 
 .dark {
