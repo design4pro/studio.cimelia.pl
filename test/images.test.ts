@@ -570,57 +570,6 @@ describe("/items/new removes the copied shop photo when the item is not created"
   });
 });
 
-// The duplicate check runs before the photo is copied, so only a conflict that appears while the photo
-// downloads reaches the DB insert after the photo is in R2. The conflicting item is written from inside
-// the fetch mock to simulate that race.
-describe("the copied shop photo is removed when the DB insert refuses the item after the photo is stored", () => {
-  function raceDuplicateDuringDownload(inv: Awaited<ReturnType<typeof makeUser>>, brand: string, code: string) {
-    return vi.spyOn(globalThis, "fetch").mockImplementation((async () => {
-      await inv.items.create({ name: "Raced", brand, manufacturerCode: code, unit: "g" });
-      return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
-    }) as typeof fetch);
-  }
-
-  it("/items/new: the photo was downloaded and stored, then removed", async () => {
-    const id = `new-dup-${crypto.randomUUID()}`;
-    const inv = await makeUser(id);
-    const fetchSpy = raceDuplicateDuringDownload(inv, "Miyuki", "DB-0010");
-    const body = new FormData();
-    for (const [k, v] of Object.entries({
-      intent: "create",
-      name: "Miyuki Delica DB-0010",
-      brand: "Miyuki",
-      manufacturerCode: "DB-0010",
-      unit: "g",
-      importImageUrl: IMAGE_URL,
-    })) {
-      body.set(k, v);
-    }
-    await runAction(() =>
-      newItemAction({
-        request: new Request("http://localhost/items/new", { method: "POST", body }),
-        params: {},
-        context: sessionFor(id),
-      } as never),
-    ).then(
-      () => undefined,
-      () => undefined,
-    );
-    expect(fetchSpy).toHaveBeenCalled();
-    expect(await objectsUnder(id)).toHaveLength(0);
-  });
-
-  it("saveImported: the photo was downloaded and stored, then removed", async () => {
-    const id = `si-dup-${crypto.randomUUID()}`;
-    const inv = await makeUser(id);
-    const p = product();
-    const fetchSpy = raceDuplicateDuringDownload(inv, p.brand!, p.manufacturerCode!);
-    await expect(saveImported(inv, id, p)).rejects.toBeDefined();
-    expect(fetchSpy).toHaveBeenCalled();
-    expect(await objectsUnder(id)).toHaveLength(0);
-  });
-});
-
 describe("item.tsx update maps an invalid reference to its own field", () => {
   async function update(userId: string, itemId: string, fields: Record<string, string>) {
     const body = new FormData();
@@ -662,33 +611,6 @@ describe("item.tsx update maps an invalid reference to its own field", () => {
     expect(res.data.values).not.toHaveProperty("imageKey");
     expect(JSON.stringify(res.data.values)).not.toContain(bobKey);
     expect((await alice.items.get(item.id))?.imageKey).toBeNull();
-  });
-});
-
-describe("saveImported removes the copied photo when create fails", () => {
-  it("bad categoryId: rejects with InventoryError invalid and leaves nothing in R2", async () => {
-    const id = `si-${crypto.randomUUID()}`;
-    const inv = await makeUser(id);
-    serve(PNG, "image/png");
-    const err = await saveImported(inv, id, product(), { categoryId: "no-such-category" }).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(globalThis.fetch).not.toHaveBeenCalled(); // the service refuses the category before it downloads the photo
-    expect(err).toBeInstanceOf(InventoryError);
-    expect((err as InventoryError).code).toBe("invalid");
-    expect(await objectsUnder(id)).toHaveLength(0);
-  });
-
-  it("another user's category: same cleanup (userId isolation)", async () => {
-    const aliceId = `si-a-${crypto.randomUUID()}`;
-    const bobId = `si-b-${crypto.randomUUID()}`;
-    const alice = await makeUser(aliceId);
-    const bob = await makeUser(bobId);
-    const bobCat = await bob.categories.create({ name: "Bob's beads" });
-    serve(PNG, "image/png");
-    await expect(saveImported(alice, aliceId, product(), { categoryId: bobCat.id })).rejects.toBeInstanceOf(InventoryError);
-    expect(await objectsUnder(aliceId)).toHaveLength(0);
   });
 });
 

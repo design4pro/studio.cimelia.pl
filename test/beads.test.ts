@@ -1,7 +1,7 @@
 /**
  * Bead catalog service (plan docs/plans/bead-designer-phase-1-catalog.md §3.1, §3.5, §6 "beads.test.ts").
  * D1 integration. Every test that reads or writes user data has a second user who must not see
- * or change the first user's rows. No network: `storeRemoteImage` is faked through `Deps`.
+ * or change the first user's rows. No network: `storeRemote` is faked through the injected `ImageStore`.
  */
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ import { createDb } from "~/server/db/client";
 import { bead as beadTable, item as itemTable, user } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
 import { parseProductPage } from "~/server/import/parse";
-import { copyImage, ImageError, storeImage } from "~/server/images";
+import { copyImage, ImageError, images, storeImage, type ImageStore } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
 import { beadService } from "~/server/inventory/beads";
 import royalStone from "./fixtures/royal-stone-toho-round-8-0-cobalt.html?raw";
@@ -71,20 +71,18 @@ async function expectCode(p: Promise<unknown>, ...codes: string[]) {
   expect(codes).toContain((e as InventoryError).code);
 }
 
-/** Fake image deps: storeRemoteImage stores a real PNG under the user's prefix and records the URL. */
-function fakeDeps(opts: { failRemote?: boolean } = {}) {
+/** The user's real image store, except storeRemote: it stores a real PNG under the user's prefix and records the URL. */
+function fakeDeps(userId: string, opts: { failRemote?: boolean } = {}) {
   const remoteCalls: string[] = [];
-  return {
-    remoteCalls,
-    deps: {
-      storeRemoteImage: async (userId: string, url: string) => {
-        remoteCalls.push(url);
-        if (opts.failRemote) throw new ImageError("Image download failed");
-        return storeImage(userId, PNG.slice());
-      },
-      copyImage,
+  const deps: ImageStore = {
+    ...images(userId),
+    storeRemote: async (url) => {
+      remoteCalls.push(url);
+      if (opts.failRemote) throw new ImageError("Image download failed");
+      return storeImage(userId, PNG.slice());
     },
   };
+  return { remoteCalls, deps };
 }
 
 let alice: U;
@@ -431,7 +429,7 @@ describe("setArchived (acceptance 15)", () => {
   });
 
   it("saveImported of an archived bead -> created false, still archived, unchanged", async () => {
-    const { deps } = fakeDeps();
+    const { deps } = fakeDeps(alice.id);
     const svc = beadService(db, alice.id, deps);
     const first = await svc.saveImported(parseProductPage(royalStone, URL_));
     await svc.setArchived(first.bead.id, true);
@@ -454,7 +452,7 @@ describe("setArchived (acceptance 15)", () => {
 describe("saveImported with the royal-stone fixture (acceptance 11)", () => {
   it("creates the bead with the parsed fields, copies the image once, and is idempotent", async () => {
     const product = parseProductPage(royalStone, URL_);
-    const { deps, remoteCalls } = fakeDeps();
+    const { deps, remoteCalls } = fakeDeps(alice.id);
     const svc = beadService(db, alice.id, deps);
     const first = await svc.saveImported(product);
     expect(first.created).toBe(true);
@@ -486,7 +484,7 @@ describe("saveImported with the royal-stone fixture (acceptance 11)", () => {
   });
 
   it("an image failure saves the bead without a photo", async () => {
-    const { deps } = fakeDeps({ failRemote: true });
+    const { deps } = fakeDeps(alice.id, { failRemote: true });
     const out = await beadService(db, alice.id, deps).saveImported(parseProductPage(royalStone, URL_));
     expect(out.created).toBe(true);
     expect(out.imageStored).toBe(false);
@@ -496,7 +494,7 @@ describe("saveImported with the royal-stone fixture (acceptance 11)", () => {
   it("links Alice's unlinked TOHO TR-08-8 item (acceptance 12) and leaves Bob's alone", async () => {
     const aliceItem = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8" }));
     const bobItem = await bob.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8" }));
-    const { deps } = fakeDeps();
+    const { deps } = fakeDeps(alice.id);
     const out = await beadService(db, alice.id, deps).saveImported(parseProductPage(royalStone, URL_));
     expect(out.linkedItemId).toBe(aliceItem.id);
     expect((await alice.inv.items.get(aliceItem.id))?.beadId).toBe(out.bead.id);
@@ -504,8 +502,8 @@ describe("saveImported with the royal-stone fixture (acceptance 11)", () => {
   });
 
   it("Bob importing the same product gets his own bead (isolation)", async () => {
-    const a = await beadService(db, alice.id, fakeDeps().deps).saveImported(parseProductPage(royalStone, URL_));
-    const b = await beadService(db, bob.id, fakeDeps().deps).saveImported(parseProductPage(royalStone, URL_));
+    const a = await beadService(db, alice.id, fakeDeps(alice.id).deps).saveImported(parseProductPage(royalStone, URL_));
+    const b = await beadService(db, bob.id, fakeDeps(bob.id).deps).saveImported(parseProductPage(royalStone, URL_));
     expect(b.created).toBe(true);
     expect(b.bead.id).not.toBe(a.bead.id);
     expect(b.bead.userId).toBe(bob.id);
@@ -516,7 +514,7 @@ describe("previewImport", () => {
   it("returns the draft, existingBead and matchingItem without writing", async () => {
     const product = parseProductPage(royalStone, URL_);
     const it1 = await alice.inv.items.create(item({ brand: "TOHO", manufacturerCode: "TR-08-8" }));
-    const { deps, remoteCalls } = fakeDeps();
+    const { deps, remoteCalls } = fakeDeps(alice.id);
     const svc = beadService(db, alice.id, deps);
 
     const before = await svc.previewImport(product);
@@ -964,7 +962,7 @@ describe("verifier loop 1: concurrent creates of the same bead", () => {
   });
 
   it("saveImported twice at once for the same product: one bead, both answers point at it", async () => {
-    const { deps } = fakeDeps();
+    const { deps } = fakeDeps(alice.id);
     const svc = beadService(db, alice.id, deps);
     const product = parseProductPage(royalStone, URL_);
     const results = await Promise.allSettled([svc.saveImported(product), svc.saveImported(product)]);
