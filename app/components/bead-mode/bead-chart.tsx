@@ -1,4 +1,6 @@
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Flip, Rotate } from "~/lib/beading/bead-mode";
+import { viewTransform } from "~/lib/beading/bead-view";
 import type { ChartRow, StitchLayout } from "~/lib/beading/stitches";
 import { CHART_PAD } from "~/lib/beading/strand-wrap";
 import type { BeadShapeForDesign } from "~/lib/domain";
@@ -34,6 +36,12 @@ export type BeadChartProps = {
   currentLine: number;
   /** Grid cell of the current bead; -1 for none. */
   currentCell: number;
+  /**
+   * The view as shown now (`mode.effectiveView(progress)`, auto-turn's half turn included): the drawing is flipped, then
+   * turned clockwise, the way the reducer maps keys and swipes. Only the picture changes. A strand is always 0 and none.
+   */
+  rotate?: Rotate;
+  flip?: Flip;
   /** Accessible name of the drawing (what is outlined and why). */
   label: string;
   /** Accessible name of the scrolling frame. */
@@ -61,6 +69,8 @@ export function BeadChart({
   doneLines,
   currentLine,
   currentCell,
+  rotate = 0,
+  flip = "none",
   label,
   regionLabel,
   onFrameWidth,
@@ -87,7 +97,8 @@ export function BeadChart({
 
   const sample = layout.cols * layout.rows > 0 ? layout.box(0) : { w: 1, h: 1 };
   const short = Math.min(sample.w, sample.h);
-  const fit = frameWidth > 0 ? (frameWidth - 2 * PAD) / Math.max(layout.width, 1e-6) : MAX_BEAD_PX / short;
+  const turned = useMemo(() => viewTransform(rotate, flip, layout.width, layout.height), [rotate, flip, layout.width, layout.height]);
+  const fit = frameWidth > 0 ? (frameWidth - 2 * PAD) / Math.max(turned.width, 1e-6) : MAX_BEAD_PX / short;
   const pxPerMm = Math.min(Math.max(fit, MIN_BEAD_PX / short), MAX_BEAD_PX / short);
   const radius = RADIUS[shape] * short;
   const inset = INSET * short;
@@ -117,8 +128,9 @@ export function BeadChart({
 
   // Keep the current bead in view: scroll it back to the middle when it comes near an edge (instantly on first show).
   const shown = useRef(false);
-  const cx = ring ? PAD + (ring.x + ring.w / 2) * pxPerMm : -1;
-  const cy = ring ? PAD + (ring.y + ring.h / 2) * pxPerMm : -1;
+  const [ringX, ringY] = ring ? turned.point(ring.x + ring.w / 2, ring.y + ring.h / 2) : [-1, -1];
+  const cx = ring ? PAD + ringX * pxPerMm : -1;
+  const cy = ring ? PAD + ringY * pxPerMm : -1;
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame || cx < 0 || frameWidth === 0) return;
@@ -139,8 +151,8 @@ export function BeadChart({
     shown.current = true;
   }, [cx, cy, frameWidth]);
 
-  const w = layout.width * pxPerMm;
-  const h = layout.height * pxPerMm;
+  const w = turned.width * pxPerMm;
+  const h = turned.height * pxPerMm;
   const edge = {
     "--bead-fill": "none",
     "--bead-stroke": "var(--swatch-edge)",
@@ -164,40 +176,42 @@ export function BeadChart({
           aria-label={label}
           width={w}
           height={h}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          viewBox={`0 0 ${turned.width} ${turned.height}`}
           className="block overflow-visible"
         >
-          {paths.empty && (
-            <path
-              d={paths.empty}
-              strokeLinejoin="round"
-              style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: radius * 2 }}
-            />
-          )}
-          <use href={`#${beadsId}`} style={edge} />
-          <g id={beadsId} strokeLinejoin="round">
-            {paths.colors.map((p) => (
+          <g transform={`matrix(${turned.matrix.join(" ")})`}>
+            {paths.empty && (
               <path
-                key={p.index}
-                d={p.d}
-                style={{
-                  fill: `var(--bead-fill, ${p.fill})`,
-                  stroke: `var(--bead-stroke, ${p.fill})`,
-                  strokeWidth: `var(--bead-stroke-width, ${radius * 2})`,
-                }}
+                d={paths.empty}
+                strokeLinejoin="round"
+                style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: radius * 2 }}
               />
-            ))}
+            )}
+            <use href={`#${beadsId}`} style={edge} />
+            <g id={beadsId} strokeLinejoin="round">
+              {paths.colors.map((p) => (
+                <path
+                  key={p.index}
+                  d={p.d}
+                  style={{
+                    fill: `var(--bead-fill, ${p.fill})`,
+                    stroke: `var(--bead-stroke, ${p.fill})`,
+                    strokeWidth: `var(--bead-stroke-width, ${radius * 2})`,
+                  }}
+                />
+              ))}
+            </g>
+            {paths.done && (
+              <path
+                d={paths.done}
+                strokeLinejoin="round"
+                opacity={DONE_VEIL}
+                style={{ fill: "var(--canvas)", stroke: "var(--canvas)", strokeWidth: radius * 2 + 2 / pxPerMm }}
+              />
+            )}
+            {band && <Outline box={band} rx={short * 0.3} outer={6} inner={2.5} />}
+            {ring && <Outline box={ring} rx={radius + short * 0.06} outer={6} inner={3} />}
           </g>
-          {paths.done && (
-            <path
-              d={paths.done}
-              strokeLinejoin="round"
-              opacity={DONE_VEIL}
-              style={{ fill: "var(--canvas)", stroke: "var(--canvas)", strokeWidth: radius * 2 + 2 / pxPerMm }}
-            />
-          )}
-          {band && <Outline box={band} rx={short * 0.3} outer={6} inner={2.5} />}
-          {ring && <Outline box={ring} rx={radius + short * 0.06} outer={6} inner={3} />}
         </svg>
       </div>
     </section>

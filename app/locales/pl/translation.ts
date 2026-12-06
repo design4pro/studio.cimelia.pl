@@ -731,8 +731,31 @@ const pl = {
       next: "Następny koralik",
     },
     direction: {
-      ltr: "Od lewej do prawej",
-      rtl: "Od prawej do lewej",
+      right: "Od lewej do prawej",
+      left: "Od prawej do lewej",
+      down: "Od góry do dołu",
+      up: "Od dołu do góry",
+    },
+    view: {
+      menu: "Widok",
+      switch: "Pokaż",
+      chart: "Schemat",
+      word: "Opis słowny",
+      split: "Schemat i opis słowny",
+      turn: "Obróć widok",
+      rotate: "Obróć",
+      rotateNow: "Obróć o ćwierć obrotu, teraz {{deg}}°",
+      flipH: "Odbij lewo–prawo",
+      flipV: "Odbij góra–dół",
+      autoTurn: "Automatyczny obrót",
+      autoTurnHint:
+        "Obraca schemat przy każdej linii, żeby każda linia czytała się w tę samą stronę. Twoje miejsce i ukończone linie się nie zmieniają.",
+      fullscreen: "Pełny ekran",
+    },
+    wordChart: {
+      region: "Opis słowny",
+      legend: "Kolory",
+      done: "Ukończona",
     },
     ends: {
       start: "Pierwszy koralik projektu",

@@ -5,13 +5,14 @@ import { Link } from "react-router";
 import type { SaveStatus } from "~/components/designer/types";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
-import type { ScreenDir } from "~/lib/beading/bead-mode";
+import type { BeadView, ScreenDir } from "~/lib/beading/bead-mode";
 import type { Corner } from "~/lib/beading/stitches";
 import type { DesignStitch } from "~/lib/domain";
 import { formatNumber } from "~/lib/format";
 import { BeadChart, type BeadChartProps } from "./bead-chart";
 import { BeadControls, type BeadPlace } from "./bead-controls";
 import { BeadModeTopBar } from "./bead-mode-top-bar";
+import { BeadWordChart, type BeadWordChartProps } from "./bead-word-chart";
 import { ResetProgressDialog } from "./reset-progress-dialog";
 import { StartCornerDialog } from "./start-corner-dialog";
 import { useBeadInput } from "./use-bead-input";
@@ -26,6 +27,10 @@ export type BeadModeViewProps = {
   };
   /** The chart's drawing props; the view adds the accessible labels. */
   chart: Omit<BeadChartProps, "label" | "regionLabel" | "className">;
+  /** Which of the chart, the word chart or both (split) is shown. Rotate and flip are in `chart`; the word chart ignores them. */
+  view: BeadView;
+  /** The word chart's data; the view adds the accessible label. */
+  wordChart: Omit<BeadWordChartProps, "label" | "className">;
   /** Where the place is; null when the design holds no bead (an empty state is shown instead). */
   place: BeadPlace | null;
   /** The Start corner of the Progress, and the stitch's valid corners (`beadMode(...).corners`). */
@@ -68,6 +73,8 @@ export type BeadModeViewProps = {
 export function BeadModeView({
   design,
   chart,
+  view,
+  wordChart,
   place,
   corner,
   corners,
@@ -129,7 +136,23 @@ export function BeadModeView({
         </Empty>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <BeadChart {...chart} label={label} regionLabel={t("beadMode.chart.region")} className="flex-1" />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+            {view !== "word" && (
+              <BeadChart
+                {...chart}
+                label={label}
+                regionLabel={t("beadMode.chart.region")}
+                className={view === "split" ? "flex-[3]" : "flex-1"}
+              />
+            )}
+            {view !== "chart" && (
+              <BeadWordChart
+                {...wordChart}
+                label={t("beadMode.wordChart.region")}
+                className={view === "split" ? "flex-[2] border-t md:border-t-0 md:border-l" : "flex-1"}
+              />
+            )}
+          </div>
           <aside
             {...swipe}
             className="flex shrink-0 touch-none flex-col gap-4 border-t bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:w-80 lg:justify-end lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-4 xl:w-96"
