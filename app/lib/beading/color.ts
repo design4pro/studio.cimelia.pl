@@ -49,6 +49,12 @@ export function rgbToLab(rgb: [number, number, number]): Lab {
   return { l: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz) };
 }
 
+/** Black or white text, whichever reads better on this bead colour (CIELAB lightness). */
+export function inkFor(hex: string) {
+  const rgb = hexToRgb(hex);
+  return rgb && rgbToLab(rgb).l > 62 ? "#111111" : "#ffffff";
+}
+
 /** CIELAB (D65) to sRGB, clamped to 0–255 and rounded. Used to turn a Lab median back into a colour. */
 export function labToRgb(lab: Lab): [number, number, number] {
   const fy = (lab.l + 16) / 116;
