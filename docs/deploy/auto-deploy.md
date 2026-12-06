@@ -1,6 +1,6 @@
 # Auto-deploy for Cimelia Studio (draft, revision 4)
 
-Status: **draft, not active.** Written by `deployer` in phase `preflight`. Nothing here has been run against production, and no file exists in `studio/.github/` yet.
+Status: **active.** The workflow is `.github/workflows/deploy.yml` (with `ci.yml`). Written by `deployer` in phase `preflight`; the text below is the design it came from.
 It lands in its own PR **after release 1** (PR #1, migrations 0001 and 0002, released manually). Do not add any of it to `feat/studio-catalog-foundation`.
 
 **Review status:** revision 4. Verifier PASS (loop 4). Security-auditor: medium, only for accepted risk N2 (section 6a). Two edits were made after that review, to be covered by the fixtures in 2e: (1) the REPLACE hard block now matches `OR REPLACE` or `REPLACE INTO` anywhere in a statement, including `UPDATE OR REPLACE` and `WITH … INSERT OR REPLACE`; (2) the REPLACE note and the `SELECT 1` no-op note were updated to cite verification.
