@@ -704,7 +704,7 @@ const pl = {
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
     },
   },
-  /** Bead Mode (spec #26, ticket #30). TODO(translator): draft Polish from stylist, review every string (the term for Line especially). */
+  /** Tryb nawlekania (spec #26, zgłoszenie #30). */
   beadMode: {
     title: "Tryb nawlekania",
     open: "Tryb nawlekania",
@@ -744,12 +744,12 @@ const pl = {
       split: "Schemat i opis słowny",
       turn: "Obróć widok",
       rotate: "Obróć",
-      rotateNow: "Obróć o ćwierć obrotu, teraz {{deg}}°",
+      rotateNow: "Obróć o 90°, teraz {{deg}}°",
       flipH: "Odbij lewo–prawo",
       flipV: "Odbij góra–dół",
       autoTurn: "Automatyczny obrót",
       autoTurnHint:
-        "Obraca schemat przy każdej linii, żeby każda linia czytała się w tę samą stronę. Twoje miejsce i ukończone linie się nie zmieniają.",
+        "Obraca schemat przy każdej linii, żeby każda linia czytała się w tę samą stronę. Twoje miejsce i ukończone linie zostają.",
       fullscreen: "Pełny ekran",
     },
     wordChart: {
@@ -771,7 +771,7 @@ const pl = {
       description: "Tryb nawlekania czyta schemat od tego rogu. Tu zaczyna się linia 1.",
       legend: "Róg początkowy",
       peyoteHint: "W peyote rzędy 1 i 2 nabierasz razem, jako jedną linię.",
-      resetTitle: "Zaczniesz projekt od nowa",
+      resetTitle: "Zaczniesz od początku",
       resetDescription: "Miejsce, w którym jesteś, i ukończone linie wrócą do początku. Obrót i odbicie zostaną bez zmian.",
       start: "Zacznij nawlekać",
       change: "Zmień róg",
@@ -798,7 +798,7 @@ const pl = {
       gramsUnknown: "Waga nieznana",
       stock: "Na stanie {{quantity}}",
       short: "Brakuje {{amount}}",
-      enough: "Wystarczy na stanie",
+      enough: "Masz wystarczająco na stanie",
       packs_one: "≈ {{number}} opakowanie do kupienia",
       packs_few: "≈ {{number}} opakowania do kupienia",
       packs_many: "≈ {{number}} opakowań do kupienia",
@@ -820,12 +820,12 @@ const pl = {
       action: "Otwórz edytor",
     },
   },
-  /** Odejmowanie od stanu i cofanie, z listy koralików w Trybie nawlekania (spec #26, zgłoszenie #34). TODO(translator): wersja robocza, przejrzeć każdy napis. */
+  /** Odejmowanie od stanu i cofanie, z listy koralików w Trybie nawlekania (spec #26, zgłoszenie #34). */
   deduction: {
     cancel: "Anuluj",
     subtract: {
       button: "Odejmij od stanu",
-      hint: "Odejmuje od stanu to, czego potrzebuje projekt, jednorazowo. Możesz to cofnąć.",
+      hint: "Odejmuje od stanu koraliki potrzebne do projektu. Robisz to raz i możesz cofnąć.",
       nothing: "Na razie nie ma czego odjąć: żaden kolor nie ma produktu w magazynie liczonego w g lub szt.",
       title: "Odjąć od stanu?",
       description:
@@ -846,7 +846,7 @@ const pl = {
         "Projekt został zmieniony od tamtej pory. Liczby koralików nie zgadzają się już z tym, co odjęto. Cofnij i odejmij ponownie, żeby zaktualizować stan.",
     },
     deleteWarning:
-      "Ten projekt jest odjęty od stanu. Po usunięciu projektu nie da się już cofnąć odjęcia. Zapisane ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
+      "Ten projekt jest odjęty od stanu. Usunięcie go skasuje też zapis odjęcia, więc nie będzie można go cofnąć. Ruchy magazynowe zostają, a koraliki nie wrócą na stan.",
     errors: {
       conflict: "Ten projekt jest już odjęty od stanu. Lista jest teraz aktualna.",
       invalid: "Nie ma czego odjąć od stanu.",
@@ -880,12 +880,12 @@ const pl = {
     skipped_many: "{{count}} produktów poza sumą: brak ceny lub wielkości opakowania",
     skipped_other: "{{count}} produktu poza sumą: brak ceny lub wielkości opakowania",
   },
-  /** Szkic polskich tekstów; `translator` sprawdza całą fazę 4. */
+  /** Lista zakupów (spec #26, zgłoszenie #36). */
   shoppingList: {
     title: "Lista zakupów",
-    description: "Koraliki do kupienia do twoich projektów. Zaznacz koralik, gdy go kupisz, albo zmień potrzebną ilość.",
+    description: "Koraliki do kupienia do Twoich projektów. Zaznacz koralik, gdy go kupisz, albo zmień potrzebną ilość.",
     emptyTitle: "Nic do kupienia",
-    emptyDescription: "Otwórz projekt w trybie koralikowania i dodaj tu jego braki. Na liście są tylko koraliki z twojego katalogu.",
+    emptyDescription: "Otwórz projekt w Trybie nawlekania i dodaj tu jego braki. Na liście są tylko koraliki z Twojego katalogu.",
     toBuy: "Do kupienia",
     bought: "Kupione",
     forDesign: "Do projektu: {{name}}",
@@ -896,7 +896,7 @@ const pl = {
     packs_many: "≈ {{number}} opakowań",
     packs_other: "≈ {{number}} opakowania",
     remove: "Usuń z listy: {{name}}",
-    removeDescription: "{{name}} zniknie z listy zakupów. Możesz ją znów dodać w trybie koralikowania.",
+    removeDescription: "{{name}} zniknie z listy zakupów. Możesz dodać pozycję ponownie w Trybie nawlekania.",
     errors: {
       not_found: "Tej pozycji nie ma już na liście. Odśwież stronę.",
       invalid: "Nie udało się zapisać ilości. Wpisz liczbę większą od 0; sztuki to liczby całkowite.",
@@ -907,7 +907,7 @@ const pl = {
       button: "Dodaj do magazynu",
       label: "Dodaj do magazynu: {{name}}",
       adding: "Dodaję…",
-      added: "Dodano do pozycji {{name}}. Na stanie jest teraz: {{quantity}}.",
+      added: "Dodano do produktu {{name}}. Na stanie jest teraz: {{quantity}}.",
       created: "{{name}} jest już w magazynie: {{quantity}}.",
       errors: {
         not_found: "Tej pozycji nie ma już na liście. Odśwież stronę.",
