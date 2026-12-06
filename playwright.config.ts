@@ -1,8 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Port 5180 is for e2e only; 5173 is the developer's own `pnpm dev`.
-const PORT = 5180;
-const STATE = "e2e/.tmp/state";
+// Port 5180 is for e2e only; 5173 is the developer's own `pnpm dev`. Parallel runs (one per builder worktree) each set
+// their own E2E_PORT; the port also names the local D1/R2 state dir, so runs never share state.
+const PORT = Number(process.env.E2E_PORT ?? 5180);
+const STATE = `e2e/.tmp/state-${PORT}`;
 const WRANGLER_CONFIG = "e2e/wrangler.e2e.jsonc";
 
 export default defineConfig({
@@ -32,6 +33,8 @@ export default defineConfig({
       // Throwaway value for this local, empty database only. Read from the process env because of `secrets.required`
       // in e2e/wrangler.e2e.jsonc.
       BETTER_AUTH_SECRET: "e2e-only-throwaway-secret-not-used-anywhere-else",
+      // Read by e2e/vite.config.ts: the Worker's own origin and state dir follow the port.
+      E2E_PORT: String(PORT),
     },
   },
 });

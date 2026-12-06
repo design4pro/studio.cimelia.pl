@@ -4,7 +4,7 @@
 *.tsbuildinfo
 
 # e2e seed output: session cookies and login scripts (throwaway, never committed); also the Playwright
-# webServer's local D1/R2 state (e2e/.tmp/state)
+# webServer's local D1/R2 state (e2e/.tmp/state-<port>)
 /e2e/.tmp/
 
 # Playwright output
