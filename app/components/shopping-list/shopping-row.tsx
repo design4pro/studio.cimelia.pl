@@ -1,40 +1,78 @@
+import { PackagePlusIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useFetcher } from "react-router";
+import { Link, useFetcher, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ConfirmDelete } from "~/components/confirm-delete";
+import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { countParams } from "~/lib/format";
+import { Spinner } from "~/components/ui/spinner";
+import { countParams, formatQuantity } from "~/lib/format";
+import type { Unit } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 import type { ShoppingListItem } from "~/server/inventory/shopping";
 
 const ERRORS = ["not_found", "invalid", "conflict"] as const;
+const STOCK_ERRORS = ["not_found", "invalid", "duplicate", "conflict"] as const;
+
+/** What the page's action answers to a `stock` intent. */
+type StockAnswer =
+  | { ok: true; stock: { itemId: string; name: string; quantity: number; unit: Unit; created: boolean } }
+  | { error: string };
 
 /** A refused action (the page's action answers `{ error }`) as a toast; anything else the page does not name is the generic one. */
-function useActionError(fetcher: { state: string; data?: unknown }) {
+function useActionError(fetcher: { state: string; data?: unknown }, known: readonly string[] = ERRORS, scope = "shoppingList.errors") {
   const { t } = useTranslation();
   useEffect(() => {
     if (fetcher.state !== "idle") return;
     const error = fetcher.data && typeof fetcher.data === "object" && "error" in fetcher.data ? fetcher.data.error : null;
     if (typeof error !== "string") return;
-    const key = (ERRORS as readonly string[]).includes(error) ? error : "generic";
-    toast.error(t(`shoppingList.errors.${key}` as "shoppingList.errors.generic"));
-  }, [fetcher.state, fetcher.data, t]);
+    const key = known.includes(error) ? error : "generic";
+    toast.error(t(`${scope}.${key}` as "shoppingList.errors.generic"));
+  }, [fetcher.state, fetcher.data, known, scope, t]);
+}
+
+/** Answers that already got their toast: the effect runs again on the next state change of the same fetcher. */
+const toasted = new WeakSet<object>();
+
+/**
+ * The success toast of "Add to stock", with an "Open item" link. It fires while the fetcher is `loading` (the action is
+ * done, the list is reloading): the row is still mounted then, and leaves the list when the reload lands.
+ */
+function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const answer = fetcher.data;
+    if (fetcher.state === "submitting" || !answer || !("stock" in answer) || toasted.has(answer)) return;
+    toasted.add(answer);
+    const { itemId, name, quantity, unit, created } = answer.stock;
+    const params = { name, quantity: formatQuantity(quantity, unit, t(`enums.unit.${unit}`), i18n.language) };
+    toast.success(t(created ? "shoppingList.toStock.created" : "shoppingList.toStock.added", params), {
+      action: { label: t("catalog.actions.openItem"), onClick: () => navigate(`/items/${itemId}`) },
+    });
+  }, [fetcher.state, fetcher.data, navigate, t, i18n.language]);
 }
 
 /**
  * One row of the shopping list: a tick for bought, the bead, how much to buy (an editable amount in the row's unit
  * with the packs as a hint) and Remove. Each write is its own fetcher, so one row's save never holds up another.
- * "Add bought to stock" (ticket #37) is the next action of a bought row and goes in the amount's column.
+ * A bought row also has "Add to stock" (ticket #37), under the amount: the amount goes onto the bead's stock item and
+ * the row leaves the list.
  */
 export function ShoppingRow({ item }: { item: ShoppingListItem }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const boughtFetcher = useFetcher({ key: `shopping-bought-${item.id}` });
   const quantityFetcher = useFetcher({ key: `shopping-quantity-${item.id}` });
+  const stockFetcher = useFetcher<StockAnswer>({ key: `shopping-stock-${item.id}` });
   useActionError(boughtFetcher);
   useActionError(quantityFetcher);
+  useActionError(stockFetcher, STOCK_ERRORS, "shoppingList.toStock.errors");
+  useStockToast(stockFetcher);
+  // The button stays disabled until the list has reloaded, so a second tap never races the first.
+  const adding = stockFetcher.state !== "idle";
 
   // The tick shows what was just sent until the list reloads, so it never flips back and forth.
   const bought = boughtFetcher.formData ? boughtFetcher.formData.get("bought") === "true" : item.bought;
@@ -98,6 +136,24 @@ export function ShoppingRow({ item }: { item: ShoppingListItem }) {
           </quantityFetcher.Form>
           {item.packs != null && item.packs > 0 && (
             <p className="text-xs text-muted-foreground tabular-nums">{t("shoppingList.packs", countParams(item.packs, lang))}</p>
+          )}
+          {bought && (
+            <stockFetcher.Form method="post">
+              <input type="hidden" name="intent" value="stock" />
+              <input type="hidden" name="id" value={item.id} />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                disabled={adding}
+                aria-busy={adding}
+                aria-label={t("shoppingList.toStock.label", { name: item.name })}
+                className="tap-target"
+              >
+                {adding ? <Spinner data-icon="inline-start" /> : <PackagePlusIcon data-icon="inline-start" />}
+                {adding ? t("shoppingList.toStock.adding") : t("shoppingList.toStock.button")}
+              </Button>
+            </stockFetcher.Form>
           )}
         </div>
         <ConfirmDelete

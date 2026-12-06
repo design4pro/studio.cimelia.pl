@@ -1,14 +1,25 @@
 // The shopping list (spec #26, ticket #36, ADR 0002): catalog beads to buy, one row per user and bead. Every query is
 // scoped by `userId`. "Add bought to stock" (ticket #37) is a later method of this module.
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, exists, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { BeadUnit } from "~/lib/domain";
-import { shoppingBoughtSchema, shoppingUpdateSchema, type ShoppingBoughtInput, type ShoppingUpdateInput } from "~/lib/schemas";
+import {
+  itemCreateSchema,
+  shoppingBoughtSchema,
+  shoppingUpdateSchema,
+  type ShoppingBoughtInput,
+  type ShoppingUpdateInput,
+} from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { bead, design, item, shoppingItem } from "../db/schema";
+import { bead, design, item, shoppingItem, stockMovement, type Item } from "../db/schema";
+import { ImageError, images, type ImageStore } from "../images";
+import { categoryService } from "./categories";
 import type { designService } from "./designs";
-import { InventoryError } from "./items";
+import { beadToItemInput, suggestCategoryId } from "./import-item";
+import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
 import { shortfallOf } from "./restock";
+import { isUniqueViolation } from "./sql";
 
 /** Why a design colour could not be put on the list: a custom colour has no catalog bead; a gram bead has no beads per gram. */
 export type NotAddedReason = "custom" | "no_beads_per_gram";
@@ -47,6 +58,17 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 type Designs = Pick<ReturnType<typeof designService>, "materials">;
 
+export type AddToStockResult = { created: boolean; item: Item };
+
+const LOST_RACE = Symbol("lost race");
+
+/** `values` as the select list of an `insert … select`: one parameter per column in table order, so the insert can carry a `where`. */
+function selectionOf(values: Item) {
+  const columns = getTableColumns(item);
+  const entries = (Object.keys(columns) as (keyof Item)[]).map((key) => [key, sql`${sql.param(values[key], columns[key])}`.as(key)]);
+  return Object.fromEntries(entries) as Record<keyof Item, SQL.Aliased>;
+}
+
 function isForeignKeyViolation(e: unknown) {
   for (let cur = e, depth = 0; cur instanceof Error && depth < 5; cur = cur.cause, depth++) {
     if (/FOREIGN KEY constraint failed/i.test(cur.message)) return true;
@@ -54,13 +76,20 @@ function isForeignKeyViolation(e: unknown) {
   return false;
 }
 
-export function shoppingService(db: Db, userId: string, designs: Designs) {
+export function shoppingService(db: Db, userId: string, designs: Designs, store: ImageStore = images(userId)) {
+  const items = itemService(db, userId, store);
   const own = eq(shoppingItem.userId, userId);
   const rowOf = (id: string) => and(own, eq(shoppingItem.id, id));
 
   async function getRow(id: string) {
     const [row] = await db
-      .select({ id: shoppingItem.id, quantity: shoppingItem.quantity, unit: shoppingItem.unit, boughtAt: shoppingItem.boughtAt })
+      .select({
+        id: shoppingItem.id,
+        beadId: shoppingItem.beadId,
+        quantity: shoppingItem.quantity,
+        unit: shoppingItem.unit,
+        boughtAt: shoppingItem.boughtAt,
+      })
       .from(shoppingItem)
       .where(rowOf(id));
     return row ?? null;
@@ -208,5 +237,163 @@ export function shoppingService(db: Db, userId: string, designs: Designs) {
     if (!row) throw new InventoryError("not_found", "Shopping list item not found");
   }
 
-  return { addShortfalls, list, update, setBought, remove };
+  /**
+   * Adds a bought row's quantity to the stock of its bead and takes the row off the list (ADR 0002). The stock item is
+   * the bead's linked item (archived or not), else an unlinked item with the same brand + code (linked to the bead),
+   * else a new item made from the bead with the row's quantity. A `purchase` movement records the add. It is one D1
+   * batch: the item write and the movement, both guarded by the row as it was read, then the row delete, so a double
+   * tap adds once and the second call is `not_found`. `invalid` when the item's unit (the bead's, for a new item) is not
+   * the row's; `duplicate` when the bead's brand + code belong to an item linked to another bead; `conflict` when the
+   * row's amount changed while the call ran. Not `beads.addToStock`, which drops the quantity for a linked bead.
+   */
+  async function addBoughtToStock(id: string): Promise<AddToStockResult> {
+    const first = await addBoughtOnce(id, true);
+    return first === LOST_RACE ? ((await addBoughtOnce(id, false)) as AddToStockResult) : first;
+  }
+
+  /** One try. `LOST_RACE` (only when `mayRetry`): another write linked or created the bead's item first, so look again. */
+  async function addBoughtOnce(id: string, mayRetry: boolean): Promise<AddToStockResult | typeof LOST_RACE> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Shopping list item not found");
+    const [b] = await db
+      .select()
+      .from(bead)
+      .where(and(eq(bead.userId, userId), eq(bead.id, row.beadId)));
+    if (!b) throw new InventoryError("not_found", "Shopping list item not found");
+
+    const [linked] = await db
+      .select()
+      .from(item)
+      .where(and(eq(item.userId, userId), eq(item.beadId, b.id)));
+    let target: Item | null = linked ?? null;
+    if (!target && b.manufacturerCode) {
+      const match = await items.findByCode(b.manufacturerCode, b.brand);
+      if (match && match.beadId != null && match.beadId !== b.id) {
+        throw new InventoryError("duplicate", `An item with code ${b.manufacturerCode} already exists`, "manufacturerCode");
+      }
+      target = match;
+    }
+    // Never add grams as pieces: a new item is in the bead's unit.
+    const unit = target ? target.unit : b.unit;
+    if (unit !== row.unit) {
+      throw new InventoryError("invalid", `The list is in ${row.unit}, the ${target ? "stock item" : "bead"} is in ${unit}`, "unit");
+    }
+
+    // The row as it was read: every statement below applies only while it is still so.
+    const rowIs = and(rowOf(id), eq(shoppingItem.quantity, row.quantity), eq(shoppingItem.unit, row.unit))!;
+    const rowStill = exists(db.select({ one: sql`1` }).from(shoppingItem).where(rowIs));
+    const movementId = crypto.randomUUID();
+    const itemId = target?.id ?? crypto.randomUUID();
+
+    // A new item gets its own copy of the bead's photo, as `beads.addToStock` does.
+    let copiedKey: string | null = null;
+    let write: BatchItem<"sqlite">;
+    if (target) {
+      write = db
+        .update(item)
+        .set({ quantity: sql`round(${item.quantity} + ${row.quantity}, 3)`, archivedAt: null, beadId: b.id })
+        .where(and(eq(item.userId, userId), eq(item.id, itemId), or(isNull(item.beadId), eq(item.beadId, b.id)), rowStill));
+    } else {
+      const categoryId = await suggestCategoryId(
+        { categories: categoryService(db, userId) },
+        { brand: b.brand, series: b.series, categoryPath: [] },
+      );
+      const v = parseInput(itemCreateSchema, beadToItemInput(b, { categoryId, locationId: null, quantity: row.quantity }));
+      if (b.imageKey) {
+        try {
+          copiedKey = await store.copy(b.imageKey);
+        } catch (e) {
+          if (!(e instanceof ImageError)) throw e;
+        }
+      }
+      const now = new Date();
+      const values: Item = {
+        id: itemId,
+        userId,
+        categoryId: v.categoryId ?? null,
+        locationId: null,
+        name: v.name,
+        brand: v.brand ?? null,
+        series: v.series ?? null,
+        manufacturerCode: v.manufacturerCode ?? null,
+        sku: null,
+        sizeLabel: v.sizeLabel ?? null,
+        sizeMm: v.sizeMm ?? null,
+        holeMm: v.holeMm ?? null,
+        shape: v.shape ?? null,
+        material: v.material ?? null,
+        colorName: v.colorName ?? null,
+        colorFamily: v.colorFamily ?? null,
+        finish: v.finish ?? null,
+        unit: v.unit,
+        packageSize: v.packageSize ?? null,
+        quantity: row.quantity,
+        minQuantity: null,
+        price: v.price ?? null,
+        currency: v.currency ?? "PLN",
+        supplier: v.supplier ?? null,
+        sourceUrl: v.sourceUrl ?? null,
+        imageKey: copiedKey,
+        notes: null,
+        tags: [],
+        archivedAt: null,
+        beadId: b.id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      write = db.insert(item).select(db.select(selectionOf(values)).from(shoppingItem).where(rowIs));
+    }
+
+    let deleted: { id: string }[];
+    try {
+      [, , deleted] = await db.batch([
+        write,
+        db.insert(stockMovement).select(
+          db
+            .select({
+              id: sql<string>`${movementId}`.as("id"),
+              userId: item.userId,
+              itemId: item.id,
+              delta: sql<number>`${row.quantity}`.as("delta"),
+              quantityAfter: item.quantity,
+              reason: sql<string>`'purchase'`.as("reason"),
+              note: sql<string | null>`${null}`.as("note"),
+              occurredAt: sql<number>`${Date.now()}`.as("occurred_at"),
+              createdAt: sql<number>`${Date.now()}`.as("created_at"),
+            })
+            .from(item)
+            .where(and(eq(item.userId, userId), eq(item.id, itemId), eq(item.beadId, b.id), rowStill)),
+        ),
+        db
+          .delete(shoppingItem)
+          .where(
+            and(
+              rowIs,
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(stockMovement)
+                  .where(and(eq(stockMovement.userId, userId), eq(stockMovement.id, movementId))),
+              ),
+            ),
+          )
+          .returning({ id: shoppingItem.id }),
+      ]);
+    } catch (e) {
+      await store.delete(copiedKey);
+      // item_user_bead_uq or the brand + code index: a concurrent write made the bead's item since it was read.
+      if (mayRetry && (isUniqueViolation(e, "item.bead_id") || isUniqueViolation(e, "item.manufacturer_code"))) return LOST_RACE;
+      throw e;
+    }
+    if (deleted.length === 0) {
+      await store.delete(copiedKey);
+      // Nothing was written. The row is gone (a double tap, or removed meanwhile), or its amount changed under this call.
+      throw (await getRow(id))
+        ? new InventoryError("conflict", "The shopping list item changed while it was added to stock")
+        : new InventoryError("not_found", "Shopping list item not found");
+    }
+    return { created: !target, item: (await items.get(itemId))! };
+  }
+
+  return { addShortfalls, list, update, setBought, remove, addBoughtToStock };
 }

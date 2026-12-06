@@ -203,3 +203,65 @@ describe("/shopping-list", () => {
     expect(await run({ intent: "addToStock", id: "x" })).toMatchObject({ status: 400, data: { error: "invalid" } });
   });
 });
+
+describe("/shopping-list: add bought to stock (ticket #37)", () => {
+  /** Alice's design, short 1.5 g of a bead linked to 1 g of stock, with its row ticked bought. */
+  async function boughtRow() {
+    const { design } = await shortDesign();
+    await alice.inv.shopping.addShortfalls(design.id);
+    const [row] = await alice.inv.shopping.list();
+    await alice.inv.shopping.setBought(row.id, true);
+    return row;
+  }
+  const stockAs = async (who: U, fields: Record<string, string>) => {
+    const { action } = await listModule();
+    return call(() => action({ request: listPost({ intent: "stock", ...fields }), context: sessionFor(who.id) }));
+  };
+
+  it("adds the row's amount to the stock, answers where it went and takes the row off the list", async () => {
+    const row = await boughtRow();
+
+    const res = await stockAs(alice, { id: row.id });
+
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ ok: true, stock: { name: "Stock RT-01", quantity: 2.5, unit: "g", created: false } });
+    const stock = (await alice.inv.beads.get(row.beadId))!.stock!;
+    expect(stock.quantity).toBe(2.5);
+    expect(await alice.inv.shopping.list()).toEqual([]);
+  });
+
+  it("answers 404 to a second tap, and does not add again", async () => {
+    const row = await boughtRow();
+
+    await stockAs(alice, { id: row.id });
+    const again = await stockAs(alice, { id: row.id });
+
+    expect(again).toMatchObject({ status: 404, data: { error: "not_found" } });
+    expect((await alice.inv.beads.get(row.beadId))!.stock!.quantity).toBe(2.5);
+  });
+
+  it("answers 400 invalid on unit when the item counts in another unit, and leaves the row", async () => {
+    const row = await boughtRow();
+    const itemId = (await alice.inv.beads.get(row.beadId))!.stock!.itemId;
+    await alice.inv.items.update(itemId, { unit: "pcs" });
+
+    const res = await stockAs(alice, { id: row.id });
+
+    expect(res).toMatchObject({ status: 400, data: { error: "invalid", field: "unit" } });
+    expect(await alice.inv.shopping.list()).toHaveLength(1);
+  });
+
+  it("answers 404 for another user's row, and leaves their stock and list as they were", async () => {
+    const row = await boughtRow();
+
+    const res = await stockAs(bob, { id: row.id });
+
+    expect(res).toMatchObject({ status: 404, data: { error: "not_found" } });
+    expect((await alice.inv.beads.get(row.beadId))!.stock!.quantity).toBe(1);
+    expect(await alice.inv.shopping.list()).toHaveLength(1);
+  });
+
+  it("refuses a missing id with 400", async () => {
+    expect(await stockAs(alice, {})).toMatchObject({ status: 400, data: { error: "invalid" } });
+  });
+});

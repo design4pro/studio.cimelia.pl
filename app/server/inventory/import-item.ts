@@ -1,5 +1,6 @@
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
-import { MAX_STOCK_NOTE, type BeadInput } from "~/lib/schemas";
+import { MAX_STOCK_NOTE, type BeadInput, type ItemInput } from "~/lib/schemas";
+import type { Bead } from "../db/schema";
 import type { ImportedProduct } from "../import";
 import type { Inventory } from "./index";
 
@@ -19,6 +20,34 @@ export async function suggestCategoryId(
     if (hit) return hit.id;
   }
   return null;
+}
+
+/** A catalog bead as the input of its first stock item (the bead's fields; the photo is copied by the caller). */
+export function beadToItemInput(b: Bead, extra: { categoryId: string | null; locationId: string | null; quantity: number }): ItemInput {
+  return {
+    name: b.name,
+    beadId: b.id,
+    categoryId: extra.categoryId,
+    locationId: extra.locationId,
+    brand: b.brand,
+    series: b.series,
+    manufacturerCode: b.manufacturerCode,
+    sizeLabel: b.sizeLabel,
+    sizeMm: b.diameterMm,
+    holeMm: b.holeMm,
+    shape: b.shape,
+    finish: b.finish,
+    colorName: b.colorName,
+    colorFamily: b.colorFamily,
+    material: b.material,
+    unit: b.unit,
+    packageSize: b.packageSize,
+    price: b.price,
+    currency: b.currency,
+    supplier: b.supplier,
+    sourceUrl: b.sourceUrl,
+    quantity: extra.quantity,
+  };
 }
 
 export function importedToItemInput(product: ImportedProduct) {

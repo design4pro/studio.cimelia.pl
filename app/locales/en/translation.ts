@@ -824,6 +824,22 @@ export default {
       conflict: "The list changed while you were saving. Reload the page and try again.",
       generic: "Couldn't do that. Reload the page and try again.",
     },
+    /** "Add to stock" on a bought row (ticket #37): the bought amount goes onto the bead's stock item and the row leaves the list. */
+    toStock: {
+      button: "Add to stock",
+      label: "Add to stock: {{name}}",
+      adding: "Adding…",
+      added: "Added to {{name}}. In stock now: {{quantity}}.",
+      created: "{{name}} is now in stock: {{quantity}}.",
+      errors: {
+        not_found: "This row is no longer on the list. Reload the page.",
+        invalid:
+          "This row and its stock item are counted in different units, so it can't be added. Change the unit of the item, or remove the row.",
+        duplicate: "Another item in your stock already has this bead's code. Link that item to the bead in the catalog, then try again.",
+        conflict: "The row changed while it was being added. Reload the page and try again.",
+        generic: "Couldn't add it to stock. Reload the page and try again.",
+      },
+    },
     /** The button in Bead Mode's bead list and what it answers. */
     add: {
       button: "Add Shortfalls to shopping list",

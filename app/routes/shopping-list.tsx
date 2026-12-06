@@ -1,6 +1,6 @@
 // The shopping list page (spec #26, ticket #36, ADR 0002): the catalog beads to buy, with their amounts. The user can
-// change an amount, tick a row bought and remove a row. "Add bought to stock" is ticket #37 and comes into the row's
-// actions. The markup of the rows is in `app/components/shopping-list/`.
+// change an amount, tick a row bought, add a bought row to stock (ticket #37) and remove a row. The markup of the rows
+// is in `app/components/shopping-list/`.
 import { ShoppingCartIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { data } from "react-router";
@@ -25,7 +25,11 @@ export async function loader({ context }: Route.LoaderArgs) {
   return { items: await inventory(getDb(), user.id).shopping.list() };
 }
 
-/** Intents: `update` (id, quantity), `bought` (id, bought = "true" | "false"), `delete` (id). Errors map as on the other routes. */
+/**
+ * Intents: `update` (id, quantity), `bought` (id, bought = "true" | "false"), `delete` (id), `stock` (id: add the row's
+ * amount to the bead's stock and take the row off; answers `{ ok, stock: { itemId, name, quantity, unit, created } }`).
+ * Errors map as on the other routes.
+ */
 export async function action({ request, context }: Route.ActionArgs) {
   const user = requireUser(context);
   const shopping = inventory(getDb(), user.id).shopping;
@@ -44,6 +48,10 @@ export async function action({ request, context }: Route.ActionArgs) {
       case "delete":
         await shopping.remove(id);
         return { ok: true };
+      case "stock": {
+        const { item, created } = await shopping.addBoughtToStock(id);
+        return { ok: true, stock: { itemId: item.id, name: item.name, quantity: item.quantity, unit: item.unit, created } };
+      }
       default:
         return data({ error: "invalid" }, { status: 400 });
     }

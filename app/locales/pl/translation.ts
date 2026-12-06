@@ -869,6 +869,21 @@ const pl = {
       conflict: "Lista zmieniła się w trakcie zapisu. Odśwież stronę i spróbuj ponownie.",
       generic: "Nie udało się. Odśwież stronę i spróbuj ponownie.",
     },
+    toStock: {
+      button: "Dodaj do magazynu",
+      label: "Dodaj do magazynu: {{name}}",
+      adding: "Dodaję…",
+      added: "Dodano do pozycji {{name}}. Na stanie jest teraz: {{quantity}}.",
+      created: "{{name}} jest już w magazynie: {{quantity}}.",
+      errors: {
+        not_found: "Tej pozycji nie ma już na liście. Odśwież stronę.",
+        invalid:
+          "Pozycja z listy i jej produkt w magazynie mają różne jednostki, więc nie da się jej dodać. Zmień jednostkę produktu albo usuń pozycję z listy.",
+        duplicate: "Inny produkt w magazynie ma już kod tego koralika. Połącz ten produkt z koralikiem w katalogu i spróbuj ponownie.",
+        conflict: "Pozycja zmieniła się w trakcie dodawania. Odśwież stronę i spróbuj ponownie.",
+        generic: "Nie udało się dodać do magazynu. Odśwież stronę i spróbuj ponownie.",
+      },
+    },
     add: {
       button: "Dodaj braki do listy zakupów",
       adding: "Dodaję…",
