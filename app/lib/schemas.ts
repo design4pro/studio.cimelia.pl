@@ -11,6 +11,7 @@ import {
   CORDS,
   CURRENCIES,
   DESIGN_STITCHES,
+  type DesignStitch,
   FINISHES,
   MOVEMENT_REASONS,
   SHAPES,
@@ -222,6 +223,22 @@ const designSettingsFields = {
   collection: optText(80),
 };
 
+/** A stringing design has one column, the other stitches at least `minCols`. */
+function checkStitchCols(stitch: DesignStitch, cols: number, ctx: z.RefinementCtx) {
+  if (stitch === "stringing" && cols !== 1) {
+    ctx.addIssue({ code: "custom", path: ["cols"], message: "A stringing design has one column" });
+  }
+  const min = minCols(stitch);
+  if (cols < min) {
+    ctx.addIssue({ code: "custom", path: ["cols"], message: `At least ${min} columns` });
+  }
+}
+
+/** The size cap of a design, in cells. */
+function checkCellCap(cols: number, rows: number, ctx: z.RefinementCtx) {
+  if (cols * rows > MAX_CELLS) ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
+}
+
 export const designCreateSchema = z
   .object({
     ...designSettingsFields,
@@ -231,16 +248,8 @@ export const designCreateSchema = z
     rows: intIn(1, MAX_ROWS),
   })
   .superRefine((v, ctx) => {
-    if (v.stitch === "stringing" && v.cols !== 1) {
-      ctx.addIssue({ code: "custom", path: ["cols"], message: "A stringing design has one column" });
-    }
-    const min = minCols(v.stitch);
-    if (v.cols < min) {
-      ctx.addIssue({ code: "custom", path: ["cols"], message: `At least ${min} columns` });
-    }
-    if (v.cols * v.rows > MAX_CELLS) {
-      ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
-    }
+    checkStitchCols(v.stitch, v.cols, ctx);
+    checkCellCap(v.cols, v.rows, ctx);
   });
 export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 
@@ -278,52 +287,146 @@ function maxGridIndex(grid: string): number {
   return max;
 }
 
+/** The pattern fields a save body and a design file share: size, grid string and mask string. */
+const patternFields = {
+  cols: z
+    .number("Columns must be a number")
+    .int("Columns must be a whole number")
+    .min(1, `Columns must be 1 to ${MAX_COLS}`)
+    .max(MAX_COLS, `Columns must be 1 to ${MAX_COLS}`),
+  rows: z
+    .number("Rows must be a number")
+    .int("Rows must be a whole number")
+    .min(1, `Rows must be 1 to ${MAX_ROWS}`)
+    .max(MAX_ROWS, `Rows must be 1 to ${MAX_ROWS}`),
+  grid: z
+    .string("Grid must be text")
+    .max(MAX_CELLS, `Grid is longer than ${MAX_CELLS} cells`)
+    .regex(/^[.0-9A-Za-z]*$/, "Grid has a character that is not . 0-9 A-Z a-z"),
+  /** Locked cells, 6 per character in base64url (plan §3.15.1): at most ceil(30 000 / 6) = 5 000 characters. */
+  mask: z
+    .string("Mask must be text or null")
+    .max(maskLength(MAX_CELLS), "Mask is longer than a mask of the largest design")
+    .regex(/^[A-Za-z0-9_-]*$/, "Mask has a character that is not base64url")
+    .nullable(),
+};
+
+/**
+ * What a save body and a design file must both hold: the size is within the cap, the grid is cols × rows long and
+ * uses only colours of the palette, and the mask is a well-formed mask of cols × rows cells.
+ */
+function checkPattern(v: { cols: number; rows: number; grid: string; mask: string | null }, paletteSize: number, ctx: z.RefinementCtx) {
+  const cells = v.cols * v.rows;
+  checkCellCap(v.cols, v.rows, ctx);
+  if (v.grid.length !== cells) {
+    ctx.addIssue({ code: "custom", path: ["grid"], message: "Grid length must be cols × rows" });
+  } else if (maxGridIndex(v.grid) >= paletteSize) {
+    ctx.addIssue({ code: "custom", path: ["grid"], message: "Grid uses a colour that is not in the palette" });
+  }
+  if (v.mask != null && !isMaskText(v.mask, cells)) {
+    ctx.addIssue({ code: "custom", path: ["mask"], message: "Mask must be a 6-cells-per-character mask of cols × rows" });
+  }
+}
+
+/** The palette symbols of a design are all different: the Symbol chart needs one symbol per colour. */
+function checkSymbols(palette: readonly { symbol: string }[], ctx: z.RefinementCtx) {
+  const symbols = new Set<string>();
+  palette.forEach((entry, i) => {
+    if (symbols.has(entry.symbol)) {
+      ctx.addIssue({ code: "custom", path: ["palette", i, "symbol"], message: "This symbol is already used" });
+    }
+    symbols.add(entry.symbol);
+  });
+}
+
 /** JSON body of POST /designs/:id/save. */
 export const designSaveSchema = z
   .object({
     /** The revision the browser started from; only compared. */
     revision: z.string().min(1).max(64),
-    cols: z.number().int().min(1).max(MAX_COLS),
-    rows: z.number().int().min(1).max(MAX_ROWS),
-    grid: z
-      .string()
-      .max(MAX_CELLS)
-      .regex(/^[.0-9A-Za-z]*$/),
-    /** Locked cells, 6 per character in base64url (plan §3.15.1): at most ceil(30 000 / 6) = 5 000 characters. */
-    mask: z
-      .string()
-      .max(maskLength(MAX_CELLS))
-      .regex(/^[A-Za-z0-9_-]*$/)
-      .nullable(),
+    ...patternFields,
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
   })
   .superRefine((v, ctx) => {
-    const cells = v.cols * v.rows;
-    if (cells > MAX_CELLS) ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
-    if (v.grid.length !== cells) {
-      ctx.addIssue({ code: "custom", path: ["grid"], message: "Grid length must be cols × rows" });
-    } else if (maxGridIndex(v.grid) >= v.palette.length) {
-      ctx.addIssue({ code: "custom", path: ["grid"], message: "Grid uses a colour that is not in the palette" });
-    }
-    if (v.mask != null && !isMaskText(v.mask, cells)) {
-      ctx.addIssue({ code: "custom", path: ["mask"], message: "Mask must be a 6-cells-per-character mask of cols × rows" });
-    }
+    checkPattern(v, v.palette.length, ctx);
     const beadIds = new Set<string>();
-    const symbols = new Set<string>();
     v.palette.forEach((entry, i) => {
-      if (entry.kind === "bead") {
-        if (beadIds.has(entry.beadId)) {
-          ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
-        }
-        beadIds.add(entry.beadId);
+      if (entry.kind !== "bead") return;
+      if (beadIds.has(entry.beadId)) {
+        ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
       }
-      if (symbols.has(entry.symbol)) {
-        ctx.addIssue({ code: "custom", path: ["palette", i, "symbol"], message: "This symbol is already used" });
-      }
-      symbols.add(entry.symbol);
+      beadIds.add(entry.beadId);
     });
+    checkSymbols(v.palette, ctx);
   });
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
+
+const fileText = (max: number) => z.string().trim().max(max);
+const fileHex = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Colour must be a hex colour like #1a2b3c")
+  .transform((v) => v.toLowerCase());
+const fileLabel = () => fileText(80).min(1, "Colour label is empty");
+/** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
+const filePaletteEntrySchema = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({
+      kind: z.literal("bead"),
+      symbol: symbolSchema,
+      hex: fileHex,
+      label: fileLabel(),
+      // The limits of a Bead's own brand and manufacturer code. An empty text is left out, like no brand at all.
+      brand: fileText(200)
+        .transform((v) => v || undefined)
+        .optional(),
+      code: fileText(64)
+        .transform((v) => v || undefined)
+        .optional(),
+    }),
+    z.object({ kind: z.literal("custom"), symbol: symbolSchema, hex: fileHex, label: fileLabel() }),
+  ],
+  { error: 'Colour kind must be "bead" or "custom"' },
+);
+export type DesignFilePaletteEntry = z.infer<typeof filePaletteEntrySchema>;
+
+/** A settings number of a design file: a plain JSON number in range, or null for no value. */
+const fileNumber = (what: string, max: number, { positive = false } = {}) => {
+  const n = z.number(`${what} must be a number`).finite(`${what} must be a number`);
+  return (positive ? n.positive(`${what} must be above 0`) : n.nonnegative(`${what} must not be negative`))
+    .max(max, `${what} must be at most ${max}`)
+    .nullable();
+};
+
+/**
+ * A design file, version 1 (ADR 0004). The keys are in the order a file is written in. The pattern rules are the
+ * save body's (`checkPattern`), the size rules are the create form's (`checkStitchCols`), and the symbols are all
+ * different. Nothing here names a row of the database: no ids, no revision, no preview, no Progress, no Deduction.
+ * Keys that are not listed are dropped, so a file cannot carry a field of ours. `wrist` and `ease` are in cm, `clasp` in mm.
+ */
+export const designFileSchema = z
+  .object({
+    format: z.literal("cimelia-design"),
+    version: z.literal(1),
+    name: z.string().trim().min(1, "Name is empty").max(120, "Name is longer than 120 characters"),
+    stitch: z.enum(DESIGN_STITCHES, { error: `Unknown stitch (one of ${DESIGN_STITCHES.join(", ")})` }),
+    bead: z.enum(DESIGN_BEAD_KEYS, { error: `Unknown bead key (one of ${DESIGN_BEAD_KEYS.join(", ")})` }),
+    ...patternFields,
+    palette: z.array(filePaletteEntrySchema).max(MAX_COLORS, `At most ${MAX_COLORS} colours`),
+    wrist: fileNumber("Wrist", 40, { positive: true }),
+    ease: fileNumber("Ease", 10),
+    clasp: fileNumber("Clasp", 100),
+    cord: z.enum(CORDS, { error: `Cord must be one of ${CORDS.join(", ")}` }).nullable(),
+    collection: fileText(80)
+      .transform((v) => v || null)
+      .nullable(),
+  })
+  .superRefine((v, ctx) => {
+    checkStitchCols(v.stitch, v.cols, ctx);
+    checkPattern(v, v.palette.length, ctx);
+    checkSymbols(v.palette, ctx);
+  });
+export type DesignFile = z.infer<typeof designFileSchema>;
 
 /**
  * JSON body of POST /designs/:id/tracker: Bead Mode Progress (ADR 0003), the fields a user sets and nothing else. Only
