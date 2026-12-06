@@ -25,6 +25,7 @@ export default [
     route("designs/bead-picker", "routes/design-bead-picker.ts"),
     route("designs/:id", "routes/design.tsx"),
     route("designs/:id/save", "routes/design-save.ts"),
+    route("designs/:id/tracker", "routes/design-tracker.ts"),
     route("settings", "routes/settings.tsx"),
   ]),
 ] satisfies RouteConfig;

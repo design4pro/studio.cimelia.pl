@@ -1,10 +1,11 @@
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChartRow, StitchLayout } from "~/lib/beading/stitches";
+import { CHART_PAD } from "~/lib/beading/strand-wrap";
 import type { BeadShapeForDesign } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 
 /** Space around the drawing inside the frame, in CSS px (the designer's FRAME_PAD). */
-const PAD = 24;
+const PAD = CHART_PAD;
 /** A bead's short side is never drawn smaller than this, so a wide design scrolls rather than shrinking to dots. */
 const MIN_BEAD_PX = 18;
 /** Nor larger than this, so a small design does not get huge beads (the designer's touch fit). */
@@ -37,6 +38,8 @@ export type BeadChartProps = {
   label: string;
   /** Accessible name of the scrolling frame. */
   regionLabel: string;
+  /** Called with the frame's width in CSS px, on mount and whenever it changes: a strand lays itself out to fit it. */
+  onFrameWidth?: (px: number) => void;
   className?: string;
 };
 
@@ -60,17 +63,24 @@ export function BeadChart({
   currentCell,
   label,
   regionLabel,
+  onFrameWidth,
   className,
 }: BeadChartProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [frameWidth, setFrameWidth] = useState(0);
   const beadsId = `bead-chart-${useId().replace(/[^\w-]/g, "")}`;
 
+  const reportWidth = useRef(onFrameWidth);
+  reportWidth.current = onFrameWidth;
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    setFrameWidth(frame.clientWidth);
-    const observer = new ResizeObserver(() => setFrameWidth(frame.clientWidth));
+    const measure = () => {
+      setFrameWidth(frame.clientWidth);
+      reportWidth.current?.(frame.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);

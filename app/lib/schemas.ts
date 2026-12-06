@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
@@ -323,6 +324,28 @@ export const designSaveSchema = z
     });
   });
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
+
+/**
+ * JSON body of POST /designs/:id/tracker: Bead Mode Progress (ADR 0003), the fields a user sets and nothing else. Only
+ * the shape is checked here; the reducer's `normalise` checks the corner and the Done lines against the stored stitch
+ * and size and clamps the Line and the Bead step to a bead that exists. A field left out takes the reducer's default.
+ */
+export const designTrackerSchema = z.object({
+  corner: z.string().max(20).optional(),
+  line: z.number().finite().optional(),
+  bead: z.number().finite().optional(),
+  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 2 000-Line rule. */
+  done: z
+    .string()
+    .max(maskLength(MAX_CELLS))
+    .regex(/^[A-Za-z0-9_-]*$/)
+    .optional(),
+  rotate: z.literal([...ROTATIONS]).optional(),
+  flip: z.literal([...FLIPS]).optional(),
+  autoTurn: z.boolean().optional(),
+  view: z.literal([...BEAD_VIEWS]).optional(),
+});
+export type DesignTrackerInput = z.infer<typeof designTrackerSchema>;
 
 export const designFilterSchema = z.object({
   q: optText(100),

@@ -2,22 +2,25 @@
 // scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
 // here, never taken from input.
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols } from "~/lib/beading/stitches";
+import { minCols, stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type Cord, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
   designSettingsSchema,
+  designTrackerSchema,
   type DesignCreateInput,
   type DesignFilter,
   type DesignSaveInput,
   type DesignSettingsInput,
+  type DesignTrackerInput,
   type SavePaletteEntry,
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
@@ -93,6 +96,24 @@ function beadworkLength(
     design: geometry,
     palette: statsPalette,
   }).beadworkLengthMm;
+}
+
+/** Bead Mode for a stored design: its stitch's reading order over its grid (a grid that does not decode counts as empty). */
+type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "grid" | "trackerState"> & { palette: readonly unknown[] };
+
+function beadModeOf(row: TrackedRow): BeadMode {
+  const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
+  return beadMode(stitchRules(toDesignStitch(row.stitch), row.cols, row.rows), grid);
+}
+
+/**
+ * The saved Progress of a design row as the reducer reads it; null when there is none (the Start-corner setup is due)
+ * or when what is stored no longer fits the design. Takes a `DesignDoc` too, so the Bead Mode loader needs one read.
+ */
+export function storedProgress(row: TrackedRow): Progress | null {
+  if (row.trackerState == null) return null;
+  const result = beadModeOf(row).normalise(row.trackerState);
+  return result.ok ? result.progress : null;
 }
 
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
@@ -457,6 +478,42 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return { rows, deduction };
   }
 
+  /**
+   * The saved Progress of Bead Mode, as the reducer reads it; null when there is none (the Start-corner setup is due)
+   * or when what is stored no longer fits the design. `not_found` when the design is not the user's.
+   */
+  async function tracker(id: string): Promise<Progress | null> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return storedProgress(row);
+  }
+
+  /**
+   * Saves Bead Mode Progress (ADR 0003): normalised through the reducer against the stored stitch, size and grid
+   * (the corner and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
+   * bead that exists). Last write wins: no revision check, and the design's revision and `updatedAt` stay as they
+   * are, so a Progress write never conflicts with the editor's autosave. Returns what was stored. The write is
+   * guarded by the size it was checked against: `conflict` when the design was resized in between.
+   */
+  async function saveTracker(id: string, input: DesignTrackerInput): Promise<Progress> {
+    const v = parseInput(designTrackerSchema, input);
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    const result = beadModeOf(row).normalise(v);
+    if (!result.ok) {
+      throw new InventoryError("invalid", "Invalid Progress", result.reason === "corner" ? "corner" : "done");
+    }
+    const written = await db
+      .update(design)
+      .set({ trackerState: result.progress, updatedAt: sql`${design.updatedAt}` })
+      .where(and(own, eq(design.id, id), eq(design.cols, row.cols), eq(design.rows, row.rows)))
+      .returning({ id: design.id })
+      .get();
+    if (written) return result.progress;
+    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
+    throw new InventoryError("conflict", "The design was resized elsewhere");
+  }
+
   async function remove(id: string): Promise<void> {
     const [row] = await db
       .delete(design)
@@ -465,5 +522,5 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     if (!row) throw new InventoryError("not_found", "Design not found");
   }
 
-  return { list, collections, get, create, save, revision, updateSettings, duplicate, materials, remove };
+  return { list, collections, get, create, save, revision, updateSettings, duplicate, materials, tracker, saveTracker, remove };
 }
