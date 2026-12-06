@@ -118,12 +118,16 @@ describe("ten-bead guide lines", () => {
     const blocks = blocksOf(await render(design("loom", 11, 130), ["colour"]));
     expect(blocks.map((b) => count(b, 'data-guide="columns"'))).toEqual([1, 1, 1, 1, 1]);
     expect(blocks.map((b) => count(b, 'data-guide="rows"'))).toEqual([1, 1, 1, 1, 1]);
-    expect(blocks.map((b) => [...b.matchAll(/data-guide="columns"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([1, 1, 1, 1, 1]);
-    expect(blocks.map((b) => [...b.matchAll(/data-guide="rows"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([2, 3, 2, 3, 2]);
+    expect(blocks.map((b) => [...b.matchAll(/data-guide="columns"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([
+      1, 1, 1, 1, 1,
+    ]);
+    expect(blocks.map((b) => [...b.matchAll(/data-guide="rows"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([
+      2, 3, 2, 3, 2,
+    ]);
   });
 
   it("near miss: peyote has column lines only and brick row lines only", async () => {
-    const peyote = (await render(design("peyote", 24, 30), ["colour"]));
+    const peyote = await render(design("peyote", 24, 30), ["colour"]);
     expect(count(peyote, 'data-guide="columns"')).toBeGreaterThan(0);
     expect(count(peyote, 'data-guide="rows"')).toBe(0);
     const brick = await render(design("brick", 24, 30), ["colour"]);

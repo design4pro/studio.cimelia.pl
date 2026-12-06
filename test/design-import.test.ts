@@ -206,7 +206,13 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
 
   it("decision Q14: two Beads that differ only in case (made outside the service, which refuses it): brand written the same way wins, then code written the same way, then the lowest id", async () => {
     // `beads.create` refuses a second bead whose brand + code match case-insensitively, so the rows go in directly.
-    const row = (id: string, brand: string, code: string) => ({ id, userId: alice.id, name: `${brand} ${code}`, brand, manufacturerCode: code });
+    const row = (id: string, brand: string, code: string) => ({
+      id,
+      userId: alice.id,
+      name: `${brand} ${code}`,
+      brand,
+      manufacturerCode: code,
+    });
     await db.insert(bead).values([row("b-2", "TOHO", "TR-08"), row("b-1", "toho", "TR-08"), row("b-3", "TOHO", "tr-08")]);
     const pick = async (brand: string, code: string) => {
       const { id } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", brand, code), custom("B")] }));

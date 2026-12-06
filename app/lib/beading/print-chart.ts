@@ -124,7 +124,15 @@ export function printChart(input: { layout: StitchLayout; paper: Paper }): Print
         if ((u + 1) % GUIDE_EVERY === 0) guideRows.push((layout.box(u * perUnit).y + layout.box(u * perUnit).h - top) * scale);
       }
     }
-    return { firstRow, lastRow, heightMm: (bottom - top) * scale, cells, columns, rows, guides: { columns: guideColumns, rows: guideRows } };
+    return {
+      firstRow,
+      lastRow,
+      heightMm: (bottom - top) * scale,
+      cells,
+      columns,
+      rows,
+      guides: { columns: guideColumns, rows: guideRows },
+    };
   });
   return { cellMm, cellHeightMm: first.h * scale, widthMm: layout.width * scale, blocks };
 }

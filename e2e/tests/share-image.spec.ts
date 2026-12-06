@@ -69,7 +69,7 @@ test.describe("share image", () => {
     const { id, slug } = await seedDesign(page, { cols: 6, rows: 4 });
     const dialog = await openShareDialog(page, id);
     // The dialog says the size of the file it is about to save.
-    const readout = (await dialog.locator("[data-slot=share-size]").innerText()).match(/^(\d+) × (\d+) px$/);
+    const readout = ((await dialog.locator("[data-slot=share-size]").textContent()) ?? "").match(/^(\d+) × (\d+) px$/);
     expect(readout, "the size readout reads 'W × H px'").not.toBeNull();
 
     const plain = await download(page);

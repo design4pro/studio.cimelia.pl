@@ -229,7 +229,7 @@ describe("printChart: ten-bead guide lines", () => {
   // so a line down the columns would cut beads); a strand has none.
   const near = (got: number[], want: number[]) => {
     expect(got).toHaveLength(want.length);
-    want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, 4));
+    for (const [i, w] of want.entries()) expect(got[i]).toBeCloseTo(w, 4);
   };
 
   it("loom: a line after columns 10 and 20 of 24 (bead box 178 / 24 mm wide)", () => {

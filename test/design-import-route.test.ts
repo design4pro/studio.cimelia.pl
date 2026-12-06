@@ -103,7 +103,10 @@ describe("POST /designs/import", () => {
   it("200 { id, unmatched }: the new Design is the user's, the unmatched colours are listed", async () => {
     const res = await postJson(alice, file());
     expect(res.status).toBe(200);
-    expect(res.data).toEqual({ id: expect.any(String), unmatched: [{ symbol: "B", label: "Blue", hex: "#2980b9", brand: "TOHO", code: "TR-08" }] });
+    expect(res.data).toEqual({
+      id: expect.any(String),
+      unmatched: [{ symbol: "B", label: "Blue", hex: "#2980b9", brand: "TOHO", code: "TR-08" }],
+    });
     expect(await alice.inv.designs.get(res.data.id as string)).toMatchObject({ name: "Imported cuff", cols: 4, rows: 3 });
   });
 
@@ -235,7 +238,14 @@ describe("the largest design: export, then import in another account (decision 2
       palette.push({ kind: "bead", beadId: bead.id, symbol: SYMBOLS[i] });
     }
     const d = await u.inv.designs.create(
-      designCreateSchema.parse({ name: "ł".repeat(120), stitch: "loom", bead: "round-11", cols: 150, rows: 200, collection: "ł".repeat(80) }),
+      designCreateSchema.parse({
+        name: "ł".repeat(120),
+        stitch: "loom",
+        bead: "round-11",
+        cols: 150,
+        rows: 200,
+        collection: "ł".repeat(80),
+      }),
     );
     await u.inv.designs.save(d.id, {
       revision: d.revision,

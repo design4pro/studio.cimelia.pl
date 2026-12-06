@@ -388,14 +388,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         revision: next,
         updatedAt: new Date(),
       })
-      .where(
-        and(
-          own,
-          eq(design.id, id),
-          eq(design.revision, v.revision),
-          sql`not ${namesMissingBead(paletteJson)}`,
-        ),
-      )
+      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), sql`not ${namesMissingBead(paletteJson)}`))
       .returning({ revision: design.revision, updatedAt: design.updatedAt })
       .get();
     if (written) return written;
@@ -421,11 +414,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
    */
   async function matchBeads(palette: DesignFile["palette"]): Promise<Map<number, string>> {
     const keys = JSON.stringify(
-      palette.map((entry) =>
-        entry.kind === "bead" && entry.brand && entry.code
-          ? { brand: entry.brand, code: entry.code }
-          : null,
-      ),
+      palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
     );
     const rows = await db.all<{ idx: number; id: string }>(sql`
       select p.key as idx, b.id as id
@@ -470,7 +459,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       const found = beads.get(matches.get(index) ?? "");
       if (found) return beadEntry({ beadId: found.id, symbol: entry.symbol }, found);
       const label = shortLabel(entry.label);
-      if (entry.kind === "bead") unmatched.push({ symbol: entry.symbol, label, hex: entry.hex, brand: entry.brand ?? null, code: entry.code ?? null });
+      if (entry.kind === "bead")
+        unmatched.push({ symbol: entry.symbol, label, hex: entry.hex, brand: entry.brand ?? null, code: entry.code ?? null });
       return { kind: "custom", symbol: entry.symbol, hex: entry.hex, label };
     });
 
@@ -573,13 +563,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         db
           .select(fields)
           .from(design)
-          .where(
-            and(
-              own,
-              eq(design.id, id),
-              sql`not ${namesMissingBead(design.palette)}`,
-            ),
-          ),
+          .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
       )
       .returning();
     if (row) return row;

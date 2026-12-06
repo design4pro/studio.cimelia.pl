@@ -146,7 +146,13 @@ describe("designs.legend: the design and its print palette (one read)", () => {
   });
 
   it("decision 1 (review): the page's design holds nothing of stock, a linked item or the bead row", async () => {
-    const { bead } = await makeBead(alice, { code: "TR-07", bpg: 100, packageSize: 10, price: 4, item: { quantity: 1, packageSize: 10, price: 4 } });
+    const { bead } = await makeBead(alice, {
+      code: "TR-07",
+      bpg: 100,
+      packageSize: 10,
+      price: 4,
+      item: { quantity: 1, packageSize: 10, price: 4 },
+    });
     const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [500]);
 
     const text = JSON.stringify((await alice.inv.designs.legend(d.id)).design);
