@@ -7,8 +7,10 @@ export default [
   route("preferences", "routes/preferences.ts"),
   route("oauth/consent", "routes/oauth-consent.tsx"),
   route("images/*", "routes/images.ts"),
-  // Bead Mode fills the screen, so it sits outside the app layout.
+  // Bead Mode fills the screen, so it sits outside the app layout, and so does its Progress route (a resource route
+  // that answers JSON and runs no layout middleware; `requireUser` in its loader and action guards it).
   route("designs/:id/work", "routes/design-work.tsx"),
+  route("designs/:id/tracker", "routes/design-tracker.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
     route("items/new", "routes/item-new.tsx"),
@@ -25,7 +27,6 @@ export default [
     route("designs/bead-picker", "routes/design-bead-picker.ts"),
     route("designs/:id", "routes/design.tsx"),
     route("designs/:id/save", "routes/design-save.ts"),
-    route("designs/:id/tracker", "routes/design-tracker.ts"),
     route("designs/:id/deduction", "routes/design-deduction.ts"),
     route("designs/:id/deduction/undo", "routes/design-deduction-undo.ts"),
     route("designs/:id/shopping", "routes/design-shopping.ts"),
