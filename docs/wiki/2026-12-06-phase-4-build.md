@@ -15,14 +15,24 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@34ea027`, branch `feat/phas
 
 - On 2026-12-06 PR #38 (https://github.com/design4pro/studio.cimelia.pl/pull/38) is open into `develop`, 59 commits ahead at `34ea027`.
 - On 2026-12-06 release PR #17 (`develop` into `main`) is merged.
-- On 2026-12-06 migration 0003 (tables and indexes for Phase 4) reaches staging when PR #38 merges into `develop`; production and `pnpm db:migrate:remote` need the user's yes.
+- On 2026-12-06 migration 0003 (tables and indexes for Phase 4) reaches staging when PR #38 merges into `develop`; production and `pnpm db:migrate:remote` need the user's yes. (Superseded the same day: see the update below.)
 
 ## Follow-ups (from the 2026-12-06 session)
 
 - Close issues #26-#37 after the release: closing keywords do not fire on a PR into `develop`.
 - Update `docs/deploy/auto-deploy.md`: header still says "draft, not active".
 - Run an iPad Safari smoke before release; after deploy to staging check the pagehide keepalive and Subtract then Undo.
-- Release notes: migration 0003 needs the user's yes for staging and production.
+- Release notes: migration 0003 needs the user's yes for staging and production. (Superseded 2026-12-06 at `design4pro/studio.cimelia.pl@18b9c4b`: staging migrations now run on the merge into `develop`; only production needs the user's yes, given by merging the release PR.)
 - `bug-hunter` to diagnose `categories.spec.ts:54` (cold-start flake).
 - Optional `colorHex` on `MaterialRow`; "Add all bought" as a separate ticket; a DESIGN.md shopping-list pattern.
 - Retro candidates not yet applied: see the retro page.
+
+## Update (2026-12-06, develop at `design4pro/studio.cimelia.pl@18b9c4b`)
+
+- On 2026-12-06 PR #38 is merged into `develop` (`d81aa7d`); Phase 4 is on `develop` and the staging deploy is running. Supersedes "PR #38 is open" above.
+- On 2026-12-06 the user merged #38 themselves before being asked ([preferences](user-preferences.md)).
+- On 2026-12-06 the next step is the release PR `develop` into `main`. Production still needs the user's merge of that PR. After it, close issues #26-#37.
+- On 2026-12-06 GitGuardian flagged a test password (incident 42623819) in old commit `876d7e5` (the CSRF cross-origin test); the check passed on a later run.
+- On 2026-12-06 the e2e cold-start reload was fixed in PR #38 ([page](e2e-cold-start-reload.md)); this supersedes the `categories.spec.ts:54` follow-up for `bug-hunter`.
+- On 2026-12-06 the shopping-list keyed-fetcher bugs were fixed in PR #39 ([page](shopping-list-keyed-fetcher-bugs.md)).
+- On 2026-12-06 the user decided how Matt may push and merge ([page](2026-12-06-auto-push-and-merge-rules.md)).
