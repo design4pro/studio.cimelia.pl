@@ -200,6 +200,13 @@ export const design = sqliteTable(
 );
 
 /**
+ * Why a colour cannot be subtracted from stock, in the order the rules check:
+ * no linked item (a custom colour has none), an archived item, an item unit other than g or pcs, or a gram item
+ * whose bead has no beads per gram. Never guess a conversion (ADR 0001).
+ */
+export type SkipReason = "no_item" | "archived_item" | "unsupported_unit" | "no_beads_per_gram";
+
+/**
  * The stored lines of a Deduction (ADR 0001). Undo reads only `itemId` and `subtracted` from `items`, so a deleted bead
  * (`beadId` null) never loses the item to add back to. `skipped` lists the colours that could not be subtracted, with why.
  */
@@ -213,7 +220,7 @@ export type DeductionLines = {
     subtracted: number;
     short: number;
   }[];
-  skipped: { beadId: string | null; code: string | null; label: string; reason: string }[];
+  skipped: { beadId: string | null; code: string | null; label: string; reason: SkipReason }[];
 };
 
 /** The one Deduction of a design (ADR 0001): unique on `design_id`, gone with the design; the stock movements stay. */

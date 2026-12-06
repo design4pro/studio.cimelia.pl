@@ -2,7 +2,7 @@
 // reads the rows and calls `materialRow`; the Deduction (a later ticket) reuses the same need rules.
 import { beadsToGrams } from "~/lib/beading/geometry";
 import type { BeadUnit, Currency, Unit } from "~/lib/domain";
-import type { DeductionLines } from "../db/schema";
+import type { DeductionLines, SkipReason } from "../db/schema";
 import { shortfallOf, type Money } from "./restock";
 
 /** The linked item of a bead, with the fields the need rules read. */
@@ -30,12 +30,7 @@ export type MaterialColor = {
   item: MaterialItem | null;
 };
 
-/**
- * Why a colour cannot be subtracted from stock, in the order the rules check:
- * no linked item (a custom colour has none), an archived item, an item unit other than g or pcs, or a gram item
- * whose bead has no beads per gram. Never guess a conversion (ADR 0001).
- */
-export type SkipReason = "no_item" | "archived_item" | "unsupported_unit" | "no_beads_per_gram";
+export type { SkipReason };
 
 export type MaterialRow = {
   beadId: string | null;
