@@ -1,0 +1,83 @@
+import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Label } from "~/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { PAPERS, printSearch, printSections, type Paper, type PrintSection } from "~/lib/beading/print-sections";
+import type { Corner } from "~/lib/beading/stitches";
+import { PrintSheet, type PrintDesign, type PrintLegendRow } from "./print-sheet";
+
+/** The sections this page draws. The Colour and Symbol charts (a later ticket) join the list when they are drawn. */
+const TOGGLES = ["cover", "legend", "words", "thread"] as const satisfies readonly PrintSection[];
+
+/** The CSS paper size for `@page`. */
+const PAGE_SIZE: Record<Paper, string> = { a4: "A4", letter: "letter" };
+
+/**
+ * The Print page: a screen-only bar (back, section toggles, paper, Print) above the sheet that prints. The choices are
+ * the URL's search params (`printSections`), so a reopened link prints the same page. Paper is set with `@page`.
+ */
+export function PrintPage({ design, legend, corner }: { design: PrintDesign; legend: readonly PrintLegendRow[]; corner: Corner }) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const { sections, paper } = printSections(params);
+  const change = (c: Parameters<typeof printSearch>[1]) => setParams(printSearch(params, c), { replace: true, preventScrollReset: true });
+
+  return (
+    <div className="min-h-svh bg-muted print:bg-transparent">
+      {/* `@page` takes no class: the paper the URL asks for is written out here. */}
+      <style>{`@page { size: ${PAGE_SIZE[paper]}; margin: 12mm; }`}</style>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b bg-background px-4 py-3 print:hidden">
+        <Button asChild variant="ghost" size="sm">
+          <Link to={`/designs/${design.id}`}>
+            <ArrowLeftIcon data-icon="inline-start" />
+            {t("designs.print.back")}
+          </Link>
+        </Button>
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <legend className="sr-only">{t("designs.print.sections")}</legend>
+          <span aria-hidden className="text-sm text-muted-foreground">
+            {t("designs.print.sections")}
+          </span>
+          {TOGGLES.map((section) => (
+            <Label key={section} className="gap-2">
+              <Checkbox checked={sections[section]} onCheckedChange={(on) => change({ section, on: on === true })} />
+              {t(`designs.print.section.${section}`)}
+            </Label>
+          ))}
+        </fieldset>
+        <div className="flex items-center gap-2">
+          <span id="print-paper" className="text-sm text-muted-foreground">
+            {t("designs.print.paper")}
+          </span>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={paper}
+            onValueChange={(v) => PAPERS.includes(v as Paper) && change({ paper: v as Paper })}
+            aria-labelledby="print-paper"
+          >
+            {PAPERS.map((p) => (
+              <ToggleGroupItem key={p} value={p}>
+                {t(`designs.print.paperSize.${p}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <Button type="button" className="ml-auto" onClick={() => window.print()}>
+          <PrinterIcon data-icon="inline-start" />
+          {t("designs.print.button")}
+        </Button>
+      </header>
+      <main
+        data-slot="print-sheet"
+        className="print-sheet mx-auto my-6 w-full p-[12mm] shadow-sm print:m-0 print:max-w-none print:p-0 print:shadow-none"
+        style={{ maxWidth: paper === "letter" ? "215.9mm" : "210mm" }}
+      >
+        <PrintSheet design={design} legend={legend} corner={corner} sections={sections} />
+      </main>
+    </div>
+  );
+}
