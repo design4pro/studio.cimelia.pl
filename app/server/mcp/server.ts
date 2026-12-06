@@ -4,6 +4,7 @@ import { COLOR_FAMILIES, FINISHES, SHAPES } from "~/lib/domain";
 import {
   adjustStockSchema,
   categoryInputSchema,
+  designFilterSchema,
   itemCreateSchema,
   itemFilterSchema,
   itemUpdateSchema,
@@ -15,6 +16,7 @@ import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
 import { toMcp } from "../inventory-error";
+import type { DesignSummary } from "../inventory/designs";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
 import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
 
@@ -27,6 +29,18 @@ function serializeItem(item: Item & { categoryName?: string | null; locationName
     imageUrl: imageKey ? `${baseUrl}/images/${imageKey}` : null,
     appUrl: `${baseUrl}/items/${item.id}`,
     updatedAt: updatedAt.toISOString(),
+  };
+}
+
+/** A design for MCP clients: no grid, preview, palette or userId. */
+function serializeDesign(d: DesignSummary) {
+  return {
+    id: d.id,
+    name: d.name,
+    stitch: d.stitch,
+    size: { cols: d.cols, rows: d.rows, beadSize: d.beadSize },
+    collection: d.collection,
+    updatedAt: d.updatedAt.toISOString(),
   };
 }
 
@@ -230,6 +244,29 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       inputSchema: z.object(importToCatalogArgs),
     },
     (args) => guard(() => catalog.importToCatalog(args)),
+  );
+
+  server.registerTool(
+    "list_designs",
+    {
+      title: "List bead designs",
+      description:
+        "The user's bead designs (loom, peyote, brick, stringing), newest first, with text search on name and collection and paging. " +
+        "Per design: id, name, stitch, size (columns, rows and bead size), collection and updatedAt. Read-only; the pattern grid is not returned.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Free text matched against the design name and collection"),
+        collection: z.string().optional().describe("Exact collection name"),
+        limit: z.number().int().min(1).max(100).optional().describe("Default 24"),
+        offset: z.number().int().min(0).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ query, ...rest }) =>
+      guard(async () => {
+        const filter = designFilterSchema.parse({ ...rest, q: query });
+        const { total, designs } = await inv.designs.list(filter);
+        return { total, designs: designs.map(serializeDesign) };
+      }),
   );
 
   server.registerTool(
