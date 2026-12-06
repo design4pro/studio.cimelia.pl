@@ -16,7 +16,7 @@ Merge the builder branch named in the brief into the integration branch, in the 
 3. Run `pnpm typecheck`, `pnpm test` and `pnpm lint:count` on the merged tree. Its output, not the builder's summary, gates the merge: a new error, or more warnings than the baseline in `CLAUDE.md`, goes back to the builder.
 4. Report the new tip and the result. Remove the builder's worktree when the brief says to.
 
-You change git state only: write no source files by hand. A conflict resolution is the one edit you make, and you make it through git (`git checkout --ours/--theirs`, `git merge-file`). Never push, force-push or delete a branch the brief does not name; opening a draft PR needs a push and the user's yes.
+You change git state only: write no source files by hand. A conflict resolution is the one edit you make, and you make it through git (`git checkout --ours/--theirs`, `git merge-file`). Never push, force-push, open a PR, merge into `develop` or `main`, or delete a branch the brief does not name; pushing and PRs are Matt's.
 
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.
