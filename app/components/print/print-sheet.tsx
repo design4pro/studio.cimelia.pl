@@ -4,13 +4,15 @@ import { DesignPreview } from "~/components/designer/design-preview";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { createGrid, decodeGrid } from "~/lib/beading/grid";
 import { makePreview } from "~/lib/beading/preview";
-import type { PrintSection } from "~/lib/beading/print-sections";
+import { printChart } from "~/lib/beading/print-chart";
+import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { stitchRules, type Corner } from "~/lib/beading/stitches";
+import { stitchLayout, stitchRules, type Corner } from "~/lib/beading/stitches";
 import { wordChart } from "~/lib/beading/word-chart";
 import type { BeadShapeForDesign, Cord, DesignStitch } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
+import { ChartSection } from "./print-chart";
 
 /** What the Print page is given: the design cut down to what it prints, its Legend and the Start corner (never stock). */
 export type PrintDesign = {
@@ -34,14 +36,16 @@ type SheetProps = {
   corner: Corner;
   /** Which sections are on, from the URL. */
   sections: Record<PrintSection, boolean>;
+  /** The paper from the URL: it sets how many rows a chart block holds. */
+  paper: Paper;
 };
 
 /**
- * The printed pattern (spec #42, ticket #44): cover, Legend, word chart and thread estimate, each when its toggle is on.
- * The Colour and Symbol charts come in a later ticket. Plain markup; the look is a later pass. Every size is the
- * same estimate the editor's Materials panel shows.
+ * The printed pattern (spec #42, tickets #44 and #49): cover, Colour chart, Symbol chart, Legend, word chart and thread
+ * estimate, each when its toggle is on. Plain markup; the look is a later pass. Every size is the same estimate the
+ * editor's Materials panel shows.
  */
-export function PrintSheet({ design, legend, corner, sections }: SheetProps) {
+export function PrintSheet({ design, legend, corner, sections, paper }: SheetProps) {
   const { i18n } = useTranslation();
   const n = (v: number, d = 1) => formatNumber(v, i18n.language, d);
 
@@ -66,10 +70,25 @@ export function PrintSheet({ design, legend, corner, sections }: SheetProps) {
 
   const size = `≈ ${n(stats.finishedLengthMm / 10)} cm × ${n(stats.widthMm)} mm`;
 
+  // Both charts share the page blocks, so they are laid out once, and only when a chart is on.
+  const charts = sections.colour || sections.symbol;
+  const chart = useMemo(() => {
+    if (!charts) return null;
+    const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
+    return printChart({ layout: stitchLayout({ stitch: design.stitch, cols: design.cols, rows: design.rows, beadW, beadH }), paper });
+  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, paper]);
+
   return (
     <article className="flex flex-col gap-8 text-sm">
       {sections.cover && <Cover design={design} grid={grid} size={size} totalBeads={stats.totalBeads} />}
-      {sections.legend && <Legend rows={legend} />}
+      {chart && sections.colour && <ChartSection kind="colour" design={design} grid={grid} chart={chart} paper={paper} />}
+      {chart && sections.symbol && <ChartSection kind="symbol" design={design} grid={grid} chart={chart} paper={paper} />}
+      {sections.legend && (
+        // After a chart the Legend starts a page of its own, so it never shares the page with the last block.
+        <div className={charts ? "break-before-page" : undefined}>
+          <Legend rows={legend} />
+        </div>
+      )}
       {sections.words && <Words design={design} grid={grid} corner={corner} />}
       {sections.thread && <Thread stats={stats} size={size} />}
     </article>
