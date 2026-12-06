@@ -32,6 +32,8 @@ worker-configuration.d.ts
 .claude/settings.local.json
 CLAUDE.local.md
 /.claude/agent-memory-local/
+# Agent worktrees: nested biome.json files in them break lint in the main checkout
+/.claude/worktrees/
 /.playwright-mcp/
 /docs/design/**/*.png
 __pycache__/
