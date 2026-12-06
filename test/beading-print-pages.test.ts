@@ -14,7 +14,8 @@
  * stringing; legibility floor.
  */
 import { describe, expect, it } from "vitest";
-import { chartPages, type PrintPaper, printMetrics } from "~/lib/beading/print-pages";
+import { chartPages, printMetrics } from "~/lib/beading/print-pages";
+import type { Paper } from "~/lib/beading/print-sections";
 import { stitchLayout } from "~/lib/beading/stitches";
 
 const H = 1.3;
@@ -25,7 +26,7 @@ const layout = (stitch: Stitch, cols: number, rows: number, wrap?: number) =>
   stitchLayout({ stitch, cols, rows, beadW: H, beadH: D, wrap });
 
 /** Chart box per paper, in mm (see the header). */
-const CHART_BOX: Record<PrintPaper, { w: number; h: number }> = {
+const CHART_BOX: Record<Paper, { w: number; h: number }> = {
   a4: { w: 178, h: 259 },
   letter: { w: 183.9, h: 241.4 },
 };

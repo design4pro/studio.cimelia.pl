@@ -3,9 +3,8 @@
 // The chart is fitted to the page width (bead boxes capped at 8 mm) and split by rows only: no column split, no landscape (Q20).
 // A block is drawn by the rows' original indices, so a brick or peyote block that starts on an odd row keeps
 // its half-bead offset; the module only says which rows go on which page.
+import type { Paper } from "./print-sections";
 import type { StitchLayout } from "./stitches";
-
-export type PrintPaper = "a4" | "letter";
 
 /** `firstRow` and `lastRow` are inclusive, 0-based, in the chart's own row numbers. A strand counts its drawn lines. */
 export type PrintPage = { firstRow: number; lastRow: number };
@@ -35,7 +34,7 @@ export type PrintMetrics = {
   maxCellMm: number;
 };
 
-const PAPER_MM: Record<PrintPaper, { w: number; h: number }> = {
+const PAPER_MM: Record<Paper, { w: number; h: number }> = {
   a4: { w: 210, h: 297 },
   letter: { w: 215.9, h: 279.4 },
 };
@@ -50,7 +49,7 @@ const MAX_CELL_MM = 8;
 /** Float noise on a block that fills the page to the last hundredth of a micron. */
 const EPS = 1e-9;
 
-export function printMetrics(paper: PrintPaper): PrintMetrics {
+export function printMetrics(paper: Paper): PrintMetrics {
   const { w, h } = PAPER_MM[paper];
   return {
     paperWidthMm: w,
@@ -66,7 +65,7 @@ export function printMetrics(paper: PrintPaper): PrintMetrics {
   };
 }
 
-export function chartPages(input: { layout: StitchLayout; paper: PrintPaper }): ChartPages {
+export function chartPages(input: { layout: StitchLayout; paper: Paper }): ChartPages {
   const { layout, paper } = input;
   const { chartWidthMm, chartHeightMm } = printMetrics(paper);
   const n = layout.cols * layout.rows;

@@ -1,9 +1,6 @@
 import { inkFor } from "~/lib/beading/color";
 import { cn } from "~/lib/utils";
 
-// The rule lives in lib (the Share image draws symbols too); the editor's components keep importing it from here.
-export { inkFor };
-
 /**
  * A palette colour with its chart symbol on top, the way a printed bead chart shows it.
  * Same hairline edge as `BeadSwatch`, so white and black beads stay visible on both themes.

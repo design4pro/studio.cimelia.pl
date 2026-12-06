@@ -13,7 +13,8 @@
  * 46 (loom, peyote, brick and stringing), 47 (1 000 rows stay bounded). Q20 (split by rows only).
  */
 import { describe, expect, it } from "vitest";
-import { chartPages, type PrintPaper } from "~/lib/beading/print-pages";
+import { chartPages } from "~/lib/beading/print-pages";
+import type { Paper } from "~/lib/beading/print-sections";
 import { printChart } from "~/lib/beading/print-chart";
 import { stitchLayout } from "~/lib/beading/stitches";
 
@@ -24,7 +25,7 @@ type Stitch = "loom" | "peyote" | "brick" | "stringing";
 const layout = (stitch: Stitch, cols: number, rows: number, wrap?: number) =>
   stitchLayout({ stitch, cols, rows, beadW: H, beadH: D, wrap });
 
-const chart = (stitch: Stitch, cols: number, rows: number, paper: PrintPaper = "a4", wrap?: number) =>
+const chart = (stitch: Stitch, cols: number, rows: number, paper: Paper = "a4", wrap?: number) =>
   printChart({ layout: layout(stitch, cols, rows, wrap), paper });
 
 describe("printChart: pages", () => {

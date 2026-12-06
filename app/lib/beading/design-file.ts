@@ -2,14 +2,11 @@
 // database. Pure. `toDesignFile` writes it, `readDesignFile` checks any parsed JSON; the service layer and the routes
 // call these two and know nothing of the format, the version, the bead key or the palette mapping.
 import type { Cord, Stitch } from "~/lib/domain";
-import { designFileSchema, type DesignFile } from "~/lib/schemas";
+import { DESIGN_FILE_FORMAT as FORMAT, DESIGN_FILE_VERSION as VERSION, designFileSchema, MAX_LABEL, type DesignFile } from "~/lib/schemas";
 import type { PaletteEntry } from "./palette";
 import { designBeadKey } from "./sizing";
 
 export type { DesignFile };
-
-/** The longest label a colour of a design has: the limit of a custom colour's label. */
-const MAX_LABEL = 80;
 
 /** A design as stored: the fields of its row that go into a file (the others are never read). */
 export type DesignFileSource = {
@@ -50,8 +47,8 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
   const bead = designBeadKey(design.beadSize, design.beadShape);
   if (!bead) throw new RangeError(`Bead ${design.beadSize} ${design.beadShape} is not a design bead`);
   return {
-    format: "cimelia-design",
-    version: 1,
+    format: FORMAT,
+    version: VERSION,
     name: design.name,
     stitch: design.stitch,
     bead,
@@ -81,10 +78,6 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
 }
 
 export type ReadDesignFileResult = { ok: true; file: DesignFile } | { ok: false; message: string };
-
-const FORMAT = "cimelia-design";
-/** The only version this Studio reads. */
-const VERSION = 1;
 
 const refuse = (message: string): ReadDesignFileResult => ({ ok: false, message });
 

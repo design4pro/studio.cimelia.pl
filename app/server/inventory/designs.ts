@@ -167,6 +167,16 @@ export type DesignDeps = {
 export function designService(db: Db, userId: string, deps: DesignDeps = { getMany: beadService(db, userId).getMany }) {
   const own = eq(design.userId, userId);
 
+  /**
+   * SQL: true when a bead entry of `palette` (a JSON array: the text, or the `design.palette` column) names a Bead that is
+   * not this user's, whether it never was or was deleted since. One rule for `save`, `duplicate` and `importDesign`.
+   */
+  const namesMissingBead = (palette: unknown) => sql`exists (
+    select 1 from json_each(${palette}) p
+    where json_extract(p.value, '$.kind') = 'bead'
+      and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+  )`;
+
   async function getRow(id: string) {
     const [row] = await db
       .select()
@@ -382,11 +392,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
           own,
           eq(design.id, id),
           eq(design.revision, v.revision),
-          sql`not exists (
-            select 1 from json_each(${paletteJson}) p
-            where json_extract(p.value, '$.kind') = 'bead'
-              and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-          )`,
+          sql`not ${namesMissingBead(paletteJson)}`,
         ),
       )
       .returning({ revision: design.revision, updatedAt: design.updatedAt })
@@ -499,12 +505,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
 
     // A Bead deleted between the match and this insert would leave a Design that names it. Now the Design is there,
     // a delete is refused (`in_use`), so one check after the insert closes the gap.
-    const paletteJson = JSON.stringify(palette);
-    const [gone] = await db.all<{ one: number }>(sql`
-      select 1 as one from json_each(${paletteJson}) p
-      where json_extract(p.value, '$.kind') = 'bead'
-        and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-      limit 1`);
+    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(palette))} as gone`);
     if (gone) {
       await db.delete(design).where(and(own, eq(design.id, row.id)));
       throw new InventoryError("invalid", "A palette bead was not found", "palette");
@@ -575,11 +576,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
             and(
               own,
               eq(design.id, id),
-              sql`not exists (
-                select 1 from json_each(${design.palette}) p
-                where json_extract(p.value, '$.kind') = 'bead'
-                  and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-              )`,
+              sql`not ${namesMissingBead(design.palette)}`,
             ),
           ),
       )

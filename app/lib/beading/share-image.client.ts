@@ -2,7 +2,18 @@
 // `import("~/lib/beading/share-image.client")` when the user presses Download. Nothing here talks to the server (Q11).
 import type { BeadShapeForDesign } from "~/lib/domain";
 import { inkFor } from "./color";
-import { shareImageSize } from "./share-image";
+import {
+  BEAD_CORNER,
+  BEAD_EDGE_WIDTH,
+  BEAD_INSET,
+  IMAGE_BACKGROUND,
+  IMAGE_EDGE,
+  IMAGE_EMPTY,
+  SYMBOL_FONT,
+  SYMBOL_HEIGHT_SHARE,
+  SYMBOL_WIDTH_SHARE,
+  shareImageSize,
+} from "./share-image";
 import type { StitchLayout } from "./stitches";
 
 /** What the image shows: the stitch layout as the editor draws it, the cells, and the palette that colours them. */
@@ -16,13 +27,6 @@ export type ShareImageInput = {
   /** Draw each bead's chart symbol on it. */
   symbols: boolean;
 };
-
-const BACKGROUND = "#ffffff";
-/** An empty cell, as the editor canvas shows it on a light theme. */
-const EMPTY_FILL = "#dfdfdf";
-const EDGE = "rgba(0, 0, 0, 0.18)";
-/** Same stack as the editor canvas: no web font, so a symbol never waits for one. */
-const SYMBOL_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
 function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
@@ -47,7 +51,7 @@ export function drawShareImage(canvas: HTMLCanvasElement, input: ShareImageInput
   const g = canvas.getContext("2d");
   if (!g) throw new Error("Canvas 2D is not available");
 
-  g.fillStyle = BACKGROUND;
+  g.fillStyle = IMAGE_BACKGROUND;
   g.fillRect(0, 0, size.width, size.height);
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -61,22 +65,22 @@ export function drawShareImage(canvas: HTMLCanvasElement, input: ShareImageInput
     const w = box.w * size.scale;
     const h = box.h * size.scale;
     const short = Math.min(w, h);
-    const gap = short * 0.06;
+    const gap = short * BEAD_INSET;
     const bw = w - 2 * gap;
     const bh = h - 2 * gap;
     const x = size.pad + box.x * size.scale + gap;
     const y = size.pad + box.y * size.scale + gap;
-    const r = Math.min(bw, bh) * (shape === "round" ? 0.45 : 0.14);
+    const r = Math.min(bw, bh) * BEAD_CORNER[shape];
 
     roundRectPath(g, x, y, bw, bh, r);
-    g.fillStyle = entry ? entry.hex : EMPTY_FILL;
+    g.fillStyle = entry ? entry.hex : IMAGE_EMPTY;
     g.fill();
-    g.lineWidth = Math.max(1, short * 0.03);
-    g.strokeStyle = EDGE;
+    g.lineWidth = Math.max(1, short * BEAD_EDGE_WIDTH);
+    g.strokeStyle = IMAGE_EDGE;
     g.stroke();
 
     if (symbols && entry) {
-      const px = Math.max(6, Math.round(Math.min(bh * 0.62, bw * 0.8)));
+      const px = Math.max(6, Math.round(Math.min(bh * SYMBOL_HEIGHT_SHARE, bw * SYMBOL_WIDTH_SHARE)));
       g.font = `600 ${px}px ${SYMBOL_FONT}`;
       g.fillStyle = inks[value];
       g.fillText(entry.symbol, x + bw / 2, y + bh / 2 + px * 0.04);
@@ -91,17 +95,4 @@ export function shareImageBlob(input: ShareImageInput): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The browser could not make the PNG"))), "image/png");
   });
-}
-
-/** Saves `blob` as `filename` through a temporary link. */
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // The click has started the save by now; the URL can go a little later.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

@@ -4,7 +4,8 @@
 // block: where each bead box sits, the column ruler's ticks and the row numbers. Every position is drawn from the
 // layout's own box, so a brick or peyote block that starts on an odd row keeps its half-bead offset, and a strand's
 // lines are the strand's own. The renderer only draws what is here; it adds no geometry of its own.
-import { chartPages, type PrintPaper } from "./print-pages";
+import { chartPages } from "./print-pages";
+import type { Paper } from "./print-sections";
 import type { StitchLayout } from "./stitches";
 
 /** A bead box's top left, in mm from the top left of the block's drawing. The box is `cellMm` wide and `cellHeightMm` tall. */
@@ -42,7 +43,7 @@ const STEPS = [1, 2, 5, 10, 20, 50, 100] as const;
 
 const stepFor = (spacingMm: number, needMm: number) => STEPS.find((s) => s * spacingMm >= needMm) ?? STEPS[STEPS.length - 1];
 
-export function printChart(input: { layout: StitchLayout; paper: PrintPaper }): PrintChart {
+export function printChart(input: { layout: StitchLayout; paper: Paper }): PrintChart {
   const { layout, paper } = input;
   const { cellMm, pages } = chartPages({ layout, paper });
   const n = layout.cols * layout.rows;

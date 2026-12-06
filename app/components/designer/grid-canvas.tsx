@@ -17,7 +17,7 @@ import {
 import { cn } from "~/lib/utils";
 import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
 import { probe } from "./perf-probe";
-import { inkFor } from "./palette-swatch";
+import { inkFor } from "~/lib/beading/color";
 import type { BeadShapeForDesign } from "./types";
 
 /** "cancel": a second finger landed during a stroke (pinch); the editor puts back what the stroke changed. */

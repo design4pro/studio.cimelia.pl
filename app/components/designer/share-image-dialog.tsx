@@ -8,9 +8,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { Spinner } from "~/components/ui/spinner";
 import { inkFor } from "~/lib/beading/color";
-import { shareImageSize } from "~/lib/beading/share-image";
+import {
+  BEAD_CORNER,
+  BEAD_EDGE_WIDTH,
+  BEAD_INSET,
+  IMAGE_BACKGROUND,
+  IMAGE_EDGE,
+  IMAGE_EMPTY,
+  SYMBOL_FONT,
+  SYMBOL_HEIGHT_SHARE,
+  SYMBOL_WIDTH_SHARE,
+  shareImageSize,
+} from "~/lib/beading/share-image";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import type { BeadShapeForDesign } from "~/lib/domain";
+import { downloadBlob } from "~/lib/designer/download-file";
 import { fileSlug } from "~/lib/file-slug";
 
 export type ShareImageDialogProps = {
@@ -43,7 +55,7 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
   const download = async () => {
     setBusy(true);
     try {
-      const { shareImageBlob, downloadBlob } = await import("~/lib/beading/share-image.client");
+      const { shareImageBlob } = await import("~/lib/beading/share-image.client");
       const blob = await shareImageBlob({ layout, cells, palette, shape, symbols });
       downloadBlob(blob, `${fileSlug(name)}.png`);
       onOpenChange(false);
@@ -95,11 +107,6 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
   );
 }
 
-// The PNG's own paint (`share-image.client.ts`, which loads only on Download): the preview shows the file, not the theme.
-const IMAGE_BACKGROUND = "#ffffff";
-const IMAGE_EMPTY = "#dfdfdf";
-const IMAGE_EDGE = "rgba(0, 0, 0, 0.18)";
-const SYMBOL_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 /** The preview's box in CSS px (the dialog on a phone, `max-h-48`); it decides whether a bead is big enough for its symbol. */
 const BOX_W_PX = 280;
 const BOX_H_PX = 192;
@@ -130,8 +137,8 @@ function SharePreview({
     // Bead shape as `drawShareImage` draws it: inset by 6 % of the short side, corners 45 % (round) or 14 % (cylinder).
     const first = layout.box(0);
     const short = Math.min(first.w, first.h);
-    const gap = short * 0.06;
-    const r = Math.min(first.w - 2 * gap, first.h - 2 * gap) * (shape === "round" ? 0.45 : 0.14);
+    const gap = short * BEAD_INSET;
+    const r = Math.min(first.w - 2 * gap, first.h - 2 * gap) * BEAD_CORNER[shape];
     // Each bead is its box shrunk by gap + r; a stroke of 2r in round joins grows it back with round corners.
     const paths = new Map<number, string>();
     for (let i = 0; i < n; i++) {
@@ -144,7 +151,7 @@ function SharePreview({
     }
     const pxPerMm = Math.min(BOX_W_PX / width, BOX_H_PX / height);
     const readable = (Math.min(first.w, first.h) - 2 * gap) * pxPerMm >= SYMBOL_MIN_PX;
-    return { width, height, r, edge: short * 0.03, paths: [...paths], padMm, gap, readable, n };
+    return { width, height, r, edge: short * BEAD_EDGE_WIDTH, paths: [...paths], padMm, gap, readable, n };
   }, [layout, cells, palette, shape]);
 
   if (!drawing) return null;
@@ -183,7 +190,7 @@ function SharePreview({
                   key={i}
                   x={r2(padMm + b.x + b.w / 2)}
                   y={r2(padMm + b.y + b.h / 2)}
-                  fontSize={r2(Math.min(bh * 0.62, bw * 0.8))}
+                  fontSize={r2(Math.min(bh * SYMBOL_HEIGHT_SHARE, bw * SYMBOL_WIDTH_SHARE))}
                   fill={inkFor(entry.hex)}
                 >
                   {entry.symbol}

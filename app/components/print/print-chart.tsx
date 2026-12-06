@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { Grid } from "~/lib/beading/grid";
 import type { ChartBlock, PrintChart } from "~/lib/beading/print-chart";
-import { type PrintPaper, printMetrics } from "~/lib/beading/print-pages";
+import { printMetrics } from "~/lib/beading/print-pages";
+import type { Paper } from "~/lib/beading/print-sections";
 import { formatNumber } from "~/lib/format";
 
 /** What a chart needs of the design: its name for the page header, the stitch (a strand counts beads, not rows) and its colours. */
@@ -32,7 +33,7 @@ export function ChartSection({
   design: ChartDesign;
   grid: Grid;
   chart: PrintChart;
-  paper: PrintPaper;
+  paper: Paper;
 }) {
   const { t } = useTranslation();
   const title = t(`designs.print.section.${kind}`);
@@ -73,7 +74,7 @@ function Block({
   grid: Grid;
   chart: PrintChart;
   block: ChartBlock;
-  paper: PrintPaper;
+  paper: Paper;
   page: number;
   pages: number;
 }) {

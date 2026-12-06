@@ -259,6 +259,12 @@ export type DesignSettingsInput = z.infer<typeof designSettingsSchema>;
 
 const symbolSchema = z.string().refine(isSymbol, "Unknown symbol");
 
+/** The longest label of a custom colour (and of a colour in a design file once it is imported). */
+export const MAX_LABEL = 80;
+/** The `format` and `version` of a design file this Studio writes and reads. */
+export const DESIGN_FILE_FORMAT = "cimelia-design";
+export const DESIGN_FILE_VERSION = 1;
+
 const savePaletteEntrySchema = z.discriminatedUnion("kind", [
   // A bead entry carries only its bead and symbol: hex, code and label are copied from the bead row by the server.
   z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64), symbol: symbolSchema }),
@@ -268,7 +274,7 @@ const savePaletteEntrySchema = z.discriminatedUnion("kind", [
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/)
       .transform((v) => v.toLowerCase()),
-    label: z.string().trim().min(1).max(80),
+    label: z.string().trim().min(1).max(MAX_LABEL),
     symbol: symbolSchema,
   }),
 ]);
@@ -366,7 +372,7 @@ const fileHex = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Colour must be a hex colour like #1a2b3c")
   .transform((v) => v.toLowerCase());
-/** A label longer than a custom colour's own limit (80) is accepted and shortened by the import; this is only a sanity cap. */
+/** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
 const fileLabel = () => fileText(FILE_LABEL_CAP).min(1, "Colour label is empty");
 /** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
@@ -408,8 +414,8 @@ const fileNumber = (what: string, max: number, { positive = false } = {}) => {
  */
 export const designFileSchema = z
   .object({
-    format: z.literal("cimelia-design"),
-    version: z.literal(1),
+    format: z.literal(DESIGN_FILE_FORMAT),
+    version: z.literal(DESIGN_FILE_VERSION),
     name: z.string().trim().min(1, "Name is empty").max(120, "Name is longer than 120 characters"),
     stitch: z.enum(DESIGN_STITCHES, { error: `Unknown stitch (one of ${DESIGN_STITCHES.join(", ")})` }),
     bead: z.enum(DESIGN_BEAD_KEYS, { error: `Unknown bead key (one of ${DESIGN_BEAD_KEYS.join(", ")})` }),

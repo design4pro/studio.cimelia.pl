@@ -1,10 +1,12 @@
 import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { printMetrics } from "~/lib/beading/print-pages";
 import { PAPERS, PRINT_SECTIONS, printSearch, printSections, type Paper } from "~/lib/beading/print-sections";
 import type { Corner } from "~/lib/beading/stitches";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
@@ -21,12 +23,13 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const { sections, paper } = printSections(params);
+  const { paperWidthMm, marginMm } = printMetrics(paper);
   const change = (c: Parameters<typeof printSearch>[1]) => setParams(printSearch(params, c), { replace: true, preventScrollReset: true });
 
   return (
     <div className="min-h-svh bg-muted print:bg-transparent">
       {/* `@page` takes no class: the paper the URL asks for is written out here. */}
-      <style>{`@page { size: ${PAGE_SIZE[paper]}; margin: 12mm; }`}</style>
+      <style>{`@page { size: ${PAGE_SIZE[paper]}; margin: ${marginMm}mm; }`}</style>
       {/* From `sm` the bar stays on top while the sheet scrolls under it; on a phone it would take a quarter of the screen. */}
       <header className="z-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-b bg-background px-4 py-2 sm:sticky sm:top-0 print:hidden">
         <Button asChild variant="ghost" size="sm">
@@ -73,8 +76,8 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
       </header>
       <main
         data-slot="print-sheet"
-        className="print-sheet mx-auto w-full p-4 shadow-sm ring-1 ring-swatch-edge sm:my-6 sm:p-[12mm] print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0"
-        style={{ maxWidth: paper === "letter" ? "215.9mm" : "210mm" }}
+        className="print-sheet mx-auto w-full p-4 shadow-sm ring-1 ring-swatch-edge sm:my-6 sm:p-(--sheet-margin) print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0"
+        style={{ maxWidth: `${paperWidthMm}mm`, "--sheet-margin": `${marginMm}mm` } as CSSProperties}
       >
         <PrintSheet design={design} legend={legend} corner={corner} sections={sections} paper={paper} />
       </main>
