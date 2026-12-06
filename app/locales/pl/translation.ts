@@ -677,6 +677,27 @@ const pl = {
       generic: "Nie udało się. Odśwież stronę i spróbuj ponownie.",
       limit: "Masz już 500 projektów, a to jest limit. Usuń któryś, żeby dodać nowy.",
     },
+    /** Phase 5: Design file import (spec #42). */
+    import: {
+      button: "Importuj plik projektu",
+      importing: "Importuję…",
+      unmatched: {
+        title_one: "Nie dopasowano {{count}} koloru",
+        title_few: "Nie dopasowano {{count}} kolorów",
+        title_many: "Nie dopasowano {{count}} kolorów",
+        title_other: "Nie dopasowano {{count}} koloru",
+        description:
+          "Tych kolorów nie ma w Twoim katalogu pod tą marką i kodem, więc w projekcie są jako własne kolory, z odcieniem i nazwą z pliku. W edytorze możesz je zastąpić koralikami z katalogu.",
+        list: "Kolory bez dopasowania",
+        noCode: "W pliku nie ma marki ani kodu",
+        open: "Otwórz projekt",
+      },
+      errors: {
+        not_json: "Ten plik nie jest poprawnym JSON-em, więc nie jest plikiem projektu Cimelia.",
+        too_large: "Ten plik jest za duży jak na plik projektu. Limit to 64 KB.",
+        invalid: "Nie zaimportowano tego pliku projektu.",
+      },
+    },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
     wordChart: {
       title: "Opis słowny",

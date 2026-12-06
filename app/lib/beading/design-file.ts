@@ -8,7 +8,7 @@ import { designBeadKey } from "./sizing";
 
 export type { DesignFile };
 
-/** The longest colour label a file may hold: the limit of a custom colour's label. */
+/** The longest label a colour of a design has: the limit of a custom colour's label. */
 const MAX_LABEL = 80;
 
 /** A design as stored: the fields of its row that go into a file (the others are never read). */
@@ -33,7 +33,7 @@ export type DesignFileSource = {
 export type DesignFileBead = { brand: string | null; manufacturerCode: string | null };
 
 /** Cuts a label to `MAX_LABEL` characters without leaving half of a surrogate pair. */
-function shortLabel(label: string): string {
+export function shortLabel(label: string): string {
   if (label.length <= MAX_LABEL) return label;
   const cut = label.slice(0, MAX_LABEL);
   const last = cut.charCodeAt(cut.length - 1);
