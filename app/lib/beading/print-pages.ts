@@ -1,6 +1,6 @@
 // Print pages: how a chart is split into page-sized blocks (spec #42, "The print-pages module"). Pure.
 //
-// The chart is fitted to the page width and split by rows only: no column split, no landscape (Q20).
+// The chart is fitted to the page width (bead boxes capped at 8 mm) and split by rows only: no column split, no landscape (Q20).
 // A block is drawn by the rows' original indices, so a brick or peyote block that starts on an odd row keeps
 // its half-bead offset; the module only says which rows go on which page.
 import type { StitchLayout } from "./stitches";
@@ -30,6 +30,9 @@ export type PrintMetrics = {
   /** The box a block's drawing may fill: paper less margins, header, ruler and row numbers. */
   chartWidthMm: number;
   chartHeightMm: number;
+  /** A bead box is never printed smaller or larger than this. A chart narrower than the chart box is centred by the page. */
+  minCellMm: number;
+  maxCellMm: number;
 };
 
 const PAPER_MM: Record<PrintPaper, { w: number; h: number }> = {
@@ -42,6 +45,8 @@ const RULER_MM = 6;
 const ROW_NUMBERS_MM = 8;
 /** Smallest printed bead box. Only a chart wider than the largest design (150 columns, about 1.19 mm) reaches it. */
 const MIN_CELL_MM = 1;
+/** Largest printed bead box: a 2-column chart is not blown up to the page width (accepted 2026-12-06). */
+const MAX_CELL_MM = 8;
 /** Float noise on a block that fills the page to the last hundredth of a micron. */
 const EPS = 1e-9;
 
@@ -56,6 +61,8 @@ export function printMetrics(paper: PrintPaper): PrintMetrics {
     rowNumbersMm: ROW_NUMBERS_MM,
     chartWidthMm: w - 2 * MARGIN_MM - ROW_NUMBERS_MM,
     chartHeightMm: h - 2 * MARGIN_MM - HEADER_MM - RULER_MM,
+    minCellMm: MIN_CELL_MM,
+    maxCellMm: MAX_CELL_MM,
   };
 }
 
@@ -74,9 +81,9 @@ export function chartPages(input: { layout: StitchLayout; paper: PrintPaper }): 
   const pitch = units > 1 ? layout.box(perUnit).y - first.y : first.h;
   const extra = layout.height - units * pitch;
 
-  // Fit to the page width, never below the legibility floor, and never so large that one unit is taller than
-  // the page (a block must fit the page, so the height cap wins over the floor).
-  const fit = Math.max(chartWidthMm / layout.width, MIN_CELL_MM / first.w);
+  // Fit to the page width, but no bead box larger than the ceiling and none smaller than the legibility floor,
+  // and never so large that one unit is taller than the page (a block must fit the page, so the height cap wins).
+  const fit = Math.max(Math.min(chartWidthMm / layout.width, MAX_CELL_MM / first.w), MIN_CELL_MM / first.w);
   const scale = Math.min(fit, chartHeightMm / (pitch + extra));
 
   const perPage = Math.max(1, Math.floor((chartHeightMm / scale - extra) / pitch + EPS));
