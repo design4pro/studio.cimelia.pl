@@ -469,6 +469,7 @@ export default {
       exportUnsaved: "Your changes could not be saved, so the file was not exported.",
       wordChart: "Word chart",
       print: "Print",
+      shareImage: "Share image",
       cursorCell: "Row {{row}}, column {{col}}: {{color}}",
       cursorBead: "Bead {{n}}: {{color}}",
       cursorEmpty: "empty",
@@ -677,6 +678,15 @@ export default {
         empty: "No beads yet.",
       },
       words: { from: "Read from: {{corner}}" },
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Share image",
+      description: "Saves a PNG picture of the grid on this device. Nothing is uploaded.",
+      symbols: "Show symbols",
+      symbolsHint: "Draws each colour's chart symbol on its beads.",
+      download: "Download PNG",
+      failed: "Couldn't make the image. Try again.",
     },
     corner: {
       "top-left": "Top left",

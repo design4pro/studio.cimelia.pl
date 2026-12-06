@@ -494,6 +494,7 @@ const pl = {
       exportUnsaved: "Nie udało się zapisać zmian, więc plik nie został wyeksportowany.",
       wordChart: "Opis słowny",
       print: "Drukuj",
+      shareImage: "Udostępnij obraz",
       cursorCell: "Rząd {{row}}, kolumna {{col}}: {{color}}",
       cursorBead: "Koralik {{n}}: {{color}}",
       cursorEmpty: "bez koloru",
@@ -710,6 +711,15 @@ const pl = {
         empty: "Brak koralików.",
       },
       words: { from: "Czytaj od: {{corner}}" },
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Udostępnij obraz",
+      description: "Zapisuje na tym urządzeniu obraz PNG siatki. Nic nie jest wysyłane.",
+      symbols: "Pokaż symbole",
+      symbolsHint: "Rysuje na koralikach symbole kolorów z wykresu.",
+      download: "Pobierz PNG",
+      failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
     corner: {
       "top-left": "Lewy górny róg",
