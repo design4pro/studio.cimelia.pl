@@ -1,5 +1,6 @@
-// The shopping list (spec #26, ticket #36, ADR 0002): catalog beads to buy, one row per user and bead. Every query is
-// scoped by `userId`. "Add bought to stock" (ticket #37) is a later method of this module.
+// The shopping list (spec #26, tickets #36 and #37, ADR 0002): catalog beads to buy, one row per user and bead. Every
+// query is scoped by `userId`. `addShortfalls` puts a design's Shortfalls on the list; `list`, `update`, `setBought` and
+// `remove` manage the rows; `addBoughtToStock` turns a bought row into a `purchase` movement and takes the row off.
 import { and, asc, eq, exists, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { BeadUnit } from "~/lib/domain";
@@ -64,6 +65,18 @@ export type ShoppingListItem = {
 
 /** What a write to one row answers: the row as it is now. */
 export type ShoppingRowState = { id: string; quantity: number; unit: BeadUnit; bought: boolean };
+
+const rowStateColumns = {
+  id: shoppingItem.id,
+  quantity: shoppingItem.quantity,
+  unit: shoppingItem.unit,
+  boughtAt: shoppingItem.boughtAt,
+};
+
+/** What a write to one row answers, from the columns it returned. */
+function toRowState(row: { id: string; quantity: number; unit: BeadUnit; boughtAt: Date | null }): ShoppingRowState {
+  return { id: row.id, quantity: row.quantity, unit: row.unit, bought: row.boughtAt != null };
+}
 
 /** Rows per insert: 8 bound values each, under D1's limit of 100 bound parameters per statement. */
 const ROWS_PER_INSERT = 10;
@@ -243,13 +256,9 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     if (row.unit === "pcs" && !Number.isInteger(quantity)) {
       throw new InventoryError("invalid", "Pieces are whole numbers", "quantity", { quantity: ["Pieces are whole numbers"] });
     }
-    const [written] = await db
-      .update(shoppingItem)
-      .set({ quantity })
-      .where(rowOf(id))
-      .returning({ id: shoppingItem.id, quantity: shoppingItem.quantity, unit: shoppingItem.unit, boughtAt: shoppingItem.boughtAt });
+    const [written] = await db.update(shoppingItem).set({ quantity }).where(rowOf(id)).returning(rowStateColumns);
     if (!written) throw new InventoryError("not_found", "Shopping list item not found");
-    return { id: written.id, quantity: written.quantity, unit: written.unit, bought: written.boughtAt != null };
+    return toRowState(written);
   }
 
   /** Ticks a row bought, or takes the tick off. `not_found` when the row is not the user's. */
@@ -259,9 +268,9 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
       .update(shoppingItem)
       .set({ boughtAt: v.bought ? new Date() : null })
       .where(rowOf(id))
-      .returning({ id: shoppingItem.id, quantity: shoppingItem.quantity, unit: shoppingItem.unit, boughtAt: shoppingItem.boughtAt });
+      .returning(rowStateColumns);
     if (!written) throw new InventoryError("not_found", "Shopping list item not found");
-    return { id: written.id, quantity: written.quantity, unit: written.unit, bought: written.boughtAt != null };
+    return toRowState(written);
   }
 
   /** Takes a row off the list. `not_found` when the row is not the user's. */

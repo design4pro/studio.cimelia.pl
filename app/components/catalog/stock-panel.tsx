@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
+import type { BeadUnit } from "~/lib/domain";
 import { formatQuantity } from "~/lib/format";
 import { AddToStockButton, AddToStockToast, BeadStockBadge } from "./bead-stock";
 import type { BeadStockView, LinkCandidate } from "./types";
@@ -17,7 +18,7 @@ export type StockPanelProps = {
   beadId: string;
   stock: BeadStockView | null;
   packageSize: number | null;
-  unit: "g" | "pcs";
+  unit: BeadUnit;
   /** Unlinked items to offer in "Link existing item". */
   linkCandidates: LinkCandidate[];
   /** Called as the user types in the picker, to load matching items (e.g. `fetcher.load("/catalog/link-candidates?q=…")`). Leave out to filter `linkCandidates` locally. */

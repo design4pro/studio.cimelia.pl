@@ -15,6 +15,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { useFormatDate } from "~/hooks/use-format-date";
+import type { BeadUnit } from "~/lib/domain";
 import { formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { DeductionLines } from "~/server/db/schema";
@@ -49,7 +50,7 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
   const base = `/designs/${encodeURIComponent(designId)}/deduction`;
 
   const error = fetcher.data?.error ?? null;
-  const unitLabel = (unit: "g" | "pcs") => t(`enums.unit.${unit}`);
+  const unitLabel = (unit: BeadUnit) => t(`enums.unit.${unit}`);
 
   return (
     <div className="flex flex-col gap-3">

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
+import type { BeadUnit } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import type { AddShortfallsResult } from "~/server/inventory/shopping";
 
@@ -21,7 +22,7 @@ export function ShoppingActions({ designId }: { designId: string }) {
   const busy = fetcher.state !== "idle";
   const result = fetcher.data && "added" in fetcher.data ? fetcher.data : null;
   const failed = fetcher.state === "idle" && fetcher.data != null && result === null;
-  const unitLabel = (unit: "g" | "pcs") => t(`enums.unit.${unit}`);
+  const unitLabel = (unit: BeadUnit) => t(`enums.unit.${unit}`);
 
   return (
     <div className="flex flex-col">

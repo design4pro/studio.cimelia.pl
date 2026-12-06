@@ -2,6 +2,7 @@
 // calls these; each is one D1 batch (one transaction), so a failed statement leaves no partial Deduction or Undo.
 import { and, eq, exists, gt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import type { BeadUnit } from "~/lib/domain";
 import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
 import { designDeduction, item, type DeductionLines } from "../db/schema";
@@ -20,7 +21,7 @@ type Line = DeductionLines["items"][number];
  */
 export function deductionLines(rows: readonly MaterialRow[]): DeductionLines {
   // A stock item serves one colour, but sum per item anyway: an item's need is taken once, from its one stock.
-  const byItem = new Map<string, { first: MaterialRow; unit: "g" | "pcs"; stock: number; need: number }>();
+  const byItem = new Map<string, { first: MaterialRow; unit: BeadUnit; stock: number; need: number }>();
   const skipped: DeductionLines["skipped"] = [];
   for (const r of rows) {
     if (r.skipReason) {
