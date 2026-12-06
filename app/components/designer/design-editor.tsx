@@ -9,6 +9,7 @@ import {
   PaletteIcon,
   PlayIcon,
   PlusIcon,
+  PrinterIcon,
   Redo2Icon,
   ScalingIcon,
   SettingsIcon,
@@ -544,6 +545,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
+                </DropdownMenuItem>
+                {/* A link, like Bead Mode's: autosave saves pending edits before an in-app navigation, so the page prints what is on screen. */}
+                <DropdownMenuItem asChild>
+                  <Link to={`/designs/${design.id}/print`}>
+                    <PrinterIcon />
+                    {t("designs.editor.print")}
+                  </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}

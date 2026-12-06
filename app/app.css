@@ -158,6 +158,25 @@ body {
   --warning: oklch(0.828 0.189 84.429);
 }
 
+/*
+ * The Print page's paper (spec #42, ticket #44): the light palette whatever the theme, so a printout from a dark theme is
+ * not white text on white paper, and colours print as they are (swatches are backgrounds, which browsers drop otherwise).
+ */
+.print-sheet {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --border: oklch(0.8 0 0);
+  --canvas: oklch(0.965 0 0);
+  --bead-empty: oklch(0.905 0 0);
+  --swatch-edge: oklch(0 0 0 / 14%);
+  background: var(--background);
+  color: var(--foreground);
+  color-scheme: light;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

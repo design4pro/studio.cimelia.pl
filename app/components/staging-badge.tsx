@@ -30,7 +30,7 @@ export function StagingBadge() {
             setOpen(true);
           }}
           // The button is the hit area (44 px tall on touch); the tab inside it is what you see.
-          className="group/staging absolute top-0 left-16 z-40 flex cursor-default justify-center outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:left-1/2 md:-translate-x-1/2"
+          className="group/staging absolute top-0 left-16 z-40 flex cursor-default justify-center outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:left-1/2 md:-translate-x-1/2 print:hidden"
         >
           <span className="flex h-5 items-center rounded-b-md bg-foreground px-2 text-xs leading-none font-medium whitespace-nowrap text-background transition-shadow group-focus-visible/staging:ring-[3px] group-focus-visible/staging:ring-ring/50">
             {t("staging.badge")}

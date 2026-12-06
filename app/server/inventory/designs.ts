@@ -9,7 +9,7 @@ import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols, stitchRules } from "~/lib/beading/stitches";
+import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
 import { toDesignStitch, type Cord, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
@@ -52,6 +52,18 @@ export type DesignMaterials = {
   /** The design's one Deduction, if any: when, what it took, and whether today's counts differ from it. */
   deduction: { createdAt: Date; lines: DeductionLines; differs: boolean } | null;
 };
+/** One Legend row of the Print page: a colour the design uses, with nothing about stock (spec #42, Q21). */
+export type LegendRow = {
+  symbol: string;
+  /** The bead's manufacturer code; null for a custom colour. */
+  code: string | null;
+  label: string;
+  colorHex: string;
+  count: number;
+  /** ≈ grams, to 0.1; null when beads per gram is unknown. */
+  grams: number | null;
+};
+export type DesignLegend = { rows: LegendRow[]; corner: Corner };
 export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
 export type DesignSummary = Pick<
   Design,
@@ -449,8 +461,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return materialsOf(row);
   }
 
-  async function materialsOf(row: Design): Promise<DesignMaterials> {
-    const id = row.id;
+  /** The rows of `materials` with the palette index each came from, so a caller can reach the colour's symbol. */
+  async function materialEntries(row: Design): Promise<{ index: number; row: MaterialRow }[]> {
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
     const beads = await beadMap(row.palette);
@@ -464,7 +476,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     const priced = new Map(itemRows.map((r) => [r.id, r]));
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
 
-    const rows = row.palette.flatMap((entry, index): MaterialRow[] => {
+    return row.palette.flatMap((entry, index): { index: number; row: MaterialRow }[] => {
       const count = counts[index];
       if (count <= 0) return [];
       const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
@@ -490,14 +502,43 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
             }
           : null,
       };
-      return [materialRow(color)];
+      return [{ index, row: materialRow(color) }];
     });
+  }
+
+  async function materialsOf(row: Design): Promise<DesignMaterials> {
+    const id = row.id;
+    const rows = (await materialEntries(row)).map((e) => e.row);
     const [saved] = await db
       .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
     return { rows, subtractableCount: subtractableCount(rows), deduction };
+  }
+
+  /**
+   * What the Print page lists (spec #42, ticket #44): the Legend and the Start corner its word chart is read from.
+   * The Legend is the materials rows (one per colour with at least one bead, in palette order) cut down to what a
+   * printout may show: the chart symbol, code, name, swatch hex, count and ≈ grams. Stock, the linked item, the
+   * Shortfall and the need are dropped here, so no caller can print them (Q21). The corner is the saved Progress's, else
+   * the stitch's first Start corner (Q9). Reads only. `not_found` when the design is not the user's.
+   */
+  async function legend(id: string): Promise<DesignLegend> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    const rows = (await materialEntries(row)).map(
+      ({ index, row: m }): LegendRow => ({
+        symbol: row.palette[index].symbol,
+        code: m.code,
+        label: m.label,
+        colorHex: m.colorHex,
+        count: m.count,
+        grams: m.grams,
+      }),
+    );
+    const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
+    return { rows, corner: storedProgress(row)?.corner ?? startCorners[0] };
   }
 
   /**
@@ -581,6 +622,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     updateSettings,
     duplicate,
     materials,
+    legend,
     deductStock,
     undoDeduction,
     isDeducted,
