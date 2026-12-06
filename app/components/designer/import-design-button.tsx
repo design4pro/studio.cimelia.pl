@@ -9,6 +9,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { DESIGN_FILE_MAX_KB } from "~/lib/design-file-limit";
 import type { UnmatchedColour } from "~/server/inventory/designs";
 import { importDesignFile, type ImportResult } from "./import-design";
+import { PaletteSwatch } from "./palette-swatch";
 
 /** What the dialog is about: the new design and the colours that did not match one of the user's Beads. */
 type Imported = { id: string; unmatched: UnmatchedColour[] };
@@ -78,13 +79,8 @@ export function ImportDesignButton() {
           <ul aria-label={t("designs.import.unmatched.list")} className="flex max-h-72 flex-col gap-2 overflow-y-auto">
             {imported?.unmatched.map((c) => (
               <li key={c.symbol} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
-                {/* The colour's chart symbol, drawn like the Symbol picker's button: a dashed box, as the colour has no Bead yet. */}
-                <span
-                  aria-hidden
-                  className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-foreground/25 bg-muted font-mono font-semibold"
-                >
-                  {c.symbol}
-                </span>
+                {/* The colour as the file has it, with its chart symbol: this is the custom colour the design now holds. */}
+                <PaletteSwatch hex={c.hex} symbol={c.symbol} />
                 <span className="flex min-w-0 flex-col">
                   {/* The whole name wraps: it is what the user searches the catalog for. */}
                   <span className="font-medium break-words">{c.label}</span>

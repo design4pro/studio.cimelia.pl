@@ -681,7 +681,7 @@ export default {
     /** Phase 5: the Print page at /designs/:id/print. */
     print: {
       back: "Back to the design",
-      sections: "Print",
+      sections: "Include",
       section: { cover: "Cover", colour: "Colour chart", symbol: "Symbol chart", legend: "Legend", words: "Word chart", thread: "Thread" },
       chart: { rows: "Rows {{from}}–{{to}}", beads: "Beads {{from}}–{{to}}", page: "Page {{page}} of {{total}}" },
       paper: "Paper",
@@ -706,6 +706,7 @@ export default {
       symbols: "Show symbols",
       symbolsHint: "Draws each colour's chart symbol on its beads.",
       download: "Download PNG",
+      size: "{{w}} × {{h}} px",
       failed: "Couldn't make the image. Try again.",
     },
     corner: {

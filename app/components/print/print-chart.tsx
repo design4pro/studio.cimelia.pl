@@ -16,6 +16,8 @@ const LABEL_MM = 2.2;
 const SLACK_MM = 0.5;
 /** Outline around each bead box, in mm. */
 const OUTLINE_MM = 0.06;
+/** The heavier line after every tenth column or row, in mm: clearly bolder than the outline, still thin on paper. */
+const GUIDE_MM = 0.22;
 
 /**
  * The Colour chart (beads filled with the palette colours) or the Symbol chart (each colour's symbol on an outlined
@@ -139,6 +141,26 @@ function Block({
             <path key={v} fill={design.palette[v]?.hex} d={d} />
           ))}
           <path fill="none" stroke="currentColor" strokeOpacity={0.45} strokeWidth={OUTLINE_MM} d={outline} />
+          {block.guides.columns.length > 0 && (
+            <path
+              data-guide="columns"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity={0.85}
+              strokeWidth={GUIDE_MM}
+              d={block.guides.columns.map((x) => `M${mm(x)} 0V${mm(block.heightMm)}`).join("")}
+            />
+          )}
+          {block.guides.rows.length > 0 && (
+            <path
+              data-guide="rows"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity={0.85}
+              strokeWidth={GUIDE_MM}
+              d={block.guides.rows.map((y) => `M0 ${mm(y)}H${mm(chart.widthMm)}`).join("")}
+            />
+          )}
           {kind === "symbol" && (
             <g
               fontSize={fontSize}

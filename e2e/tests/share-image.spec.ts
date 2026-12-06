@@ -68,6 +68,9 @@ test.describe("share image", () => {
     await signUp(page);
     const { id, slug } = await seedDesign(page, { cols: 6, rows: 4 });
     const dialog = await openShareDialog(page, id);
+    // The dialog says the size of the file it is about to save.
+    const readout = (await dialog.locator("[data-slot=share-size]").innerText()).match(/^(\d+) × (\d+) px$/);
+    expect(readout, "the size readout reads 'W × H px'").not.toBeNull();
 
     const plain = await download(page);
     expect(plain.name).toBe(`${slug}.png`);
@@ -75,6 +78,7 @@ test.describe("share image", () => {
     await expect(dialog).toBeHidden();
     // The bead's own size sets the scale of a small design; only the bounds are fixed here (Vitest holds the exact sizes).
     const plainSize = pngSize(plain.bytes);
+    expect([Number(readout?.[1]), Number(readout?.[2])]).toEqual([plainSize.width, plainSize.height]);
     expect(plainSize.width).toBeGreaterThan(0);
     expect(plainSize.height).toBeGreaterThan(0);
     expect(Math.max(plainSize.width, plainSize.height)).toBeLessThanOrEqual(4096);

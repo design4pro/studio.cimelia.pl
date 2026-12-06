@@ -154,7 +154,8 @@ export function storedProgress(row: TrackedRow): Progress | null {
 }
 
 /** A colour of an imported file that did not match one of the user's Beads: it became a custom colour. */
-export type UnmatchedColour = { symbol: string; label: string; brand: string | null; code: string | null };
+/** `hex` is the file's colour, the one the new custom colour has, so the list can show what it looks like. */
+export type UnmatchedColour = { symbol: string; label: string; hex: string; brand: string | null; code: string | null };
 
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
 export const MAX_DESIGNS_PER_USER = 500;
@@ -469,7 +470,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       const found = beads.get(matches.get(index) ?? "");
       if (found) return beadEntry({ beadId: found.id, symbol: entry.symbol }, found);
       const label = shortLabel(entry.label);
-      if (entry.kind === "bead") unmatched.push({ symbol: entry.symbol, label, brand: entry.brand ?? null, code: entry.code ?? null });
+      if (entry.kind === "bead") unmatched.push({ symbol: entry.symbol, label, hex: entry.hex, brand: entry.brand ?? null, code: entry.code ?? null });
       return { kind: "custom", symbol: entry.symbol, hex: entry.hex, label };
     });
 

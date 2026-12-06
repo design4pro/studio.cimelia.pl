@@ -103,7 +103,7 @@ describe("POST /designs/import", () => {
   it("200 { id, unmatched }: the new Design is the user's, the unmatched colours are listed", async () => {
     const res = await postJson(alice, file());
     expect(res.status).toBe(200);
-    expect(res.data).toEqual({ id: expect.any(String), unmatched: [{ symbol: "B", label: "Blue", brand: "TOHO", code: "TR-08" }] });
+    expect(res.data).toEqual({ id: expect.any(String), unmatched: [{ symbol: "B", label: "Blue", hex: "#2980b9", brand: "TOHO", code: "TR-08" }] });
     expect(await alice.inv.designs.get(res.data.id as string)).toMatchObject({ name: "Imported cuff", cols: 4, rows: 3 });
   });
 

@@ -15,6 +15,12 @@ export type RulerTick = { label: number; x: number };
 /** A row number: `label` counts from 1 at the top of the chart (a strand: the number of the line's first bead); `y` is the row's centre in mm. */
 export type RowTick = { label: number; y: number };
 
+/**
+ * Heavier guide lines after every tenth column and/or row, to count a long run at a glance: `columns` are x and `rows`
+ * are y, in mm from the top left of the block's drawing. Only lines inside the block: its own edge is the outline.
+ */
+export type ChartGuides = { columns: number[]; rows: number[] };
+
 export type ChartBlock = {
   /** Rows (a strand: lines) on this page, inclusive and 0-based, as `chartPages` gives them. */
   firstRow: number;
@@ -24,6 +30,7 @@ export type ChartBlock = {
   cells: ChartCell[];
   columns: RulerTick[];
   rows: RowTick[];
+  guides: ChartGuides;
 };
 
 export type PrintChart = {
@@ -40,6 +47,20 @@ const COLUMN_LABEL_MM = 3.6;
 const ROW_LABEL_MM = 2.4;
 /** Labels go on every Nth column or row; the first step that leaves room. */
 const STEPS = [1, 2, 5, 10, 20, 50, 100] as const;
+
+/** A guide line goes after every Nth column or row. */
+const GUIDE_EVERY = 10;
+/**
+ * Which ways a stitch has guide lines. Loom is a plain grid: both. Peyote's odd columns hang half a bead lower, so a line
+ * across the rows would cut beads: columns only. Brick's odd rows are offset half a bead, so a line down the columns
+ * would cut beads: rows only. A strand has no columns or rows to count.
+ */
+const GUIDE_WAYS = {
+  loom: { columns: true, rows: true },
+  peyote: { columns: true, rows: false },
+  brick: { columns: false, rows: true },
+  stringing: { columns: false, rows: false },
+} as const;
 
 const stepFor = (spacingMm: number, needMm: number) => STEPS.find((s) => s * spacingMm >= needMm) ?? STEPS[STEPS.length - 1];
 
@@ -63,6 +84,13 @@ export function printChart(input: { layout: StitchLayout; paper: Paper }): Print
   const columnCentre = (c: number) => (layout.box(c).x + layout.box(c).w / 2) * scale;
   const columns: RulerTick[] = [];
   for (let c = 0; c < perUnit; c++) if (columnStep === 1 || (c + 1) % columnStep === 0) columns.push({ label: c + 1, x: columnCentre(c) });
+
+  const ways = GUIDE_WAYS[layout.stitch];
+  // The column guides are the same on every block: a line after the box of the first row's tenth, twentieth ... column.
+  const guideColumns: number[] = [];
+  if (ways.columns) {
+    for (let c = GUIDE_EVERY - 1; c < perUnit - 1; c += GUIDE_EVERY) guideColumns.push((layout.box(c).x + layout.box(c).w) * scale);
+  }
 
   const blocks = pages.map(({ firstRow, lastRow }): ChartBlock => {
     const startCell = firstRow * perUnit;
@@ -89,7 +117,14 @@ export function printChart(input: { layout: StitchLayout; paper: Paper }): Print
     if (rows.length === 0 || (rows[0].label !== rowTick(firstRow).label && rows[0].y - rowTick(firstRow).y >= ROW_LABEL_MM)) {
       rows.unshift(rowTick(firstRow));
     }
-    return { firstRow, lastRow, heightMm: (bottom - top) * scale, cells, columns, rows };
+    // Row guides go under every tenth row of the whole chart that has another row below it on this page.
+    const guideRows: number[] = [];
+    if (ways.rows) {
+      for (let u = firstRow; u < lastRow; u++) {
+        if ((u + 1) % GUIDE_EVERY === 0) guideRows.push((layout.box(u * perUnit).y + layout.box(u * perUnit).h - top) * scale);
+      }
+    }
+    return { firstRow, lastRow, heightMm: (bottom - top) * scale, cells, columns, rows, guides: { columns: guideColumns, rows: guideRows } };
   });
   return { cellMm, cellHeightMm: first.h * scale, widthMm: layout.width * scale, blocks };
 }

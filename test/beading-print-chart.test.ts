@@ -222,6 +222,55 @@ describe("printChart: stringing", () => {
   });
 });
 
+describe("printChart: ten-bead guide lines", () => {
+  // A heavier line after every tenth column and/or row, counted from the left and top of the whole chart (not of the
+  // page), drawn only inside a block: the block's own edge is the outline. Loom: both ways; peyote: columns only (its
+  // odd columns hang half a bead, so a line across rows would cut beads); brick: rows only (its odd rows are offset,
+  // so a line down the columns would cut beads); a strand has none.
+  const near = (got: number[], want: number[]) => {
+    expect(got).toHaveLength(want.length);
+    want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, 4));
+  };
+
+  it("loom: a line after columns 10 and 20 of 24 (bead box 178 / 24 mm wide)", () => {
+    near(chart("loom", 24, 60).blocks[0].guides.columns, [74.166667, 148.333333]);
+  });
+
+  it("loom: a line after rows 10 and 20 on page 1, and 30, 40, 50 on page 2 from that page's own top (bead box 9.846 mm tall, 26 rows a page)", () => {
+    const { blocks } = chart("loom", 10, 130);
+    near(blocks[0].guides.rows, [98.461538, 196.923077]);
+    near(blocks[1].guides.rows, [39.384615, 137.846154, 236.307692]);
+  });
+
+  it("near miss: the tenth row is not a guide when it is the last of its block, the block's edge is", () => {
+    expect(chart("loom", 10, 10).blocks[0].guides.rows).toEqual([]);
+    near(chart("loom", 10, 11).blocks[0].guides.rows, [98.461538]);
+  });
+
+  it("near miss: a 10-column chart has no column guide, an 11-column one has one", () => {
+    expect(chart("loom", 10, 20).blocks[0].guides.columns).toEqual([]);
+    expect(chart("loom", 11, 20).blocks[0].guides.columns).toHaveLength(1);
+  });
+
+  it("peyote: column guides only", () => {
+    const b = chart("peyote", 24, 60).blocks[0];
+    near(b.guides.columns, [74.166667, 148.333333]);
+    expect(b.guides.rows).toEqual([]);
+  });
+
+  it("brick: row guides only, counted from the top of the chart on every page", () => {
+    const { blocks } = chart("brick", 24, 100);
+    expect(blocks[0].guides.columns).toEqual([]);
+    near(blocks[0].guides.rows, [59.030612, 118.061224, 177.091837, 236.122449]);
+    near(blocks[1].guides.rows, [41.321429, 100.352041, 159.382653, 218.413265]);
+    near(blocks[2].guides.rows, [23.612245]);
+  });
+
+  it("stringing: no guide lines", () => {
+    expect(chart("stringing", 1, 400, "a4", 10).blocks[0].guides).toEqual({ columns: [], rows: [] });
+  });
+});
+
 describe("printChart: bounded", () => {
   it("story 47: 1 000 rows of a 30-column loom stay on a bounded number of pages with every cell once", () => {
     const { blocks } = chart("loom", 30, 1000);

@@ -29,7 +29,8 @@ const isUnmatched = (v: unknown): v is UnmatchedColour =>
   typeof v === "object" &&
   v !== null &&
   typeof (v as UnmatchedColour).symbol === "string" &&
-  typeof (v as UnmatchedColour).label === "string";
+  typeof (v as UnmatchedColour).label === "string" &&
+  typeof (v as UnmatchedColour).hex === "string";
 
 /** Reads `file`, sends it as compact JSON with `send` (fetch), and returns the new design or the reason it was refused. */
 export async function importDesignFile(file: Pick<File, "size" | "text">, send: typeof fetch = fetch): Promise<ImportResult> {

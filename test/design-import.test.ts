@@ -167,7 +167,7 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     const { id, unmatched } = await alice.inv.designs.importDesign(
       file({ palette: [beadColour("A", "TOHO", "TR-09", "#abcdef", "Pale blue"), custom("B")] }),
     );
-    expect(unmatched).toEqual([{ symbol: "A", label: "Pale blue", brand: "TOHO", code: "TR-09" }]);
+    expect(unmatched).toEqual([{ symbol: "A", label: "Pale blue", hex: "#abcdef", brand: "TOHO", code: "TR-09" }]);
     expect((await alice.inv.designs.get(id))!.palette[0]).toMatchObject({
       kind: "custom",
       symbol: "A",
@@ -224,14 +224,14 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     const { id, unmatched } = await alice.inv.designs.importDesign(
       file({ palette: [beadColour("A", undefined, "TR-08", "#abcdef", "No brand"), custom("B")] }),
     );
-    expect(unmatched).toEqual([{ symbol: "A", label: "No brand", brand: null, code: "TR-08" }]);
+    expect(unmatched).toEqual([{ symbol: "A", label: "No brand", hex: "#abcdef", brand: null, code: "TR-08" }]);
     expect((await alice.inv.designs.get(id))!.palette[0].kind).toBe("custom");
   });
 
   it("near miss: a brand but no code is custom", async () => {
     await makeBead(alice, { code: "TR-08" });
     const { unmatched } = await alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", undefined), custom("B")] }));
-    expect(unmatched).toEqual([{ symbol: "A", label: "File label", brand: "TOHO", code: null }]);
+    expect(unmatched).toEqual([{ symbol: "A", label: "File label", hex: "#123456", brand: "TOHO", code: null }]);
   });
 
   it("an archived Bead matches (decision Q15)", async () => {
@@ -298,7 +298,7 @@ describe("importDesign: the user's own data only (decision Q2, userId scoping)",
     const { id, unmatched } = await bob.inv.designs.importDesign(
       file({ palette: [beadColour("A", "TOHO", "TR-08", "#abcdef", "From the file"), custom("B")] }),
     );
-    expect(unmatched).toEqual([{ symbol: "A", label: "From the file", brand: "TOHO", code: "TR-08" }]);
+    expect(unmatched).toEqual([{ symbol: "A", label: "From the file", hex: "#abcdef", brand: "TOHO", code: "TR-08" }]);
     expect((await bob.inv.designs.get(id))!.palette[0]).toMatchObject({ kind: "custom", hex: "#abcdef", label: "From the file" });
   });
 

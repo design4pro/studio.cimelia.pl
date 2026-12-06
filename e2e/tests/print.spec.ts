@@ -129,6 +129,9 @@ test("URL toggles drop sections, and the checkboxes write the URL", async ({ pag
   await expect(page.getByRole("region", { name: "Thread" })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: "Word chart" })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Legend" })).toBeChecked();
+  // The group is "Include", so the word "Print" names the button only.
+  await expect(page.getByRole("group", { name: "Include" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Print" })).toHaveCount(0);
 
   // From the bar: switching the Legend off writes it to the URL, switching the word chart on takes it out.
   await page.getByRole("checkbox", { name: "Legend" }).click();

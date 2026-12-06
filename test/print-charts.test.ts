@@ -108,6 +108,41 @@ describe("Symbol chart", () => {
   });
 });
 
+describe("ten-bead guide lines", () => {
+  const guides = (b: string) => count(b, 'data-guide="');
+  // (The positions are proved in beading-print-chart.test.ts; this proves the sheet draws what printChart says.)
+
+  it("a loom block draws one heavier line per guide of printChart, in one path each way", async () => {
+    // 11 columns (bead box 8 mm, the cap): one column guide, after column 10. 130 rows on 5 pages of 26: 2, 3, 2, 3, 2 row
+    // guides (rows 10, 20 | 30, 40, 50 | 60, 70 | 80, 90, 100 | 110, 120).
+    const blocks = blocksOf(await render(design("loom", 11, 130), ["colour"]));
+    expect(blocks.map((b) => count(b, 'data-guide="columns"'))).toEqual([1, 1, 1, 1, 1]);
+    expect(blocks.map((b) => count(b, 'data-guide="rows"'))).toEqual([1, 1, 1, 1, 1]);
+    expect(blocks.map((b) => [...b.matchAll(/data-guide="columns"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([1, 1, 1, 1, 1]);
+    expect(blocks.map((b) => [...b.matchAll(/data-guide="rows"[^>]* d="([^"]*)"/g)].reduce((n, m) => n + count(m[1], "M"), 0))).toEqual([2, 3, 2, 3, 2]);
+  });
+
+  it("near miss: peyote has column lines only and brick row lines only", async () => {
+    const peyote = (await render(design("peyote", 24, 30), ["colour"]));
+    expect(count(peyote, 'data-guide="columns"')).toBeGreaterThan(0);
+    expect(count(peyote, 'data-guide="rows"')).toBe(0);
+    const brick = await render(design("brick", 24, 30), ["colour"]);
+    expect(count(brick, 'data-guide="rows"')).toBeGreaterThan(0);
+    expect(count(brick, 'data-guide="columns"')).toBe(0);
+  });
+
+  it("near miss: a chart with fewer than eleven columns and rows has none", async () => {
+    expect(guides(await render(design("loom", 10, 10), ["colour"]))).toBe(0);
+  });
+
+  it("the Symbol chart has them too", async () => {
+    // 24 × 30: two pages (28 rows a page); the first has row guides after rows 10 and 20, both have column guides.
+    const html = await render(design("loom", 24, 30), ["symbol"]);
+    expect(count(html, 'data-guide="columns"')).toBe(2);
+    expect(count(html, 'data-guide="rows"')).toBe(1);
+  });
+});
+
 describe("page blocks", () => {
   it("story 34: every block has the column ruler and its own row numbers, counted from the top of the chart", async () => {
     const html = await render(design("loom", 10, 130), ["colour"]);

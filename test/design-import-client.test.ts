@@ -20,10 +20,10 @@ function sender(status: number, body: unknown = {}) {
 
 describe("importDesignFile", () => {
   it("posts the file as compact JSON to /designs/import, and returns the new design and its unmatched colours", async () => {
-    const { sent, send } = sender(200, { id: "d1", unmatched: [{ symbol: "B", label: "Blue", brand: "TOHO", code: "TR-08" }] });
+    const { sent, send } = sender(200, { id: "d1", unmatched: [{ symbol: "B", label: "Blue", hex: "#2980b9", brand: "TOHO", code: "TR-08" }] });
     const pretty = JSON.stringify({ format: "cimelia-design", version: 1, name: "Cuff" }, null, 2);
     const result = await importDesignFile(text(pretty), send);
-    expect(result).toEqual({ ok: true, id: "d1", unmatched: [{ symbol: "B", label: "Blue", brand: "TOHO", code: "TR-08" }] });
+    expect(result).toEqual({ ok: true, id: "d1", unmatched: [{ symbol: "B", label: "Blue", hex: "#2980b9", brand: "TOHO", code: "TR-08" }] });
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe("/designs/import");
     expect(sent[0].init.method).toBe("POST");

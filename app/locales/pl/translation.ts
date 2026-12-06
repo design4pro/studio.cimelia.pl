@@ -716,7 +716,7 @@ const pl = {
     /** Phase 5: the Print page at /designs/:id/print. */
     print: {
       back: "Wróć do projektu",
-      sections: "Drukuj",
+      sections: "Drukuj sekcje",
       section: {
         cover: "Okładka",
         colour: "Schemat kolorowy",
@@ -748,6 +748,7 @@ const pl = {
       symbols: "Pokaż symbole",
       symbolsHint: "Rysuje na koralikach symbole kolorów ze schematu.",
       download: "Pobierz PNG",
+      size: "{{w}} × {{h}} px",
       failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
     corner: {

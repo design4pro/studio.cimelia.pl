@@ -51,6 +51,8 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
   const symbolsId = useId();
   const [symbols, setSymbols] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The file's size in pixels, as Download will make it; a layout with no size has no readout.
+  const size = useMemo(() => (layout.width > 0 && layout.height > 0 ? shareImageSize(layout) : null), [layout]);
 
   const download = async () => {
     setBusy(true);
@@ -82,6 +84,11 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
         </DialogHeader>
 
         <SharePreview layout={layout} cells={cells} palette={palette} shape={shape} symbols={symbols} />
+        {size && (
+          <p data-slot="share-size" className="text-center text-xs text-muted-foreground tabular-nums">
+            {t("designs.share.size", { w: size.width, h: size.height })}
+          </p>
+        )}
 
         <Field orientation="horizontal" className="pointer-coarse:min-h-11">
           <Checkbox id={symbolsId} checked={symbols} onCheckedChange={(c) => setSymbols(c === true)} />
