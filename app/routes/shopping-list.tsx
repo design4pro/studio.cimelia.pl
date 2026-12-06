@@ -5,7 +5,7 @@ import { ShoppingCartIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { data, type ShouldRevalidateFunctionArgs } from "react-router";
 import { PageHeader } from "~/components/page-header";
-import { ShoppingRow, ShoppingRowAnswers } from "~/components/shopping-list/shopping-row";
+import { ShoppingListAnswers, ShoppingRow } from "~/components/shopping-list/shopping-row";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
@@ -96,10 +96,8 @@ export default function ShoppingList({ loaderData }: Route.ComponentProps) {
           {bought.length > 0 && <Section title={t("shoppingList.bought")} items={bought} />}
         </div>
       )}
-      {/* Outside the sections, so a row that moves between them keeps its answers (see `ShoppingRowAnswers`). */}
-      {loaderData.items.map((item) => (
-        <ShoppingRowAnswers key={item.id} id={item.id} />
-      ))}
+      {/* Outside the sections, so a row that moves between them or leaves the list keeps its answers. */}
+      <ShoppingListAnswers items={loaderData.items} />
     </>
   );
 }

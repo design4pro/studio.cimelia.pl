@@ -1,5 +1,5 @@
 import { PackagePlusIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useFetcher, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -37,8 +37,8 @@ function useActionError(fetcher: { state: string; data?: unknown }, known: reado
 const toasted = new WeakSet<object>();
 
 /**
- * The success toast of "Add to stock", with an "Open item" link. It fires while the fetcher is `loading` (the action is
- * done, the list is reloading): the row is still mounted then, and leaves the list when the reload lands.
+ * The success toast of "Add to stock", with an "Open item" link. It fires once the action has answered, whether or not
+ * the reload that takes the row off the list has landed: `ShoppingListAnswers` keeps it mounted after the row leaves.
  */
 function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
   const { t, i18n } = useTranslation();
@@ -55,7 +55,7 @@ function useStockToast(fetcher: { state: string; data?: StockAnswer }) {
   }, [fetcher.state, fetcher.data, navigate, t, i18n.language]);
 }
 
-/** The fetcher keys of one row; the row and `ShoppingRowAnswers` share them, so both see the same fetchers. */
+/** The fetcher keys of one row; the row and `RowAnswers` share them, so both see the same fetchers. */
 const fetcherKeys = (id: string) => ({
   bought: `shopping-bought-${id}`,
   quantity: `shopping-quantity-${id}`,
@@ -63,12 +63,21 @@ const fetcherKeys = (id: string) => ({
 });
 
 /**
- * The toasts for one row's writes. The page renders it outside the sections, keyed by the row's id. A tick moves the
- * row from "To buy" to "Bought", which mounts the row afresh, and React Router drops a fetcher's answer when its last
- * user unmounts: an answer that landed in the same render as the tick's reload was lost (or, in dev, toasted twice by
- * the new row). This component does not move, so each fetcher stays in use and each answer is toasted once.
+ * The toasts for every row's writes, for the whole visit to the page: one `RowAnswers` per row id seen, kept after the
+ * row leaves the list. React Router drops a fetcher's answer when its last user unmounts, and a slow device renders an
+ * answer and the reload that follows it in one go. So a toast owned by the row was lost twice over: when a tick moved
+ * the row from "To buy" to "Bought" (which mounts it afresh), and when the reload took the row off the list (added to
+ * stock, or removed in another tab). Here each fetcher stays in use and each answer is toasted once.
  */
-export function ShoppingRowAnswers({ id }: { id: string }) {
+export function ShoppingListAnswers({ items }: { items: readonly ShoppingListItem[] }) {
+  const [ids, setIds] = useState(() => items.map((item) => item.id));
+  // A row that is new on this visit (another tab, a reload) gets its answers too; ids are only ever added.
+  const fresh = items.filter((item) => !ids.includes(item.id));
+  if (fresh.length > 0) setIds([...ids, ...fresh.map((item) => item.id)]);
+  return ids.map((id) => <RowAnswers key={id} id={id} />);
+}
+
+function RowAnswers({ id }: { id: string }) {
   const keys = fetcherKeys(id);
   const boughtFetcher = useFetcher({ key: keys.bought });
   const quantityFetcher = useFetcher({ key: keys.quantity });
@@ -89,7 +98,7 @@ export function ShoppingRowAnswers({ id }: { id: string }) {
 export function ShoppingRow({ item }: { item: ShoppingListItem }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  // Their answers are toasted by `ShoppingRowAnswers`, which the page renders outside the sections.
+  // Their answers are toasted by `ShoppingListAnswers`, which the page renders outside the sections.
   const keys = fetcherKeys(item.id);
   const boughtFetcher = useFetcher({ key: keys.bought });
   const quantityFetcher = useFetcher({ key: keys.quantity });
