@@ -231,3 +231,46 @@ for (const order of ["together", "refusal first"] as const) {
     await expect(bought.getByRole("button", { name: `Add to stock: ${bead}` })).toBeEnabled();
   });
 }
+
+// A write whose answer comes with the reload that takes its row off the list: a row added to stock, or a row someone
+// removed in another tab. On a slow machine (CI) React renders the answer and the reload in one go, and the answer was
+// lost with the row (CI run 47687919892). A 10× slower CPU pins that here; each answer must still show.
+const leaving = [
+  { action: "add to stock", removed: false, says: "In stock now: 3 g." },
+  { action: "add to stock", removed: true, says: "This row is no longer on the list." },
+  { action: "tick bought", removed: true, says: "This row is no longer on the list." },
+  { action: "change the amount", removed: true, says: "This row is no longer on the list." },
+] as const;
+
+for (const { action, removed, says } of leaving) {
+  test(`${action}${removed ? " on a row removed in another tab" : ""}: the answer shows as the row leaves, on a slow CPU`, async ({
+    page,
+  }) => {
+    await signUp(page);
+    const { id, bead } = await seedDesign(page);
+    expect((await page.request.post(`/designs/${id}/shopping`, { data: {} })).status()).toBe(200);
+    await page.goto("/shopping-list", { waitUntil: "networkidle" });
+    const row = page.getByRole("listitem").filter({ hasText: bead });
+    if (action === "add to stock") {
+      await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
+      await expect(page.getByRole("region", { name: "Bought" }).getByRole("listitem").filter({ hasText: bead })).toBeVisible();
+    }
+    if (removed) {
+      const rowId = await row.locator('input[name="id"]').first().inputValue();
+      const gone = await page.request.post("/shopping-list", { form: { intent: "delete", id: rowId } });
+      expect(gone.status(), "remove the row in another tab").toBeLessThan(400);
+    }
+
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 10 });
+    if (action === "add to stock") await row.getByRole("button", { name: `Add to stock: ${bead}` }).click();
+    if (action === "tick bought") await row.getByRole("checkbox", { name: `Bought: ${bead}` }).click();
+    if (action === "change the amount") await row.getByRole("textbox", { name: `Amount of ${bead} to buy` }).fill("5");
+    if (action === "change the amount") await row.getByRole("textbox", { name: `Amount of ${bead} to buy` }).press("Enter");
+
+    // The slow CPU is the point of the test, so the page gets more time than the default.
+    await expect(page.getByText(says)).toBeVisible({ timeout: 15_000 });
+    await expect(row).toHaveCount(0, { timeout: 15_000 });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  });
+}
