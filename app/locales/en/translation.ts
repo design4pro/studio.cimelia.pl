@@ -804,6 +804,9 @@ export default {
       differs:
         "The design has changed since. Its bead counts no longer match what was subtracted. Undo and subtract again to update your stock.",
     },
+    /** Under the design delete dialog's text, for a design that has a Deduction (ticket #35, ADR 0001). */
+    deleteWarning:
+      "This design is subtracted from your stock. Deleting it also removes the subtraction, so you can't undo it. The stock movements stay and the beads are not added back.",
     errors: {
       conflict: "This design is already subtracted from stock. The list is up to date now.",
       invalid: "There is nothing to subtract from stock.",

@@ -92,6 +92,8 @@ export type DesignEditorProps = {
   onSettings: (form: FormData) => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** The design has a Deduction: the delete dialog warns that deleting drops the Undo (ticket #35). */
+  deducted: boolean;
   /** "Reload" in the conflict banner: navigate to the same URL with `?reload=<n>` so the editor remounts. */
   onReload: () => void;
 };
@@ -192,7 +194,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
  * Desktop (lg+): top bar, tool rail, canvas, side panel with Palette and Materials tabs.
  * Phone: top bar, canvas, bottom bar with tools; palette and materials open in a bottom sheet.
  */
-export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate, onDelete, onReload }: DesignEditorProps) {
+export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate, onDelete, deducted, onReload }: DesignEditorProps) {
   const { t, i18n } = useTranslation();
   const [keepingMine, setKeepingMine] = useState(false);
   const [state, dispatch] = useReducer(editorReducer, design, initEditor);
@@ -731,7 +733,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-              <AlertDialogDescription>{t("designs.list.deleteDescription", { name: meta.name })}</AlertDialogDescription>
+              <AlertDialogDescription>
+                {t("designs.list.deleteDescription", { name: meta.name })}
+                {deducted && <span className="mt-2 block text-foreground">{t("deduction.deleteWarning")}</span>}
+              </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel className="tap-target">{t("designs.settings.cancel")}</AlertDialogCancel>
@@ -764,6 +769,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       cols,
       rows,
       deleteOpen,
+      deducted,
       leaveOpen,
       confirmLeave,
       cancelLeave,
