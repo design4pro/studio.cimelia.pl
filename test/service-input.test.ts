@@ -389,7 +389,7 @@ describe("user isolation of parsed writes", () => {
     expect(await errorOf(bob.inv.items.update(it1.id, raw({ notes: "x" })))).toMatchObject({ code: "not_found" });
     expect(await errorOf(bob.inv.items.adjustStock(it1.id, raw({ delta: 1, reason: "purchase" })))).toMatchObject({ code: "not_found" });
     expect(await errorOf(bob.inv.beads.update(b.id, raw({ notes: "x" })))).toMatchObject({ code: "not_found" });
-    expect(await bob.inv.categories.update(cat.id, raw({ name: "Stolen" }))).toBeNull();
+    expect(await errorOf(bob.inv.categories.update(cat.id, raw({ name: "Stolen" })))).toMatchObject({ code: "not_found" });
     expect(await bob.inv.locations.update(loc.id, raw({ name: "Stolen" }))).toBeNull();
 
     expect(await alice.inv.items.get(it1.id)).toMatchObject({ notes: null, quantity: 4, unit: "pcs" });

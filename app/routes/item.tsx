@@ -34,6 +34,7 @@ import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { deleteImage, ImageError, MAX_IMAGE_BYTES, storeImage } from "~/server/images";
 import { inventory, InventoryError } from "~/server/inventory";
+import { INVENTORY_ERROR_STATUS, toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/item";
 
@@ -91,7 +92,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           if (e instanceof InventoryError && e.code === "invalid") {
             // Drop a rejected photo key so the form doesn't send it again.
             const { imageKey: _rejected, ...rest } = values;
-            return data({ errors: e.fields ?? refErrors(e.field), values: e.field === "imageKey" ? rest : values }, { status: 400 });
+            return data(
+              { errors: e.fields ?? refErrors(e.field), values: e.field === "imageKey" ? rest : values },
+              { status: INVENTORY_ERROR_STATUS.invalid },
+            );
           }
           throw e;
         }
@@ -122,7 +126,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return data({ error: "invalid" }, { status: 400 });
     }
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     if (e instanceof ImageError) return data({ error: "invalid" }, { status: 400 });
     throw e;
   }

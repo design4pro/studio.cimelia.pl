@@ -13,6 +13,7 @@ import { formObject } from "~/lib/format";
 import { locationInputSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/locations";
 import { pageTitle } from "~/lib/page-title";
@@ -36,7 +37,10 @@ export async function action({ request, context }: Route.ActionArgs) {
     await locs.create(formInput(locationInputSchema, values));
     return { ok: true };
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
 }

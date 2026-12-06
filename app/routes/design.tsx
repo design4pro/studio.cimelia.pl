@@ -11,6 +11,7 @@ import { formObject } from "~/lib/format";
 import { designSettingsSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design";
 
@@ -56,16 +57,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return data({ error: "invalid" }, { status: 400 });
     }
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: inventoryErrorStatus(e) });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
-}
-
-/** `not_found` 404, `conflict`, `in_use` and `limit` 409, anything else 400 (plan §3.12). */
-function inventoryErrorStatus(e: InventoryError) {
-  if (e.code === "not_found") return 404;
-  if (e.code === "conflict" || e.code === "in_use" || e.code === "limit") return 409;
-  return 400;
 }
 
 const errorOf = (result: unknown) =>

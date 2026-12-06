@@ -3,6 +3,7 @@ import { CatalogListView } from "~/components/catalog/catalog-list-view";
 import { beadFilterSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
+import { toHttp } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog";
 import { pageTitle } from "~/lib/page-title";
@@ -30,7 +31,10 @@ export async function action({ request, context }: Route.ActionArgs) {
     const { item, created } = await inventory(getDb(), user.id).beads.addToStock(id);
     return { itemId: item.id, created };
   } catch (e) {
-    if (e instanceof InventoryError) return data({ error: e.code }, { status: e.code === "not_found" ? 404 : 400 });
+    if (e instanceof InventoryError) {
+      const { status, body } = toHttp(e);
+      return data(body, { status });
+    }
     throw e;
   }
 }

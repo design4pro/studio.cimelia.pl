@@ -14,6 +14,7 @@ import type { Db } from "../db/client";
 import type { Item } from "../db/schema";
 import { importFromUrl, ImportError } from "../import";
 import { inventory, InventoryError } from "../inventory";
+import { toMcp } from "../inventory-error";
 import { saveImported, suggestCategoryId } from "../inventory/import-item";
 import { catalogTools, importToCatalogArgs, searchCatalogArgs } from "./catalog-tools";
 
@@ -42,15 +43,8 @@ async function guard<T>(fn: () => Promise<T>) {
   try {
     return ok(await fn());
   } catch (e) {
-    // A refused input names every failing field, like the SDK's own validation message does.
-    if (e instanceof InventoryError && e.fields) {
-      return fail(
-        `Invalid input: ${Object.entries(e.fields)
-          .map(([field, msgs]) => `${field}: ${msgs.join(", ")}`)
-          .join("; ")}`,
-      );
-    }
-    if (e instanceof InventoryError || e instanceof ImportError) return fail(e.message);
+    if (e instanceof InventoryError) return toMcp(e);
+    if (e instanceof ImportError) return fail(e.message);
     if (e instanceof z.ZodError) return fail(`Invalid input: ${z.prettifyError(e)}`);
     throw e;
   }
