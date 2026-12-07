@@ -125,6 +125,8 @@ export type EditorAction =
   | { type: "setShapeFilled"; filled: boolean }
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
+  /** Drops every Palette entry that no cell shows (spec #75). */
+  | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
@@ -574,6 +576,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
       const order = [...palette.keys()].filter((i) => i !== k);
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "removeUnused": {
+      if (state.stroke) return state;
+      const counts = countColors(state.doc.grid, state.doc.palette.length);
+      const order = [...counts.keys()].filter((i) => counts[i] > 0);
+      if (order.length === counts.length) return state;
       const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
