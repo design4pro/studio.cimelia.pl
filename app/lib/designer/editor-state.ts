@@ -125,6 +125,8 @@ export type EditorAction =
   | { type: "setShapeFilled"; filled: boolean }
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
+  /** Moves a Palette entry from one place to another (a drag drop, or one keyboard step) as one undo step. */
+  | { type: "moveColor"; from: number; to: number }
   | { type: "setSymbol"; index: number; symbol: string }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
@@ -456,7 +458,14 @@ function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward
     const values = direction === "forward" ? entry.after : entry.before;
     return { ...state, doc: { ...state.doc, mask: applyMaskValues(state.doc.mask, state.doc.grid.cells.length, entry.index, values) } };
   }
-  return { ...withDoc(state, direction === "back" ? entry.before : entry.after), clipboard: null };
+  const snap = direction === "back" ? entry.before : entry.after;
+  const next = withDoc(state, snap);
+  // A selected colour follows its entry to its place in the restored Palette (Undo of a reorder keeps the colour).
+  const follow = (index: number, otherwise: number) => {
+    const at = snap.palette.indexOf(state.doc.palette[index]);
+    return at < 0 ? otherwise : at;
+  };
+  return { ...next, color: follow(state.color, next.color), color2: follow(state.color2, next.color2), clipboard: null };
 }
 
 function zoomStep(z: number, dir: "in" | "out"): number {
@@ -574,6 +583,17 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
       const order = [...palette.keys()].filter((i) => i !== k);
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "moveColor": {
+      if (state.stroke) return state;
+      const { palette } = state.doc;
+      const { from, to } = action;
+      const inPalette = (i: number) => Number.isInteger(i) && i >= 0 && i < palette.length;
+      if (!inPalette(from) || !inPalette(to) || from === to) return state;
+      const order = [...palette.keys()].filter((i) => i !== from);
+      order.splice(to, 0, from);
       const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }

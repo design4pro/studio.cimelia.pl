@@ -19,6 +19,7 @@ import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
 import { PaletteMenu, type PaletteMenuAction } from "./palette-menu";
+import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
 import { SymbolPicker } from "./symbol-picker";
 import type { ColorStat, PaletteView } from "./types";
@@ -40,8 +41,8 @@ export type PalettePanelProps = {
   rowActions?: (index: number) => readonly PaletteMenuAction[];
   /** Items of the palette tools "⋯" menu beside the add buttons (Sort…, Match to beads…, Remove unused…). No items, no menu. */
   toolActions?: readonly PaletteMenuAction[];
-  /** One row's drag handle, drawn first in the row, before the swatch. See DESIGN.md "Palette tools". */
-  dragHandle?: (index: number) => React.ReactNode;
+  /** Move a colour to another place (`moveColor`). Each row gets a drag handle only when this is passed. */
+  onMove?: (from: number, to: number) => void;
 };
 
 /** Plan §3.12 palette panel: pick the colour to paint with, see need against stock, add and remove colours. */
@@ -57,10 +58,14 @@ export function PalettePanel({
   onSymbol,
   rowActions,
   toolActions = [],
-  dragHandle,
+  onMove,
 }: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
+  const reorder = usePaletteReorder(
+    palette.map((p) => p.label),
+    onMove,
+  );
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
   const removingCount = removing == null ? 0 : (stats[removing]?.count ?? 0);
@@ -119,7 +124,7 @@ export function PalettePanel({
           }
         />
       </div>
-      <ul role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
+      <ul ref={reorder.listRef} role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
         {palette.map((entry, i) => (
           <PaletteRow
             key={entry.kind === "bead" ? entry.beadId : `c-${entry.symbol}`}
@@ -148,10 +153,12 @@ export function PalettePanel({
                 />
               )
             }
-            dragHandle={dragHandle?.(i)}
+            dragHandle={reorder.handle(i)}
+            drag={reorder.row(i)}
           />
         ))}
       </ul>
+      {reorder.announcement}
       <p className="text-xs text-muted-foreground tabular-nums">
         {full ? t("designs.palette.full") : t("designs.palette.colors", { count: palette.length })}
       </p>
@@ -190,6 +197,7 @@ function PaletteRow({
   symbolPicker,
   menu,
   dragHandle,
+  drag,
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
@@ -203,6 +211,7 @@ function PaletteRow({
   menu?: React.ReactNode;
   /** First in the row, before the radio. */
   dragHandle?: React.ReactNode;
+  drag: RowDrag;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -222,8 +231,16 @@ function PaletteRow({
       className={cn(
         "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors",
         active ? "bg-accent ring-1 ring-foreground/15" : "hover:bg-muted/60",
+        drag.dragged && "bg-muted",
       )}
     >
+      {drag.line && (
+        <span
+          aria-hidden
+          data-drop-line
+          className={cn("pointer-events-none absolute inset-x-1 z-10 h-0.5 bg-primary", drag.line === "before" ? "-top-px" : "-bottom-px")}
+        />
+      )}
       {dragHandle}
       <button
         type="button"

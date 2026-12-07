@@ -1,5 +1,7 @@
 import {
+  ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpIcon,
   CopyIcon,
   DownloadIcon,
   DropletIcon,
@@ -385,7 +387,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
   // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
-  const paletteRowActions = useCallback((_index: number): PaletteMenuAction[] => [], []);
+  const moveColor = useCallback((from: number, to: number) => dispatch({ type: "moveColor", from, to }), []);
+  const paletteRowActions = useCallback(
+    (index: number): PaletteMenuAction[] => {
+      const actions: PaletteMenuAction[] = [];
+      const move = (id: string, label: string, icon: PaletteMenuAction["icon"], to: number) =>
+        actions.push({ id, group: "order", label, icon, onSelect: () => moveColor(index, to) });
+      if (index > 0) move("move-up", t("designs.palette.actions.moveUp"), ArrowUpIcon, index - 1);
+      if (index < palette.length - 1) move("move-down", t("designs.palette.actions.moveDown"), ArrowDownIcon, index + 1);
+      return actions;
+    },
+    [palette.length, moveColor, t],
+  );
   const paletteToolActions = useMemo((): PaletteMenuAction[] => [], []);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
@@ -435,6 +448,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             onAddBead={() => setPickerOpen(true)}
             onAddCustom={() => setCustomOpen(true)}
             onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
+            onMove={moveColor}
             rowActions={paletteRowActions}
             toolActions={paletteToolActions}
           />
@@ -456,6 +470,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       stitch,
       dispatch,
       t,
+      moveColor,
       paletteRowActions,
       paletteToolActions,
     ],

@@ -639,6 +639,8 @@ const pl = {
       noColor: "Bez koloru",
       rowMenu: "Opcje koloru {{name}}",
       toolsMenu: "Narzędzia palety",
+      dragHandle: "Przesuń kolor {{name}}",
+      moved: "{{name}}: miejsce {{position}} z {{total}}",
       // Narzędzia palety (spec #75): etykiety pozycji menu i powody wyświetlane pod nimi.
       actions: {
         replace: "Zamień koralik…",
