@@ -10,6 +10,14 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@146cf11`), during Phase 4 p
 
 Reading: surface data-deleting rules to the user explicitly; other decisions the user accepted without a manual confirm.
 
+## Auto-fix switched on by the user (2026-12-06)
+
+On 2026-12-06, on PR #56 (code at `design4pro/studio.cimelia.pl@ca4b1c0`), after the permission classifier denied turning Auto-fix on, the user chose to enable it themselves, and on 2026-12-07 asked for the merge. See [Phase 5](2026-12-07-phase-5.md).
+
+## E2E as its own CI job (2026-12-07)
+
+On 2026-12-07 (code at `design4pro/studio.cimelia.pl@417f259`), told that running E2E as its own CI job would save about 7 minutes, the user asked for that change. In progress on `chore/ci-parallel-e2e` when this was written.
+
 ## Target device for Bead Mode (2026-12-06)
 
 On 2026-12-06 the user set tablet as the first target device for Bead Mode.
