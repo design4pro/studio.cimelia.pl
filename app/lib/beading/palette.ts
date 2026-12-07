@@ -1,4 +1,5 @@
 // Design palettes (plan bead-designer-phase-2 §3.5). Pure.
+import { EMPTY, type Grid } from "./grid";
 
 /** Stored in design.palette. hex, code and label of a bead entry are copies the server takes from the bead row on save. */
 export type PaletteEntry =
@@ -29,3 +30,27 @@ export function nextSymbol(used: readonly string[]): string | null {
 
 /** Grey used for a catalog bead with no colour yet. */
 export const NO_COLOR_HEX = "#9ca3af";
+
+/** What moves when Palette entries move: the cells and the two selected colours (-1 for none). */
+export type PaletteState<E> = { grid: Grid; palette: readonly E[]; color: number; color2: number };
+
+/**
+ * Permutes, drops or merges Palette entries, so that every cell and selected colour still points at its entry.
+ * `order` lists the old indexes that stay, each once, in their new order. An old index left out is dropped: its
+ * cells become empty, `color` falls back to the first entry and `color2` is unset. `mergeInto` maps a left-out
+ * index to a kept one, which takes its cells and selected colours instead. Every returned index is below the new
+ * Palette size. Returns a new grid and Palette; the input is not changed.
+ */
+export function remapPalette<E>(
+  before: PaletteState<E>,
+  order: readonly number[],
+  mergeInto: ReadonlyMap<number, number> = new Map(),
+): PaletteState<E> & { palette: E[] } {
+  const moved = new Map(order.map((from, to) => [from, to]));
+  for (const [from, into] of mergeInto) moved.set(from, moved.get(into) ?? EMPTY);
+  const cells = before.grid.cells.map((v) => moved.get(v) ?? EMPTY);
+  const palette = order.map((from) => before.palette[from]);
+  const color = moved.get(before.color) ?? (palette.length ? 0 : EMPTY);
+  const color2 = moved.get(before.color2) ?? EMPTY;
+  return { grid: { ...before.grid, cells }, palette, color, color2 };
+}
