@@ -23,6 +23,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 - On 2026-12-07, at the same commit, `CLAUDE.md` and `.claude/agents/matt.md` said merge on green and did not mention it. The wrapper the file names, `.claude/scripts/merge-into-develop.sh`, was absent from `origin/develop`.
 - On 2026-12-07 another session warned Matt before the Phase 3b PR; Matt checked and left the merge of [PR #71](2026-12-07-phase-3b-build.md) to the user.
 - This qualifies the 2026-12-06 claim above that Matt merges on green without asking. Fix offered in the [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md), not applied when this was written.
+- On 2026-12-07 PR #71 was merged into `develop` (`design4pro/studio.cimelia.pl@8c1b897`).
 
 ## Open option
 

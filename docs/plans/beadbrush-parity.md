@@ -119,7 +119,7 @@ Paid plans and limits, multi-user features (sharing, collections across users, c
 
 - **Q1 (answered 2026-12-04: "Rules OK, start 3a")**: confirm the beading rules D1–D4 in `docs/plans/beadbrush-parity-probes.md` and the worked examples in 3a §3.3 (peyote two-row start: even count starts bottom-left or top-right, odd count top-left or top-right; brick from any corner with alternating rows; loom rows all read the same way).
 - **Q2 (Phase 4)**: which device is Bead Mode for: a tablet beside the beading mat (default), a phone, or a desktop? Sets the layout and whether keyboard stepping matters.
-- **Q3 (Phase 6)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway.
+- **Q3 (Phase 6, answered 2026-12-07: colourways deferred, the recommended option)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway.
 - **Q4**: confirm that public sharing and 3D preview stay out.
 - **Q5**: are earrings (brick fringe) or multi-drop peyote wanted soon? If yes, 3c moves up.
 - **Q6 (Phase 4)**: may a stock deduction be undone (default yes: reverse movements and allow a new deduction)?

@@ -97,7 +97,7 @@ Making a **Design**'s grid and palette from a photo, matched to the user's **Bea
 _Avoid_: import, photo import, conversion, auto-pattern
 
 **Bead source**:
-The set of **Beads** a **Photo to pattern** run may pick from: all of the user's non-archived **Beads** that have a colour and fit the **Design**'s bead size and shape, or only those **In stock**.
+The set of **Beads** that **Photo to pattern**, **Similar colours** and **Match to beads** may pick from for a **Design**: all of the user's non-archived **Beads** that have a colour and fit the **Design**'s bead size and shape, or only those **In stock**.
 _Avoid_: catalog mode, colour source
 
 **In stock (of a Bead)**:
@@ -109,9 +109,61 @@ The most distinct **Beads** a **Photo to pattern** result may use (24 by default
 _Avoid_: colour count, max colours, number of colours
 
 **Locked cells**:
-Grid cells of a **Design** that drawing tools and **Photo to pattern** leave unchanged; the editor's "Lock beads" tool sets them. "Mask" is the code's name for the stored set, not a word for users.
+Grid cells of a **Design** that drawing tools and **Photo to pattern** leave unchanged; the editor's "Lock beads" tool sets them. **Replace** and **Match to beads** change a **Palette entry** rather than cells, so they change Locked cells too, and those cells stay locked. "Mask" is the code's name for the stored set, not a word for users.
 _Avoid_: mask, frozen cells, protected cells
 
 **Reference image**:
 One photo shown under a **Design**'s grid in the editor to trace or compare against, with its own opacity, place, scale and lock; at most one per **Design**. It is not part of the pattern: no **Design file**, **Print page**, **Share image** or **Bead Mode** shows it.
 _Avoid_: background, overlay, underlay, photo layer, tracing image
+
+## Palette tools
+
+**Palette**:
+The ordered list of a **Design**'s **Palette entries**, at most 62, one per symbol; a **Design** has exactly one.
+_Avoid_: colour list, colours
+
+**Palette entry**:
+One colour of a **Palette**: either a **Bead** or a **Custom colour**, with its own symbol.
+_Avoid_: colour slot, swatch
+
+**Custom colour**:
+A **Palette entry** that is only a colour and a label, with no **Bead** behind it, so it has no stock.
+_Avoid_: free colour, own colour
+
+**Replace (a colour)**:
+Changing one **Palette entry**'s **Bead** for another, so every cell of that entry shows the new **Bead**, as one undo step. When the new **Bead** already has its own **Palette entry**, the cells join that entry and the old entry goes.
+_Avoid_: swap, recolour, replace everywhere
+
+**Similar colours**:
+The **Beads** whose colour lies within a **ΔE band** of one **Palette entry**, taken from the **Design**'s **Bead source**; picking one is a **Replace**.
+_Avoid_: alternatives, near colours
+
+**ΔE band**:
+How close two colours look, by their CIEDE2000 difference: under 1 near-identical, under 2 very close, under 5 close, under 10 similar.
+_Avoid_: tolerance, distance, match level
+
+**Match to beads**:
+Turning the **Custom colours** the user ticks into their nearest **Beads**, each as a **Replace**, all in one undo step.
+_Avoid_: auto-match, convert, snap to beads
+
+**Colourway**:
+A named alternative **Palette** for the same **Design**, with the same symbols. Deferred: not in the app, and a **Design** has one **Palette**.
+_Avoid_: variant, colour set, palette version
+
+## Stock import and bulk actions
+
+**Stock import**:
+Adding a list of codes and quantities, pasted or from a CSV file, to the user's stock in one step: each row matches an **Item** or a **Bead**, and the user sees every row's outcome before applying it. "Add" adds each quantity as a purchase; "Set" makes it the **Item**'s quantity.
+_Avoid_: import, CSV import, bulk import, paste list
+
+**Unmatched row**:
+A row of a **Stock import** that matches no **Item** or **Bead**, or cannot be applied, shown with its reason and never applied.
+_Avoid_: error row, failed row, skipped row
+
+**Swatch made**:
+A mark on a **Bead** that the user has beaded a test piece with it, so its real colour is known.
+_Avoid_: sample, swatch, tested
+
+**Bulk action**:
+One change applied at once to the **Items** the user selects in the stock list.
+_Avoid_: batch edit, mass edit, bulk edit
