@@ -625,6 +625,12 @@ const pl = {
       alreadyAdded: "Dodany",
       pickerTitle: "Dodaj koraliki z katalogu",
       pickerDescription: "Wybierz koralik, żeby dodać go do palety.",
+      replaceDialog: {
+        title: "Zamień kolor: {{name}}",
+        description: "Wybierz koralik. Symbol zostaje. Koralik, który jest już w palecie, połączy oba kolory.",
+        current: "Obecny",
+        inPalette: "W palecie",
+      },
       pickerSearch: "Szukaj po nazwie lub kodzie",
       pickerSize: "Rozmiar",
       allSizes: "Wszystkie rozmiary",

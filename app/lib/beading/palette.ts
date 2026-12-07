@@ -28,6 +28,27 @@ export function nextSymbol(used: readonly string[]): string | null {
   return SYMBOLS.find((s) => !taken.has(s)) ?? null;
 }
 
+/**
+ * Replace (a colour): the entry at `index` becomes `bead` and keeps its own symbol (`bead.symbol` is ignored). When
+ * another entry already has that Bead, the cells and selected colours of `index` move to it and the entry at `index`
+ * goes, so entries after it move down by one. `index` must be in the Palette. Null when that entry already has this
+ * Bead.
+ */
+export function replaceEntry<E extends PaletteEntry>(
+  before: PaletteState<E>,
+  index: number,
+  bead: E & { kind: "bead" },
+): (PaletteState<E> & { palette: E[] }) | null {
+  const into = before.palette.findIndex((p) => p.kind === "bead" && p.beadId === bead.beadId);
+  if (into === index) return null;
+  if (into >= 0) {
+    const order = [...before.palette.keys()].filter((i) => i !== index);
+    return remapPalette(before, order, new Map([[index, into]]));
+  }
+  const palette = before.palette.map((p, i) => (i === index ? { ...bead, symbol: p.symbol } : p));
+  return { ...before, palette };
+}
+
 /** Grey used for a catalog bead with no colour yet. */
 export const NO_COLOR_HEX = "#9ca3af";
 

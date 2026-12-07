@@ -16,6 +16,7 @@ import {
   PlusIcon,
   PrinterIcon,
   Redo2Icon,
+  ReplaceIcon,
   ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
@@ -388,7 +389,31 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
   // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
-  const paletteRowActions = useCallback((_index: number): PaletteMenuAction[] => [], []);
+  // Replace (#78). The entry itself is kept, not its index, so the dialog keeps its title while it closes.
+  const [replaceTarget, setReplaceTarget] = useState<PaletteView | null>(null);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const replaceWith = useCallback(
+    (b: PickerBead) => {
+      if (replaceTarget) dispatch({ type: "replaceColor", index: palette.indexOf(replaceTarget), entry: beadPaletteEntry(b) });
+      setReplaceOpen(false);
+    },
+    [replaceTarget, palette],
+  );
+  const paletteRowActions = useCallback(
+    (index: number): PaletteMenuAction[] => [
+      {
+        id: "replace",
+        group: "colour",
+        label: t("designs.palette.actions.replace"),
+        icon: ReplaceIcon,
+        onSelect: () => {
+          setReplaceTarget(palette[index]);
+          setReplaceOpen(true);
+        },
+      },
+    ],
+    [palette, t],
+  );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
   const [sortOpen, setSortOpen] = useState(false);
   const sortable = palette.length > 0;
@@ -808,6 +833,19 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onSearch={picker.onSearch}
           onAdd={addBead}
         />
+        <BeadPickerDialog
+          open={replaceOpen}
+          onOpenChange={setReplaceOpen}
+          designSize={design.beadSize}
+          sizes={picker.sizes}
+          results={picker.results}
+          addedIds={addedIds}
+          onSearch={picker.onSearch}
+          onAdd={replaceWith}
+          replacing={
+            replaceTarget ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null } : undefined
+          }
+        />
         <CustomColorDialog
           open={customOpen}
           onOpenChange={setCustomOpen}
@@ -870,6 +908,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       picker,
       addedIds,
       addBead,
+      replaceOpen,
+      replaceTarget,
+      replaceWith,
       onSettings,
       remove,
       dispatch,
