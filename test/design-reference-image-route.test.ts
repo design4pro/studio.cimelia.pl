@@ -58,7 +58,10 @@ describe("/designs/:id/reference-image", () => {
   });
 
   it("decision 10: a first placement outside the range is stored clamped, like a saved one", async () => {
-    expect(await call(alice.id, designId, "POST", upload(PNG, { x: "999999", y: "-999999", scale: "999999" }))).toEqual([200, { ok: true }]);
+    expect(await call(alice.id, designId, "POST", upload(PNG, { x: "999999", y: "-999999", scale: "999999" }))).toEqual([
+      200,
+      { ok: true },
+    ]);
 
     expect(await referenceOf()).toMatchObject({ x: 10_000, y: -10_000, scale: 1_000 });
   });
