@@ -403,14 +403,21 @@ type PatternPlan = { refusal: PatternRefusal } | { refusal: null; doc: DocSnapsh
 function planPattern(state: Pick<EditorState, "doc">, mode: PatternMode, pattern: PatternResult): PatternPlan {
   const { grid, mask, palette } = state.doc;
   if (pattern.grid.cols !== grid.cols || pattern.grid.rows !== grid.rows) return { refusal: "size" };
+  const takesResult = (old: number, i: number) => !(mask?.[i] || (mode === "fill" && old !== EMPTY));
+  // The result's Beads that some cell takes; one that lands only on Locked or drawn cells is not added.
+  const landed = new Set<number>();
+  grid.cells.forEach((old, i) => {
+    if (takesResult(old, i)) landed.add(pattern.grid.cells[i]);
+  });
   // At most 62 old entries and 62 new ones, so a merged index still fits an Int8Array cell.
   const merged: NewPaletteView[] = palette.slice();
-  const indexOf = pattern.palette.map((entry) => {
+  const indexOf = pattern.palette.map((entry, v) => {
     const same = merged.findIndex((p) => p.kind === "bead" && p.beadId === entry.beadId);
-    return same >= 0 ? same : merged.push(entry) - 1;
+    if (same >= 0) return same;
+    return landed.has(v) ? merged.push(entry) - 1 : EMPTY;
   });
   const cells = grid.cells.map((old, i) => {
-    if (mask?.[i] || (mode === "fill" && old !== EMPTY)) return old;
+    if (!takesResult(old, i)) return old;
     const v = pattern.grid.cells[i];
     return v === EMPTY ? EMPTY : indexOf[v];
   });

@@ -3,8 +3,10 @@
  * acceptance A19, A20, A23). Pure module.
  */
 import { describe, expect, it } from "vitest";
+import { resolveGeometry } from "~/lib/beading/geometry";
 import { decodeGrid, GRID_ALPHABET } from "~/lib/beading/grid";
-import { SYMBOLS } from "~/lib/beading/palette";
+import { NO_COLOR_HEX, SYMBOLS } from "~/lib/beading/palette";
+import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
 import {
   editorReducer,
@@ -1099,10 +1101,28 @@ describe("3b: apply a pattern, fill empty", () => {
 });
 
 describe("3b: apply a pattern that changes nothing", () => {
-  it('"fill empty" with no empty cell and no new Bead adds no undo entry; a new Bead alone is a change', () => {
+  it('"fill empty" with no empty cell adds no undo entry, whether the result\'s Bead is in the palette or new', () => {
     const full = initEditor(makeDoc({ cols: 2, rows: 1, grid: "00", palette: [beadColor("bead-1", "A")] }));
     expect(run(full, apply("fill", pattern(2, 1, "00", ["bead-1"])))).toBe(full);
-    expect(kinds(run(full, apply("fill", pattern(2, 1, "00", ["bead-2"]))))).toEqual(["doc"]);
+    expect(run(full, apply("fill", pattern(2, 1, "00", ["bead-2"])))).toBe(full);
+  });
+});
+
+describe("3b: apply a pattern, a Bead that lands on no cell", () => {
+  const palette = (s: EditorState) => s.doc.palette.map((p) => (p.kind === "bead" ? p.beadId : p.symbol));
+
+  it('decision 3: "replace all": a Bead whose cells are all Locked is not added to the palette', () => {
+    const before = stroke(run(small(), tool("mask")), [0]); // lock cell 0 (colour A)
+    const s = run(before, apply("replace", pattern(3, 2, "011111", ["bead-1", "bead-2"])));
+    expect(palette(s)).toEqual(["A", "bead-2"]);
+    expect(s.doc.palette.map((p) => p.symbol)).toEqual(["A", "B"]);
+    expect(shown(s)).toEqual(["A", "bead-2", "bead-2", "bead-2", "bead-2", "bead-2"]);
+  });
+
+  it('decision 3: "fill empty": a Bead only on drawn cells is not added; near miss: on one empty cell it is', () => {
+    // Cells 0 and 1 are drawn.
+    expect(palette(run(small(), apply("fill", pattern(3, 2, "001111", ["bead-1", "bead-2"]))))).toEqual(["A", "bead-2"]);
+    expect(palette(run(small(), apply("fill", pattern(3, 2, "001101", ["bead-1", "bead-2"]))))).toEqual(["A", "bead-1", "bead-2"]);
   });
 });
 
@@ -1147,6 +1167,44 @@ describe("3b: apply a pattern, palette", () => {
     const s = run(s0, apply("replace", pattern(4, 1, "0...", ["bead-1"])));
     expect(s.doc.palette).toHaveLength(62);
     expect(cells(s)).toEqual([61, -1, -1, -1]);
+  });
+});
+
+describe("3b: a catalog bead as a palette entry", () => {
+  const geometry = resolveGeometry({ sizeLabel: "11/0", shape: "round" });
+  const stock = { itemId: "item-1", itemName: "Jet 11/0", quantity: 12, unit: "g" as const, lowStock: false, archived: false };
+  const picked = {
+    id: "bead-7",
+    name: "Opaque Jet",
+    code: "TR-11-49",
+    colorHex: "#101010",
+    imageKey: "beads/7.jpg",
+    sizeLabel: "11/0",
+    archived: false,
+    beadsPerGram: 110,
+    stock,
+    geometry,
+  };
+
+  it("keeps the bead's name, code, colour, geometry and stock; a bead without a colour gets the placeholder", () => {
+    expect(beadPaletteEntry(picked)).toEqual({
+      kind: "bead",
+      beadId: "bead-7",
+      hex: "#101010",
+      code: "TR-11-49",
+      label: "Opaque Jet",
+      bead: {
+        id: "bead-7",
+        name: "Opaque Jet",
+        colorHex: "#101010",
+        code: "TR-11-49",
+        sizeLabel: "11/0",
+        archived: false,
+        geometry,
+        stock,
+      },
+    });
+    expect(beadPaletteEntry({ ...picked, colorHex: null }).hex).toBe(NO_COLOR_HEX);
   });
 });
 

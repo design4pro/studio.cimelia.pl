@@ -21,6 +21,7 @@ import {
   Trash2Icon,
   TypeIcon,
   Undo2Icon,
+  WandSparklesIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from "lucide-react";
@@ -56,9 +57,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
-import { NO_COLOR_HEX } from "~/lib/beading/palette";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
+import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
 import {
   editorReducer,
@@ -79,6 +80,7 @@ import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
+import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
 import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
@@ -227,6 +229,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -374,30 +377,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
-  const addBead = useCallback(
-    (b: PickerBead) =>
-      dispatch({
-        type: "addColor",
-        entry: {
-          kind: "bead",
-          beadId: b.id,
-          hex: b.colorHex ?? NO_COLOR_HEX,
-          code: b.code,
-          label: b.name,
-          bead: {
-            id: b.id,
-            name: b.name,
-            colorHex: b.colorHex,
-            code: b.code,
-            sizeLabel: b.sizeLabel,
-            archived: b.archived,
-            geometry: b.geometry,
-            stock: b.stock,
-          },
-        },
-      }),
-    [dispatch],
-  );
+  const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -574,6 +554,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ScalingIcon />
                   {t("designs.editor.resizeGrid")}
                 </DropdownMenuItem>
+                {stitch !== "stringing" && (
+                  <DropdownMenuItem onSelect={() => setPhotoOpen(true)}>
+                    <WandSparklesIcon />
+                    {t("designs.editor.photoPattern")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
@@ -1017,6 +1003,19 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {overlays}
       {wordChartDialog}
       {shareImageDialog}
+      {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
+      {photoOpen && stitch !== "stringing" && (
+        <PhotoPatternDialog
+          designId={design.id}
+          stitch={stitch}
+          beadSize={design.beadSize}
+          beadShape={design.beadShape}
+          doc={state.doc}
+          onApply={(mode, pattern) => dispatch({ type: "applyPattern", mode, pattern })}
+          onClose={() => setPhotoOpen(false)}
+          returnFocusRef={moreTriggerRef}
+        />
+      )}
     </div>
   );
 }
