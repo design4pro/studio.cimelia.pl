@@ -127,6 +127,15 @@ function beadEntry(
   };
 }
 
+/** The palette as it is stored: a bead entry takes its copies from the Bead row, which `beads` must hold. */
+function storedPalette(entries: readonly SavePaletteEntry[], beads: Map<string, BeadWithStock>): PaletteEntry[] {
+  return entries.map((p) =>
+    p.kind === "bead" ? beadEntry(p, beads.get(p.beadId)!) : { kind: "custom", symbol: p.symbol, hex: p.hex, label: p.label },
+  );
+}
+
+const beadNotFound = () => new InventoryError("invalid", "A palette bead was not found", "palette");
+
 /** Stored length of the beadwork, from the same function the stats panel uses. */
 function beadworkLength(
   d: { stitch: Stitch; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
@@ -208,6 +217,30 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     where json_extract(p.value, '$.kind') = 'bead'
       and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
   )`;
+
+  /**
+   * The user's own Beads a palette names, to copy colour, code and name from. `invalid` (field `palette`) when an entry
+   * names a Bead that is not this user's.
+   */
+  async function ownBeads(palette: readonly SavePaletteEntry[]): Promise<Map<string, BeadWithStock>> {
+    const map = await beadMap(palette);
+    if (palette.some((p) => p.kind === "bead" && !map.has(p.beadId))) throw beadNotFound();
+    return map;
+  }
+
+  /**
+   * Inserts a new design. A Bead deleted after its palette was read would leave a Design that names it. Once the Design
+   * is there a delete is refused (`in_use`), so one check after the insert closes the gap: the row is taken back.
+   */
+  async function insertDesign(values: typeof design.$inferInsert & { palette: PaletteEntry[] }): Promise<Design> {
+    const [row] = await db.insert(design).values(values).returning();
+    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(values.palette))} as gone`);
+    if (gone) {
+      await db.delete(design).where(and(own, eq(design.id, row.id)));
+      throw beadNotFound();
+    }
+    return row;
+  }
 
   async function getRow(id: string) {
     const [row] = await db
@@ -324,42 +357,44 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * Empty grid, empty palette, a new revision. Sizes come from the input; the schema checks the limits.
-   * Refused with `limit` when the user already has MAX_DESIGNS_PER_USER designs.
+   * A new design with a new revision, empty unless the input brings a grid and a palette, which are checked like a save
+   * (spec #60, ticket #67): one request, so a failure leaves no design behind. Sizes come from the input; the schema
+   * checks the limits. Refused with `limit` when the user already has MAX_DESIGNS_PER_USER designs.
    */
   async function create(input: DesignCreateInput): Promise<Design> {
     const v = parseInput(designCreateSchema, input);
     await assertRoom();
+    const entries = v.palette ?? [];
+    const beads = await ownBeads(entries);
+    const palette = storedPalette(entries, beads);
+    const gridText = v.grid ?? ".".repeat(v.cols * v.rows);
+    const grid = decodeGrid(gridText, v.cols, v.rows, palette.length);
+    if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
     const cord = v.stitch === "stringing" ? (v.cord ?? null) : null;
     const defaults = defaultsFor(v.stitch, cord);
-    const grid = createGrid(v.cols, v.rows);
     const shape = { stitch: v.stitch, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
-    const [row] = await db
-      .insert(design)
-      .values({
-        id: crypto.randomUUID(),
-        userId,
-        name: v.name,
-        stitch: v.stitch,
-        beadSize,
-        beadShape,
-        cols: v.cols,
-        rows: v.rows,
-        grid: ".".repeat(v.cols * v.rows),
-        mask: null,
-        palette: [],
-        preview: makePreview(grid, []),
-        beadworkLengthMm: beadworkLength(shape, grid, [], new Map()),
-        revision: crypto.randomUUID(),
-        wristCm: v.wristCm ?? null,
-        easeCm: v.easeCm ?? defaults.easeCm,
-        claspMm: v.claspMm ?? defaults.claspMm,
-        cord,
-        collection: v.collection ?? null,
-      })
-      .returning();
-    return row;
+    return insertDesign({
+      id: crypto.randomUUID(),
+      userId,
+      name: v.name,
+      stitch: v.stitch,
+      beadSize,
+      beadShape,
+      cols: v.cols,
+      rows: v.rows,
+      grid: gridText,
+      mask: null,
+      palette,
+      preview: makePreview(grid, palette),
+      beadworkLengthMm: beadworkLength(shape, grid, palette, beads),
+      revision: crypto.randomUUID(),
+      wristCm: v.wristCm ?? null,
+      easeCm: v.easeCm ?? defaults.easeCm,
+      claspMm: v.claspMm ?? defaults.claspMm,
+      cord,
+      collection: v.collection ?? null,
+    });
   }
 
   /**
@@ -383,15 +418,10 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
 
     // 2. The friendly bead check: every bead entry must be one of the user's own beads.
-    const map = await beadMap(v.palette);
-    if (v.palette.some((p) => p.kind === "bead" && !map.has(p.beadId))) {
-      throw new InventoryError("invalid", "A palette bead was not found", "palette");
-    }
+    const map = await ownBeads(v.palette);
 
     // 3. Stored palette (bead copies from the bead rows), preview, beadwork length.
-    const palette: PaletteEntry[] = v.palette.map((p: SavePaletteEntry) =>
-      p.kind === "bead" ? beadEntry(p, map.get(p.beadId)!) : { kind: "custom", symbol: p.symbol, hex: p.hex, label: p.label },
-    );
+    const palette = storedPalette(v.palette, map);
     const grid = decodeGrid(v.grid, v.cols, v.rows, palette.length);
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const preview = makePreview(grid, palette);
@@ -431,7 +461,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const after = await getRow(id);
     if (!after) throw new InventoryError("not_found", "Design not found");
     if (after.revision !== v.revision) throw new InventoryError("conflict", "The design changed elsewhere");
-    throw new InventoryError("invalid", "A palette bead was not found", "palette");
+    throw beadNotFound();
   }
 
   /**
@@ -503,39 +533,28 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const { beadSize, beadShape } = DESIGN_BEADS[file.bead];
     const cord = file.stitch === "stringing" ? file.cord : null;
     const shape = { stitch: file.stitch, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
-    const [row] = await db
-      .insert(design)
-      .values({
-        id: crypto.randomUUID(),
-        userId,
-        name: file.name,
-        stitch: file.stitch,
-        beadSize,
-        beadShape,
-        cols: file.cols,
-        rows: file.rows,
-        grid: file.grid,
-        mask: encodeMask(decodeMask(file.mask, file.cols * file.rows)),
-        palette,
-        preview: makePreview(grid, palette),
-        beadworkLengthMm: beadworkLength(shape, grid, palette, beads),
-        revision: crypto.randomUUID(),
-        wristCm: file.wrist,
-        easeCm: file.ease,
-        claspMm: file.clasp,
-        cord,
-        collection: file.collection,
-      })
-      .returning({ id: design.id });
-
-    // A Bead deleted between the match and this insert would leave a Design that names it. Now the Design is there,
-    // a delete is refused (`in_use`), so one check after the insert closes the gap.
-    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(palette))} as gone`);
-    if (gone) {
-      await db.delete(design).where(and(own, eq(design.id, row.id)));
-      throw new InventoryError("invalid", "A palette bead was not found", "palette");
-    }
-    return { id: row.id, unmatched };
+    const { id } = await insertDesign({
+      id: crypto.randomUUID(),
+      userId,
+      name: file.name,
+      stitch: file.stitch,
+      beadSize,
+      beadShape,
+      cols: file.cols,
+      rows: file.rows,
+      grid: file.grid,
+      mask: encodeMask(decodeMask(file.mask, file.cols * file.rows)),
+      palette,
+      preview: makePreview(grid, palette),
+      beadworkLengthMm: beadworkLength(shape, grid, palette, beads),
+      revision: crypto.randomUUID(),
+      wristCm: file.wrist,
+      easeCm: file.ease,
+      claspMm: file.clasp,
+      cord,
+      collection: file.collection,
+    });
+    return { id, unmatched };
   }
 
   /** The current revision only, for "Keep mine". */
@@ -623,7 +642,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     }
     if (row) return row;
     if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
-    throw new InventoryError("invalid", "A palette bead was not found", "palette");
+    throw beadNotFound();
   }
 
   /**

@@ -43,6 +43,7 @@ vi.mock("virtual:react-router/server-build", async () => {
   const designSave = await import("~/routes/design-save").catch(() => ({}));
   const designImport = await import("~/routes/design-import").catch(() => ({}));
   const designReferenceImage = await import("~/routes/design-reference-image");
+  const designNew = await import("~/routes/design-new");
   // Read loosely and keep only the handlers a module really exports, so this mock still loads
   // while the catalog routes are being built.
   const handlers = (mod: object) =>
@@ -67,6 +68,7 @@ vi.mock("virtual:react-router/server-build", async () => {
     },
     "routes/catalog-new": { id: "routes/catalog-new", parentId: "routes/app-layout", path: "catalog/new", module: handlers(catalogNew) },
     "routes/catalog-bead": { id: "routes/catalog-bead", parentId: "routes/app-layout", path: "catalog/:id", module: handlers(catalogBead) },
+    "routes/design-new": { id: "routes/design-new", parentId: "routes/app-layout", path: "designs/new", module: handlers(designNew) },
     "routes/design": { id: "routes/design", parentId: "routes/app-layout", path: "designs/:id", module: handlers(design) },
     "routes/design-save": {
       id: "routes/design-save",
@@ -770,6 +772,48 @@ describe("Worker: design file import body size", () => {
     const res = await callWorker(request);
     expect.soft(res.status).toBe(411);
     expect(body.meter.pulled).toBe(0);
+  }, 20_000);
+});
+
+/**
+ * Ticket #67: Start from a photo posts the whole pattern with the /designs/new form, urlencoded, so it must pass the
+ * default 64 KB cap. As above: this Request carries an explicit Content-Length, so how a browser frames the form post
+ * is an after-deploy check.
+ */
+describe("Worker: new design from a photo body size", () => {
+  it("decision 8: the largest pattern, 30 000 cells in 62 Beads with a Polish name and collection, passes and lands", async () => {
+    const { cookie, userId } = await signUp();
+    const inv = inventory(createDb(env.DB), userId);
+    const beads = await Promise.all(
+      SYMBOLS.map((_, i) => inv.beads.create({ name: `Bead ${i}`, brand: "TOHO", manufacturerCode: `${i}` })),
+    );
+    const palette = beads.map((b, i) => ({ kind: "bead", beadId: b.id, symbol: SYMBOLS[i] }));
+    const grid = Array.from({ length: 30_000 }, (_, i) => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"[i % 62]).join(
+      "",
+    );
+    const longest = "ż".repeat(80); // every letter costs six bytes urlencoded
+    const fields = new URLSearchParams({
+      intent: "create",
+      name: longest,
+      collection: longest,
+      stitch: "loom",
+      bead: "round-11",
+      cols: "150",
+      rows: "200",
+      cord: "",
+      pattern: JSON.stringify({ grid, palette }),
+    });
+    const bytes = enc.encode(fields.toString());
+    const body = meteredBody(bytes, 0, new Uint8Array(0), "application/x-www-form-urlencoded;charset=UTF-8");
+    expect(body.length).toBeLessThan(APP_ROUTE_LIMIT); // precondition: the real worst case fits
+
+    const res = await callWorker(postWithLength("/designs/new.data", body, { cookie }));
+
+    expect([400, 411, 413]).not.toContain(res.status);
+    expect(body.meter.pulled).toBe(body.length);
+    const { designs } = await inv.designs.list({ limit: 2, offset: 0 });
+    expect(designs).toHaveLength(1);
+    expect((await inv.designs.get(designs[0].id))?.palette).toHaveLength(62);
   }, 20_000);
 });
 

@@ -10,6 +10,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
+import { SYMBOLS } from "~/lib/beading/palette";
 import { beadUpdateSchema, designCreateSchema, designFilterSchema, designSettingsSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { user } from "~/server/db/schema";
@@ -172,6 +173,101 @@ describe("create", () => {
     expect(designCreateSchema.safeParse({ name: "x", stitch: "stringing", bead: "round-11", cols: 2, rows: 10 }).success).toBe(false);
     expect(designCreateSchema.safeParse({ name: "x", stitch: "loom", bead: "round-11", cols: 150, rows: 201 }).success).toBe(false);
     expect(designCreateSchema.safeParse({ name: "x", stitch: "loom", bead: "round-12", cols: 1, rows: 1 }).success).toBe(false);
+  });
+});
+
+describe("create with a grid and a palette (spec #60, ticket #67)", () => {
+  const total = async (u: U) => (await u.inv.designs.list(designFilterSchema.parse({}))).total;
+
+  it("decision 8: stores them in one request, with the Bead's own colour, code and name", async () => {
+    const bead = await newBead(alice, { name: "Cobalt", colorHex: "#1a2b3c", manufacturerCode: "TR-48" });
+
+    const made = await alice.inv.designs.create(
+      loomInput({ cols: 3, rows: 2, grid: "01..10", palette: [beadRef(bead.id, "A"), custom("B", "#ff0000", "red")] }),
+    );
+
+    const doc = await alice.inv.designs.get(made.id);
+    expect(doc).toMatchObject({ name: "Loom cuff", stitch: "loom", beadSize: "11/0", beadShape: "round", cols: 3, rows: 2 });
+    expect(doc?.grid).toBe("01..10");
+    expect(doc?.palette).toMatchObject([
+      { kind: "bead", beadId: bead.id, symbol: "A", hex: "#1a2b3c", code: "TR-48", label: "Cobalt" },
+      { kind: "custom", symbol: "B", hex: "#ff0000", label: "red" },
+    ]);
+    // The list card's preview shows the pattern, not an empty grid.
+    const [card] = (await alice.inv.designs.list(designFilterSchema.parse({}))).designs;
+    expect(card.preview).toMatchObject({ cells: "01..10", colors: ["#1a2b3c", "#ff0000"] });
+  });
+
+  const pattern = (palette: unknown[], grid = "0.....") => ({
+    name: "x",
+    stitch: "loom",
+    bead: "round-11",
+    cols: 3,
+    rows: 2,
+    grid,
+    palette,
+  });
+  const create = (u: U, input: object) => u.inv.designs.create(input as never);
+
+  it("decision 8: another user's Bead is refused, as is one that does not exist, and no design is left", async () => {
+    const bobs = await newBead(bob);
+    const mine = await newBead(alice);
+
+    await expectCode(create(alice, pattern([beadRef(bobs.id, "A")])), "invalid", "palette");
+    await expectCode(create(alice, pattern([beadRef(mine.id, "A"), beadRef(bobs.id, "B")])), "invalid", "palette");
+    await expectCode(create(alice, pattern([beadRef(crypto.randomUUID(), "A")])), "invalid", "palette");
+
+    expect(await total(alice)).toBe(0);
+    expect(await total(bob)).toBe(0);
+  });
+
+  it("decision 8: a Bead that goes between the check and the write takes the new design with it", async () => {
+    const bobs = await newBead(bob);
+    // The friendly check is fooled, so only the check in the database can refuse.
+    const getMany: DesignDeps["getMany"] = async () => [bobs];
+    const designs = designService(db, alice.id, { getMany });
+
+    await expectCode(designs.create(pattern([beadRef(bobs.id, "A")]) as never), "invalid", "palette");
+
+    expect(await total(alice)).toBe(0);
+  });
+
+  it("decision 8: validates the grid and the palette like a save, and leaves no design behind", async () => {
+    const bead = await newBead(alice);
+    const sixtyThree = Array.from({ length: 63 }, (_, i) => custom(SYMBOLS[i % 62]));
+    const refused = [
+      pattern([custom("A")], "0...."), // one cell short
+      pattern([custom("A")], "0......"), // one cell over
+      pattern([custom("A")], "1....."), // one past the palette
+      pattern([custom("A")], "?....."), // outside the grid alphabet
+      pattern([], "0....."),
+      pattern([custom("I")]), // not one of the chart symbols
+      pattern([custom("A"), custom("A")]),
+      pattern([beadRef(bead.id, "A"), beadRef(bead.id, "B")]),
+      pattern(sixtyThree),
+      { ...pattern([custom("A")]), palette: "not json" },
+      { ...pattern([custom("A")], ".".repeat(150 * 201)), cols: 150, rows: 201 }, // over 30 000 cells
+    ];
+    for (const input of refused) await expectRefused(create(alice, input));
+    expect(await total(alice)).toBe(0);
+  });
+
+  it("decision 8: near miss: the largest pattern, 30 000 cells in 62 colours, is accepted", async () => {
+    const beads = await Promise.all(Array.from({ length: 62 }, () => newBead(alice)));
+    const palette = beads.map((b, i) => beadRef(b.id, SYMBOLS[i]));
+    const grid = "z".repeat(30_000); // index 61, the last colour
+
+    const made = await create(alice, { ...pattern(palette, grid), cols: 150, rows: 200 });
+
+    expect(made.grid).toBe(grid);
+    expect(made.palette).toHaveLength(62);
+  });
+
+  it("decision 8: the cap of designs holds for a pattern too", async () => {
+    await seedDesigns(alice.id, MAX_DESIGNS_PER_USER);
+
+    await expectCode(create(alice, pattern([custom("A")])), "limit");
+    expect(await total(alice)).toBe(MAX_DESIGNS_PER_USER);
   });
 });
 

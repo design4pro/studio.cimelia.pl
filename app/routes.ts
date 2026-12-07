@@ -30,6 +30,7 @@ export default [
     route("designs/new", "routes/design-new.tsx"),
     route("designs/bead-picker", "routes/design-bead-picker.ts"),
     route("designs/import", "routes/design-import.ts"),
+    route("designs/candidates", "routes/design-bead-candidates.ts"),
     route("designs/:id", "routes/design.tsx"),
     route("designs/:id/save", "routes/design-save.ts"),
     route("designs/:id/deduction", "routes/design-deduction.ts"),

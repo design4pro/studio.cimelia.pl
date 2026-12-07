@@ -224,3 +224,106 @@ test.describe("photo to pattern in the editor", () => {
     await expect(page.getByRole("menuitem", { name: "Photo to pattern" })).toHaveCount(0);
   });
 });
+
+async function openNewDesign(page: Page) {
+  const fromPhoto = page.getByRole("radio", { name: "Start from a photo" });
+  const choose = page.getByRole("button", { name: "Choose photo" });
+  // A cold dev server may reload the page once (see `signUp`), which would drop the choice.
+  await expect(async () => {
+    await page.goto("/designs/new", { waitUntil: "networkidle" });
+    await fromPhoto.click();
+    await expect(choose).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  return {
+    fromPhoto,
+    create: page.getByRole("button", { name: "Create design" }),
+    width: page.getByLabel("Width in beads"),
+    preview: page.getByRole("img", { name: "Pattern preview" }),
+    pick: () => page.locator("input[type=file]").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo() }),
+  };
+}
+
+/** The Design the editor has open, from its own export. */
+async function savedDesign(page: Page) {
+  await expect(page).toHaveURL(/\/designs\/(?!new)[^/]+$/);
+  const id = new URL(page.url()).pathname.split("/")[2];
+  const file = (await (await page.request.get(`/designs/${id}/export`)).json()) as Record<string, unknown>;
+  return { file, rows: await savedRows(page, id) };
+}
+
+test.describe("start a new design from a photo", () => {
+  test("decisions 6 and 8: a photo becomes a Design of the chosen name and width, open in the editor", async ({ page }) => {
+    await signUp(page);
+    await seedBeads(page);
+    const form = await openNewDesign(page);
+    const name = `From photo ${uid()}`;
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await expect(form.create).toBeDisabled();
+
+    await form.pick();
+    await expect(form.preview).toBeVisible();
+    await page.getByRole("radio", { name: "Simple" }).click();
+    const simple = Number(await form.width.inputValue());
+    await page.getByRole("radio", { name: "Detailed" }).click();
+    expect(Number(await form.width.inputValue())).toBeGreaterThan(simple);
+    await form.width.fill("30");
+    const size = await page.getByText(/^30 × \d+ beads$/).textContent();
+    await expect(page.getByText(/^≈ [\d.]+ cm$/)).toHaveCount(2);
+    await expect(form.create).toBeEnabled();
+    await form.create.click();
+
+    const { file, rows } = await savedDesign(page);
+    expect(file).toMatchObject({ name, stitch: "loom", cols: 30 });
+    expect(size).toBe(`30 × ${rows.length} beads`);
+    // The square photo keeps its shape: red on the left, blue on the right, no empty cells.
+    for (const row of rows) expect(row).toMatch(/^r{14,16}b{14,16}$/);
+  });
+
+  test("decision 6: a width over the limit is clamped with a note; a width that is no number blocks Create", async ({ page }) => {
+    await signUp(page);
+    await seedBeads(page);
+    const form = await openNewDesign(page);
+    await page.getByLabel("Name", { exact: true }).fill(`Wide ${uid()}`);
+    await form.pick();
+    await expect(form.create).toBeEnabled();
+
+    await form.width.fill("wide");
+    await expect(page.getByText("Enter a whole number of beads.")).toBeVisible();
+    await expect(form.create).toBeDisabled();
+
+    await form.width.fill("500");
+    await expect(page.getByText(/A design can have at most 150 columns, so the size is 150 × \d+\./)).toBeVisible();
+    await expect(form.create).toBeEnabled();
+    await form.create.click();
+
+    const { file } = await savedDesign(page);
+    expect(file).toMatchObject({ cols: 150 });
+  });
+
+  test("decision 1: stringing does not offer it", async ({ page }) => {
+    await signUp(page);
+    const form = await openNewDesign(page);
+
+    await page.getByRole("radio", { name: /^Stringing/ }).click();
+
+    await expect(form.fromPhoto).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Choose photo" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "By wrist size" })).toBeVisible();
+  });
+
+  test("decision 2: with no candidate Bead it says why and Create stays off; an empty grid can still be made", async ({ page }) => {
+    await signUp(page);
+    const form = await openNewDesign(page);
+    await page.getByLabel("Name", { exact: true }).fill(`No beads ${uid()}`);
+    await form.pick();
+
+    await expect(page.getByText("None of your beads of this size and shape has a colour.")).toBeVisible();
+    await expect(form.create).toBeDisabled();
+
+    await page.getByRole("radio", { name: "Empty grid" }).click();
+    await expect(form.create).toBeEnabled();
+    await form.create.click();
+    const { rows } = await savedDesign(page);
+    for (const row of rows) expect(row).toMatch(/^\.+$/);
+  });
+});
