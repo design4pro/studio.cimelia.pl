@@ -130,14 +130,14 @@ test.describe("photo to pattern in the editor", () => {
     const errors: string[] = [];
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.evaluate(() => Object.assign(window, { samePage: true }));
+    await page.evaluate("window.samePage = true"); // gone if the page loads again
     const worker = page.waitForEvent("worker");
 
     await wizard.pick();
     expect((await worker).url()).toContain("photo-pattern.worker");
     await expect(wizard.preview).toBeVisible();
     await expect(wizard.accept).toBeEnabled();
-    expect(await page.evaluate(() => "samePage" in window)).toBe(true);
+    expect(await page.evaluate("window.samePage")).toBe(true);
     expect(errors).toEqual([]);
     await wizard.accept.click();
     await expect(wizard.dialog).toBeHidden();
