@@ -226,7 +226,7 @@ test.describe("reference image", () => {
 
     await menu(page, "Delete");
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Its reference image is deleted too.");
+    await expect(dialog).toContainText("The design's reference image is deleted too.");
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
     await menu(page, "Remove reference image");
