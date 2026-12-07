@@ -1,5 +1,6 @@
 import {
   ArrowLeftIcon,
+  ArrowUpDownIcon,
   CopyIcon,
   DownloadIcon,
   DropletIcon,
@@ -92,6 +93,7 @@ import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
+import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useReferenceImage } from "./use-reference-image";
@@ -388,7 +390,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
   const paletteRowActions = useCallback((_index: number): PaletteMenuAction[] => [], []);
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
-  const paletteToolActions = useMemo((): PaletteMenuAction[] => [removeUnused.action], [removeUnused.action]);
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortable = palette.length > 0;
+  const paletteToolActions = useMemo((): PaletteMenuAction[] => {
+    const actions: PaletteMenuAction[] = [removeUnused.action];
+    if (sortable) {
+      const label = t("designs.palette.actions.sort");
+      actions.push({ id: "sort", group: "order", label, icon: ArrowUpDownIcon, onSelect: () => setSortOpen(true) });
+    }
+    return actions;
+  }, [removeUnused.action, sortable, t]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -802,6 +813,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onOpenChange={setCustomOpen}
           onAdd={({ hex, label }) => dispatch({ type: "addColor", entry: { kind: "custom", hex, label, bead: null } })}
         />
+        <SortPaletteDialog open={sortOpen} onOpenChange={setSortOpen} onSort={(sort) => dispatch({ type: "sortPalette", ...sort })} />
         <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} design={design} onSubmit={onSettings} />
         <ResizeDialog
           open={resizeOpen}
@@ -842,6 +854,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       meta.name,
       pickerOpen,
       customOpen,
+      sortOpen,
       settingsOpen,
       resizeOpen,
       shortcutsOpen,
