@@ -599,6 +599,7 @@ export default {
         inPalette: "In palette",
       },
       inStockOnly: "In stock only",
+      beadSourceError: "Couldn't load your beads. Close this window and try again.",
       similarDialog: {
         title: "Similar to {{name}}",
         description: "Beads that fit this design, closest first. Picking one replaces the colour.",
@@ -609,7 +610,6 @@ export default {
           similar: "Similar",
         },
         empty: "No bead within ΔE 10",
-        error: "Couldn't load your beads. Close this window and try again.",
       },
       matchDialog: {
         title: "Match to beads",

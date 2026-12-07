@@ -5,13 +5,12 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Empty, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
 import { Field, FieldLabel } from "~/components/ui/field";
-import { Skeleton } from "~/components/ui/skeleton";
+import { paletteBeadIds } from "~/lib/beading/palette";
 import { type MatchSuggestion, matchSuggestions } from "~/lib/beading/similar";
 import type { PaletteView } from "~/lib/designer/editor-state";
 import { formatDeltaE } from "~/lib/format";
-import { InStockOnlyFilter, useBeadSource } from "./bead-source";
+import { BeadSourceBody, InStockOnlyFilter, useBeadSource } from "./bead-source";
 import { type PaletteMenuAction, returnFocusToPaletteMenu } from "./palette-menu";
 import { PaletteSwatch } from "./palette-swatch";
 import type { PickerBead } from "./types";
@@ -86,7 +85,7 @@ function MatchForm({
   const hintId = useId();
   const { inStockOnly, setInStockOnly, beads } = useBeadSource(designId);
   const suggestions = useMemo(() => beads && matchSuggestions(palette, beads), [beads, palette]);
-  const paletteBeadIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
+  const inPaletteIds = useMemo(() => paletteBeadIds(palette), [palette]);
   // The Bead ticked for each entry: a row that offers another Bead (In stock only) is not ticked.
   const [ticks, setTicks] = useState<ReadonlyMap<PaletteView, string>>(new Map());
   const isTicked = ({ entry, bead }: Suggestion) => ticks.get(entry) === bead.id;
@@ -118,30 +117,14 @@ function MatchForm({
           </FieldLabel>
         </Field>
       )}
-      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" aria-busy={beads === undefined}>
-        {beads === null ? (
-          <p role="alert" className="text-destructive">
-            {t("designs.palette.similarDialog.error")}
-          </p>
-        ) : !suggestions ? (
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-11" />
-            ))}
-          </div>
-        ) : suggestions.length === 0 ? (
-          <Empty className="border border-dashed py-10">
-            <EmptyHeader>
-              <EmptyTitle className="text-sm font-normal text-muted-foreground">{t("designs.palette.matchDialog.empty")}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        ) : (
+      <BeadSourceBody found={suggestions} empty={t("designs.palette.matchDialog.empty")}>
+        {(rows) => (
           <ul className="flex flex-col pb-1">
-            {suggestions.map((suggestion) => (
+            {rows.map((suggestion) => (
               <li key={suggestion.entry.symbol}>
                 <MatchRow
                   {...suggestion}
-                  inPalette={paletteBeadIds.has(suggestion.bead.id)}
+                  inPalette={inPaletteIds.has(suggestion.bead.id)}
                   checked={isTicked(suggestion)}
                   onCheckedChange={(on) => tick([suggestion], on)}
                 />
@@ -149,7 +132,7 @@ function MatchForm({
             ))}
           </ul>
         )}
-      </div>
+      </BeadSourceBody>
       <DialogFooter className="sm:items-center">
         {/* The footer stacks in reverse on phones: order-last puts the reason on top, right above Apply. */}
         {ticked.length === 0 && (
@@ -160,11 +143,7 @@ function MatchForm({
         <DialogClose asChild>
           <Button variant="outline">{t("designs.settings.cancel")}</Button>
         </DialogClose>
-        <Button
-          disabled={ticked.length === 0}
-          aria-describedby={ticked.length === 0 ? hintId : undefined}
-          onClick={() => onApply(ticked)}
-        >
+        <Button disabled={ticked.length === 0} aria-describedby={ticked.length === 0 ? hintId : undefined} onClick={() => onApply(ticked)}>
           {t("designs.palette.matchDialog.apply", { number: ticked.length })}
         </Button>
       </DialogFooter>

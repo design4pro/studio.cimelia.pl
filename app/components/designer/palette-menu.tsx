@@ -16,8 +16,8 @@ import { cn } from "~/lib/utils";
  * change the colour (Replace, Similar colours, Match to beads), then order (Move up/down, Sort), then clean up
  * (Remove unused).
  */
-export const PALETTE_MENU_GROUPS = ["colour", "order", "cleanup"] as const;
-export type PaletteMenuGroup = (typeof PALETTE_MENU_GROUPS)[number];
+const PALETTE_MENU_GROUPS = ["colour", "order", "cleanup"] as const;
+type PaletteMenuGroup = (typeof PALETTE_MENU_GROUPS)[number];
 
 /**
  * One item in a palette menu (a palette row's "⋯" menu or the palette tools menu). A tool adds itself by adding one
