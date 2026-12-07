@@ -29,6 +29,11 @@ On 2026-12-07 Phase 3b (spec #60, tickets #61-#68) was built and opened as [PR #
 - Tickets #61-#68 were still open.
 - Production migration 0004 needed the user's own yes.
 
+## Later
+
+- On 2026-12-07 PR #71 was merged into `develop` (`design4pro/studio.cimelia.pl@8c1b897`), which supersedes "not merged" above.
+- On 2026-12-07 Phase 3b was released to production (`4f7874c`): see [the release](2026-12-07-phase-3b-production-release.md). It supersedes the claims above that #69 was not done, the deployed Worker was not checked, tickets were open and migration 0004 awaited a yes. The release page says what was checked.
+
 ## Related
 
 - [Phase 3b planning](2026-12-07-phase-3b-planning.md)

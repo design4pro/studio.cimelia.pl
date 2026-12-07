@@ -45,3 +45,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user showed t
 - they merged PR #38 themselves before being asked.
 
 Reading: do not stop for a yes on a step the user has already allowed; keep asking for the ones listed in the decision page.
+
+## Ticket issues close after the production release (2026-12-07)
+
+On 2026-12-07 (code at `design4pro/studio.cimelia.pl@4f7874c`) the user's preference was: ticket issues are closed after the production release, not at the merge into `develop`. See [Phase 3b release](2026-12-07-phase-3b-production-release.md).
