@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { FieldError } from "~/components/ui/field";
 import { Spinner } from "~/components/ui/spinner";
+import type { PhotoOpenError } from "./use-photo-pattern";
 
 /** The formats Photo to pattern takes (spec #60, decision 13). */
 const ACCEPT = "image/jpeg,image/png,image/webp";
@@ -11,13 +12,13 @@ const ACCEPT = "image/jpeg,image/png,image/webp";
 type PhotoSourceProps = {
   hasPhoto: boolean;
   opening: boolean;
-  failed: boolean;
+  error: PhotoOpenError | null;
   onPick: (file: File) => void;
   /** Other places a picture can come from, shown beside the file button. */
   children?: ReactNode;
 };
 
-export function PhotoSource({ hasPhoto, opening, failed, onPick, children }: PhotoSourceProps) {
+export function PhotoSource({ hasPhoto, opening, error, onPick, children }: PhotoSourceProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -41,7 +42,9 @@ export function PhotoSource({ hasPhoto, opening, failed, onPick, children }: Pho
         </Button>
         {children}
       </div>
-      {failed && <FieldError>{t("designs.photoPattern.decodeFailed")}</FieldError>}
+      {error && (
+        <FieldError>{t(error === "load" ? "designs.photoPattern.referenceLoadFailed" : "designs.photoPattern.decodeFailed")}</FieldError>
+      )}
     </div>
   );
 }

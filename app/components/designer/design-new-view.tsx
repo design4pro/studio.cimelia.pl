@@ -62,7 +62,7 @@ function parseDecimal(text: string) {
 
 /**
  * `/designs/new` (plan §3.12). Posts `intent=create` with the planned `cols` and `rows`. Start from a photo (spec #60)
- * takes both from the pattern and adds the `pattern` field.
+ * takes both from the pattern and adds the `pattern` field, and `offerPhoto` for the photo held in the browser.
  */
 export function DesignNewView({ errors }: { errors?: Record<string, string[] | undefined> }) {
   const { t, i18n } = useTranslation();
@@ -143,13 +143,18 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         <PageHeader title={t("designs.new.title")} description={t("designs.new.description")} />
       </div>
 
-      <Form method="post" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,40rem)_22rem]">
+      <Form
+        method="post"
+        onSubmit={() => fromPhoto && photoStart.hold()}
+        className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,40rem)_22rem]"
+      >
         <input type="hidden" name="intent" value="create" />
         <input type="hidden" name="stitch" value={stitch} />
         <input type="hidden" name="bead" value={bead} />
         {posted && <input type="hidden" name="cols" value={posted.cols} />}
         {posted && <input type="hidden" name="rows" value={posted.rows} />}
         {fromPhoto && photoStart.ready && <input type="hidden" name="pattern" value={photoStart.ready.field} />}
+        {fromPhoto && photoStart.ready && <input type="hidden" name="offerPhoto" value={photoStart.offer} />}
         {stitch === "stringing" && <input type="hidden" name="cord" value={cord} />}
 
         <FieldGroup className="gap-8">

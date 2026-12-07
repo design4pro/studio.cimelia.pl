@@ -382,6 +382,12 @@ export const designPatternFieldSchema = z.preprocess(
 );
 
 /**
+ * The `offerPhoto` field of the /designs/new form: the number the browser gave the photo it holds, so that the editor
+ * offers that photo as the Reference image (spec #60, decision 9). Anything else offers nothing and refuses nothing.
+ */
+export const designPhotoOfferSchema = z.coerce.number().int().positive().optional().catch(undefined);
+
+/**
  * A new Design. `grid` and `palette` start it with a pattern (spec #60: Photo to pattern from /designs/new), checked as
  * a save checks them; without them the grid and the palette are empty.
  */

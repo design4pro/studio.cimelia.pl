@@ -1,3 +1,4 @@
+import { ImageIcon } from "lucide-react";
 import { useCallback, useId, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -22,6 +23,8 @@ type PhotoPatternDialogProps = {
   beadShape: BeadShapeForDesign;
   /** The editor's document: its size is the pattern's size. */
   doc: EditorState["doc"];
+  /** The Design's Reference image, offered as the photo; null when it has none. */
+  referenceUrl: string | null;
   onApply: (mode: PatternMode, pattern: PatternResult) => void;
   onClose: () => void;
   /** The control that opened the dialog; focus goes back to it on close (the dialog has no `DialogTrigger`). */
@@ -33,6 +36,13 @@ const MODES: [PatternMode, "designs.photoPattern.modeReplace" | "designs.photoPa
   ["fill", "designs.photoPattern.modeFill"],
 ];
 
+/** The stored Reference image as a file. Its placement is not part of it, so the wizard ignores it (decision 9). */
+async function fetchPicture(url: string): Promise<Blob> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Reference image: ${response.status}`);
+  return response.blob();
+}
+
 /**
  * Photo to pattern into the open Design (spec #60, ticket #66): pick, frame, set, compare, then Accept as one undo
  * step. Render it only while open, so each opening starts empty. Cancel changes nothing.
@@ -43,6 +53,7 @@ export function PhotoPatternDialog({
   beadSize,
   beadShape,
   doc,
+  referenceUrl,
   onApply,
   onClose,
   returnFocusRef,
@@ -82,7 +93,14 @@ export function PhotoPatternDialog({
           <DialogDescription>{t("designs.photoPattern.description")}</DialogDescription>
         </DialogHeader>
 
-        <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} failed={wizard.openFailed} onPick={wizard.openPhoto} />
+        <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} error={wizard.openError} onPick={wizard.openPhoto}>
+          {referenceUrl && (
+            <Button type="button" variant="outline" onClick={() => void wizard.openPhoto(() => fetchPicture(referenceUrl))}>
+              <ImageIcon data-icon="inline-start" />
+              {t("designs.photoPattern.useReference")}
+            </Button>
+          )}
+        </PhotoSource>
 
         <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
           {wizard.photo && (

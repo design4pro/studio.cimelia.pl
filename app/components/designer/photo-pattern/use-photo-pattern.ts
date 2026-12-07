@@ -41,6 +41,9 @@ export type PhotoSettings = {
 /** Why there is no pattern to accept, or "ready". */
 export type PhotoStatus = "beads-failed" | "no-beads" | "no-photo" | "bad-limit" | "working" | "failed" | "ready";
 
+/** Why a picture did not open: it could not be fetched, or the browser cannot decode it. */
+export type PhotoOpenError = "load" | "decode";
+
 const WHOLE: Framing = { turns: 0, flipped: false, crop: { x: 0, y: 0, w: 1, h: 1 } };
 const DEFAULT_SETTINGS: PhotoSettings = { inStockOnly: false, paletteLimit: "24", dithering: false };
 /** The same seed every time: the same photo, framing and settings give the same pattern. */
@@ -87,21 +90,23 @@ export function usePhotoPattern<Size extends GridSize>({
 }) {
   const [photo, setPhoto] = useState<Pixels | null>(null);
   const [opening, setOpening] = useState(false);
-  const [openFailed, setOpenFailed] = useState(false);
+  const [openError, setOpenError] = useState<PhotoOpenError | null>(null);
   const [framing, setFraming] = useState<Framing>(WHOLE);
   const [shape, setShape] = useState<CropShape>("free");
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const latestPick = useRef(0);
 
-  /** Takes a picked file, or any other picture as a Blob. A later call wins over one still decoding. */
-  const openPhoto = async (file: Blob) => {
+  /** Takes a picked file, or a function that fetches a picture. A later call wins over one still loading or decoding. */
+  const openPhoto = async (source: Blob | (() => Promise<Blob>)) => {
     const pick = ++latestPick.current;
     setOpening(true);
-    setOpenFailed(false);
-    const decoded = await import("~/lib/beading/photo-pattern.client").then(({ decodePhoto }) => decodePhoto(file)).catch(() => null);
+    setOpenError(null);
+    const file = typeof source === "function" ? await source().catch(() => null) : source;
+    const decoded =
+      file && (await import("~/lib/beading/photo-pattern.client").then(({ decodePhoto }) => decodePhoto(file)).catch(() => null));
     if (pick !== latestPick.current) return;
     setPhoto(decoded);
-    setOpenFailed(!decoded);
+    setOpenError(decoded ? null : file ? "decode" : "load");
     setFraming(WHOLE);
     setShape("free");
     setOpening(false);
@@ -177,7 +182,7 @@ export function usePhotoPattern<Size extends GridSize>({
   return {
     photo,
     opening,
-    openFailed,
+    openError,
     openPhoto,
     framing,
     shape,
