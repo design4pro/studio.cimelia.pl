@@ -25,6 +25,8 @@ export const loom = (extra: Record<string, unknown> = {}) =>
 
 export type BeadSpec = {
   code: string;
+  /** Default "TOHO". */
+  brand?: string;
   /** Beads per gram on the bead itself (literal, so expected grams are plain arithmetic). */
   bpg?: number | null;
   /** Default "11/0". A label with no size match leaves a bead without default beads per gram. */
@@ -40,7 +42,7 @@ export type BeadSpec = {
 export async function makeBead(u: Pick<U, "inv">, spec: BeadSpec) {
   const bead = await u.inv.beads.create({
     name: `Bead ${spec.code}`,
-    brand: "TOHO",
+    brand: spec.brand ?? "TOHO",
     manufacturerCode: spec.code,
     sizeLabel: spec.sizeLabel ?? "11/0",
     beadsPerGram: spec.bpg === undefined ? 100 : spec.bpg,

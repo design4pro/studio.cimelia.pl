@@ -490,7 +490,11 @@ const pl = {
       viewColor: "Widok kolorów",
       viewSymbol: "Widok symboli",
       resizeGrid: "Zmień rozmiar siatki",
+      exportFile: "Eksportuj plik projektu",
+      exportUnsaved: "Nie udało się zapisać zmian, więc plik nie został wyeksportowany.",
       wordChart: "Opis słowny",
+      print: "Drukuj",
+      shareImage: "Udostępnij obraz",
       cursorCell: "Rząd {{row}}, kolumna {{col}}: {{color}}",
       cursorBead: "Koralik {{n}}: {{color}}",
       cursorEmpty: "bez koloru",
@@ -673,6 +677,27 @@ const pl = {
       generic: "Nie udało się. Odśwież stronę i spróbuj ponownie.",
       limit: "Masz już 500 projektów, a to jest limit. Usuń któryś, żeby dodać nowy.",
     },
+    /** Phase 5: Design file import (spec #42). */
+    import: {
+      button: "Importuj plik projektu",
+      importing: "Importuję…",
+      unmatched: {
+        title_one: "Nie dopasowano {{count}} koloru",
+        title_few: "Nie dopasowano {{count}} kolorów",
+        title_many: "Nie dopasowano {{count}} kolorów",
+        title_other: "Nie dopasowano {{count}} koloru",
+        description:
+          "Tych kolorów nie ma w Twoim katalogu pod tą marką i kodem, więc w projekcie są jako własne kolory, z odcieniem i nazwą z pliku. W edytorze możesz je zastąpić koralikami z katalogu.",
+        list: "Kolory bez dopasowania",
+        noCode: "W pliku nie ma marki ani kodu",
+        open: "Otwórz projekt",
+      },
+      errors: {
+        not_json: "Ten plik nie jest poprawnym JSON-em, więc nie jest plikiem projektu Cimelia.",
+        too_large: "Ten plik jest za duży jak na plik projektu. Limit to {{kb}} KB.",
+        invalid: "Nie zaimportowano tego pliku projektu.",
+      },
+    },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
     wordChart: {
       title: "Opis słowny",
@@ -687,6 +712,44 @@ const pl = {
       copy: "Kopiuj",
       copied: "Skopiowano opis słowny",
       copyFailed: "Nie udało się skopiować. Tekst jest zaznaczony – skopiuj go ręcznie.",
+    },
+    /** Phase 5: the Print page at /designs/:id/print. */
+    print: {
+      back: "Wróć do projektu",
+      sections: "Drukuj sekcje",
+      section: {
+        cover: "Okładka",
+        colour: "Schemat kolorowy",
+        symbol: "Schemat z symbolami",
+        legend: "Legenda",
+        words: "Opis słowny",
+        thread: "Nici",
+      },
+      chart: { rows: "Rzędy {{from}}–{{to}}", beads: "Koraliki {{from}}–{{to}}", page: "Strona {{page}} z {{total}}" },
+      paper: "Papier",
+      paperSize: { a4: "A4", letter: "Letter" },
+      button: "Drukuj",
+      cover: { stitch: "Technika", bead: "Koralik", size: "Rozmiar gotowej pracy", beads: "Koraliki" },
+      legend: {
+        title: "Legenda",
+        symbol: "Symbol",
+        code: "Kod",
+        name: "Nazwa",
+        count: "Koraliki",
+        grams: "Waga",
+        empty: "Brak koralików.",
+      },
+      words: { from: "Róg początkowy: {{corner}}" },
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Udostępnij obraz",
+      description: "Zapisuje na tym urządzeniu obraz PNG siatki. Nic nie jest wysyłane.",
+      symbols: "Pokaż symbole",
+      symbolsHint: "Rysuje na koralikach symbole kolorów ze schematu.",
+      download: "Pobierz PNG",
+      size: "{{w}} × {{h}} px",
+      failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
     corner: {
       "top-left": "Lewy górny róg",

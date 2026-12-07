@@ -11,6 +11,10 @@ export default [
   // that answers JSON and runs no layout middleware; `requireUser` in its loader and action guards it).
   route("designs/:id/work", "routes/design-work.tsx"),
   route("designs/:id/tracker", "routes/design-tracker.ts"),
+  // The Print page is outside the layout too: no navigation, toolbars or toasts on paper (spec #42, story 28).
+  route("designs/:id/print", "routes/design-print.tsx"),
+  // The Design file download: a resource route with no UI, so it runs no layout loaders.
+  route("designs/:id/export", "routes/design-export.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
     route("items/new", "routes/item-new.tsx"),
@@ -25,6 +29,7 @@ export default [
     route("designs", "routes/designs.tsx"),
     route("designs/new", "routes/design-new.tsx"),
     route("designs/bead-picker", "routes/design-bead-picker.ts"),
+    route("designs/import", "routes/design-import.ts"),
     route("designs/:id", "routes/design.tsx"),
     route("designs/:id/save", "routes/design-save.ts"),
     route("designs/:id/deduction", "routes/design-deduction.ts"),

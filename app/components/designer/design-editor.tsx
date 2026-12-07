@@ -1,14 +1,17 @@
 import {
   ArrowLeftIcon,
   CopyIcon,
+  DownloadIcon,
   DropletIcon,
   EllipsisVerticalIcon,
+  ImageDownIcon,
   KeyboardIcon,
   ListOrderedIcon,
   MoveHorizontalIcon,
   PaletteIcon,
   PlayIcon,
   PlusIcon,
+  PrinterIcon,
   Redo2Icon,
   ScalingIcon,
   SettingsIcon,
@@ -23,6 +26,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
   AlertDialog,
@@ -64,6 +68,7 @@ import {
   type EditorAction,
   type EditorState,
 } from "~/lib/designer/editor-state";
+import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
@@ -76,6 +81,7 @@ import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
+import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
@@ -215,6 +221,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [resizeOpen, setResizeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -333,6 +340,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     await flush();
     onDuplicate();
   }, [flush, onDuplicate]);
+  // The Design file is what the server has (spec #42, Q18), so save first; a failed save gives no file that would look current.
+  const exportFile = useCallback(async () => {
+    if (!(await flush())) {
+      toast.error(t("designs.editor.exportUnsaved"));
+      return;
+    }
+    downloadFrom(`/designs/${encodeURIComponent(design.id)}/export`);
+  }, [flush, design.id, t]);
   const remove = useCallback(() => {
     const s = stateRef.current;
     dispatch({ type: "saved", version: s.version, revision: s.revision });
@@ -545,6 +560,21 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <CopyIcon />
                   {t("designs.list.duplicate")}
                 </DropdownMenuItem>
+                {/* A link, like Bead Mode's: autosave saves pending edits before an in-app navigation, so the page prints what is on screen. */}
+                <DropdownMenuItem asChild>
+                  <Link to={`/designs/${design.id}/print`}>
+                    <PrinterIcon />
+                    {t("designs.editor.print")}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={exportFile}>
+                  <DownloadIcon />
+                  {t("designs.editor.exportFile")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShareOpen(true)}>
+                  <ImageDownIcon />
+                  {t("designs.editor.shareImage")}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
               <DropdownMenuSeparator className="full-bar:hidden" />
@@ -601,6 +631,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       view,
       openShortcuts,
       duplicate,
+      exportFile,
       dispatch,
       t,
     ],
@@ -796,6 +827,24 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],
   );
 
+  // Share image (#48): opens only from the More menu, so focus goes back to its trigger.
+  const shareCells = shareOpen ? state.doc.grid.cells : NO_CELLS;
+  const shareImageDialog = useMemo(
+    () => (
+      <ShareImageDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        name={meta.name}
+        layout={layout}
+        cells={shareCells}
+        palette={palette}
+        shape={design.beadShape}
+        returnFocusRef={moreTriggerRef}
+      />
+    ),
+    [shareOpen, meta.name, layout, shareCells, palette, design.beadShape],
+  );
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -901,6 +950,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {bottomBar}
       {overlays}
       {wordChartDialog}
+      {shareImageDialog}
     </div>
   );
 }

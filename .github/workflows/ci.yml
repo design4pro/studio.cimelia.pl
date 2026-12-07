@@ -19,7 +19,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Unit tests and the e2e run one after the other on a 2-vCPU runner (Playwright gets one worker): 15 minutes ran
+    # out mid-E2E on PR #56 (run 47702109215). test/deploy-workflow.test.ts keeps this at 30 or more.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
