@@ -112,3 +112,55 @@ describe("/designs/:id/candidates", () => {
     expect(res.headers.get("location")).toBe("/login");
   });
 });
+
+/** `/designs/new` has no Design yet (ticket #67), so the wizard asks by the bead it will use. */
+async function candidatesByBead(context: RouterContextProvider, query: string): Promise<Response> {
+  const { loader } = (await import("~/routes/design-bead-candidates")) as unknown as { loader: Loader };
+  try {
+    return await loader({ params: {}, context, request: new Request(`http://localhost/designs/candidates${query}`) });
+  } catch (e) {
+    if (e instanceof Response) return e;
+    throw e;
+  }
+}
+
+describe("/designs/candidates?bead=", () => {
+  it("decision 2: answers the user's own candidates of that bead size and shape, never another user's", async () => {
+    const own = await delica(alice, "DB-0001");
+    await delica(alice, "DBL-0001"); // 8/0
+    await delica(bob, "DB-0002");
+
+    const res = await candidatesByBead(sessionFor(alice.id), "?bead=cyl-11");
+
+    expect(res.status).toBe(200);
+    expect((await body(res)).beads).toEqual([expect.objectContaining({ id: own.id, colorHex: "#aa0000" })]);
+    // The same size, another shape: the Delica is a cylinder.
+    expect((await body(await candidatesByBead(sessionFor(alice.id), "?bead=round-11"))).beads).toEqual([]);
+  });
+
+  it("decision 2: ?inStock=1 keeps only the Beads In stock", async () => {
+    const held = await delica(alice, "DB-0001");
+    await delica(alice, "DB-0002");
+    const item = await alice.inv.items.create({ name: "Stock", unit: "g", quantity: 3 });
+    await alice.inv.beads.linkItem(held.id, item.id);
+
+    const only = await body(await candidatesByBead(sessionFor(alice.id), "?bead=cyl-11&inStock=1"));
+
+    expect(only.beads.map((b) => b.id)).toEqual([held.id]);
+  });
+
+  it("a bead that is not one of the design beads is a 400, as is none", async () => {
+    for (const query of ["?bead=cyl-12", "?bead=CYL-11", "?bead=constructor", ""]) {
+      const res = await candidatesByBead(sessionFor(alice.id), query);
+      expect(res.status, query).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid" });
+    }
+  });
+
+  it("signed out goes to /login", async () => {
+    const res = await candidatesByBead(signedOut(), "?bead=cyl-11");
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/login");
+  });
+});

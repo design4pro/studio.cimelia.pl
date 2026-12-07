@@ -17,13 +17,15 @@ import { designBeadGeometry } from "~/lib/beading/sizing";
 import { stitchLayout } from "~/lib/beading/stitches";
 import type { BeadShapeForDesign } from "~/lib/domain";
 
+type GridSize = { cols: number; rows: number };
+
 /** What the pattern is made for. */
-export type PatternTarget = {
+export type PatternTarget<Size extends GridSize = GridSize> = {
   stitch: PhotoStitch;
   beadSize: string;
   beadShape: BeadShapeForDesign;
   /** The grid to make for a framed picture of this width / height. A Design keeps its own size and ignores it. */
-  size: (aspect: number) => { cols: number; rows: number };
+  size: (aspect: number) => Size;
 };
 
 /** A catalog bead with a colour: a candidate of the Bead source. */
@@ -76,11 +78,11 @@ async function makePattern({ photo, framing, ...rest }: Request): Promise<PhotoP
  * pattern, which is made again after every change. Nothing is saved; the caller decides what Accept does.
  * `loadCandidates` must keep its identity while it answers for the same bead (`useCallback`).
  */
-export function usePhotoPattern({
+export function usePhotoPattern<Size extends GridSize>({
   target,
   loadCandidates,
 }: {
-  target: PatternTarget;
+  target: PatternTarget<Size>;
   loadCandidates: (inStockOnly: boolean) => Promise<PickerBead[]>;
 }) {
   const [photo, setPhoto] = useState<Pixels | null>(null);
@@ -131,7 +133,8 @@ export function usePhotoPattern({
   const sideways = framing.turns % 2 === 1;
   const shownWidth = photo ? (sideways ? photo.height : photo.width) : 1;
   const shownHeight = photo ? (sideways ? photo.width : photo.height) : 1;
-  const { cols, rows } = target.size((shownWidth * framing.crop.w) / (shownHeight * framing.crop.h));
+  const size = target.size((shownWidth * framing.crop.w) / (shownHeight * framing.crop.h));
+  const { cols, rows } = size;
   const { stitch, beadSize, beadShape } = target;
 
   const request = useMemo<Request | null>(
@@ -188,6 +191,8 @@ export function usePhotoPattern({
     settings,
     changeSettings: (patch: Partial<PhotoSettings>) => setSettings((s) => ({ ...s, ...patch })),
     status,
+    /** What `target.size` answers for the framed photo, or null before there is one. */
+    size: photo ? size : null,
     /** The newest pattern, kept on screen while the next one is made. Accept it only when `status` is "ready". */
     pattern: request ? (made?.pattern ?? null) : null,
   };
