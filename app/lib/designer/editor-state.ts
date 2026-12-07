@@ -13,7 +13,16 @@ import {
   type Edges,
   type Grid,
 } from "~/lib/beading/grid";
-import { isSymbol, nextSymbol, remapPalette, replaceEntry } from "~/lib/beading/palette";
+import {
+  isSymbol,
+  nextSymbol,
+  paletteOrder,
+  remapPalette,
+  replaceEntry,
+  symbolsInOrder,
+  type PaletteSortBy,
+  type SortDirection,
+} from "~/lib/beading/palette";
 import {
   applyPatch,
   applyTool,
@@ -130,6 +139,8 @@ export type EditorAction =
   /** Drops every Palette entry that no cell shows (spec #75). */
   | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
+  /** Sorts the Palette as one undo step. */
+  | { type: "sortPalette"; by: PaletteSortBy; direction: SortDirection; reassignSymbols: boolean }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
   | { type: "select"; rows: RowRange | null }
@@ -592,6 +603,16 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!replaced) return state;
       const { color, color2, ...after } = replaced;
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "sortPalette": {
+      if (state.stroke) return state;
+      const { grid, palette } = state.doc;
+      // The same counts `designStats` shows in the panels.
+      const order = paletteOrder(palette, countColors(grid, palette.length), action.by, action.direction);
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      const doc = { ...snapshot(state), ...after, palette: action.reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
+      // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
+      return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 });
     }
     case "removeUnused": {
       if (state.stroke) return state;
