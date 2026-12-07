@@ -492,6 +492,7 @@ export default {
         larger: "Make image larger",
         opacity: "Image opacity",
         lock: "Lock image",
+        lockedHint: "Image locked. Unlock to move or resize.",
         keepLabel: "Keep the photo",
         keepQuestion: "Keep the photo as reference image? It is saved with this design and shown under the grid.",
         keep: "Keep photo",

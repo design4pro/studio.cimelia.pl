@@ -517,6 +517,7 @@ const pl = {
         larger: "Powiększ zdjęcie",
         opacity: "Krycie zdjęcia",
         lock: "Zablokuj zdjęcie",
+        lockedHint: "Zdjęcie zablokowane. Odblokuj, aby przesunąć lub zmienić rozmiar.",
         keepLabel: "Zachować zdjęcie?",
         keepQuestion: "Zachować to zdjęcie jako referencyjne? Zapisze się w projekcie i będzie widoczne pod siatką.",
         keep: "Zachowaj zdjęcie",

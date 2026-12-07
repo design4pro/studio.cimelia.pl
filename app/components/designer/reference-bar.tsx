@@ -1,4 +1,5 @@
 import { BlendIcon, LockIcon, LockOpenIcon, Maximize2Icon, Minimize2Icon, MoveIcon } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
@@ -29,29 +30,26 @@ export type ReferenceBarProps = {
  */
 export function ReferenceBar({ settings, layout, moving, busy, onMoving, onLocked, onAdjust }: ReferenceBarProps) {
   const { t } = useTranslation();
+  const whyId = useId();
   const fixed = busy || settings.locked;
+  // Spread, so an unlocked bar leaves the tooltip's own `aria-describedby` on the scale buttons.
+  const why = settings.locked ? { "aria-describedby": whyId } : {};
   const opacity = Math.round(settings.opacity * 100);
   const scale = (factor: number) => onAdjust((s) => scaleReference(s, factor, { x: layout.width / 2, y: layout.height / 2 }));
 
   return (
     <fieldset
       aria-label={t("designs.editor.reference.label")}
-      className="flex min-w-0 shrink-0 items-center gap-1 border-b px-2 py-1 sm:gap-2 sm:px-3"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1 sm:gap-2 sm:px-3"
     >
-      <Toggle
-        variant="outline"
-        pressed={moving}
-        onPressedChange={onMoving}
-        disabled={fixed}
-        aria-label={t("designs.editor.reference.move")}
-      >
+      <Toggle pressed={moving} onPressedChange={onMoving} disabled={fixed} aria-label={t("designs.editor.reference.move")} {...why}>
         <MoveIcon />
         <span className="hidden sm:inline">{t("designs.editor.reference.move")}</span>
       </Toggle>
-      <ScaleButton label={t("designs.editor.reference.smaller")} onClick={() => scale(1 / SCALE_STEP)} disabled={fixed}>
+      <ScaleButton label={t("designs.editor.reference.smaller")} onClick={() => scale(1 / SCALE_STEP)} disabled={fixed} {...why}>
         <Minimize2Icon />
       </ScaleButton>
-      <ScaleButton label={t("designs.editor.reference.larger")} onClick={() => scale(SCALE_STEP)} disabled={fixed}>
+      <ScaleButton label={t("designs.editor.reference.larger")} onClick={() => scale(SCALE_STEP)} disabled={fixed} {...why}>
         <Maximize2Icon />
       </ScaleButton>
       {/* The slider's visible label: without it the bar's one slider reads like zoom. */}
@@ -78,6 +76,12 @@ export function ReferenceBar({ settings, layout, moving, busy, onMoving, onLocke
         </TooltipTrigger>
         <TooltipContent>{t("designs.editor.reference.lock")}</TooltipContent>
       </Tooltip>
+      {/* A line of its own: a disabled button has no tooltip, and touch has no hover. */}
+      {settings.locked && (
+        <p id={whyId} className="w-full text-xs text-muted-foreground">
+          {t("designs.editor.reference.lockedHint")}
+        </p>
+      )}
     </fieldset>
   );
 }
