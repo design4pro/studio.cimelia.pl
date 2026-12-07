@@ -154,15 +154,20 @@ test("the paper is A4 unless the URL or the bar says Letter, and `@page` follows
     page.evaluate<string>(`[...document.querySelectorAll("style")].map((s) => s.textContent).find((t) => t.includes("@page")) ?? ""`);
 
   await openPrint(page, id);
-  expect(await pageRule()).toContain("size: A4");
+  await expect.poll(pageRule).toContain("size: A4");
   await expect(page.getByRole("radio", { name: "A4" })).toBeChecked();
 
+  // A slow CPU, as on the 2-vCPU CI runner: the URL changes before React commits the new `@page`, so the rule must be
+  // read with a retrying assertion, never once right after the URL.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
   await page.getByRole("radio", { name: "Letter" }).click();
   await expect(page).toHaveURL(/[?&]paper=letter(&|$)/);
-  expect(await pageRule()).toContain("size: letter");
+  await expect.poll(pageRule).toContain("size: letter");
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
   await openPrint(page, id, "?paper=legal");
-  expect(await pageRule(), "an unknown paper is A4").toContain("size: A4");
+  await expect.poll(pageRule, { message: "an unknown paper is A4" }).toContain("size: A4");
 });
 
 test("loom, peyote, brick and stringing designs all open with their Legend and word chart", async ({ page }) => {

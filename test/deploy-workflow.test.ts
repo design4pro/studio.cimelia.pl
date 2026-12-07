@@ -826,6 +826,12 @@ describe("App. A2 on the real files", () => {
     const ci = parseYaml(REAL[CI]) as Json;
     expect(Object.keys(ci.jobs)).toEqual(["check"]);
   });
+
+  it("ci.yml's check job has room for the unit tests and the e2e on the 2-vCPU runner", () => {
+    // Run 47702109215 (PR #56) was cancelled at 15 minutes: Test took 7.3 and E2E (one worker) about 8.5 of them.
+    const ci = parseYaml(REAL[CI]) as Json;
+    expect(ci.jobs.check["timeout-minutes"]).toBeGreaterThanOrEqual(30);
+  });
 });
 
 // ------------------------------------------------------------------ mutation fixtures
