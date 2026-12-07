@@ -1,5 +1,5 @@
 import { crc32, deflateSync } from "node:zlib";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createdId, signUp, uid } from "./helpers";
 
 // Photo to pattern in the editor (ticket #66, spec #60 seam G): a photo made here goes through the wizard into a
@@ -325,5 +325,148 @@ test.describe("start a new design from a photo", () => {
     await form.create.click();
     const { rows } = await savedDesign(page);
     for (const row of rows) expect(row).toMatch(/^\.+$/);
+  });
+});
+
+// Ticket #68: Photo to pattern and the Reference image together.
+
+const picture = (page: Page) => page.locator("[data-reference-image]");
+const keepOffer = (page: Page) => page.getByRole("region", { name: "Keep the photo" });
+/** The stored picture's own size. As a string: the e2e types have no DOM. */
+const pictureSize = (page: Page) =>
+  page.evaluate<number[]>(`(() => {
+    const img = document.querySelector("[data-reference-image]");
+    return [img.naturalWidth, img.naturalHeight];
+  })()`);
+
+/** A Design just made from the photo, open in the editor. `frame` frames the photo before Create. */
+async function createFromPhoto(page: Page, frame?: () => Promise<void>) {
+  await signUp(page);
+  await seedBeads(page);
+  const form = await openNewDesign(page);
+  await page.getByLabel("Name", { exact: true }).fill(`Keep ${uid()}`);
+  await form.pick();
+  await expect(form.create).toBeEnabled();
+  await frame?.();
+  await expect(form.create).toBeEnabled();
+  await form.create.click();
+  await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+}
+
+test.describe("keeping the photo of a new design", () => {
+  test("decision 9: it is offered after creating, off by default; yes stores the photo as framed", async ({ page }) => {
+    await createFromPhoto(page, () => page.getByRole("radio", { name: "16:9" }).click());
+    await expect(keepOffer(page)).toContainText("Keep the photo as reference image?");
+    await expect(picture(page)).toHaveCount(0);
+
+    await keepOffer(page).getByRole("button", { name: "Keep photo" }).click();
+
+    await expect(picture(page)).toBeVisible();
+    await expect(keepOffer(page)).toHaveCount(0);
+    // The square photo as it was beaded: cropped to 16:9.
+    await expect.poll(() => pictureSize(page)).toEqual([64, 36]);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(picture(page)).toBeVisible();
+    await expect(keepOffer(page)).toHaveCount(0);
+  });
+
+  test("decision 9: Don't keep, and leaving the question unanswered, send no photo", async ({ page }) => {
+    const uploads: string[] = [];
+    // The route only: the dev server also loads modules with "reference-image" in their names.
+    page.on("request", (request) => /\/designs\/[^/]+\/reference-image$/.test(request.url()) && uploads.push(request.url()));
+    await createFromPhoto(page);
+
+    // Unanswered, then the page loads again: the photo was only in this page's memory.
+    await expect(keepOffer(page)).toBeVisible();
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+    await expect(keepOffer(page)).toHaveCount(0);
+
+    await page.goto("/designs/new", { waitUntil: "networkidle" });
+    await page.getByRole("radio", { name: "Start from a photo" }).click();
+    await page.getByLabel("Name", { exact: true }).fill(`Declined ${uid()}`);
+    await page.locator("input[type=file]").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo() });
+    await page.getByRole("button", { name: "Create design" }).click();
+    await keepOffer(page).getByRole("button", { name: "Don't keep" }).click();
+
+    await expect(keepOffer(page)).toHaveCount(0);
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+    await expect(picture(page)).toHaveCount(0);
+    expect(uploads).toEqual([]);
+  });
+
+  test("decision 9: when the upload fails the Design stays, she is told, and can try again", async ({ page }) => {
+    await createFromPhoto(page);
+    const url = page.url();
+    await page.route("**/reference-image", (route) => route.fulfill({ status: 500, body: "no" }), { times: 1 });
+
+    await keepOffer(page).getByRole("button", { name: "Keep photo" }).click();
+
+    await expect(page.getByText("The reference image could not be saved. Try again.")).toBeVisible();
+    await expect(picture(page)).toHaveCount(0);
+    expect(page.url()).toBe(url);
+    expect((await savedDesign(page)).rows[0]).toMatch(/r+b+/);
+
+    await keepOffer(page).getByRole("button", { name: "Keep photo" }).click();
+    await expect(picture(page)).toBeVisible();
+  });
+});
+
+/** Adds the photo as the design's Reference image, through the editor's menu. */
+async function addReference(page: Page, id: string) {
+  await openEditor(page, id);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Add reference image" }).click();
+  await (await chooser).setFiles({ name: "photo.png", mimeType: "image/png", buffer: photo() });
+  await expect(picture(page)).toBeVisible();
+}
+
+const useReference = (dialog: Locator) => dialog.getByRole("button", { name: "Use reference image" });
+
+test.describe("the Reference image as the wizard's photo", () => {
+  test("decision 9: it gives the same pattern as picking that photo by hand, wherever the picture lies", async ({ page }) => {
+    await signUp(page);
+    await seedBeads(page);
+    const id = await seedDesign(page, "0".repeat(COLS * ROWS));
+    const byHandWizard = await openWizard(page, id);
+    await expect(useReference(byHandWizard.dialog)).toHaveCount(0);
+    await byHandWizard.pick();
+    await expect(byHandWizard.dialog.getByText("2 colours")).toBeVisible();
+    await byHandWizard.accept.click();
+    await expect.poll(async () => (await savedRows(page, id))[0], SAVED).toMatch(/r+b+/);
+    const byHand = await savedRows(page, id);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => savedRows(page, id), SAVED).toEqual(Array(ROWS).fill("g".repeat(COLS)));
+
+    await addReference(page, id);
+    const placed = await page.request.post(`/designs/${id}/reference-image/placement`, {
+      data: { x: 500, y: -300, scale: 7, opacity: 0, locked: true },
+    });
+    expect(placed.status(), "move the picture away").toBe(200);
+    const wizard = await openWizard(page, id);
+    await useReference(wizard.dialog).click();
+    await expect(wizard.accept).toBeEnabled();
+    await wizard.accept.click();
+
+    await expect.poll(() => savedRows(page, id), SAVED).toEqual(byHand);
+  });
+
+  test("decision 9: a Reference image that cannot be loaded says so, and a photo can still be picked", async ({ page }) => {
+    await signUp(page);
+    await seedBeads(page);
+    const id = await seedDesign(page, "0".repeat(COLS * ROWS));
+    await addReference(page, id);
+    const wizard = await openWizard(page, id);
+    await page.route("**/images/**", (route) => route.fulfill({ status: 404, body: "gone" }));
+
+    await useReference(wizard.dialog).click();
+
+    await expect(wizard.dialog.getByText("Couldn't load the reference image. Try again.")).toBeVisible();
+    await expect(wizard.accept).toBeDisabled();
+    await wizard.pick();
+    await expect(wizard.accept).toBeEnabled();
+    await expect(wizard.dialog.getByText("Couldn't load the reference image. Try again.")).toHaveCount(0);
   });
 });

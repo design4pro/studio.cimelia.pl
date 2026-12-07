@@ -80,6 +80,7 @@ import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
+import { KeepPhotoOffer } from "./photo-pattern/keep-photo-offer";
 import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
 import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
@@ -253,6 +254,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     fileRef: referenceFileRef,
     busy: referenceBusy,
     choose: chooseReference,
+    add: addReference,
     onFile: onReferenceFile,
     remove: removeReference,
   } = useReferenceImage(design.id, layout, flushPlacement);
@@ -900,6 +902,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               />
             </div>
           )}
+          {isGrid && !hasReference && <KeepPhotoOffer busy={referenceBusy} onKeep={addReference} />}
           {placement.image && (
             <ReferenceBar
               settings={placement.image}
@@ -1010,6 +1013,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           stitch={stitch}
           beadSize={design.beadSize}
           beadShape={design.beadShape}
+          referenceUrl={referenceImage?.url ?? null}
           doc={state.doc}
           onApply={(mode, pattern) => dispatch({ type: "applyPattern", mode, pattern })}
           onClose={() => setPhotoOpen(false)}

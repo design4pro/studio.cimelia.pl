@@ -218,7 +218,25 @@ describe("/designs/new action: create", () => {
     expect(doc?.palette).toMatchObject([{ kind: "bead", beadId: mine.id, symbol: "A" }]);
   });
 
-  it("decision 8: another user's Bead in the pattern -> 400 on the palette; nothing created", async () => {
+  // Keeping the photo (ticket #68): the browser names the photo it holds, and the editor offers to keep that one.
+  it("decision 9: the editor is told which photo to offer, and creating stores no image", async () => {
+    const res = await create(alice, { ...valid, offerPhoto: "1765123456789" });
+
+    const [, id] = /^\/designs\/([^/?]+)\?photo=1765123456789$/.exec(res.location ?? "") ?? [];
+    expect(id, `redirect with the offer, got ${res.location}`).toBeTruthy();
+    expect((await alice.inv.designs.get(id!))?.referenceImage).toBeNull();
+  });
+
+  it.each(["", "0", "-1", "1.5", "12a", "1&reload=2"])(
+    "decision 9: an offer of %j is ignored, and the Design is still made",
+    async (offerPhoto) => {
+      const res = await create(alice, { ...valid, offerPhoto });
+
+      expect(res.location, `plain redirect, got ${res.location}`).toMatch(/^\/designs\/[^/?]+$/);
+    },
+  );
+
+  it("decision 8: another user's Bead in the pattern -> 400 on the palette;nothing created", async () => {
     const { bead: bobs } = await makeBead(bob, { code: "48" });
 
     const res = await photo(alice, JSON.stringify({ grid: "0...", palette: [beadRef(bobs.id, "A")] }));

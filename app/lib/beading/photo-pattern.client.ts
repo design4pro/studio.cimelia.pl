@@ -1,5 +1,6 @@
 // Browser only (canvas, Web Worker). The `.client.ts` suffix keeps it out of the server bundle; load it with
 // `import("~/lib/beading/photo-pattern.client")` and call it from an event handler or an effect.
+import type { Pixels } from "./color";
 import { decodeBitmap } from "./decode-bitmap.client";
 import type { CandidateBead, PatternInput, PhotoPattern } from "./photo-pattern";
 import type { PatternReply } from "./photo-pattern.worker";
@@ -33,6 +34,26 @@ export async function decodePhoto(file: Blob): Promise<ImageData> {
   } finally {
     bitmap.close();
     // iOS counts canvas memory until the canvas is emptied.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** `photo` as a PNG file, transparency kept: the way back from pixels to a picture that can be uploaded. */
+export async function encodePhoto({ data, width, height }: Pixels): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  try {
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No 2D canvas context");
+    const image = context.createImageData(width, height);
+    image.data.set(data);
+    context.putImageData(image, 0, 0);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The photo could not be encoded"))), "image/png"),
+    );
+  } finally {
     canvas.width = 0;
     canvas.height = 0;
   }

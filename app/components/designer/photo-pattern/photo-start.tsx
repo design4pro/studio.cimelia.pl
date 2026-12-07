@@ -4,6 +4,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from "~/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { encodeGrid } from "~/lib/beading/grid";
+import { framePhoto } from "~/lib/beading/photo-frame";
 import { SYMBOLS } from "~/lib/beading/palette";
 import type { PhotoStitch } from "~/lib/beading/photo-pattern";
 import { planPatternSize, SIZE_PRESETS, type PatternSizeChoice, type SizePreset } from "~/lib/beading/photo-size";
@@ -13,6 +14,7 @@ import type { CandidateBeads } from "~/routes/design-candidates";
 import { PatternPreview } from "./pattern-preview";
 import { PatternSettings } from "./pattern-settings";
 import { PhotoFraming } from "./photo-framing";
+import { holdPhoto } from "./photo-handoff";
 import { PhotoSource } from "./photo-source";
 import { usePhotoPattern } from "./use-photo-pattern";
 
@@ -26,6 +28,8 @@ const isWholeNumber = (text: string) => /^\d+$/.test(text.trim());
  */
 export function usePhotoStart({ stitch, bead, active }: { stitch: PhotoStitch; bead: DesignBeadKey; active: boolean }) {
   const [choice, setChoice] = useState<PatternSizeChoice>("balanced");
+  /** Names this page's photo to the editor. Sent only with a pattern, which is made in the browser. */
+  const [offer] = useState(Date.now);
   /** The width field once the user types in it; null shows the planned width. */
   const [typed, setTyped] = useState<string | null>(null);
   const loadCandidates = useCallback(
@@ -73,6 +77,11 @@ export function usePhotoStart({ stitch, bead, active }: { stitch: PhotoStitch; b
       if (isWholeNumber(text)) setChoice({ cols: Number(text) });
     },
     ready: pattern && field && !widthInvalid ? { cols: pattern.grid.cols, rows: pattern.grid.rows, field } : null,
+    offer,
+    /** Call when the Design is sent: keeps the photo, as framed, for the editor's offer to store it. */
+    hold: () => {
+      if (wizard.photo) holdPhoto(offer, framePhoto(wizard.photo, wizard.framing));
+    },
   };
 }
 
@@ -88,7 +97,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
     <FieldGroup>
       <div className="flex flex-col gap-3">
         <FieldDescription>{t("designs.photoPattern.description")}</FieldDescription>
-        <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} failed={wizard.openFailed} onPick={wizard.openPhoto} />
+        <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} error={wizard.openError} onPick={wizard.openPhoto} />
       </div>
 
       <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
