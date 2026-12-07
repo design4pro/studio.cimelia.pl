@@ -60,6 +60,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { paletteBeadIds } from "~/lib/beading/palette";
 import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -388,11 +389,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, [onDelete]);
 
   // --- Palette ----------------------------------------------------------------------------------------
-  const addedIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
+  const addedIds = useMemo(() => paletteBeadIds(palette), [palette]);
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
-  // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
+  // Tools: Match to beads…, Sort…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
   const moveColor = useCallback((from: number, to: number) => dispatch({ type: "moveColor", from, to }), []);
   // Replace (#78). The entry itself is kept, not its index, so the dialog keeps its title while it closes.
   const [replaceTarget, setReplaceTarget] = useState<PaletteView | null>(null);

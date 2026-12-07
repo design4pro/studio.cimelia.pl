@@ -18,7 +18,7 @@ import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
-import { PaletteMenu, type PaletteMenuAction } from "./palette-menu";
+import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
 import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
 import { SymbolPicker } from "./symbol-picker";
@@ -39,7 +39,7 @@ export type PalettePanelProps = {
   onSymbol?: (index: number, symbol: string) => void;
   /** Items of one row's "⋯" menu (Replace…, Similar colours…, Move up, Move down). No items, no menu. */
   rowActions?: (index: number) => readonly PaletteMenuAction[];
-  /** Items of the palette tools "⋯" menu beside the add buttons (Sort…, Match to beads…, Remove unused…). No items, no menu. */
+  /** Items of the palette tools "⋯" menu beside the add buttons (Match to beads…, Sort…, Remove unused…). No items, no menu. */
   toolActions?: readonly PaletteMenuAction[];
   /** Move a colour to another place (`moveColor`). Each row gets a drag handle only when this is passed. */
   onMove?: (from: number, to: number) => void;
@@ -66,6 +66,7 @@ export function PalettePanel({
     palette.map((p) => p.label),
     onMove,
   );
+  const keys = rowKeys(palette);
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
   const removingCount = removing == null ? 0 : (stats[removing]?.count ?? 0);
@@ -110,6 +111,7 @@ export function PalettePanel({
       <div className="flex gap-2">
         {addButtons}
         <PaletteMenu
+          id={PALETTE_TOOLS_MENU}
           actions={toolActions}
           trigger={
             <Button
@@ -127,7 +129,7 @@ export function PalettePanel({
       <ul ref={reorder.listRef} role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
         {palette.map((entry, i) => (
           <PaletteRow
-            key={entry.kind === "bead" ? entry.beadId : `c-${entry.symbol}`}
+            key={keys[i]}
             entry={entry}
             stat={stats[i]}
             active={i === active}
@@ -138,6 +140,7 @@ export function PalettePanel({
             menu={
               rowActions && (
                 <PaletteMenu
+                  id={`row-${i}`}
                   actions={rowActions(i)}
                   label={entry.label}
                   trigger={
@@ -187,6 +190,21 @@ export function PalettePanel({
   );
 }
 
+/**
+ * A React key per row that stays with its colour through a reorder and a new symbol, so a row (and the focus in it) is
+ * never handed to another colour. Custom colours that look the same are told apart by which comes first.
+ */
+function rowKeys(palette: readonly PaletteView[]): string[] {
+  const seen = new Map<string, number>();
+  return palette.map((entry) => {
+    if (entry.kind === "bead") return entry.beadId;
+    const look = `c-${entry.hex}-${entry.label}`;
+    const n = seen.get(look) ?? 0;
+    seen.set(look, n + 1);
+    return `${look}-${n}`;
+  });
+}
+
 function PaletteRow({
   entry,
   stat,
@@ -229,7 +247,8 @@ function PaletteRow({
   return (
     <li
       className={cn(
-        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors",
+        // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
+        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
         active ? "bg-accent ring-1 ring-foreground/15" : "hover:bg-muted/60",
         drag.dragged && "bg-muted",
       )}
@@ -247,7 +266,7 @@ function PaletteRow({
         role="radio"
         aria-checked={active}
         onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left pointer-coarse:gap-2 pointer-coarse:pr-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
       >
         <PaletteSwatch
           hex={entry.hex}

@@ -49,6 +49,11 @@ export function replaceEntry<E extends PaletteEntry>(
   return { ...before, palette };
 }
 
+/** The ids of the Beads that have a Palette entry. A Replace with one of them merges two entries. */
+export function paletteBeadIds(palette: readonly PaletteEntry[]): Set<string> {
+  return new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : [])));
+}
+
 /** Grey used for a catalog bead with no colour yet. */
 export const NO_COLOR_HEX = "#9ca3af";
 

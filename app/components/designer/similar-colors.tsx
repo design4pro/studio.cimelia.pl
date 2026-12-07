@@ -3,13 +3,12 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "~/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Empty, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
-import { Skeleton } from "~/components/ui/skeleton";
+import { paletteBeadIds } from "~/lib/beading/palette";
 import { similarColors } from "~/lib/beading/similar";
 import type { PaletteView } from "~/lib/designer/editor-state";
 import { formatDeltaE } from "~/lib/format";
-import { InStockOnlyFilter, useBeadSource } from "./bead-source";
-import type { PaletteMenuAction } from "./palette-menu";
+import { BeadSourceBody, InStockOnlyFilter, useBeadSource } from "./bead-source";
+import { type PaletteMenuAction, returnFocusToPaletteMenu } from "./palette-menu";
 import { PaletteSwatch } from "./palette-swatch";
 import type { PickerBead } from "./types";
 
@@ -26,7 +25,7 @@ export function useSimilarColors(
   // The entry itself is kept, not its index, so the dialog keeps its title while it closes.
   const [target, setTarget] = useState<PaletteView | null>(null);
   const [open, setOpen] = useState(false);
-  const paletteBeadIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
+  const inPaletteIds = useMemo(() => paletteBeadIds(palette), [palette]);
 
   const action = useCallback(
     (index: number): PaletteMenuAction => {
@@ -51,7 +50,10 @@ export function useSimilarColors(
 
   const dialog = (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg">
+      <DialogContent
+        className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg"
+        onCloseAutoFocus={returnFocusToPaletteMenu}
+      >
         <DialogHeader>
           <DialogTitle>{t("designs.palette.similarDialog.title", { name: target?.label })}</DialogTitle>
           <DialogDescription>{t("designs.palette.similarDialog.description")}</DialogDescription>
@@ -60,7 +62,7 @@ export function useSimilarColors(
           <SimilarList
             designId={designId}
             target={target}
-            paletteBeadIds={paletteBeadIds}
+            inPaletteIds={inPaletteIds}
             onPick={(bead) => {
               onReplace(palette.indexOf(target), bead);
               setOpen(false);
@@ -79,12 +81,12 @@ export function useSimilarColors(
 function SimilarList({
   designId,
   target,
-  paletteBeadIds,
+  inPaletteIds,
   onPick,
 }: {
   designId: string;
   target: PaletteView;
-  paletteBeadIds: ReadonlySet<string>;
+  inPaletteIds: ReadonlySet<string>;
   onPick: (bead: PickerBead) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -97,26 +99,10 @@ function SimilarList({
   return (
     <>
       <InStockOnlyFilter checked={inStockOnly} onCheckedChange={setInStockOnly} />
-      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" aria-busy={beads === undefined}>
-        {beads === null ? (
-          <p role="alert" className="text-destructive">
-            {t("designs.palette.similarDialog.error")}
-          </p>
-        ) : !groups ? (
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-11" />
-            ))}
-          </div>
-        ) : groups.length === 0 ? (
-          <Empty className="border border-dashed py-10">
-            <EmptyHeader>
-              <EmptyTitle className="text-sm font-normal text-muted-foreground">{t("designs.palette.similarDialog.empty")}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        ) : (
+      <BeadSourceBody found={groups} empty={t("designs.palette.similarDialog.empty")}>
+        {(bands) => (
           <div className="flex flex-col gap-3 pb-1">
-            {groups.map((group) => (
+            {bands.map((group) => (
               <section key={group.band} className="flex flex-col gap-1">
                 <h3 className="text-xs font-medium text-muted-foreground">{t(`designs.palette.similarDialog.bands.${group.band}`)}</h3>
                 <ul className="flex flex-col">
@@ -132,7 +118,7 @@ function SimilarList({
                           <span className="truncate font-medium">{bead.name}</span>
                           <span className="truncate text-xs text-muted-foreground tabular-nums">{bead.code}</span>
                         </span>
-                        {paletteBeadIds.has(bead.id) && <Badge variant="outline">{t("designs.palette.replaceDialog.inPalette")}</Badge>}
+                        {inPaletteIds.has(bead.id) && <Badge variant="outline">{t("designs.palette.replaceDialog.inPalette")}</Badge>}
                         <span className="shrink-0 text-right text-muted-foreground tabular-nums">
                           {formatDeltaE(deltaE, i18n.language)}
                         </span>
@@ -144,7 +130,7 @@ function SimilarList({
             ))}
           </div>
         )}
-      </div>
+      </BeadSourceBody>
     </>
   );
 }

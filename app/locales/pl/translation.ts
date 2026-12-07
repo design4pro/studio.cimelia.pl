@@ -633,6 +633,7 @@ const pl = {
         inPalette: "W palecie",
       },
       inStockOnly: "Tylko na stanie",
+      beadSourceError: "Nie udało się wczytać koralików. Zamknij to okno i spróbuj ponownie.",
       similarDialog: {
         title: "Podobne kolory: {{name}}",
         description: "Koraliki pasujące do tego projektu, od najbardziej zbliżonego. Wybrany zastąpi ten kolor.",
@@ -643,7 +644,6 @@ const pl = {
           similar: "Podobne",
         },
         empty: "Brak koralików z ΔE poniżej 10",
-        error: "Nie udało się wczytać koralików. Zamknij to okno i spróbuj ponownie.",
       },
       matchDialog: {
         title: "Dobierz koraliki",
