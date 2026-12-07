@@ -634,6 +634,8 @@ export default {
       noColor: "No colour",
       rowMenu: "Options for {{name}}",
       toolsMenu: "Palette tools",
+      dragHandle: "Move {{name}}",
+      moved: "{{name}}: place {{position}} of {{total}}",
       // Palette tools (spec #75): menu item labels and the reasons shown under them.
       actions: {
         replace: "Replace…",
