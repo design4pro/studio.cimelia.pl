@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { countParams } from "~/lib/format";
-import type { PaletteMenuAction } from "./palette-menu";
+import { type PaletteMenuAction, returnFocusToPaletteMenu } from "./palette-menu";
 import type { ColorStat } from "./types";
 
 /** "Remove unused…" (spec #75): its item in the palette tools menu, and the confirm dialog that item opens. */
@@ -45,7 +45,7 @@ export function useRemoveUnused(
 
   const dialog = (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={returnFocusToPaletteMenu}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("designs.palette.removeUnusedTitle", countParams(asked, i18n.language))}</AlertDialogTitle>
           <AlertDialogDescription>{t("designs.palette.removeUnusedDescription")}</AlertDialogDescription>

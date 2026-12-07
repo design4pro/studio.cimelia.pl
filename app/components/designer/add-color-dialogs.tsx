@@ -13,6 +13,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
+import { returnFocusToPaletteMenu } from "./palette-menu";
 import type { PickerBead } from "./types";
 
 export type PickerQuery = { q: string; size: string; showArchived: boolean };
@@ -60,7 +61,10 @@ export function BeadPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-2xl">
+      <DialogContent
+        className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-2xl"
+        onCloseAutoFocus={replacing ? returnFocusToPaletteMenu : undefined}
+      >
         <DialogHeader>
           <DialogTitle>
             {replacing ? t("designs.palette.replaceDialog.title", { name: replacing.label }) : t("designs.palette.pickerTitle")}

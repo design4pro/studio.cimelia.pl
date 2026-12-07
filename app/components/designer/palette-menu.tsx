@@ -41,15 +41,43 @@ function grouped(actions: readonly PaletteMenuAction[]): PaletteMenuAction[][] {
   return PALETTE_MENU_GROUPS.map((g) => actions.filter((a) => a.group === g)).filter((g) => g.length > 0);
 }
 
+/** The `id` of the palette tools menu; a row's menu is `row-{index}`. */
+export const PALETTE_TOOLS_MENU = "tools";
+
+/** The menu the last item was picked from, so the dialog it opened can give focus back to it (see below). */
+let pickedFrom: string | null = null;
+
+/**
+ * `onCloseAutoFocus` for a dialog opened from a palette menu (Replace, Similar colours, Sort, Match to beads, Remove
+ * unused). The dialog opens while the menu closes, so on its own it gives focus back to the page body. This puts it
+ * on the menu's trigger instead, found again by its `id` because a Replace re-keys the row. When that row is gone (it
+ * joined another colour), focus goes to the palette tools trigger.
+ */
+export function returnFocusToPaletteMenu(event: Event) {
+  const id = pickedFrom;
+  pickedFrom = null;
+  if (id == null) return;
+  // Below `lg` the panel is drawn twice (the hidden side column and the sheet): take the one on screen.
+  const shown = (menu: string) =>
+    [...document.querySelectorAll<HTMLElement>(`[data-palette-menu="${menu}"]`)].find((el) => el.getClientRects().length > 0);
+  const trigger = shown(id) ?? shown(PALETTE_TOOLS_MENU);
+  if (!trigger) return;
+  event.preventDefault();
+  trigger.focus();
+}
+
 /**
  * A dropdown of palette actions behind `trigger`. Renders nothing when `actions` is empty, so no menu ever opens
  * on nothing. Rows are 44 px on touch through `DropdownMenuItem`.
  */
 export function PaletteMenu({
+  id,
   trigger,
   actions,
   label,
 }: {
+  /** Names the trigger (`data-palette-menu`), so a dialog opened from this menu can focus it again on close. */
+  id: string;
   /** A `Button` (it takes the trigger's ref and aria-expanded through `asChild`). */
   trigger: React.ReactNode;
   actions: readonly PaletteMenuAction[];
@@ -60,7 +88,9 @@ export function PaletteMenu({
   if (groups.length === 0) return null;
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild data-palette-menu={id}>
+        {trigger}
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto max-w-[min(20rem,calc(100vw-2rem))] min-w-48">
         {label && <DropdownMenuLabel className="truncate">{label}</DropdownMenuLabel>}
         {groups.map((items, gi) => (
@@ -71,7 +101,10 @@ export function PaletteMenu({
                 <DropdownMenuItem
                   key={a.id}
                   disabled={a.disabled}
-                  onSelect={a.onSelect}
+                  onSelect={() => {
+                    pickedFrom = id;
+                    a.onSelect();
+                  }}
                   // A disabled item keeps its reason readable: only the icon and label are dimmed. With a hint the
                   // icon lines up with the label, not the middle of the two lines.
                   className={cn("data-disabled:opacity-100 data-disabled:[&>svg]:opacity-50", a.hint && "items-start [&>svg]:mt-0.5")}

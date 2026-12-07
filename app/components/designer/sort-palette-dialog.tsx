@@ -7,6 +7,7 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import type { PaletteSortBy, SortDirection } from "~/lib/beading/palette";
+import { returnFocusToPaletteMenu } from "./palette-menu";
 
 export type PaletteSort = { by: PaletteSortBy; direction: SortDirection; reassignSymbols: boolean };
 
@@ -40,7 +41,7 @@ export function SortPaletteDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md" onCloseAutoFocus={returnFocusToPaletteMenu}>
         <form
           className="flex flex-col gap-6"
           onSubmit={(e) => {
@@ -67,10 +68,18 @@ export function SortPaletteDialog({
                 {OPTIONS.map(({ by }) => (
                   <Field key={by} orientation="horizontal" touchRow>
                     <RadioGroupItem value={by} id={`${id}-${by}`} />
-                    <FieldContent>
-                      <FieldLabel htmlFor={`${id}-${by}`}>{t(`designs.palette.sortDialog.${by}`)}</FieldLabel>
-                      {by === "code" && <FieldDescription>{t("designs.palette.sortDialog.codeHint")}</FieldDescription>}
-                    </FieldContent>
+                    {/* A row with a hint lines up with its first line; one without stays centred in its 44 px touch
+                        row, so the three labels sit evenly apart. */}
+                    {by === "code" ? (
+                      <FieldContent>
+                        <FieldLabel htmlFor={`${id}-${by}`}>{t(`designs.palette.sortDialog.${by}`)}</FieldLabel>
+                        <FieldDescription>{t("designs.palette.sortDialog.codeHint")}</FieldDescription>
+                      </FieldContent>
+                    ) : (
+                      <FieldLabel htmlFor={`${id}-${by}`} className="items-center pointer-coarse:min-h-11">
+                        {t(`designs.palette.sortDialog.${by}`)}
+                      </FieldLabel>
+                    )}
                   </Field>
                 ))}
               </RadioGroup>
@@ -105,7 +114,7 @@ export function SortPaletteDialog({
           </FieldGroup>
           <DialogFooter>
             {idle && (
-              <p id={`${id}-idle`} className="self-center text-sm text-pretty text-muted-foreground sm:mr-auto">
+              <p id={`${id}-idle`} className="order-last self-center text-sm text-pretty text-muted-foreground sm:order-none sm:mr-auto">
                 {t("designs.palette.sortDialog.needTick")}
               </p>
             )}
