@@ -271,9 +271,13 @@ describe("decision 15: speed", () => {
     expect(took).toBeLessThan(CEILING_MS);
   }, 20_000);
 
-  it.runIf(inject("strictSpeed"))("decision 15: the same run stays within the 500 ms budget (STRICT_SPEED=1)", () => {
-    expect(largestRun().took).toBeLessThan(BUDGET_MS);
-  }, 20_000);
+  it.runIf(inject("strictSpeed"))(
+    "decision 15: the same run stays within the 500 ms budget (STRICT_SPEED=1)",
+    () => {
+      expect(largestRun().took).toBeLessThan(BUDGET_MS);
+    },
+    20_000,
+  );
 });
 
 describe("decision 4: the same input gives the same pattern", () => {

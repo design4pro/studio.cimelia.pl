@@ -18,5 +18,4 @@ export function toPickerBead(b: BeadWithStock): PickerBead {
 }
 
 /** The answer of the two candidate routes. */
-export const candidatesResponse = (found: BeadWithStock[]) =>
-  Response.json({ beads: found.map(toPickerBead) } satisfies CandidateBeads);
+export const candidatesResponse = (found: BeadWithStock[]) => Response.json({ beads: found.map(toPickerBead) } satisfies CandidateBeads);
