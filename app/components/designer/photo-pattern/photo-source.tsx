@@ -7,7 +7,7 @@ import { Spinner } from "~/components/ui/spinner";
 import type { PhotoOpenError } from "./use-photo-pattern";
 
 /** The formats Photo to pattern takes (spec #60, decision 13). */
-const ACCEPT = "image/jpeg,image/png,image/webp";
+export const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
 
 type PhotoSourceProps = {
   hasPhoto: boolean;
@@ -27,7 +27,7 @@ export function PhotoSource({ hasPhoto, opening, error, onPick, children }: Phot
         <input
           ref={input}
           type="file"
-          accept={ACCEPT}
+          accept={PHOTO_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

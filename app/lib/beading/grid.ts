@@ -44,6 +44,9 @@ export function createGrid(cols: number, rows: number): Grid {
   return { cols, rows, cells: new Int8Array(cols * rows).fill(EMPTY) };
 }
 
+/** The stored text of a grid with every cell empty. */
+export const emptyGridText = (cols: number, rows: number) => ".".repeat(cols * rows);
+
 export function encodeGrid(grid: Grid): string {
   const { cells } = grid;
   const bytes = new Uint8Array(cells.length);

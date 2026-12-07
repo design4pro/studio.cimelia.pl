@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
-import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
+import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
@@ -403,7 +403,7 @@ export const designCreateSchema = z
   })
   .superRefine((v, ctx) => {
     checkStitchCols(v.stitch, v.cols, ctx);
-    const grid = v.grid ?? ".".repeat(v.cols * v.rows);
+    const grid = v.grid ?? emptyGridText(v.cols, v.rows);
     checkDesignPattern({ ...v, grid, mask: null, palette: v.palette ?? [] }, ctx);
   });
 export type DesignCreateInput = z.infer<typeof designCreateSchema>;

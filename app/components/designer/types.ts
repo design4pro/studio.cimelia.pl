@@ -37,3 +37,6 @@ export type PickerBead = {
   /** The bead's resolved geometry, so a palette entry added from the picker has it like one from the loader. */
   geometry: BeadGeometry;
 };
+
+/** What `/designs/:id/candidates` and `/designs/candidates` answer with. */
+export type CandidateBeads = { beads: PickerBead[] };

@@ -3,9 +3,8 @@ import { DESIGN_BEAD_KEYS, DESIGN_BEADS } from "~/lib/beading/sizing";
 import { beadFilterSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
-import { toPickerBead } from "~/server/picker-bead";
+import { candidatesResponse } from "~/server/picker-bead";
 import { requireUser } from "~/server/session";
-import type { CandidateBeads } from "./design-candidates";
 import type { Route } from "./+types/design-bead-candidates";
 
 const querySchema = beadFilterSchema.pick({ inStock: true }).extend({ bead: z.enum(DESIGN_BEAD_KEYS) });
@@ -23,5 +22,5 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!query.success) return Response.json({ error: "invalid" }, { status: 400 });
   const { bead, inStock } = query.data;
   const found = await inventory(getDb(), user.id).beads.candidates(DESIGN_BEADS[bead], { inStockOnly: inStock });
-  return Response.json({ beads: found.map(toPickerBead) } satisfies CandidateBeads);
+  return candidatesResponse(found);
 }

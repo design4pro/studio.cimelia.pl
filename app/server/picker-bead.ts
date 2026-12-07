@@ -1,4 +1,4 @@
-import type { PickerBead } from "~/components/designer/types";
+import type { CandidateBeads, PickerBead } from "~/components/designer/types";
 import type { BeadWithStock } from "./inventory/beads";
 
 /** A catalog bead trimmed to what the editor needs to show it and to add it to a palette (plan §3.12). */
@@ -16,3 +16,7 @@ export function toPickerBead(b: BeadWithStock): PickerBead {
     geometry: b.geometry,
   };
 }
+
+/** The answer of the two candidate routes. */
+export const candidatesResponse = (found: BeadWithStock[]) =>
+  Response.json({ beads: found.map(toPickerBead) } satisfies CandidateBeads);

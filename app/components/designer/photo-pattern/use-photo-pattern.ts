@@ -51,9 +51,12 @@ const SEED = 1;
 /** A held stepper or arrow key starts one run, not one per change. */
 const RUN_DELAY_MS = 150;
 
+/** What a count field takes: digits only, with or without spaces around them. */
+export const isWholeNumber = (text: string) => /^\d+$/.test(text.trim());
+
 export function parsePaletteLimit(text: string): number | null {
   const n = Number(text);
-  return /^\d+$/.test(text.trim()) && n >= 1 && n <= MAX_COLORS ? n : null;
+  return isWholeNumber(text) && n >= 1 && n <= MAX_COLORS ? n : null;
 }
 
 type Request = Omit<PatternTarget, "size"> & {
