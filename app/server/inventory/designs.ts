@@ -14,7 +14,6 @@ import {
   type ReferenceImage,
   type ReferenceImageView,
   type ReferencePlacement,
-  type ReferenceSettings,
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -890,8 +889,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * Where the Reference image lies, how faded it is and whether it is locked (spec #60, decision 10), each number
    * clamped to its range. Like the rest of the column: no new revision, `updatedAt` kept, last write wins. One statement
    * that changes only these fields, so it never writes back a key that a replace at the same moment has already deleted.
+   * `input` is checked here (`referenceSettingsSchema`), which drops every other key.
    */
-  async function placeReferenceImage(id: string, input: ReferenceSettings): Promise<void> {
+  async function placeReferenceImage(id: string, input: unknown): Promise<void> {
     const v = clampReference(parseInput(referenceSettingsSchema, input));
     const written = await db
       .update(design)
