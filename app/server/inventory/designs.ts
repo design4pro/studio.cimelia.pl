@@ -864,9 +864,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * stored for a design that is not the user's; bytes the store refuses are its ImageError.
    */
   async function setReferenceImage(id: string, bytes: ArrayBuffer | Uint8Array, placement: ReferencePlacement): Promise<void> {
-    const placed = parseInput(referencePlacementSchema, placement);
+    const first = { ...parseInput(referencePlacementSchema, placement), opacity: DEFAULT_REFERENCE_OPACITY, locked: false };
     if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
-    const next = { ...placed, key: await deps.images.store(bytes), opacity: DEFAULT_REFERENCE_OPACITY, locked: false };
+    const next = { ...clampReference(first), key: await deps.images.store(bytes) };
     try {
       await writeReference(id, next);
     } catch (e) {
