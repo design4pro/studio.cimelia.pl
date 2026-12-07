@@ -8,13 +8,12 @@ import {
   decodeMask,
   EMPTY,
   MAX_COLORS,
-  removeColorIndex,
   resizeGrid,
   resizeMask,
   type Edges,
   type Grid,
 } from "~/lib/beading/grid";
-import { isSymbol, nextSymbol } from "~/lib/beading/palette";
+import { isSymbol, nextSymbol, remapPalette } from "~/lib/beading/palette";
 import {
   applyPatch,
   applyTool,
@@ -573,11 +572,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { palette } = state.doc;
       const k = action.index;
       if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
-      const after = { ...snapshot(state), grid: removeColorIndex(state.doc.grid, k), palette: palette.filter((_, i) => i !== k) };
-      const shift = (c: number) => (c === k ? (after.palette.length ? 0 : -1) : c > k ? c - 1 : c);
+      const order = [...palette.keys()].filter((i) => i !== k);
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
-      const color2 = state.color2 === k ? -1 : state.color2 > k ? state.color2 - 1 : state.color2;
-      return commitDoc(state, after, { color: shift(state.color), color2 });
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
     case "applyPattern": {
       if (state.stroke) return state;
