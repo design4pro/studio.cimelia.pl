@@ -54,9 +54,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
-import { NO_COLOR_HEX } from "~/lib/beading/palette";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
+import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
 import {
   editorReducer,
@@ -356,30 +356,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
-  const addBead = useCallback(
-    (b: PickerBead) =>
-      dispatch({
-        type: "addColor",
-        entry: {
-          kind: "bead",
-          beadId: b.id,
-          hex: b.colorHex ?? NO_COLOR_HEX,
-          code: b.code,
-          label: b.name,
-          bead: {
-            id: b.id,
-            name: b.name,
-            colorHex: b.colorHex,
-            code: b.code,
-            sizeLabel: b.sizeLabel,
-            archived: b.archived,
-            geometry: b.geometry,
-            stock: b.stock,
-          },
-        },
-      }),
-    [dispatch],
-  );
+  const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
