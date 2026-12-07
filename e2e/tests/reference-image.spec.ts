@@ -1,0 +1,123 @@
+import { expect, type Page, test } from "@playwright/test";
+import { createdId, signUp, uid } from "./helpers";
+
+// Reference image (ticket #61, spec #60 seam G): added from the editor menu, shrunk and turned upright in the browser
+// without its EXIF, shown under the grid, kept over a reload, removed with its stored file.
+
+function createDesign(page: Page, stitch: "loom" | "stringing") {
+  return createdId(page, "/designs/new", {
+    intent: "create",
+    name: `Reference ${uid()}`,
+    stitch,
+    bead: "round-11",
+    cols: stitch === "stringing" ? "1" : "20",
+    rows: "20",
+    wristCm: "16,5",
+  });
+}
+
+async function openEditor(page: Page, id: string) {
+  const more = page.getByRole("button", { name: "More actions" });
+  // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
+  await expect(async () => {
+    await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+    await expect(more).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+async function menu(page: Page, item: string) {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+/** Picks `file` in the file dialog the menu item opens. */
+async function pick(page: Page, item: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent("filechooser");
+  await menu(page, item);
+  await (await chooser).setFiles(file);
+}
+
+/** An EXIF block that says "turn this a quarter right" (orientation 6), and nothing else. */
+const EXIF_TURNED = Buffer.from("ffe10022" + "457869660000" + "49492a0008000000" + "0100" + "120103000100000006000000" + "00000000", "hex");
+
+/** A 2000 x 1000 JPEG that carries EXIF_TURNED, so it is shown as 1000 x 2000. */
+async function turnedPhoto(page: Page) {
+  const url = await page.evaluate<string>(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2000;
+    canvas.height = 1000;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#2980b9";
+    ctx.fillRect(0, 0, 1000, 1000);
+    ctx.fillStyle = "#f1c40f";
+    ctx.fillRect(1000, 0, 1000, 1000);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  })()`);
+  const jpeg = Buffer.from(url.split(",")[1], "base64");
+  const buffer = Buffer.concat([jpeg.subarray(0, 2), EXIF_TURNED, jpeg.subarray(2)]);
+  return { name: "photo.jpg", mimeType: "image/jpeg", buffer };
+}
+
+const naturalSize = (page: Page) =>
+  page.evaluate<number[]>(`(() => {
+    const img = document.querySelector("[data-reference-image]");
+    return [img.naturalWidth, img.naturalHeight];
+  })()`);
+
+test.describe("reference image", () => {
+  test("decision 12, U2, U3: added upright and shrunk without EXIF, kept over a reload, removed with its file", async ({ page }) => {
+    await signUp(page);
+    const id = await createDesign(page, "loom");
+    await openEditor(page, id);
+    const picture = page.locator("[data-reference-image]");
+    await expect(picture).toHaveCount(0);
+
+    await pick(page, "Add reference image", await turnedPhoto(page));
+
+    await expect(picture).toBeVisible();
+    await expect.poll(() => naturalSize(page)).toEqual([512, 1024]);
+    const src = (await picture.getAttribute("src")) ?? "";
+    const stored = await (await page.request.get(src)).body();
+    expect(stored.subarray(0, 3).toString("hex"), "JPEG").toBe("ffd8ff");
+    expect(stored.includes("Exif"), "EXIF left out").toBe(false);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(picture).toBeVisible();
+    await expect(picture).toHaveAttribute("src", src);
+
+    await menu(page, "Delete");
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Its reference image is deleted too.");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await menu(page, "Remove reference image");
+    await expect(picture).toHaveCount(0);
+    expect((await page.request.get(src)).status()).toBe(404);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+    await expect(picture).toHaveCount(0);
+  });
+
+  test("story 71: a file that is no picture is refused with a message", async ({ page }) => {
+    await signUp(page);
+    const id = await createDesign(page, "loom");
+    await openEditor(page, id);
+
+    await pick(page, "Add reference image", { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture") });
+
+    await expect(page.getByText("This picture format can't be opened. Use a JPEG or PNG.")).toBeVisible();
+    await expect(page.locator("[data-reference-image]")).toHaveCount(0);
+  });
+
+  test("decision 1: a stringing design has no reference image", async ({ page }) => {
+    await signUp(page);
+    const id = await createDesign(page, "stringing");
+    await openEditor(page, id);
+
+    await page.getByRole("button", { name: "More actions" }).click();
+
+    await expect(page.getByRole("menuitem", { name: "Share image" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Add reference image" })).toHaveCount(0);
+  });
+});

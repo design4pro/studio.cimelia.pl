@@ -1,0 +1,1 @@
+ALTER TABLE `design` ADD `reference_image` text;

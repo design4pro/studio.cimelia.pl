@@ -1,0 +1,76 @@
+import { useCallback, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useRevalidator } from "react-router";
+import { toast } from "sonner";
+import { fitReference } from "~/lib/beading/reference-image";
+import { toReferenceJpeg } from "~/lib/beading/reference-image.client";
+import { MAX_IMAGE_MB } from "~/lib/images";
+import { removeReference, uploadReference, type ReferenceResult } from "./reference-image-requests";
+
+/**
+ * Adding, replacing and removing the design's Reference image (ticket #61). The editor puts `fileRef` and `onFile` on a
+ * hidden file input. A change reloads the loader data, which carries the new picture; the document is not touched, so
+ * unsaved beads and the undo history stay. `layout` is the drawing in mm, which a new picture is fitted into.
+ */
+export function useReferenceImage(designId: string, layout: { width: number; height: number }) {
+  const { t } = useTranslation();
+  const { revalidate } = useRevalidator();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  // A resize while the picture is being prepared still gets the picture fitted to the new drawing.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  const run = useCallback(
+    async (pending: string, change: () => Promise<ReferenceResult>, failed: string) => {
+      setBusy(true);
+      const id = toast.loading(pending);
+      try {
+        const result = await change();
+        if (result === "ok") {
+          await revalidate();
+          toast.dismiss(id);
+          return;
+        }
+        const message =
+          result === "too_large"
+            ? t("item.errors.imageTooLarge", { mb: MAX_IMAGE_MB })
+            : result === "not_image"
+              ? t("designs.editor.reference.cannotOpen")
+              : failed;
+        toast.error(message, { id });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [revalidate, t],
+  );
+
+  const choose = useCallback(() => fileRef.current?.click(), []);
+
+  const onFile = useCallback(
+    (input: HTMLInputElement) => {
+      const file = input.files?.[0];
+      // Cleared at once, so picking the same file again is a change again.
+      input.value = "";
+      if (!file) return;
+      void run(
+        t("designs.editor.reference.adding"),
+        async () => {
+          const picture = await toReferenceJpeg(file);
+          if (!picture) return "not_image";
+          return uploadReference(designId, picture.jpeg, fitReference(picture, layoutRef.current));
+        },
+        t("designs.editor.reference.addFailed"),
+      );
+    },
+    [designId, run, t],
+  );
+
+  const remove = useCallback(
+    () => void run(t("designs.editor.reference.removing"), () => removeReference(designId), t("designs.editor.reference.removeFailed")),
+    [designId, run, t],
+  );
+
+  return { fileRef, busy, choose, onFile, remove };
+}

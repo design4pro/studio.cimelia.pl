@@ -119,7 +119,7 @@ export function DesignCard({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-            <DeleteDesignDescription name={design.name} deducted={design.deducted} />
+            <DeleteDesignDescription name={design.name} deducted={design.deducted} hasReferenceImage={design.hasReferenceImage} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("designs.new.cancel")}</AlertDialogCancel>

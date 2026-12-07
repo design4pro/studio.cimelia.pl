@@ -1,5 +1,6 @@
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import type { ReferenceImageView } from "~/lib/beading/reference-image";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
 import {
@@ -81,6 +82,11 @@ export type GridCanvasProps = {
   symbols?: string[] | null;
   /** Selected grid rows, both included (stringing: beads), outlined on the overlay. */
   selection?: { top: number; bottom: number } | null;
+  /**
+   * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
+   * is an outline, so the picture shows through.
+   */
+  reference?: ReferenceImageView | null;
   /** The scrolling frame, so the editor can read its width for "fit to width". */
   ref?: Ref<HTMLDivElement>;
   className?: string;
@@ -263,6 +269,7 @@ export const GridCanvas = memo(function GridCanvas({
   mask = null,
   symbols = null,
   selection = null,
+  reference = null,
   ref,
   className,
 }: GridCanvasProps) {
@@ -298,8 +305,41 @@ export const GridCanvas = memo(function GridCanvas({
   // A mask from before a resize (other length) is ignored until the new one arrives.
   const locks = mask && mask.length === cells.length ? mask : null;
   const sel = selection && selection.bottom >= selection.top ? selection : null;
-  const live = useRef({ layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture });
-  live.current = { layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture };
+  const seeThrough = reference != null;
+  const live = useRef({
+    layout,
+    shape,
+    cells,
+    locks,
+    colors,
+    symbols,
+    seeThrough,
+    pxPerMm,
+    guideEvery,
+    frame,
+    offX,
+    offY,
+    cur,
+    sel,
+    onZoomGesture,
+  });
+  live.current = {
+    layout,
+    shape,
+    cells,
+    locks,
+    colors,
+    symbols,
+    seeThrough,
+    pxPerMm,
+    guideEvery,
+    frame,
+    offX,
+    offY,
+    cur,
+    sel,
+    onZoomGesture,
+  };
 
   const paint = useRef({
     /** The view the canvas currently shows. Changed-cell painting uses it, so it matches the pixels. */
@@ -319,6 +359,7 @@ export const GridCanvas = memo(function GridCanvas({
       shape: string;
       colorsKey: string;
       symbolsKey: string;
+      seeThrough: boolean;
       pxPerMm: number;
       guideEvery: number;
       w: number;
@@ -379,8 +420,10 @@ export const GridCanvas = memo(function GridCanvas({
     const locked = isLocked(value);
     const color = locked ? value - LOCKED : value;
     const painted = color >= 0 && color < paint.fills.length;
-    const fill = painted ? paint.fills[color] : paint.tokens.beadEmpty;
-    const edge = painted ? paint.tokens.edge : null;
+    // Over a Reference image an empty cell is only its outline.
+    const hollow = !painted && live.current.seeThrough;
+    const fill = painted ? paint.fills[color] : hollow ? "transparent" : paint.tokens.beadEmpty;
+    const edge = painted ? paint.tokens.edge : hollow ? paint.tokens.guide : null;
     const ink = painted ? paint.inks[color] : "#111111";
     // Hatching: the bead's own ink, softened, so it reads on any colour; on an empty cell, the guide colour.
     const hatch = !locked
@@ -979,6 +1022,7 @@ export const GridCanvas = memo(function GridCanvas({
       d.shape !== shape ||
       d.colorsKey !== colorsKey ||
       d.symbolsKey !== symbolsKey ||
+      d.seeThrough !== seeThrough ||
       d.pxPerMm !== pxPerMm ||
       d.guideEvery !== guideEvery ||
       d.w !== frame.w ||
@@ -994,6 +1038,7 @@ export const GridCanvas = memo(function GridCanvas({
       d.shape === shape &&
       d.colorsKey === colorsKey &&
       d.symbolsKey === symbolsKey &&
+      d.seeThrough === seeThrough &&
       d.guideEvery === guideEvery &&
       d.w === frame.w &&
       d.h === frame.h;
@@ -1003,7 +1048,7 @@ export const GridCanvas = memo(function GridCanvas({
       scaleToView();
       paint.drawn = { ...d, pxPerMm };
     } else if (needFull) {
-      if (d && (d.colorsKey !== colorsKey || d.symbolsKey !== symbolsKey || d.shape !== shape)) {
+      if (d && (d.colorsKey !== colorsKey || d.symbolsKey !== symbolsKey || d.shape !== shape || d.seeThrough !== seeThrough)) {
         paint.sprites.clear();
       }
       paint.fills = colors.map((c) => toCanvasColor(c, CANVAS_TOKEN_FALLBACKS.beadEmpty));
@@ -1013,7 +1058,7 @@ export const GridCanvas = memo(function GridCanvas({
         else keepViewOnZoom(d.pxPerMm);
       }
       fullRedraw(!d ? "load" : d.pxPerMm !== pxPerMm ? "zoom" : d.w !== frame.w || d.h !== frame.h ? "resize" : "props");
-      if (paint.view) paint.drawn = { layout, shape, colorsKey, symbolsKey, pxPerMm, guideEvery, w: frame.w, h: frame.h };
+      if (paint.view) paint.drawn = { layout, shape, colorsKey, symbolsKey, seeThrough, pxPerMm, guideEvery, w: frame.w, h: frame.h };
     } else if (paint.cells !== cells || paint.mask !== locks) {
       paintChanged();
     }
@@ -1330,6 +1375,25 @@ export const GridCanvas = memo(function GridCanvas({
         )}
       >
         <div className="relative" style={{ width: content.w, height: content.h }}>
+          {/* Before the canvases, so it lies under them. Clipped to the content: it never adds scroll room. */}
+          {reference && (
+            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+              <img
+                data-reference-image=""
+                src={reference.url}
+                alt=""
+                draggable={false}
+                className="absolute max-w-none origin-top-left"
+                style={{
+                  left: offX + FRAME_PAD + reference.x * pxPerMm,
+                  top: offY + FRAME_PAD + reference.y * pxPerMm,
+                  opacity: reference.opacity,
+                  // `scale` is millimetres per image pixel, so the picture's own size need not be known.
+                  transform: `scale(${reference.scale * pxPerMm})`,
+                }}
+              />
+            </div>
+          )}
           {/* The visible area. Sticky, so it stays put while the frame scrolls under it (R18). */}
           {/* overflow-hidden: a pinch's scaled canvases (scaleRef) must not grow the frame's scroll area. */}
           <div className="sticky top-0 left-0 overflow-hidden" style={{ width: frame.w, height: frame.h }}>
