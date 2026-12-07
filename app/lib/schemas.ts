@@ -458,6 +458,16 @@ export const designTrackerSchema = z.object({
 });
 export type DesignTrackerInput = z.infer<typeof designTrackerSchema>;
 
+/**
+ * Where the browser first fits a Reference image (spec #60, decision U1; units in ~/lib/beading/reference-image), sent
+ * with the upload. The bounds only keep nonsense out of the row. No key, opacity or lock: those are the server's.
+ */
+export const referencePlacementSchema = z.object({
+  x: z.number().min(-1_000_000).max(1_000_000),
+  y: z.number().min(-1_000_000).max(1_000_000),
+  scale: z.number().positive().max(1_000_000),
+});
+
 export const designFilterSchema = z.object({
   q: optText(100),
   /** 2b: the collection filter. */

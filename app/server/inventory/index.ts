@@ -16,7 +16,7 @@ export { InventoryError } from "./items";
  */
 export function inventory(db: Db, userId: string, opts: { images?: ImageStore } = {}) {
   const store = opts.images ?? images(userId);
-  const designs = designService(db, userId);
+  const designs = designService(db, userId, { images: store });
   return {
     items: itemService(db, userId, store),
     categories: categoryService(db, userId),
