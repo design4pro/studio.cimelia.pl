@@ -606,6 +606,22 @@ export default {
       customAdd: "Add colour",
       custom: "Custom",
       noColor: "No colour",
+      rowMenu: "Options for {{name}}",
+      toolsMenu: "Palette tools",
+      // Palette tools (spec #75): menu item labels and the reasons shown under them.
+      actions: {
+        replace: "Replace…",
+        similar: "Similar colours…",
+        similarNoColor: "This bead has no colour in your catalog.",
+        moveUp: "Move up",
+        moveDown: "Move down",
+        sort: "Sort…",
+        matchToBeads: "Match to beads…",
+        removeUnused: "Remove unused…",
+        unusedCount_one: "{{number}} colour is not on the grid.",
+        unusedCount_other: "{{number}} colours are not on the grid.",
+        noneUnused: "Every colour is on the grid.",
+      },
       empty: {
         title: "No colours yet",
         description: "Add beads from your catalog or a custom colour to start painting.",

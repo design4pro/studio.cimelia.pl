@@ -78,6 +78,7 @@ import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import type { PaletteMenuAction } from "./palette-menu";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
 import { KeepPhotoOffer } from "./photo-pattern/keep-photo-offer";
@@ -381,6 +382,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
+  // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
+  // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
+  // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
+  const paletteRowActions = useCallback((_index: number): PaletteMenuAction[] => [], []);
+  const paletteToolActions = useMemo((): PaletteMenuAction[] => [], []);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -429,6 +435,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             onAddBead={() => setPickerOpen(true)}
             onAddCustom={() => setCustomOpen(true)}
             onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
+            rowActions={paletteRowActions}
+            toolActions={paletteToolActions}
           />
         </TabsContent>
         <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -436,7 +444,21 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         </TabsContent>
       </Tabs>
     ),
-    [panel, palette, state.color, stats, deferred.palette, deferred.grid.cols, deferred.grid.rows, design.beadSize, stitch, dispatch, t],
+    [
+      panel,
+      palette,
+      state.color,
+      stats,
+      deferred.palette,
+      deferred.grid.cols,
+      deferred.grid.rows,
+      design.beadSize,
+      stitch,
+      dispatch,
+      t,
+      paletteRowActions,
+      paletteToolActions,
+    ],
   );
 
   const topBar = useMemo(
