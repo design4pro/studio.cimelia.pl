@@ -454,6 +454,8 @@ const useReference = (dialog: Locator) => dialog.getByRole("button", { name: "Us
 
 test.describe("the Reference image as the wizard's photo", () => {
   test("decision 9: it gives the same pattern as picking that photo by hand, wherever the picture lies", async ({ page }) => {
+    // Three editor loads and two wizard runs, about three tests' work: 12 s alone, over 30 s beside the rest of the suite.
+    test.slow();
     await signUp(page);
     await seedBeads(page);
     const id = await seedDesign(page, "0".repeat(COLS * ROWS));
