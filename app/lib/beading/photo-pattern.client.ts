@@ -1,10 +1,8 @@
 // Browser only (canvas, Web Worker). The `.client.ts` suffix keeps it out of the server bundle; load it with
 // `import("~/lib/beading/photo-pattern.client")` and call it from an event handler or an effect.
+import { decodeBitmap } from "./decode-bitmap.client";
 import type { CandidateBead, PatternInput, PhotoPattern } from "./photo-pattern";
 import type { PatternReply } from "./photo-pattern.worker";
-
-/** The long side a photo is decoded to (spec #60). Rotating, flipping and cropping work on this copy. */
-const MAX_PHOTO_SIDE = 1024;
 
 /** The browser cannot open the file: it is damaged, or in a format it does not decode (HEIC outside Safari). */
 export class PhotoDecodeError extends Error {
@@ -14,34 +12,15 @@ export class PhotoDecodeError extends Error {
   }
 }
 
-/** The photo's size as it is shown, EXIF orientation applied. */
-function shownSize(file: Blob): Promise<{ width: number; height: number }> {
-  const url = URL.createObjectURL(file);
-  return new Promise<{ width: number; height: number }>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-    image.onerror = () => reject(new Error("The image did not load"));
-    image.src = url;
-  }).finally(() => URL.revokeObjectURL(url));
-}
-
 /**
- * The photo as RGBA pixels: upright, in sRGB, transparency kept, the long side at most 1024 px.
+ * The photo as RGBA pixels: upright, in sRGB, transparency kept, the long side at most 1024 px. Rotating, flipping and
+ * cropping work on this copy.
  * Throws PhotoDecodeError when the browser cannot open it.
  */
 export async function decodePhoto(file: Blob): Promise<ImageData> {
-  let bitmap: ImageBitmap;
-  try {
-    const { width, height } = await shownSize(file);
-    const side = Math.min(MAX_PHOTO_SIDE, Math.max(width, height));
-    // One side given, the other follows. No imageOrientation and the default colour conversion (research P18–P21, P34, P36).
-    bitmap = await createImageBitmap(file, {
-      ...(width >= height ? { resizeWidth: side } : { resizeHeight: side }),
-      resizeQuality: "high",
-    });
-  } catch (error) {
+  const bitmap = await decodeBitmap(file).catch((error) => {
     throw new PhotoDecodeError(error);
-  }
+  });
   const canvas = document.createElement("canvas");
   try {
     // The bitmap's size is the truth: engines round the other side differently.

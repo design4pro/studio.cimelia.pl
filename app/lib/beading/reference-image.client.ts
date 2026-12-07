@@ -1,19 +1,8 @@
-// Browser only (Image, createImageBitmap, canvas). The re-encoding of a Reference image before upload (spec #60
-// decision U2; research docs/research/2026-12-07-phase-3b-browser-runtime.md §3: one decode, no full-size canvas).
-import { uploadSize } from "./reference-image";
+// Browser only (canvas). The re-encoding of a Reference image before upload (spec #60 decision U2; research
+// docs/research/2026-12-07-phase-3b-browser-runtime.md §3: one decode, no full-size canvas).
+import { decodeBitmap } from "./decode-bitmap.client";
 
 const JPEG_QUALITY = 0.85;
-
-/** The picture's size as the browser shows it, its stored rotation applied. */
-function naturalSize(file: Blob): Promise<{ width: number; height: number }> {
-  const url = URL.createObjectURL(file);
-  const image = new Image();
-  return new Promise<{ width: number; height: number }>((resolve, reject) => {
-    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-    image.onerror = () => reject(new Error("The picture cannot be opened"));
-    image.src = url;
-  }).finally(() => URL.revokeObjectURL(url));
-}
 
 /**
  * `file` as an upright JPEG of at most 1024 px: a new encoding, so it carries no EXIF or GPS. `width` and `height` are
@@ -23,14 +12,7 @@ export async function toReferenceJpeg(file: Blob): Promise<{ jpeg: Blob; width: 
   const canvas = document.createElement("canvas");
   let bitmap: ImageBitmap | null = null;
   try {
-    const natural = await naturalSize(file);
-    const target = uploadSize(natural);
-    // Only the long side is named, so the browser keeps the proportions; no imageOrientation (research P18, P20).
-    bitmap = await createImageBitmap(file, {
-      ...(natural.width >= natural.height ? { resizeWidth: target.width } : { resizeHeight: target.height }),
-      resizeQuality: "high",
-    });
-    // The bitmap is the truth about the size: engines round the short side differently (research P21).
+    bitmap = await decodeBitmap(file);
     const { width, height } = bitmap;
     canvas.width = width;
     canvas.height = height;
