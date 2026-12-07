@@ -3,14 +3,15 @@
 // here, never taken from input.
 import { and, asc, count, desc, eq, exists, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
+import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols, stitchRules } from "~/lib/beading/stitches";
-import { toDesignStitch, type Cord, type Stitch } from "~/lib/domain";
+import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
@@ -52,6 +53,37 @@ export type DesignMaterials = {
   /** The design's one Deduction, if any: when, what it took, and whether today's counts differ from it. */
   deduction: { createdAt: Date; lines: DeductionLines; differs: boolean } | null;
 };
+/** One Legend row of the Print page: a colour the design uses, with nothing about stock (spec #42, Q21). */
+export type LegendRow = {
+  symbol: string;
+  /** The bead's manufacturer code; null for a custom colour. */
+  code: string | null;
+  label: string;
+  colorHex: string;
+  count: number;
+  /** ≈ grams, to 0.1; null when beads per gram is unknown. */
+  grams: number | null;
+};
+/**
+ * What the Print page is given of the design: the fields it prints, and per palette colour the beads per gram and the
+ * bead length its size estimate uses. Nothing of stock, a linked item or the bead row (spec #42, Q21).
+ */
+export type PrintDesign = {
+  id: string;
+  name: string;
+  stitch: DesignStitch;
+  cols: number;
+  rows: number;
+  grid: string;
+  beadSize: string;
+  beadShape: BeadShapeForDesign;
+  cord: Cord | null;
+  claspMm: number | null;
+  /** Palette order is the cell value: entry v is the colour of cells holding v. */
+  palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
+};
+/** The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from. */
+export type DesignLegend = { design: PrintDesign; rows: LegendRow[]; corner: Corner };
 export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
 export type DesignSummary = Pick<
   Design,
@@ -121,6 +153,10 @@ export function storedProgress(row: TrackedRow): Progress | null {
   return result.ok ? result.progress : null;
 }
 
+/** A colour of an imported file that did not match one of the user's Beads: it became a custom colour. */
+/** `hex` is the file's colour, the one the new custom colour has, so the list can show what it looks like. */
+export type UnmatchedColour = { symbol: string; label: string; hex: string; brand: string | null; code: string | null };
+
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
 export const MAX_DESIGNS_PER_USER = 500;
 
@@ -131,6 +167,16 @@ export type DesignDeps = {
 
 export function designService(db: Db, userId: string, deps: DesignDeps = { getMany: beadService(db, userId).getMany }) {
   const own = eq(design.userId, userId);
+
+  /**
+   * SQL: true when a bead entry of `palette` (a JSON array: the text, or the `design.palette` column) names a Bead that is
+   * not this user's, whether it never was or was deleted since. One rule for `save`, `duplicate` and `importDesign`.
+   */
+  const namesMissingBead = (palette: unknown) => sql`exists (
+    select 1 from json_each(${palette}) p
+    where json_extract(p.value, '$.kind') = 'bead'
+      and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+  )`;
 
   async function getRow(id: string) {
     const [row] = await db
@@ -214,11 +260,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
   }
 
   /** Bead entries show the bead's current name, colour and code (the stored copies if the bead is missing). */
-  async function get(id: string): Promise<DesignDoc | null> {
-    const row = await getRow(id);
-    if (!row) return null;
-    const map = await beadMap(row.palette);
-    const palette: PaletteView[] = row.palette.map((entry) => {
+  function viewPalette(palette: readonly PaletteEntry[], map: Map<string, BeadWithStock>): PaletteView[] {
+    return palette.map((entry) => {
       if (entry.kind !== "bead") return { ...entry, bead: null };
       const b = map.get(entry.beadId);
       if (!b) return { ...entry, bead: null };
@@ -236,6 +279,12 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         },
       } as PaletteView;
     });
+  }
+
+  async function get(id: string): Promise<DesignDoc | null> {
+    const row = await getRow(id);
+    if (!row) return null;
+    const palette = viewPalette(row.palette, await beadMap(row.palette));
     const { palette: _stored, preview: _preview, ...rest } = row;
     return { ...rest, palette };
   }
@@ -339,18 +388,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         revision: next,
         updatedAt: new Date(),
       })
-      .where(
-        and(
-          own,
-          eq(design.id, id),
-          eq(design.revision, v.revision),
-          sql`not exists (
-            select 1 from json_each(${paletteJson}) p
-            where json_extract(p.value, '$.kind') = 'bead'
-              and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-          )`,
-        ),
-      )
+      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), sql`not ${namesMissingBead(paletteJson)}`))
       .returning({ revision: design.revision, updatedAt: design.updatedAt })
       .get();
     if (written) return written;
@@ -360,6 +398,110 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     if (!after) throw new InventoryError("not_found", "Design not found");
     if (after.revision !== v.revision) throw new InventoryError("conflict", "The design changed elsewhere");
     throw new InventoryError("invalid", "A palette bead was not found", "palette");
+  }
+
+  /**
+   * The index of each file colour in the palette → the id of the user's Bead it names, matched by brand and code, both
+   * ignoring case (the file's text is already trimmed), in one userId-scoped query. This is the case rule of the brand +
+   * code lookups of `beads.findByCode` and `items.findByCode`. SQLite's `lower` folds ASCII letters only, so it is applied
+   * to both sides: a code written with a Polish capital letter in the file and in the Bead is the same text and matches,
+   * while a case-only difference in a non-ASCII letter does not (a JS fold of the file's text against SQL `lower` of
+   * the column, as the other lookups do, would miss an uppercase non-ASCII code that is spelled the same). Archived
+   * Beads are included. A colour with no brand or no code is not looked up. When more than one Bead fits (the service
+   * refuses a second one that differs only in case, but older rows can), the one whose brand is written the same way
+   * wins, then the one whose code is, then the lowest id. The entries go in as one JSON parameter: a palette of 62
+   * colours would pass D1's limit of 100 bound parameters as separate ones.
+   */
+  async function matchBeads(palette: DesignFile["palette"]): Promise<Map<number, string>> {
+    const keys = JSON.stringify(
+      palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
+    );
+    const rows = await db.all<{ idx: number; id: string }>(sql`
+      select p.key as idx, b.id as id
+      from json_each(${keys}) p
+      join ${bead} b
+        on b.user_id = ${userId}
+        and lower(b.brand) = lower(json_extract(p.value, '$.brand'))
+        and lower(b.manufacturer_code) = lower(json_extract(p.value, '$.code'))
+      order by p.key,
+        (b.brand = json_extract(p.value, '$.brand')) desc,
+        (b.manufacturer_code = json_extract(p.value, '$.code')) desc,
+        b.id`);
+    const matches = new Map<number, string>();
+    for (const row of rows) if (!matches.has(Number(row.idx))) matches.set(Number(row.idx), row.id);
+    return matches;
+  }
+
+  /**
+   * A new Design from a Design file (ADR 0004, spec #42): never an overwrite. The file is read by `readDesignFile` (a
+   * refusal is `invalid` with its message, field `file`); the cap of designs is checked like `create` (`limit`); each
+   * bead colour is matched to one of the user's own Beads by brand + code (`matchBeads`), and a colour with no match
+   * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours that match the same
+   * Bead are `invalid`. Bead ids are never read from the file. The row is built as `create` and `save` build one: the
+   * hex, code and label of a matched colour come from the Bead row, the preview and the length are worked out, and
+   * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not.
+   */
+  async function importDesign(json: unknown): Promise<{ id: string; unmatched: UnmatchedColour[] }> {
+    const read = readDesignFile(json);
+    if (!read.ok) throw new InventoryError("invalid", read.message, "file");
+    const file = read.file;
+    await assertRoom();
+
+    const matches = await matchBeads(file.palette);
+    const beadIds = [...new Set(matches.values())];
+    if (beadIds.length < matches.size) {
+      throw new InventoryError("invalid", "Two colours of the file are the same bead in your catalog", "file");
+    }
+    const beads = new Map((beadIds.length ? await deps.getMany(beadIds) : []).map((b) => [b.id, b]));
+
+    const unmatched: UnmatchedColour[] = [];
+    const palette: PaletteEntry[] = file.palette.map((entry, index): PaletteEntry => {
+      const found = beads.get(matches.get(index) ?? "");
+      if (found) return beadEntry({ beadId: found.id, symbol: entry.symbol }, found);
+      const label = shortLabel(entry.label);
+      if (entry.kind === "bead")
+        unmatched.push({ symbol: entry.symbol, label, hex: entry.hex, brand: entry.brand ?? null, code: entry.code ?? null });
+      return { kind: "custom", symbol: entry.symbol, hex: entry.hex, label };
+    });
+
+    const grid = decodeGrid(file.grid, file.cols, file.rows, palette.length);
+    if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
+    const { beadSize, beadShape } = DESIGN_BEADS[file.bead];
+    const cord = file.stitch === "stringing" ? file.cord : null;
+    const shape = { stitch: file.stitch, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
+    const [row] = await db
+      .insert(design)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        name: file.name,
+        stitch: file.stitch,
+        beadSize,
+        beadShape,
+        cols: file.cols,
+        rows: file.rows,
+        grid: file.grid,
+        mask: encodeMask(decodeMask(file.mask, file.cols * file.rows)),
+        palette,
+        preview: makePreview(grid, palette),
+        beadworkLengthMm: beadworkLength(shape, grid, palette, beads),
+        revision: crypto.randomUUID(),
+        wristCm: file.wrist,
+        easeCm: file.ease,
+        claspMm: file.clasp,
+        cord,
+        collection: file.collection,
+      })
+      .returning({ id: design.id });
+
+    // A Bead deleted between the match and this insert would leave a Design that names it. Now the Design is there,
+    // a delete is refused (`in_use`), so one check after the insert closes the gap.
+    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(palette))} as gone`);
+    if (gone) {
+      await db.delete(design).where(and(own, eq(design.id, row.id)));
+      throw new InventoryError("invalid", "A palette bead was not found", "palette");
+    }
+    return { id: row.id, unmatched };
   }
 
   /** The current revision only, for "Keep mine". */
@@ -421,17 +563,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
         db
           .select(fields)
           .from(design)
-          .where(
-            and(
-              own,
-              eq(design.id, id),
-              sql`not exists (
-                select 1 from json_each(${design.palette}) p
-                where json_extract(p.value, '$.kind') = 'bead'
-                  and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-              )`,
-            ),
-          ),
+          .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
       )
       .returning();
     if (row) return row;
@@ -449,11 +581,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return materialsOf(row);
   }
 
-  async function materialsOf(row: Design): Promise<DesignMaterials> {
-    const id = row.id;
+  /** The rows of `materials` with the palette index each came from, so a caller can reach the colour's symbol. */
+  async function materialEntries(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; row: MaterialRow }[]> {
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
-    const beads = await beadMap(row.palette);
+    const beads = known ?? (await beadMap(row.palette));
     const itemIds = [...beads.values()].flatMap((b) => (b.stock ? [b.stock.itemId] : []));
     const itemRows = itemIds.length
       ? await db
@@ -464,7 +596,7 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     const priced = new Map(itemRows.map((r) => [r.id, r]));
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
 
-    const rows = row.palette.flatMap((entry, index): MaterialRow[] => {
+    return row.palette.flatMap((entry, index): { index: number; row: MaterialRow }[] => {
       const count = counts[index];
       if (count <= 0) return [];
       const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
@@ -490,14 +622,67 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
             }
           : null,
       };
-      return [materialRow(color)];
+      return [{ index, row: materialRow(color) }];
     });
+  }
+
+  async function materialsOf(row: Design): Promise<DesignMaterials> {
+    const id = row.id;
+    const rows = (await materialEntries(row)).map((e) => e.row);
     const [saved] = await db
       .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
     return { rows, subtractableCount: subtractableCount(rows), deduction };
+  }
+
+  /**
+   * What the Print page reads, in one read (spec #42, ticket #44): the design as it prints, its Legend and the Start
+   * corner its word chart is read from. The Legend is the materials rows (one per colour with at least one bead, in
+   * palette order) cut down to what a printout may show: the chart symbol, code, name, swatch hex, count and ≈ grams.
+   * Stock, the linked item, the Shortfall and the need are dropped here, so no caller can print them (Q21). The corner
+   * is the saved Progress's, else the stitch's first Start corner (Q9). The design and the Legend come from the same
+   * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
+   * `not_found` when the design is not the user's.
+   */
+  async function legend(id: string): Promise<DesignLegend> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    const beads = await beadMap(row.palette);
+    const rows = (await materialEntries(row, beads)).map(
+      ({ index, row: m }): LegendRow => ({
+        symbol: row.palette[index].symbol,
+        code: m.code,
+        label: m.label,
+        colorHex: m.colorHex,
+        count: m.count,
+        grams: m.grams,
+      }),
+    );
+    const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
+    const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
+    const printed: PrintDesign = {
+      id: row.id,
+      name: row.name,
+      stitch: toDesignStitch(row.stitch),
+      cols: row.cols,
+      rows: row.rows,
+      grid: row.grid,
+      beadSize: row.beadSize,
+      beadShape: row.beadShape,
+      cord: row.cord,
+      claspMm: row.claspMm,
+      palette: viewPalette(row.palette, beads).map((p) => ({
+        symbol: p.symbol,
+        hex: p.hex,
+        label: p.label,
+        code: p.kind === "bead" ? p.code : null,
+        beadsPerGram: p.bead ? p.bead.geometry.beadsPerGram : designBpg,
+        lengthMm: p.bead?.geometry.lengthMm ?? null,
+      })),
+    };
+    return { design: printed, rows, corner: storedProgress(row)?.corner ?? startCorners[0] };
   }
 
   /**
@@ -554,6 +739,18 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     throw new InventoryError("conflict", "The design was resized elsewhere");
   }
 
+  /**
+   * The Design file of the saved design (spec #42, ticket #46, ADR 0004). Reads the user's design and the user's Beads
+   * (`beadMap` is scoped by userId): a colour takes brand and code from the current Bead; a colour whose Bead is gone,
+   * or is not this user's, is written as a custom colour with its stored hex and label. No Progress, Deduction, id,
+   * revision or preview is read into the file. `not_found` for any id that is not the user's. Writes nothing.
+   */
+  async function exportDesign(id: string): Promise<DesignFile> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return toDesignFile(row, await beadMap(row.palette));
+  }
+
   /** Whether the design has a Deduction; false for a design that is not this user's. */
   async function isDeducted(id: string): Promise<boolean> {
     const [row] = await db
@@ -580,12 +777,15 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     revision,
     updateSettings,
     duplicate,
+    importDesign,
     materials,
+    legend,
     deductStock,
     undoDeduction,
     isDeducted,
     tracker,
     saveTracker,
+    exportDesign,
     remove,
   };
 }

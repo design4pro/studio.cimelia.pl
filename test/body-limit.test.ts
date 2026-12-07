@@ -19,11 +19,13 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SYMBOLS } from "~/lib/beading/palette";
+import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { bodyLimitFor } from "~/server/body-limit";
 import { MAX_IMAGE_BYTES } from "~/server/images";
 import { inventory } from "~/server/inventory";
+import { largestDesignFile, widestDesignFile } from "./design-import-fixtures";
 
 vi.mock("virtual:react-router/server-build", async () => {
   const root = await import("~/root");
@@ -39,6 +41,7 @@ vi.mock("virtual:react-router/server-build", async () => {
   // while step 2a.10 builds them; the design tests below fail on their own if a module is missing.
   const design = await import("~/routes/design").catch(() => ({}));
   const designSave = await import("~/routes/design-save").catch(() => ({}));
+  const designImport = await import("~/routes/design-import").catch(() => ({}));
   // Read loosely and keep only the handlers a module really exports, so this mock still loads
   // while the catalog routes are being built.
   const handlers = (mod: object) =>
@@ -69,6 +72,12 @@ vi.mock("virtual:react-router/server-build", async () => {
       parentId: "routes/app-layout",
       path: "designs/:id/save",
       module: handlers(designSave),
+    },
+    "routes/design-import": {
+      id: "routes/design-import",
+      parentId: "routes/app-layout",
+      path: "designs/import",
+      module: handlers(designImport),
     },
   };
   const assetRoutes = Object.fromEntries(
@@ -468,6 +477,8 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["POST", "/designs/new"],
     ["POST", "/designs/new.data"],
     ["POST", "/designs/bead-picker"],
+    ["POST", "/designs/import.data"],
+    ["POST", "/designs/IMPORT"],
     ["POST", "/designs"],
     ["POST", "/designs.data"],
     // Near misses: look like an upload route's /<prefix>/:id but are not one.
@@ -477,6 +488,26 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["POST", "/my-items/x"],
   ])("%s %s gets 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(DEFAULT);
+  });
+});
+
+describe("bodyLimitFor: POST /designs/import takes a Design file", () => {
+  // Independent literal: 128 KiB.
+  it("decision 3 (review): POST /designs/import gets 128 KiB", () => {
+    expect(bodyLimitFor("POST", "/designs/import")).toBe(128 * 1024);
+    expect(DESIGN_FILE_MAX_BYTES).toBe(128 * 1024);
+  });
+
+  it.each([
+    ["GET", "/designs/import"],
+    ["PUT", "/designs/import"],
+    ["POST", "/designs/import/extra"],
+    ["POST", "/designs/x/import"],
+    ["POST", "/designs/imports"],
+    ["POST", "/designs/important"],
+    ["POST", "/my-designs/import"],
+  ])("near miss: %s %s keeps 64 KB", (method, path) => {
+    expect(bodyLimitFor(method, path)).toBe(64 * 1024);
   });
 });
 
@@ -634,4 +665,71 @@ describe("Worker: design save body size (A15, A16)", () => {
     expect.soft(res.status).toBe(413);
     expect(body.meter.pulled).toBe(0);
   });
+});
+
+/**
+ * Spec #42, ticket #47 (seam C): the browser posts a Design file to /designs/import as compact JSON, and the largest
+ * design must pass the Worker's size check (128 KiB for this route). As above: these Requests carry an explicit Content-Length (workerd adds none
+ * to a body built in JS), so how a browser frames its own fetch is an after-deploy check.
+ */
+describe("Worker: design file import body size", () => {
+  const json = (value: unknown) => {
+    const bytes = enc.encode(JSON.stringify(value));
+    return meteredBody(bytes, 0, new Uint8Array(0), "application/json");
+  };
+
+  it("POST /designs/import with the largest design file (30 000 cells, 62 colours, Polish labels): 200, the whole body read, the Design lands", async () => {
+    const { cookie, userId } = await signUp();
+    const body = json(largestDesignFile());
+    expect(body.length).toBeLessThan(APP_ROUTE_LIMIT); // precondition: the real worst case fits
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    const { id, unmatched } = (await res.json()) as { id: string; unmatched: unknown[] };
+    expect(unmatched).toHaveLength(62);
+    expect((await inventory(createDb(env.DB), userId).designs.get(id))?.palette).toHaveLength(62);
+  }, 20_000);
+
+  it("decision 3 (review): POST /designs/import with the widest legal file (over 64 KiB, labels, brand and code at their longest): 200, the whole body read", async () => {
+    const { cookie, userId } = await signUp();
+    const body = json(widestDesignFile());
+    expect(body.length).toBeGreaterThan(APP_ROUTE_LIMIT); // precondition: the default cap would have refused it
+    expect(body.length).toBeLessThanOrEqual(DESIGN_FILE_MAX_BYTES);
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    const { id } = (await res.json()) as { id: string };
+    expect((await inventory(createDb(env.DB), userId).designs.get(id))?.palette).toHaveLength(62);
+  }, 20_000);
+
+  it("near miss: POST /designs/import at exactly 128 KiB is not refused with 411/413", async () => {
+    const { cookie } = await signUp();
+    const body = paddedJson(largestDesignFile() as never, DESIGN_FILE_MAX_BYTES);
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect([411, 413]).not.toContain(res.status);
+    expect(body.meter.pulled).toBe(body.length);
+  }, 20_000);
+
+  it("POST /designs/import at 128 KiB + 1: 413 and 0 bytes pulled; nothing is written", async () => {
+    const { cookie, userId } = await signUp();
+    const body = paddedJson(largestDesignFile() as never, DESIGN_FILE_MAX_BYTES + 1);
+    const res = await callWorker(postWithLength("/designs/import", body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+    expect((await inventory(createDb(env.DB), userId).designs.list({ limit: 1, offset: 0 })).total).toBe(0);
+  }, 20_000);
+
+  it("POST /designs/import with no Content-Length (streamed body): 411 and 0 bytes pulled", async () => {
+    const { cookie } = await signUp();
+    const body = json(largestDesignFile());
+    const request = new Request(`${ORIGIN}/designs/import`, {
+      method: "POST",
+      body: body.stream,
+      headers: { origin: ORIGIN, "content-type": "application/json", cookie },
+    });
+    expect(request.headers.get("content-length")).toBeNull(); // precondition: really unsized
+    const res = await callWorker(request);
+    expect.soft(res.status).toBe(411);
+    expect(body.meter.pulled).toBe(0);
+  }, 20_000);
 });

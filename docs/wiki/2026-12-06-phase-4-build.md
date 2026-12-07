@@ -31,7 +31,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@34ea027`, branch `feat/phas
 
 - On 2026-12-06 PR #38 is merged into `develop` (`d81aa7d`); Phase 4 is on `develop` and the staging deploy is running. Supersedes "PR #38 is open" above.
 - On 2026-12-06 the user merged #38 themselves before being asked ([preferences](user-preferences.md)).
-- On 2026-12-06 the next step is the release PR `develop` into `main`. Production still needs the user's merge of that PR. After it, close issues #26-#37.
+- On 2026-12-06 the next step is the release PR `develop` into `main`. Production still needs the user's merge of that PR. After it, close issues #26-#37. (Superseded 2026-12-06 at `design4pro/studio.cimelia.pl@d19d74e`: Phase 4 is live in production and #26-#37 are closed; see [production release](2026-12-06-phase-4-production-release.md).)
 - On 2026-12-06 GitGuardian flagged a test password (incident 42623819) in old commit `876d7e5` (the CSRF cross-origin test); the check passed on a later run.
 - On 2026-12-06 the e2e cold-start reload was fixed in PR #38 ([page](e2e-cold-start-reload.md)); this supersedes the `categories.spec.ts:54` follow-up for `bug-hunter`.
 - On 2026-12-06 the shopping-list keyed-fetcher bugs were fixed in PR #39 ([page](shopping-list-keyed-fetcher-bugs.md)).

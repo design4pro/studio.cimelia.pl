@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { cn } from "~/lib/utils";
-import { inkFor } from "./palette-swatch";
+import { inkFor } from "~/lib/beading/color";
 import type { PaletteView } from "./types";
 
 export type SymbolPickerProps = {

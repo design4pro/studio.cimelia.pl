@@ -1,11 +1,5 @@
-import { hexToRgb, rgbToLab } from "~/lib/beading/color";
+import { inkFor } from "~/lib/beading/color";
 import { cn } from "~/lib/utils";
-
-/** Black or white text, whichever reads better on this bead colour (CIELAB lightness). */
-export function inkFor(hex: string) {
-  const rgb = hexToRgb(hex);
-  return rgb && rgbToLab(rgb).l > 62 ? "#111111" : "#ffffff";
-}
 
 /**
  * A palette colour with its chart symbol on top, the way a printed bead chart shows it.

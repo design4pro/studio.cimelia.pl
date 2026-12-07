@@ -465,7 +465,11 @@ export default {
       viewColor: "Colour view",
       viewSymbol: "Symbol view",
       resizeGrid: "Resize grid",
+      exportFile: "Export design file",
+      exportUnsaved: "Your changes could not be saved, so the file was not exported.",
       wordChart: "Word chart",
+      print: "Print",
+      shareImage: "Share image",
       cursorCell: "Row {{row}}, column {{col}}: {{color}}",
       cursorBead: "Bead {{n}}: {{color}}",
       cursorEmpty: "empty",
@@ -640,6 +644,25 @@ export default {
       generic: "Couldn't do that. Reload the page and try again.",
       limit: "You've reached the limit of 500 designs. Delete one to make room.",
     },
+    /** Phase 5: Design file import (spec #42). */
+    import: {
+      button: "Import design file",
+      importing: "Importing…",
+      unmatched: {
+        title_one: "{{count}} colour was not matched",
+        title_other: "{{count}} colours were not matched",
+        description:
+          "These colours are not in your catalog under that brand and code, so the design has them as custom colours with the colour and name from the file. You can replace them with beads from your catalog in the editor.",
+        list: "Colours that were not matched",
+        noCode: "No brand or code in the file",
+        open: "Open design",
+      },
+      errors: {
+        not_json: "This file is not valid JSON, so it is not a Cimelia design file.",
+        too_large: "This file is too large to be a design file. The limit is {{kb}} KB.",
+        invalid: "This design file was not imported.",
+      },
+    },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
     wordChart: {
       title: "Word chart",
@@ -654,6 +677,37 @@ export default {
       copy: "Copy",
       copied: "Word chart copied",
       copyFailed: "Couldn't copy. The text is selected, so you can copy it by hand.",
+    },
+    /** Phase 5: the Print page at /designs/:id/print. */
+    print: {
+      back: "Back to the design",
+      sections: "Include",
+      section: { cover: "Cover", colour: "Colour chart", symbol: "Symbol chart", legend: "Legend", words: "Word chart", thread: "Thread" },
+      chart: { rows: "Rows {{from}}–{{to}}", beads: "Beads {{from}}–{{to}}", page: "Page {{page}} of {{total}}" },
+      paper: "Paper",
+      paperSize: { a4: "A4", letter: "Letter" },
+      button: "Print",
+      cover: { stitch: "Stitch", bead: "Bead", size: "Finished size", beads: "Beads" },
+      legend: {
+        title: "Legend",
+        symbol: "Symbol",
+        code: "Code",
+        name: "Name",
+        count: "Beads",
+        grams: "Weight",
+        empty: "No beads yet.",
+      },
+      words: { from: "Read from: {{corner}}" },
+    },
+    /** Phase 5: Share image (a PNG of the grid, made in the browser). */
+    share: {
+      title: "Share image",
+      description: "Saves a PNG picture of the grid on this device. Nothing is uploaded.",
+      symbols: "Show symbols",
+      symbolsHint: "Draws each colour's chart symbol on its beads.",
+      download: "Download PNG",
+      size: "{{w}} × {{h}} px",
+      failed: "Couldn't make the image. Try again.",
     },
     corner: {
       "top-left": "Top left",
