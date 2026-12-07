@@ -33,17 +33,17 @@ export function PatternSettings({ settings, onChange }: { settings: PhotoSetting
           aria-label={t("designs.photoPattern.source")}
           className="grid w-full grid-cols-2"
         >
-          <ToggleGroupItem value="all" className="w-full pointer-coarse:min-h-11">
+          <ToggleGroupItem value="all" className="w-full">
             {t("designs.photoPattern.sourceAll")}
           </ToggleGroupItem>
-          <ToggleGroupItem value="inStock" className="w-full pointer-coarse:min-h-11">
+          <ToggleGroupItem value="inStock" className="w-full">
             {t("designs.photoPattern.sourceInStock")}
           </ToggleGroupItem>
         </ToggleGroup>
       </FieldSet>
       <Field data-invalid={!limit || undefined}>
         <FieldLabel htmlFor={limitId}>{t("designs.photoPattern.paletteLimit")}</FieldLabel>
-        <InputGroup className="pointer-coarse:h-11">
+        <InputGroup>
           <InputGroupAddon>
             <InputGroupButton size="icon-xs" aria-label={t("designs.photoPattern.decrease")} onClick={() => step(-1)}>
               <MinusIcon />
@@ -67,7 +67,7 @@ export function PatternSettings({ settings, onChange }: { settings: PhotoSetting
         </InputGroup>
         {!limit && <FieldError id={errorId}>{t("designs.photoPattern.paletteLimitInvalid", { max: MAX_COLORS })}</FieldError>}
       </Field>
-      <Field orientation="horizontal" className="pointer-coarse:min-h-11">
+      <Field orientation="horizontal" touchRow>
         <Checkbox id={ditheringId} checked={settings.dithering} onCheckedChange={(c) => onChange({ dithering: c === true })} />
         <div className="flex min-w-0 flex-col gap-1">
           <FieldLabel htmlFor={ditheringId} className="font-normal">

@@ -107,7 +107,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
           className="grid w-full grid-cols-2 sm:grid-cols-4"
         >
           {PRESETS.map((preset) => (
-            <ToggleGroupItem key={preset} value={preset} className="w-full pointer-coarse:min-h-11">
+            <ToggleGroupItem key={preset} value={preset} className="w-full">
               {t(`designs.photoPattern.presets.${preset}`)}
             </ToggleGroupItem>
           ))}
@@ -122,7 +122,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
             onChange={(e) => start.typeWidth(e.target.value)}
             aria-invalid={widthInvalid || undefined}
             aria-describedby={widthInvalid ? errorId : undefined}
-            className="max-w-32 tabular-nums pointer-coarse:h-11"
+            className="max-w-32 tabular-nums"
           />
           {widthInvalid && <FieldError id={errorId}>{t("designs.photoPattern.widthInvalid")}</FieldError>}
         </Field>

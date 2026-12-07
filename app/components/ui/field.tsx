@@ -60,6 +60,8 @@ const fieldVariants = cva(
         responsive:
           "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
       },
+      // A row that is itself the touch target: a checkbox or radio with its label.
+      touchRow: { true: "pointer-coarse:min-h-11" },
     },
     defaultVariants: {
       orientation: "vertical",
@@ -70,6 +72,7 @@ const fieldVariants = cva(
 function Field({
   className,
   orientation = "vertical",
+  touchRow,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
   return (
@@ -77,7 +80,7 @@ function Field({
       role="group"
       data-slot="field"
       data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
+      className={cn(fieldVariants({ orientation, touchRow }), className)}
       {...props}
     />
   )

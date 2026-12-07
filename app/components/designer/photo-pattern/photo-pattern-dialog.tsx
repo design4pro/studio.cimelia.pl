@@ -104,7 +104,7 @@ export function PhotoPatternDialog({
               <FieldLegend variant="label">{t("designs.photoPattern.mode")}</FieldLegend>
               <RadioGroup value={mode} onValueChange={(v) => setMode(v as PatternMode)} aria-label={t("designs.photoPattern.mode")}>
                 {MODES.map(([value, label]) => (
-                  <Field key={value} orientation="horizontal" className="pointer-coarse:min-h-11">
+                  <Field key={value} orientation="horizontal" touchRow>
                     <RadioGroupItem id={`${modeId}-${value}`} value={value} />
                     <FieldLabel htmlFor={`${modeId}-${value}`} className="font-normal">
                       {t(label)}
