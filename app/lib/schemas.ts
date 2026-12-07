@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
-import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
+import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
@@ -239,20 +239,6 @@ function checkCellCap(cols: number, rows: number, ctx: z.RefinementCtx) {
   if (cols * rows > MAX_CELLS) ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
 }
 
-export const designCreateSchema = z
-  .object({
-    ...designSettingsFields,
-    stitch: z.enum(DESIGN_STITCHES),
-    bead: z.enum(DESIGN_BEAD_KEYS),
-    cols: intIn(1, MAX_COLS),
-    rows: intIn(1, MAX_ROWS),
-  })
-  .superRefine((v, ctx) => {
-    checkStitchCols(v.stitch, v.cols, ctx);
-    checkCellCap(v.cols, v.rows, ctx);
-  });
-export type DesignCreateInput = z.infer<typeof designCreateSchema>;
-
 /** Settings: name, collection, wrist, ease, clasp, cord. All optional; absent fields are not changed. */
 export const designSettingsSchema = z.object(designSettingsFields).partial();
 export type DesignSettingsInput = z.infer<typeof designSettingsSchema>;
@@ -345,6 +331,26 @@ function checkSymbols(palette: readonly { symbol: string }[], ctx: z.RefinementC
   });
 }
 
+/**
+ * The pattern a save writes, and a create may start with: the size, grid and mask rules, and a palette that lists each
+ * Bead once and uses each symbol once.
+ */
+function checkDesignPattern(
+  v: { cols: number; rows: number; grid: string; mask: string | null; palette: readonly SavePaletteEntry[] },
+  ctx: z.RefinementCtx,
+) {
+  checkPattern(v, v.palette.length, ctx);
+  const beadIds = new Set<string>();
+  v.palette.forEach((entry, i) => {
+    if (entry.kind !== "bead") return;
+    if (beadIds.has(entry.beadId)) {
+      ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
+    }
+    beadIds.add(entry.beadId);
+  });
+  checkSymbols(v.palette, ctx);
+}
+
 /** JSON body of POST /designs/:id/save. */
 export const designSaveSchema = z
   .object({
@@ -353,19 +359,54 @@ export const designSaveSchema = z
     ...patternFields,
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
   })
-  .superRefine((v, ctx) => {
-    checkPattern(v, v.palette.length, ctx);
-    const beadIds = new Set<string>();
-    v.palette.forEach((entry, i) => {
-      if (entry.kind !== "bead") return;
-      if (beadIds.has(entry.beadId)) {
-        ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
-      }
-      beadIds.add(entry.beadId);
-    });
-    checkSymbols(v.palette, ctx);
-  });
+  .superRefine(checkDesignPattern);
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
+
+/** Text that is not JSON stays text, which an object schema then refuses. */
+const fromJson = (v: unknown) => {
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v) as unknown;
+  } catch {
+    return v;
+  }
+};
+
+/**
+ * The `pattern` field of the /designs/new form: a Photo to pattern result as JSON `{ grid, palette }`, or no field at
+ * all for an empty grid. Half a pattern is refused.
+ */
+export const designPatternFieldSchema = z.preprocess(
+  fromJson,
+  z.object({ grid: patternFields.grid, palette: z.array(savePaletteEntrySchema).max(MAX_COLORS) }).optional(),
+);
+
+/**
+ * The `offerPhoto` field of the /designs/new form: the number the browser gave the photo it holds, so that the editor
+ * offers that photo as the Reference image (spec #60, decision 9). Anything else offers nothing and refuses nothing.
+ */
+export const designPhotoOfferSchema = z.coerce.number().int().positive().optional().catch(undefined);
+
+/**
+ * A new Design. `grid` and `palette` start it with a pattern (spec #60: Photo to pattern from /designs/new), checked as
+ * a save checks them; without them the grid and the palette are empty.
+ */
+export const designCreateSchema = z
+  .object({
+    ...designSettingsFields,
+    stitch: z.enum(DESIGN_STITCHES),
+    bead: z.enum(DESIGN_BEAD_KEYS),
+    cols: intIn(1, MAX_COLS),
+    rows: intIn(1, MAX_ROWS),
+    grid: patternFields.grid.optional(),
+    palette: z.array(savePaletteEntrySchema).max(MAX_COLORS).optional(),
+  })
+  .superRefine((v, ctx) => {
+    checkStitchCols(v.stitch, v.cols, ctx);
+    const grid = v.grid ?? emptyGridText(v.cols, v.rows);
+    checkDesignPattern({ ...v, grid, mask: null, palette: v.palette ?? [] }, ctx);
+  });
+export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 
 const fileText = (max: number) => z.string().trim().max(max);
 const fileHex = z
@@ -457,6 +498,29 @@ export const designTrackerSchema = z.object({
   view: z.literal([...BEAD_VIEWS]).optional(),
 });
 export type DesignTrackerInput = z.infer<typeof designTrackerSchema>;
+
+/**
+ * Where the browser first fits a Reference image (spec #60, decision U1; units in ~/lib/beading/reference-image), sent
+ * with the upload. Any finite position and positive scale: the service clamps them to `REFERENCE_LIMITS`
+ * (~/lib/beading/reference-image), the one place the ranges are written. No key, opacity or lock: those are the server's.
+ */
+export const referencePlacementSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  scale: z.number().positive(),
+});
+
+/**
+ * What the user sets on a Reference image in the editor (ticket #65). Any finite number: the service clamps it to its
+ * range. All five, as the editor holds them. No key: that is the server's.
+ */
+export const referenceSettingsSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  scale: z.number(),
+  opacity: z.number(),
+  locked: z.boolean(),
+});
 
 export const designFilterSchema = z.object({
   q: optText(100),

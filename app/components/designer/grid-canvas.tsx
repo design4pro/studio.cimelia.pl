@@ -1,5 +1,6 @@
-import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import { moveReference, scaleReference, type ReferenceImageView, type ReferencePlacement } from "~/lib/beading/reference-image";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
 import {
@@ -81,6 +82,17 @@ export type GridCanvasProps = {
   symbols?: string[] | null;
   /** Selected grid rows, both included (stringing: beads), outlined on the overlay. */
   selection?: { top: number; bottom: number } | null;
+  /**
+   * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
+   * is an outline, so the picture shows through.
+   */
+  reference?: ReferenceImageView | null;
+  /**
+   * "Move image" (#65): a drag anywhere on the frame moves the Reference image and the wheel scales it about the
+   * pointer; nothing is painted and the wheel does not scroll. Two fingers still zoom the canvas. Leave it out while
+   * the image is not being moved.
+   */
+  onReferenceAdjust?: (change: (placement: ReferencePlacement) => ReferencePlacement) => void;
   /** The scrolling frame, so the editor can read its width for "fit to width". */
   ref?: Ref<HTMLDivElement>;
   className?: string;
@@ -196,6 +208,10 @@ const SETTLE_BUDGET_MS = 12;
 /** Cells drawn between two checks of the frame budget. */
 const SETTLE_SLICE = 1500;
 
+/** How fast the wheel scales the Reference image, and what one line of a line-based wheel counts for, in px. */
+const WHEEL_SCALE_RATE = 0.0015;
+const WHEEL_LINE_PX = 16;
+
 /** The post-pinch redraw under way: the view and values it draws, into `off`, a few slices per frame. */
 type Settle = {
   raf: number;
@@ -211,6 +227,8 @@ type Settle = {
 type Stroke = { pointerId: number; left: number; top: number; last: number; stale: boolean };
 /** Hand tool drag: where the pointer and the frame's scroll were when it went down. */
 type Pan = { pointerId: number; x: number; y: number; left: number; top: number };
+/** A drag of the Reference image: where the pointer and the image were when it went down. */
+type ImageDrag = { pointerId: number; x: number; y: number; start: ReferencePlacement };
 /** Two-finger pinch: start distance and zoom, and the design point (mm) that stays under the midpoint. */
 type Pinch = { ids: [number, number]; d0: number; z0: number; mmX: number; mmY: number; raf: number };
 type Ink = { fg: string; bg: string };
@@ -263,6 +281,8 @@ export const GridCanvas = memo(function GridCanvas({
   mask = null,
   symbols = null,
   selection = null,
+  reference = null,
+  onReferenceAdjust,
   ref,
   className,
 }: GridCanvasProps) {
@@ -298,8 +318,43 @@ export const GridCanvas = memo(function GridCanvas({
   // A mask from before a resize (other length) is ignored until the new one arrives.
   const locks = mask && mask.length === cells.length ? mask : null;
   const sel = selection && selection.bottom >= selection.top ? selection : null;
-  const live = useRef({ layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture });
-  live.current = { layout, shape, cells, locks, colors, symbols, pxPerMm, guideEvery, frame, offX, offY, cur, sel, onZoomGesture };
+  const seeThrough = reference != null;
+  const live = useRef({
+    layout,
+    shape,
+    cells,
+    locks,
+    colors,
+    symbols,
+    seeThrough,
+    pxPerMm,
+    guideEvery,
+    frame,
+    offX,
+    offY,
+    cur,
+    sel,
+    onZoomGesture,
+    onReferenceAdjust,
+  });
+  live.current = {
+    layout,
+    shape,
+    cells,
+    locks,
+    colors,
+    symbols,
+    seeThrough,
+    pxPerMm,
+    guideEvery,
+    frame,
+    offX,
+    offY,
+    cur,
+    sel,
+    onZoomGesture,
+    onReferenceAdjust,
+  };
 
   const paint = useRef({
     /** The view the canvas currently shows. Changed-cell painting uses it, so it matches the pixels. */
@@ -319,6 +374,7 @@ export const GridCanvas = memo(function GridCanvas({
       shape: string;
       colorsKey: string;
       symbolsKey: string;
+      seeThrough: boolean;
       pxPerMm: number;
       guideEvery: number;
       w: number;
@@ -329,6 +385,7 @@ export const GridCanvas = memo(function GridCanvas({
     scrollRaf: 0,
     stroke: null as Stroke | null,
     pan: null as Pan | null,
+    imageDrag: null as ImageDrag | null,
     pinch: null as Pinch | null,
     /** Touch points down on the drawing (pinch only), in client px. */
     touches: new Map<number, { x: number; y: number }>(),
@@ -379,8 +436,10 @@ export const GridCanvas = memo(function GridCanvas({
     const locked = isLocked(value);
     const color = locked ? value - LOCKED : value;
     const painted = color >= 0 && color < paint.fills.length;
-    const fill = painted ? paint.fills[color] : paint.tokens.beadEmpty;
-    const edge = painted ? paint.tokens.edge : null;
+    // Over a Reference image an empty cell is only its outline.
+    const hollow = !painted && live.current.seeThrough;
+    const fill = painted ? paint.fills[color] : hollow ? "transparent" : paint.tokens.beadEmpty;
+    const edge = painted ? paint.tokens.edge : hollow ? paint.tokens.guide : null;
     const ink = painted ? paint.inks[color] : "#111111";
     // Hatching: the bead's own ink, softened, so it reads on any colour; on an empty cell, the guide colour.
     const hatch = !locked
@@ -979,6 +1038,7 @@ export const GridCanvas = memo(function GridCanvas({
       d.shape !== shape ||
       d.colorsKey !== colorsKey ||
       d.symbolsKey !== symbolsKey ||
+      d.seeThrough !== seeThrough ||
       d.pxPerMm !== pxPerMm ||
       d.guideEvery !== guideEvery ||
       d.w !== frame.w ||
@@ -994,6 +1054,7 @@ export const GridCanvas = memo(function GridCanvas({
       d.shape === shape &&
       d.colorsKey === colorsKey &&
       d.symbolsKey === symbolsKey &&
+      d.seeThrough === seeThrough &&
       d.guideEvery === guideEvery &&
       d.w === frame.w &&
       d.h === frame.h;
@@ -1003,7 +1064,7 @@ export const GridCanvas = memo(function GridCanvas({
       scaleToView();
       paint.drawn = { ...d, pxPerMm };
     } else if (needFull) {
-      if (d && (d.colorsKey !== colorsKey || d.symbolsKey !== symbolsKey || d.shape !== shape)) {
+      if (d && (d.colorsKey !== colorsKey || d.symbolsKey !== symbolsKey || d.shape !== shape || d.seeThrough !== seeThrough)) {
         paint.sprites.clear();
       }
       paint.fills = colors.map((c) => toCanvasColor(c, CANVAS_TOKEN_FALLBACKS.beadEmpty));
@@ -1013,7 +1074,7 @@ export const GridCanvas = memo(function GridCanvas({
         else keepViewOnZoom(d.pxPerMm);
       }
       fullRedraw(!d ? "load" : d.pxPerMm !== pxPerMm ? "zoom" : d.w !== frame.w || d.h !== frame.h ? "resize" : "props");
-      if (paint.view) paint.drawn = { layout, shape, colorsKey, symbolsKey, pxPerMm, guideEvery, w: frame.w, h: frame.h };
+      if (paint.view) paint.drawn = { layout, shape, colorsKey, symbolsKey, seeThrough, pxPerMm, guideEvery, w: frame.w, h: frame.h };
     } else if (paint.cells !== cells || paint.mask !== locks) {
       paintChanged();
     }
@@ -1180,6 +1241,12 @@ export const GridCanvas = memo(function GridCanvas({
       onStroke("cancel", -1);
     }
     paint.pan = null;
+    // The first finger was a drag of the Reference image until now: put the image back.
+    if (paint.imageDrag) {
+      const { start } = paint.imageDrag;
+      paint.imageDrag = null;
+      live.current.onReferenceAdjust?.(() => start);
+    }
     paint.pinchLock = true;
     // A redraw left from the last pinch is for a zoom this pinch is about to change: drop it, keep the stretch.
     cancelSettle();
@@ -1308,6 +1375,50 @@ export const GridCanvas = memo(function GridCanvas({
     onStroke("end", s.last);
   };
 
+  // --- "Move image" -------------------------------------------------------------------------------------
+  const onImageDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (paint.pinch || paint.pinchLock || !reference) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y, scale } = reference;
+    paint.imageDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, start: { x, y, scale } };
+  };
+
+  const onImageMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = paint.imageDrag;
+    if (paint.pinch || !drag || drag.pointerId !== e.pointerId) return;
+    const dx = (e.clientX - drag.x) / pxPerMm;
+    const dy = (e.clientY - drag.y) / pxPerMm;
+    onReferenceAdjust?.(() => moveReference(drag.start, dx, dy));
+  };
+
+  const endImageDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (paint.imageDrag?.pointerId === e.pointerId) paint.imageDrag = null;
+  };
+
+  // Added by hand: React's wheel listener is passive, so it could not keep the frame from scrolling.
+  const movingImage = onReferenceAdjust != null;
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el || !movingImage) return;
+    const onWheel = (e: WheelEvent) => {
+      const { onReferenceAdjust: adjust, pxPerMm } = live.current;
+      const rect = drawingRef.current?.getBoundingClientRect();
+      if (!adjust || !rect) return;
+      e.preventDefault();
+      const delta = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
+      const anchor = { x: (e.clientX - rect.left - FRAME_PAD) / pxPerMm, y: (e.clientY - rect.top - FRAME_PAD) / pxPerMm };
+      adjust((placement) => scaleReference(placement, Math.exp(-delta * WHEEL_SCALE_RATE), anchor));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      // A drag cut short by the mode ending gets no pointerup, and a later pinch must not undo it.
+      paint.imageDrag = null;
+    };
+  }, [movingImage, paint]);
+
   const content = { w: Math.max(drawing.width, frame.w), h: Math.max(drawing.height, frame.h) };
 
   return (
@@ -1330,6 +1441,25 @@ export const GridCanvas = memo(function GridCanvas({
         )}
       >
         <div className="relative" style={{ width: content.w, height: content.h }}>
+          {/* Before the canvases, so it lies under them. Clipped to the content: it never adds scroll room. */}
+          {reference && (
+            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+              <img
+                data-reference-image=""
+                src={reference.url}
+                alt=""
+                draggable={false}
+                className="absolute max-w-none origin-top-left"
+                style={{
+                  left: offX + FRAME_PAD + reference.x * pxPerMm,
+                  top: offY + FRAME_PAD + reference.y * pxPerMm,
+                  opacity: reference.opacity,
+                  // `scale` is millimetres per image pixel, so the picture's own size need not be known.
+                  transform: `scale(${reference.scale * pxPerMm})`,
+                }}
+              />
+            </div>
+          )}
           {/* The visible area. Sticky, so it stays put while the frame scrolls under it (R18). */}
           {/* overflow-hidden: a pinch's scaled canvases (scaleRef) must not grow the frame's scroll area. */}
           <div className="sticky top-0 left-0 overflow-hidden" style={{ width: frame.w, height: frame.h }}>
@@ -1352,6 +1482,19 @@ export const GridCanvas = memo(function GridCanvas({
             onPointerCancel={endPointer}
             onLostPointerCapture={endPointer}
           />
+          {/* "Move image": over the drawing, so no pointer reaches the beads. */}
+          {reference && onReferenceAdjust && (
+            <div
+              data-reference-move=""
+              aria-hidden
+              className="absolute inset-0 cursor-move touch-none select-none"
+              onPointerDown={onImageDown}
+              onPointerMove={onImageMove}
+              onPointerUp={endImageDrag}
+              onPointerCancel={endImageDrag}
+              onLostPointerCapture={endImageDrag}
+            />
+          )}
         </div>
       </div>
       {/* The focus ring sits above the canvas, which would otherwise cover the frame's own ring. */}

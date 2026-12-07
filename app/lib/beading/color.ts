@@ -72,18 +72,22 @@ export function labToRgb(lab: Lab): [number, number, number] {
 }
 
 const DEG = Math.PI / 180;
+// Photo to pattern's dithering calls deltaE2000 millions of times: Math.hypot and `** 7` are several times slower.
+const chroma = (a: number, b: number) => Math.sqrt(a * a + b * b);
+const pow7 = (v: number) => v * v * v * v * v * v * v;
+const POW7_25 = pow7(25);
 
 /** CIEDE2000 colour difference (kL = kC = kH = 1), after Sharma, Wu and Dalal (2005). */
 export function deltaE2000(x: Lab, y: Lab): number {
-  const c1 = Math.hypot(x.a, x.b);
-  const c2 = Math.hypot(y.a, y.b);
+  const c1 = chroma(x.a, x.b);
+  const c2 = chroma(y.a, y.b);
   const cBar = (c1 + c2) / 2;
-  const cBar7 = cBar ** 7;
-  const g = 0.5 * (1 - Math.sqrt(cBar7 / (cBar7 + 25 ** 7)));
+  const cBar7 = pow7(cBar);
+  const g = 0.5 * (1 - Math.sqrt(cBar7 / (cBar7 + POW7_25)));
   const a1 = (1 + g) * x.a;
   const a2 = (1 + g) * y.a;
-  const c1p = Math.hypot(a1, x.b);
-  const c2p = Math.hypot(a2, y.b);
+  const c1p = chroma(a1, x.b);
+  const c2p = chroma(a2, y.b);
   const hue = (b: number, a: number) => {
     if (a === 0 && b === 0) return 0;
     const h = Math.atan2(b, a) / DEG;
@@ -116,8 +120,8 @@ export function deltaE2000(x: Lab, y: Lab): number {
     0.32 * Math.cos((3 * hBarP + 6) * DEG) -
     0.2 * Math.cos((4 * hBarP - 63) * DEG);
   const dTheta = 30 * Math.exp(-(((hBarP - 275) / 25) ** 2));
-  const cBarP7 = cBarP ** 7;
-  const rc = 2 * Math.sqrt(cBarP7 / (cBarP7 + 25 ** 7));
+  const cBarP7 = pow7(cBarP);
+  const rc = 2 * Math.sqrt(cBarP7 / (cBarP7 + POW7_25));
   const l50 = (lBarP - 50) ** 2;
   const sl = 1 + (0.015 * l50) / Math.sqrt(20 + l50);
   const sc = 1 + 0.045 * cBarP;

@@ -1,6 +1,7 @@
 /**
  * Writes from another origin to the Phase 4 POST routes (W1, spec #26): the Deduction, its Undo, "add Shortfalls to the
- * shopping list", Bead Mode Progress and the shopping list's own actions. A signed-in user's Lax cookie goes with a
+ * shopping list", Bead Mode Progress and the shopping list's own actions; and to the Reference image routes (spec #60,
+ * tickets #61, #65): upload, remove and placement. A signed-in user's Lax cookie goes with a
  * POST from a same-site host (`https://www.cimelia.pl`), so the Worker entry must refuse it with a 403 before the route
  * runs (`app/server/origin-check.ts`, which these tests do not change), and nothing may change.
  *
@@ -10,7 +11,7 @@
  * as test/domain-switch.test.ts does; how a browser frames the same POST on the wire is not shown here.
  *
  * The React Router server build is a virtual module, mocked as in test/domain-switch.test.ts with the real route
- * modules (root, app layout, the five routes) and a stub renderer.
+ * modules (root, app layout, the seven routes) and a stub renderer.
  */
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -28,6 +29,8 @@ vi.mock("virtual:react-router/server-build", async () => {
   const shopping = await import("~/routes/design-shopping");
   const tracker = await import("~/routes/design-tracker");
   const list = await import("~/routes/shopping-list");
+  const reference = await import("~/routes/design-reference-image");
+  const placement = await import("~/routes/design-reference-placement");
   const routes = {
     root: { id: "root", path: "", module: { middleware: root.middleware, loader: root.loader } },
     "routes/design-tracker": {
@@ -54,6 +57,18 @@ vi.mock("virtual:react-router/server-build", async () => {
       parentId: "routes/app-layout",
       path: "designs/:id/shopping",
       module: { action: shopping.action },
+    },
+    "routes/design-reference-image": {
+      id: "routes/design-reference-image",
+      parentId: "routes/app-layout",
+      path: "designs/:id/reference-image",
+      module: { action: reference.action },
+    },
+    "routes/design-reference-placement": {
+      id: "routes/design-reference-placement",
+      parentId: "routes/app-layout",
+      path: "designs/:id/reference-image/placement",
+      module: { action: placement.action },
     },
     "routes/shopping-list": {
       id: "routes/shopping-list",
@@ -233,5 +248,80 @@ describe("POST from another origin to the Phase 4 routes: 403, and nothing chang
     const own = await callWorker(form("/shopping-list", me, CANONICAL, { intent: "bought", id: row.id, bought: "true" }));
     expect(own.status).toBe(200);
     expect(await me.inv.shopping.list()).toMatchObject([{ id: row.id, bought: true }]);
+  });
+});
+
+/** 1x1 transparent PNG. */
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) =>
+  c.charCodeAt(0),
+);
+
+/** The upload as a browser frames it: the multipart bytes, their type and their length. */
+async function upload(path: string, me: Me, origin: string) {
+  const fields = new FormData();
+  for (const [name, value] of Object.entries({ x: "7", y: "0", scale: "0.02" })) fields.set(name, value);
+  fields.set("image", new Blob([PNG], { type: "image/png" }), "reference.png");
+  const encoded = new Response(fields);
+  const body = await encoded.arrayBuffer();
+  const headers = {
+    origin,
+    cookie: me.cookie,
+    "content-type": encoded.headers.get("content-type")!,
+    "content-length": `${body.byteLength}`,
+  };
+  return new Request(`${CANONICAL}${path}`, { method: "POST", headers, body });
+}
+
+describe("a write from another origin to the Reference image routes: 403, and nothing changes", () => {
+  const first = { x: 1.5, y: 0, scale: 0.02 };
+  const referenceOf = async (me: Me, id: string) => (await me.inv.designs.get(id))?.referenceImage ?? null;
+
+  it("POST /designs/:id/reference-image", async () => {
+    const me = await signedIn();
+    const { design } = await stocked(me);
+    const path = `/designs/${design.id}/reference-image`;
+
+    const refused = await callWorker(await upload(path, me, SAME_SITE));
+
+    expect(refused.status).toBe(403);
+    expect(await referenceOf(me, design.id)).toBeNull();
+
+    const own = await callWorker(await upload(path, me, CANONICAL));
+    expect(own.status).toBe(200);
+    expect(await referenceOf(me, design.id)).toMatchObject({ x: 7 });
+  });
+
+  it("DELETE /designs/:id/reference-image", async () => {
+    const me = await signedIn();
+    const { design } = await stocked(me);
+    await me.inv.designs.setReferenceImage(design.id, PNG, first);
+    const remove = (origin: string) =>
+      new Request(`${CANONICAL}/designs/${design.id}/reference-image`, { method: "DELETE", headers: { origin, cookie: me.cookie } });
+
+    const refused = await callWorker(remove(SAME_SITE));
+
+    expect(refused.status).toBe(403);
+    expect(await referenceOf(me, design.id)).not.toBeNull();
+
+    const own = await callWorker(remove(CANONICAL));
+    expect(own.status).toBe(200);
+    expect(await referenceOf(me, design.id)).toBeNull();
+  });
+
+  it("POST /designs/:id/reference-image/placement", async () => {
+    const me = await signedIn();
+    const { design } = await stocked(me);
+    await me.inv.designs.setReferenceImage(design.id, PNG, first);
+    const path = `/designs/${design.id}/reference-image/placement`;
+    const body = JSON.stringify({ x: 7, y: 0, scale: 0.02, opacity: 0.4, locked: true });
+
+    const refused = await callWorker(json(path, me, SAME_SITE, body));
+
+    expect(refused.status).toBe(403);
+    expect(await referenceOf(me, design.id)).toMatchObject({ x: 1.5, opacity: 0.6, locked: false });
+
+    const own = await callWorker(json(path, me, CANONICAL, body));
+    expect(own.status).toBe(200);
+    expect(await referenceOf(me, design.id)).toMatchObject({ x: 7, opacity: 0.4, locked: true });
   });
 });
