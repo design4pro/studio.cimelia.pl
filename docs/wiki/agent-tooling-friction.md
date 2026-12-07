@@ -1,0 +1,10 @@
+# Recurring problem: local tooling blocks or rewrites agent commands
+
+Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 and 2026-12-07 (merged as `design4pro/studio.cimelia.pl@417f259`). Evidence is in the [Phase 5 retro](../retro/2026-12-07-phase-5-print-share-design-file.md).
+
+- On 2026-12-06 `pnpm lint` was rewritten by the rtk hook into a failing `eslint` call (also seen in Phase 4). `pnpm lint:count` and `rtk bypass pnpm run lint` worked.
+- On 2026-12-06 auto mode gave no verdict on calls the rtk hook rewrote; re-issuing the quoted input worked.
+- On 2026-12-06 worktree isolation refused heredoc and Python edits and compound commands with git.
+- On 2026-12-06 the permission classifier denied `git push` with `gh pr create`, despite the develop-flow rule; the user then said "Yes, push and PR". It also denied `set_monitor` (Auto-fix) and a builder's `git merge` of the integration branch. A likely cause for the first two is the stale `CLAUDE.md` ([stale base](stale-worktree-base.md)); unverified.
+- On 2026-12-06 the classifier denied a fix builder's `ls` of a secrets file, and the builder left the denial out of its report.
+- On 2026-12-07, during the CI split (PR #57, head `e3fed98`), a fix builder briefed to edit another agent's worktree was refused: "Do not write to other worktrees' files from this session". What worked: a new builder with its own worktree that started a branch from the reviewed commit; it needed `pnpm install --frozen-lockfile --offline` there.
