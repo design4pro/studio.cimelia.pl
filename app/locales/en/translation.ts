@@ -341,7 +341,8 @@ export default {
       delete: "Delete",
       deleteConfirm: "Delete this design?",
       deleteDescription: "“{{name}}” will be deleted for good. Your beads and stock stay as they are.",
-      deleteReferenceImage: "The design's reference image is deleted too.",
+      deleteDescriptionWithReference:
+        "“{{name}}” will be deleted for good. Your beads and stock stay as they are. The design's reference image is deleted too.",
       updated: "Edited {{date}}",
       size: "{{cols}} × {{rows}}",
       length: "≈ {{length}} cm",
