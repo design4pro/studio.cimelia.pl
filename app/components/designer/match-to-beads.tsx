@@ -12,7 +12,7 @@ import { type MatchSuggestion, matchSuggestions } from "~/lib/beading/similar";
 import type { PaletteView } from "~/lib/designer/editor-state";
 import { formatDeltaE } from "~/lib/format";
 import { InStockOnlyFilter, useBeadSource } from "./bead-source";
-import type { PaletteMenuAction } from "./palette-menu";
+import { type PaletteMenuAction, returnFocusToPaletteMenu } from "./palette-menu";
 import { PaletteSwatch } from "./palette-swatch";
 import type { PickerBead } from "./types";
 
@@ -48,7 +48,10 @@ export function useMatchToBeads(
 
   const dialog = (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg">
+      <DialogContent
+        className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg"
+        onCloseAutoFocus={returnFocusToPaletteMenu}
+      >
         <DialogHeader>
           <DialogTitle>{t("designs.palette.matchDialog.title")}</DialogTitle>
           <DialogDescription>{t("designs.palette.matchDialog.description")}</DialogDescription>
@@ -80,6 +83,7 @@ function MatchForm({
 }) {
   const { t } = useTranslation();
   const tickAllId = useId();
+  const hintId = useId();
   const { inStockOnly, setInStockOnly, beads } = useBeadSource(designId);
   const suggestions = useMemo(() => beads && matchSuggestions(palette, beads), [beads, palette]);
   const paletteBeadIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
@@ -147,11 +151,20 @@ function MatchForm({
         )}
       </div>
       <DialogFooter className="sm:items-center">
-        {ticked.length === 0 && <p className="text-muted-foreground sm:mr-auto">{t("designs.palette.matchDialog.tickHint")}</p>}
+        {/* The footer stacks in reverse on phones: order-last puts the reason on top, right above Apply. */}
+        {ticked.length === 0 && (
+          <p id={hintId} className="order-last text-pretty text-muted-foreground sm:order-none sm:mr-auto">
+            {t("designs.palette.matchDialog.tickHint")}
+          </p>
+        )}
         <DialogClose asChild>
           <Button variant="outline">{t("designs.settings.cancel")}</Button>
         </DialogClose>
-        <Button disabled={ticked.length === 0} onClick={() => onApply(ticked)}>
+        <Button
+          disabled={ticked.length === 0}
+          aria-describedby={ticked.length === 0 ? hintId : undefined}
+          onClick={() => onApply(ticked)}
+        >
           {t("designs.palette.matchDialog.apply", { number: ticked.length })}
         </Button>
       </DialogFooter>

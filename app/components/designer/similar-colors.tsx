@@ -9,7 +9,7 @@ import { similarColors } from "~/lib/beading/similar";
 import type { PaletteView } from "~/lib/designer/editor-state";
 import { formatDeltaE } from "~/lib/format";
 import { InStockOnlyFilter, useBeadSource } from "./bead-source";
-import type { PaletteMenuAction } from "./palette-menu";
+import { type PaletteMenuAction, returnFocusToPaletteMenu } from "./palette-menu";
 import { PaletteSwatch } from "./palette-swatch";
 import type { PickerBead } from "./types";
 
@@ -51,7 +51,10 @@ export function useSimilarColors(
 
   const dialog = (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg">
+      <DialogContent
+        className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-lg"
+        onCloseAutoFocus={returnFocusToPaletteMenu}
+      >
         <DialogHeader>
           <DialogTitle>{t("designs.palette.similarDialog.title", { name: target?.label })}</DialogTitle>
           <DialogDescription>{t("designs.palette.similarDialog.description")}</DialogDescription>

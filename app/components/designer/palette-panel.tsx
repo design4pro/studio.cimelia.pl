@@ -18,7 +18,7 @@ import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
-import { PaletteMenu, type PaletteMenuAction } from "./palette-menu";
+import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
 import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
 import { SymbolPicker } from "./symbol-picker";
@@ -110,6 +110,7 @@ export function PalettePanel({
       <div className="flex gap-2">
         {addButtons}
         <PaletteMenu
+          id={PALETTE_TOOLS_MENU}
           actions={toolActions}
           trigger={
             <Button
@@ -138,6 +139,7 @@ export function PalettePanel({
             menu={
               rowActions && (
                 <PaletteMenu
+                  id={`row-${i}`}
                   actions={rowActions(i)}
                   label={entry.label}
                   trigger={
@@ -229,7 +231,8 @@ function PaletteRow({
   return (
     <li
       className={cn(
-        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors",
+        // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
+        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
         active ? "bg-accent ring-1 ring-foreground/15" : "hover:bg-muted/60",
         drag.dragged && "bg-muted",
       )}
@@ -247,7 +250,7 @@ function PaletteRow({
         role="radio"
         aria-checked={active}
         onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left pointer-coarse:gap-2 pointer-coarse:pr-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
       >
         <PaletteSwatch
           hex={entry.hex}
