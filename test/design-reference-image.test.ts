@@ -186,6 +186,110 @@ describe("the design list", () => {
   });
 });
 
+describe("placing a Reference image", () => {
+  /** The picture dragged, enlarged, faded and locked. */
+  const moved = { x: -4.25, y: 12.5, scale: 0.05, opacity: 0.35, locked: true };
+
+  async function withImage() {
+    const d = await alice.inv.designs.create(loomInput);
+    await alice.inv.designs.setReferenceImage(d.id, PNG, placement);
+    return d;
+  }
+
+  it("decision 10, 12: place, scale, opacity and lock are stored, over the same picture", async () => {
+    const d = await withImage();
+    const key = await keyOf(alice, d.id);
+
+    await alice.inv.designs.placeReferenceImage(d.id, moved);
+
+    expect((await alice.inv.designs.get(d.id))?.referenceImage).toEqual({ url: `/images/${key}`, ...moved });
+    expect(await keysOf(alice.id)).toEqual([key]);
+  });
+
+  const stored = async (id: string) => (await alice.inv.designs.get(id))?.referenceImage;
+
+  it("decision 12: values on the limits are kept as they are", async () => {
+    const d = await withImage();
+
+    for (const edge of [
+      { x: -10_000, y: 10_000, scale: 0.0001, opacity: 0, locked: false },
+      { x: 10_000, y: -10_000, scale: 1_000, opacity: 1, locked: true },
+    ]) {
+      await alice.inv.designs.placeReferenceImage(d.id, edge);
+      expect(await stored(d.id)).toMatchObject(edge);
+    }
+  });
+
+  it("decision 12: values past the limits are clamped to them", async () => {
+    const d = await withImage();
+
+    await alice.inv.designs.placeReferenceImage(d.id, { x: -10_001, y: 10_001, scale: 0, opacity: -0.01, locked: false });
+    expect(await stored(d.id)).toMatchObject({ x: -10_000, y: 10_000, scale: 0.0001, opacity: 0 });
+
+    await alice.inv.designs.placeReferenceImage(d.id, { x: 1e9, y: -1e9, scale: 1_001, opacity: 1.01, locked: false });
+    expect(await stored(d.id)).toMatchObject({ x: 10_000, y: -10_000, scale: 1_000, opacity: 1 });
+  });
+
+  it("decision 10: saving it leaves the revision and the modified time alone, and the last write wins", async () => {
+    const d = await withImage();
+    await new Promise((r) => setTimeout(r, 5));
+
+    await alice.inv.designs.placeReferenceImage(d.id, moved);
+    await alice.inv.designs.placeReferenceImage(d.id, { ...moved, x: 1, locked: false });
+
+    expect(await alice.inv.designs.get(d.id)).toMatchObject({ revision: d.revision, updatedAt: d.updatedAt });
+    expect(await stored(d.id)).toMatchObject({ ...moved, x: 1, locked: false });
+  });
+
+  it("decision 12: what is not a finite number or a yes or no is refused, and nothing changes", async () => {
+    const d = await withImage();
+    const before = await stored(d.id);
+
+    for (const bad of [{ x: Number.NaN }, { y: Number.POSITIVE_INFINITY }, { scale: "2" }, { opacity: null }, { locked: "false" }]) {
+      const input = { ...moved, ...bad } as typeof moved;
+      await expect(alice.inv.designs.placeReferenceImage(d.id, input)).rejects.toMatchObject({ code: "invalid" });
+    }
+
+    expect(await stored(d.id)).toEqual(before);
+  });
+
+  it("decision U1: a key or URL sent with the settings is ignored", async () => {
+    const d = await withImage();
+    const key = await keyOf(alice, d.id);
+
+    const input = { ...moved, key: `users/${bob.id}/theirs`, url: "/images/theirs" };
+    await alice.inv.designs.placeReferenceImage(d.id, input);
+
+    expect(await keyOf(alice, d.id)).toBe(key);
+  });
+
+  it("decision U3, story 70: another user's design is not found, and nothing changes", async () => {
+    const d = await withImage();
+    const before = await stored(d.id);
+
+    await expect(bob.inv.designs.placeReferenceImage(d.id, moved)).rejects.toMatchObject({ code: "not_found" });
+
+    expect(await stored(d.id)).toEqual(before);
+  });
+
+  it("decision U1: a design with no Reference image is not found, and gains none", async () => {
+    const d = await alice.inv.designs.create(loomInput);
+
+    await expect(alice.inv.designs.placeReferenceImage(d.id, moved)).rejects.toMatchObject({ code: "not_found" });
+
+    expect(await stored(d.id)).toBeNull();
+  });
+
+  it("decision U3: a duplicate gets the saved place, opacity and lock", async () => {
+    const d = await withImage();
+    await alice.inv.designs.placeReferenceImage(d.id, moved);
+
+    const copy = await alice.inv.designs.duplicate(d.id, "Copy");
+
+    expect((await alice.inv.designs.get(copy.id))?.referenceImage).toMatchObject(moved);
+  });
+});
+
 describe("whose Reference image", () => {
   it("decision U3: another user can neither set, replace nor remove it, and nothing is stored for them", async () => {
     const d = await alice.inv.designs.create(loomInput);

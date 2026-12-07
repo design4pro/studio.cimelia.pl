@@ -3,7 +3,7 @@
  * browser makes the picture it uploads (decision U2). Layout sizes are millimetres.
  */
 import { describe, expect, it } from "vitest";
-import { fitReference, uploadSize } from "~/lib/beading/reference-image";
+import { fitReference, moveReference, REFERENCE_LIMITS, scaleReference, uploadSize } from "~/lib/beading/reference-image";
 
 describe("the first placement", () => {
   it("decision 12: a wide picture fills the design's width and is centred down it", () => {
@@ -14,6 +14,25 @@ describe("the first placement", () => {
   it("decision 12: a tall picture fills the design's height and is centred across it", () => {
     // 100 x 1000 px over 40 x 50 mm: 0.05 mm a pixel, 5 mm wide, 17.5 mm either side.
     expect(fitReference({ width: 100, height: 1000 }, { width: 40, height: 50 })).toEqual({ x: 17.5, y: 0, scale: 0.05 });
+  });
+});
+
+describe("moving and scaling the picture", () => {
+  const placement = { x: 2, y: 3, scale: 0.02 };
+
+  it("decision 12: a drag shifts the picture and leaves its size", () => {
+    expect(moveReference(placement, 1.5, -4)).toEqual({ x: 3.5, y: -1, scale: 0.02 });
+  });
+
+  it("decision 12: scaling keeps the point it is scaled about on the same pixel of the picture", () => {
+    // 12 mm, 8 mm is pixel (500, 250) at 0.02 mm a pixel. At 0.04 the corner is 20 mm left of it and 10 mm above.
+    expect(scaleReference(placement, 2, { x: 12, y: 8 })).toEqual({ x: -8, y: -2, scale: 0.04 });
+  });
+
+  it("decision 12: a picture at its largest does not slide when it is scaled up again", () => {
+    const largest = { x: 2, y: 3, scale: REFERENCE_LIMITS.scale[1] };
+
+    expect(scaleReference(largest, 2, { x: 12, y: 8 })).toEqual(largest);
   });
 });
 
