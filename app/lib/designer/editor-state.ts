@@ -127,6 +127,8 @@ export type EditorAction =
   | { type: "removeColor"; index: number }
   /** Replace (a colour): the entry at `index` takes another Bead and keeps its symbol (see `replaceEntry`). */
   | { type: "replaceColor"; index: number; entry: Extract<NewPaletteView, { kind: "bead" }> }
+  /** Drops every Palette entry that no cell shows (spec #75). */
+  | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
@@ -589,6 +591,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const replaced = replaceEntry<PaletteView>({ ...state.doc, color: state.color, color2: state.color2 }, k, bead);
       if (!replaced) return state;
       const { color, color2, ...after } = replaced;
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "removeUnused": {
+      if (state.stroke) return state;
+      const counts = countColors(state.doc.grid, state.doc.palette.length);
+      const order = [...counts.keys()].filter((i) => counts[i] > 0);
+      if (order.length === counts.length) return state;
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
     case "applyPattern": {
