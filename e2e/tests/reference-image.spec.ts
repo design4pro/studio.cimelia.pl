@@ -65,7 +65,7 @@ const naturalSize = (page: Page) =>
   })()`);
 
 test.describe("reference image", () => {
-  test("decision 12, U2, U3: added upright and shrunk without EXIF, kept over a reload, removed with its file", async ({ page }) => {
+  test("decision 12, 13, U2, U3: added upright and shrunk without EXIF, kept over a reload, removed with its file", async ({ page }) => {
     await signUp(page);
     const id = await createDesign(page, "loom");
     await openEditor(page, id);
@@ -99,7 +99,7 @@ test.describe("reference image", () => {
     await expect(picture).toHaveCount(0);
   });
 
-  test("story 71: a file that is no picture is refused with a message", async ({ page }) => {
+  test("decision 13, story 71: a file that is no picture is refused with a message", async ({ page }) => {
     await signUp(page);
     const id = await createDesign(page, "loom");
     await openEditor(page, id);
