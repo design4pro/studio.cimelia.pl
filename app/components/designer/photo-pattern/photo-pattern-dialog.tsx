@@ -87,61 +87,65 @@ export function PhotoPatternDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent onCloseAutoFocus={returnFocus} className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
+      {/* The body scrolls between a fixed header and footer, so Accept stays in view on a short screen. */}
+      <DialogContent onCloseAutoFocus={returnFocus} className="flex max-h-[min(56rem,calc(100dvh-2rem))] flex-col sm:max-w-3xl">
+        <DialogHeader className="pr-8">
           <DialogTitle>{t("designs.photoPattern.title")}</DialogTitle>
           <DialogDescription>{t("designs.photoPattern.description")}</DialogDescription>
         </DialogHeader>
 
-        <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} error={wizard.openError} onPick={wizard.openPhoto}>
-          {referenceUrl && (
-            <Button type="button" variant="outline" onClick={() => void wizard.openPhoto(() => fetchPicture(referenceUrl))}>
-              <ImageIcon data-icon="inline-start" />
-              {t("designs.photoPattern.useReference")}
-            </Button>
-          )}
-        </PhotoSource>
+        <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-1">
+          <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} error={wizard.openError} onPick={wizard.openPhoto}>
+            {referenceUrl && (
+              <Button type="button" variant="outline" onClick={() => void wizard.openPhoto(() => fetchPicture(referenceUrl))}>
+                <ImageIcon data-icon="inline-start" />
+                {t("designs.photoPattern.useReference")}
+              </Button>
+            )}
+          </PhotoSource>
 
-        <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
-          {wizard.photo && (
-            <PhotoFraming
-              photo={wizard.photo}
-              framing={wizard.framing}
-              shape={wizard.shape}
-              onTurn={wizard.turn}
-              onFlip={wizard.flip}
-              onShape={wizard.pickShape}
-              onCrop={wizard.setCrop}
+          <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
+            {wizard.photo && (
+              <PhotoFraming
+                photo={wizard.photo}
+                framing={wizard.framing}
+                shape={wizard.shape}
+                onTurn={wizard.turn}
+                onFlip={wizard.flip}
+                onShape={wizard.pickShape}
+                onCrop={wizard.setCrop}
+              />
+            )}
+            <PatternPreview
+              pattern={wizard.pattern}
+              status={wizard.status}
+              inStockOnly={wizard.settings.inStockOnly}
+              stitch={stitch}
+              beadSize={beadSize}
+              beadShape={beadShape}
             />
-          )}
-          <PatternPreview
-            pattern={wizard.pattern}
-            status={wizard.status}
-            inStockOnly={wizard.settings.inStockOnly}
-            stitch={stitch}
-            beadSize={beadSize}
-            beadShape={beadShape}
-          />
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <PatternSettings settings={wizard.settings} onChange={wizard.changeSettings} />
+            <FieldSet className="self-start">
+              <FieldLegend variant="label">{t("designs.photoPattern.mode")}</FieldLegend>
+              <RadioGroup value={mode} onValueChange={(v) => setMode(v as PatternMode)} aria-label={t("designs.photoPattern.mode")}>
+                {MODES.map(([value, label]) => (
+                  <Field key={value} orientation="horizontal" className="pointer-coarse:min-h-11">
+                    <RadioGroupItem id={`${modeId}-${value}`} value={value} />
+                    <FieldLabel htmlFor={`${modeId}-${value}`} className="font-normal">
+                      {t(label)}
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </RadioGroup>
+              {doc.mask && <FieldDescription className="text-xs">{t("designs.photoPattern.lockedHint")}</FieldDescription>}
+            </FieldSet>
+          </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <PatternSettings settings={wizard.settings} onChange={wizard.changeSettings} />
-          <FieldSet className="self-start">
-            <FieldLegend variant="label">{t("designs.photoPattern.mode")}</FieldLegend>
-            <RadioGroup value={mode} onValueChange={(v) => setMode(v as PatternMode)} aria-label={t("designs.photoPattern.mode")}>
-              {MODES.map(([value, label]) => (
-                <Field key={value} orientation="horizontal" className="pointer-coarse:min-h-11">
-                  <RadioGroupItem id={`${modeId}-${value}`} value={value} />
-                  <FieldLabel htmlFor={`${modeId}-${value}`} className="font-normal">
-                    {t(label)}
-                  </FieldLabel>
-                </Field>
-              ))}
-            </RadioGroup>
-            {doc.mask && <FieldDescription className="text-xs">{t("designs.photoPattern.lockedHint")}</FieldDescription>}
-          </FieldSet>
-        </div>
-
+        {/* Outside the scrolling body, next to the Accept it disables, so the reason is always in view. */}
         {refusal === "palette-full" && <FieldError>{t("designs.palette.patternFull")}</FieldError>}
 
         <DialogFooter>

@@ -395,6 +395,8 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
           canCreate={canCreate}
           submitting={submitting}
           blocker={peyoteRowsOdd && !fromPhoto ? t("designs.new.peyoteRowsEven") : null}
+          hint={fromPhoto && !photoStart.wizard.photo ? t("designs.photoPattern.pickFirst") : null}
+          fromPhoto={fromPhoto}
         />
       </Form>
     </>
@@ -486,7 +488,8 @@ function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v
 
 /**
  * The live result of `planSize`: a to-scale outline of the bracelet, then the numbers.
- * Sticky beside the form from `lg`; below the form on a phone, with the Create button.
+ * Sticky beside the form from `lg`, with the Create button. Below `lg` the card follows the form and Create moves to a
+ * bar pinned to the bottom of the screen (the photo fields make the form long), with the grid size beside it.
  */
 function SizeSummary({
   plan,
@@ -494,6 +497,8 @@ function SizeSummary({
   canCreate,
   submitting,
   blocker,
+  hint,
+  fromPhoto,
 }: {
   plan: SizePlan | null;
   stitch: Stitch;
@@ -501,6 +506,10 @@ function SizeSummary({
   submitting: boolean;
   /** A form problem that blocks Create before there is a plan (peyote rows not even). */
   blocker?: string | null;
+  /** Why Create waits when nothing is wrong yet (no photo chosen), shown in the phone bar. */
+  hint?: string | null;
+  /** The outline is drawn as the pattern lies in the editor (columns across), like the photo preview. */
+  fromPhoto: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -508,55 +517,74 @@ function SizeSummary({
   const ok = plan && !plan.problem;
   // Rows as a beader counts them (peyote: 2 per grid row); bead count = every cell (the grid is dense).
   const rules = ok && stitch !== "stringing" ? stitchRules(stitch, plan.cols, plan.rows) : null;
+  const gridValue = ok
+    ? rules
+      ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
+      : t("designs.palette.beads", countParams(plan.rows, lang))
+    : "–";
+  const problem = plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker;
+  const create = (
+    <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
+      {submitting && <Spinner data-icon="inline-start" />}
+      {t("designs.new.create")}
+    </Button>
+  );
   return (
-    <Card className="lg:sticky lg:top-6" aria-live="polite">
-      <CardHeader>
-        <CardTitle>{t("designs.new.summary")}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {ok && <BandOutline plan={plan} stitch={stitch} />}
-        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
-          <dd className="text-right font-medium tabular-nums">
-            {ok
-              ? rules
-                ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
-                : t("designs.palette.beads", countParams(plan.rows, lang))
-              : "–"}
-            {ok && stitch === "peyote" && (
-              <span className="block text-xs font-normal text-muted-foreground">
-                {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
-              </span>
+    <>
+      <Card className="lg:sticky lg:top-6" aria-live="polite">
+        <CardHeader>
+          <CardTitle>{t("designs.new.summary")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {ok && <BandOutline plan={plan} stitch={stitch} upright={fromPhoto} />}
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
+            <dd className="text-right font-medium tabular-nums">
+              {gridValue}
+              {ok && stitch === "peyote" && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
+                </span>
+              )}
+            </dd>
+            {rules && (
+              <>
+                <dt className="text-muted-foreground">{t("designs.stats.totalBeads")}</dt>
+                <dd className="text-right tabular-nums">{n(rules.cols * rules.rows, 0)}</dd>
+              </>
             )}
-          </dd>
-          {rules && (
-            <>
-              <dt className="text-muted-foreground">{t("designs.stats.totalBeads")}</dt>
-              <dd className="text-right tabular-nums">{n(rules.cols * rules.rows, 0)}</dd>
-            </>
+            <dt className="text-muted-foreground">{t("designs.new.summaryFinished")}</dt>
+            <dd className="text-right font-medium tabular-nums">{ok ? `≈ ${n(plan.finishedLengthMm / 10)} cm` : "–"}</dd>
+            <dt className="text-muted-foreground">{t("designs.new.summaryBeadwork")}</dt>
+            <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.beadworkLengthMm / 10)} cm` : "–"}</dd>
+            <dt className="text-muted-foreground">{t("designs.new.summaryWidth")}</dt>
+            <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.widthMm)} mm` : "–"}</dd>
+          </dl>
+          {problem && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
           )}
-          <dt className="text-muted-foreground">{t("designs.new.summaryFinished")}</dt>
-          <dd className="text-right font-medium tabular-nums">{ok ? `≈ ${n(plan.finishedLengthMm / 10)} cm` : "–"}</dd>
-          <dt className="text-muted-foreground">{t("designs.new.summaryBeadwork")}</dt>
-          <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.beadworkLengthMm / 10)} cm` : "–"}</dd>
-          <dt className="text-muted-foreground">{t("designs.new.summaryWidth")}</dt>
-          <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.widthMm)} mm` : "–"}</dd>
-        </dl>
-        {(plan?.problem || blocker) && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker}</AlertDescription>
-          </Alert>
-        )}
-        <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
-      </CardContent>
-      <CardFooter>
-        <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
-          {submitting && <Spinner data-icon="inline-start" />}
-          {t("designs.new.create")}
-        </Button>
-      </CardFooter>
-    </Card>
+          <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
+        </CardContent>
+        <CardFooter className="hidden lg:flex">{create}</CardFooter>
+      </Card>
+      {/* Phone and tablet: Create stays in reach at the bottom of the screen. Only one Create is ever displayed. */}
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex items-center gap-3 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:-mx-6 md:-mb-6 md:px-6 lg:hidden">
+        <p className="min-w-0 flex-1 text-sm">
+          {ok ? (
+            // One text node, so it never repeats the card's own "≈ 11.7 cm" and grid lines word for word.
+            <span aria-hidden className="font-medium tabular-nums">{`${gridValue} · ≈ ${n(plan.finishedLengthMm / 10)} cm`}</span>
+          ) : (
+            <span className={cn("line-clamp-2 text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
+              {problem ?? hint ?? "–"}
+            </span>
+          )}
+        </p>
+        <div className="w-40 shrink-0 sm:w-48">{create}</div>
+      </div>
+    </>
   );
 }
 
@@ -564,7 +592,7 @@ function SizeSummary({
  * The bracelet's outline to scale (beadwork plus clasp), with a tick every 10 rows like the editor's guides.
  * Ticks only where rows run straight across the band: loom and brick (peyote rows zig-zag; a strand has none).
  */
-function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
+function BandOutline({ plan, stitch, upright }: { plan: SizePlan; stitch: Stitch; upright: boolean }) {
   const len = plan.beadworkLengthMm;
   const clasp = Math.max(0, plan.finishedLengthMm - plan.beadworkLengthMm);
   const w = Math.max(plan.widthMm, 1.5);
@@ -572,26 +600,33 @@ function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
   const step = len / plan.rows;
   let ticks = "";
   if (stitch === "loom" || stitch === "brick") for (let r = 10; r < plan.rows; r += 10) ticks += `M${(r * step).toFixed(2)} 0v${w}`;
+  // Upright: the same drawing mirrored across its diagonal, so the band runs down the page and rows go across.
   return (
-    <svg viewBox={`-1 -1 ${total + 2} ${w + 2}`} className="h-auto max-h-24 w-full" aria-hidden>
-      <rect
-        width={len}
-        height={w}
-        rx={stitch === "stringing" ? w / 2 : 0.8}
-        className={cn("fill-bead-empty stroke-foreground/40")}
-        strokeWidth={0.4}
-      />
-      {ticks && <path d={ticks} className="stroke-canvas-guide" strokeWidth={0.3} />}
-      {clasp > 0 && (
+    <svg
+      viewBox={upright ? `-1 -1 ${w + 2} ${total + 2}` : `-1 -1 ${total + 2} ${w + 2}`}
+      className={cn("h-auto w-full", upright ? "max-h-36" : "max-h-24")}
+      aria-hidden
+    >
+      <g transform={upright ? "matrix(0 1 1 0 0 0)" : undefined}>
         <rect
-          x={len + 0.6}
-          y={w * 0.2}
-          width={Math.max(clasp - 0.6, 0.5)}
-          height={w * 0.6}
-          rx={w * 0.3}
-          className="fill-muted-foreground/60"
+          width={len}
+          height={w}
+          rx={stitch === "stringing" ? w / 2 : 0.8}
+          className={cn("fill-bead-empty stroke-foreground/40")}
+          strokeWidth={0.4}
         />
-      )}
+        {ticks && <path d={ticks} className="stroke-canvas-guide" strokeWidth={0.3} />}
+        {clasp > 0 && (
+          <rect
+            x={len + 0.6}
+            y={w * 0.2}
+            width={Math.max(clasp - 0.6, 0.5)}
+            height={w * 0.6}
+            rx={w * 0.3}
+            className="fill-muted-foreground/60"
+          />
+        )}
+      </g>
     </svg>
   );
 }

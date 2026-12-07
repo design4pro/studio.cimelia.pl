@@ -34,17 +34,20 @@ export function KeepPhotoOffer({ busy, onKeep }: KeepPhotoOfferProps) {
   };
 
   return (
+    // Below `sm` the question takes the whole width and the two answers share the line under it (Polish is long).
     <section
       aria-label={t("designs.editor.reference.keepLabel")}
-      className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 border-b px-3 py-2"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-muted/40 px-3 py-2"
     >
-      <p className="min-w-48 flex-1 text-sm">{t("designs.editor.reference.keepQuestion")}</p>
-      <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => setPhoto(null)}>
-        {t("designs.editor.reference.discard")}
-      </Button>
-      <Button size="sm" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => void keep()}>
-        {t("designs.editor.reference.keep")}
-      </Button>
+      <p className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">{t("designs.editor.reference.keepQuestion")}</p>
+      <div className="flex w-full gap-2 sm:w-auto">
+        <Button size="sm" variant="outline" className="flex-1 sm:flex-none" disabled={busy} onClick={() => setPhoto(null)}>
+          {t("designs.editor.reference.discard")}
+        </Button>
+        <Button size="sm" className="flex-1 sm:flex-none" disabled={busy} onClick={() => void keep()}>
+          {t("designs.editor.reference.keep")}
+        </Button>
+      </div>
     </section>
   );
 }

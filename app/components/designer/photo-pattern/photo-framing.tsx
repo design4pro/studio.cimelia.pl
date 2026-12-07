@@ -1,6 +1,7 @@
 import { FlipHorizontal2Icon, RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "cn";
 import { Button } from "~/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import type { Pixels } from "~/lib/beading/color";
@@ -26,11 +27,17 @@ type PhotoFramingProps = {
   onCrop: (crop: Crop) => void;
 };
 
+/**
+ * A corner handle: the span is the hit area (24 px, 44 px on touch), inside the box's 2 px edge; its `after` draws an
+ * L-shaped white bracket in the corner, with a thin dark halo so it shows on a white photo too.
+ */
+const HANDLE =
+  "absolute size-6 pointer-coarse:size-11 after:absolute after:size-4 after:border-white after:drop-shadow-[0_0_1px_rgb(0_0_0/0.8)] pointer-coarse:after:size-6";
 const CORNERS: [CropCorner, string][] = [
-  ["nw", "top-0 left-0 cursor-nwse-resize"],
-  ["ne", "top-0 right-0 cursor-nesw-resize"],
-  ["sw", "bottom-0 left-0 cursor-nesw-resize"],
-  ["se", "right-0 bottom-0 cursor-nwse-resize"],
+  ["nw", "top-0 left-0 cursor-nwse-resize after:top-0 after:left-0 after:border-t-4 after:border-l-4"],
+  ["ne", "top-0 right-0 cursor-nesw-resize after:top-0 after:right-0 after:border-t-4 after:border-r-4"],
+  ["sw", "bottom-0 left-0 cursor-nesw-resize after:bottom-0 after:left-0 after:border-b-4 after:border-l-4"],
+  ["se", "right-0 bottom-0 cursor-nwse-resize after:right-0 after:bottom-0 after:border-r-4 after:border-b-4"],
 ];
 
 const ARROWS: Record<string, [number, number]> = {
@@ -123,7 +130,7 @@ export function PhotoFraming({ photo, framing, shape, onTurn, onFlip, onShape, o
           type="button"
           aria-label={t("designs.photoPattern.cropBox")}
           data-slot="photo-crop"
-          className="absolute cursor-move touch-none border-2 border-white shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] outline-none focus-visible:ring-3 focus-visible:ring-ring"
+          className="absolute cursor-move touch-none border-2 border-white shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] outline-none focus-visible:inset-ring-3 focus-visible:inset-ring-black/60"
           style={{ left: percent(crop.x), top: percent(crop.y), width: percent(crop.w), height: percent(crop.h) }}
           onPointerDown={(e) => startDrag(e, null)}
           onPointerMove={moveDrag}
@@ -132,13 +139,7 @@ export function PhotoFraming({ photo, framing, shape, onTurn, onFlip, onShape, o
           onKeyDown={onKeyDown}
         >
           {CORNERS.map(([corner, place]) => (
-            <span
-              key={corner}
-              aria-hidden
-              data-corner={corner}
-              className={`absolute size-4 border border-foreground/40 bg-white pointer-coarse:size-8 ${place}`}
-              onPointerDown={(e) => startDrag(e, corner)}
-            />
+            <span key={corner} aria-hidden data-corner={corner} className={cn(HANDLE, place)} onPointerDown={(e) => startDrag(e, corner)} />
           ))}
         </button>
       </div>

@@ -556,12 +556,6 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ScalingIcon />
                   {t("designs.editor.resizeGrid")}
                 </DropdownMenuItem>
-                {stitch !== "stringing" && (
-                  <DropdownMenuItem onSelect={() => setPhotoOpen(true)}>
-                    <WandSparklesIcon />
-                    {t("designs.editor.photoPattern")}
-                  </DropdownMenuItem>
-                )}
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
@@ -582,10 +576,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.shareImage")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              {/* The photo actions together: both are for grid stitches only (a strand shows no picture). */}
               {isGrid && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
+                    <DropdownMenuItem onSelect={() => setPhotoOpen(true)}>
+                      <WandSparklesIcon />
+                      {t("designs.editor.photoPattern")}
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={chooseReference} disabled={referenceBusy}>
                       <ImageUpIcon />
                       {t(hasReference ? "designs.editor.reference.replace" : "designs.editor.reference.add")}

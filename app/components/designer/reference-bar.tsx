@@ -1,4 +1,4 @@
-import { LockIcon, LockOpenIcon, Maximize2Icon, Minimize2Icon, MoveIcon } from "lucide-react";
+import { BlendIcon, LockIcon, LockOpenIcon, Maximize2Icon, Minimize2Icon, MoveIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
@@ -54,13 +54,15 @@ export function ReferenceBar({ settings, layout, moving, busy, onMoving, onLocke
       <ScaleButton label={t("designs.editor.reference.larger")} onClick={() => scale(SCALE_STEP)} disabled={fixed}>
         <Maximize2Icon />
       </ScaleButton>
+      {/* The slider's visible label: without it the bar's one slider reads like zoom. */}
+      <BlendIcon aria-hidden className="ml-1 size-4 shrink-0 text-muted-foreground sm:ml-2" />
       <Slider
         aria-label={t("designs.editor.reference.opacity")}
         value={[opacity]}
         onValueChange={([value]) => onAdjust(() => ({ opacity: value / 100 }))}
         step={5}
         disabled={busy}
-        className="mx-2 max-w-48 min-w-16 flex-1 pointer-coarse:min-h-11"
+        className="mx-1 max-w-48 min-w-16 flex-1 pointer-coarse:min-h-11 sm:mr-2"
       />
       <span aria-hidden className="hidden w-10 text-right text-xs text-muted-foreground tabular-nums sm:inline">
         {opacity}%
