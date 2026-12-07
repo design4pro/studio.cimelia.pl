@@ -754,6 +754,8 @@ export default {
       dithering: "Dithering",
       ditheringHint: "Mixes neighbouring beads to soften gradients.",
       preview: "Pattern preview",
+      colors_one: "{{number}} colour",
+      colors_other: "{{number}} colours",
       pickFirst: "Choose a photo to see the pattern.",
       working: "Making the pattern…",
       failed: "Couldn't make the pattern. Try again with another photo.",

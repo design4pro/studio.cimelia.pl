@@ -1,4 +1,6 @@
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
+import { countParams } from "~/lib/format";
 import resources from "~/locales";
 
 function keys(obj: object, prefix = ""): string[] {
@@ -22,5 +24,21 @@ describe("locales", () => {
         expect((staging?.[key] as string).trim(), `${lang} staging.${key}`).not.toBe("");
       }
     }
+  });
+
+  // The wizard's caption stands alone, so it takes the nominative, not the locative of "koraliki w 2 kolorach".
+  it.each([
+    ["pl", 1, "1 kolor"],
+    ["pl", 2, "2 kolory"],
+    ["pl", 5, "5 kolorów"],
+    ["pl", 12, "12 kolorów"],
+    ["pl", 22, "22 kolory"],
+    ["en", 1, "1 colour"],
+    ["en", 2, "2 colours"],
+  ])("story 72: the pattern preview counts colours (%s, %i)", async (lng, count, caption) => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ resources, lng, fallbackLng: false });
+
+    expect(i18n.t("designs.photoPattern.colors", countParams(count, lng))).toBe(caption);
   });
 });

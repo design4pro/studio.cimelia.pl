@@ -37,7 +37,7 @@ export function PatternPreview({ pattern, status, inStockOnly, stitch, beadSize,
             : status === "working"
               ? t("designs.photoPattern.working")
               : status === "ready" && pattern
-                ? t("designs.editor.gridColors", countParams(pattern.palette.length, i18n.language))
+                ? t("designs.photoPattern.colors", countParams(pattern.palette.length, i18n.language))
                 : "";
 
   return (
