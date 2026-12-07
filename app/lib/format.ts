@@ -25,6 +25,12 @@ export function formatNumber(value: number | null | undefined, locale: string, m
   return numberFormat(intlLocale(locale), { maximumFractionDigits: maxFractionDigits }).format(value);
 }
 
+/** "ΔE 1.4": a CIEDE2000 difference cut to one decimal, not rounded, so 0.96 never reads as 1.0 in the band under 1. */
+export function formatDeltaE(value: number, locale: string) {
+  const options = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+  return `ΔE ${numberFormat(intlLocale(locale), options).format(Math.floor(value * 10) / 10)}`;
+}
+
 /**
  * Options for a plural string that shows its count: `count` picks the plural form, `number` is the same
  * count in the locale's format ("30 000" in pl). The string shows `{{number}}`, never `{{count}}`.

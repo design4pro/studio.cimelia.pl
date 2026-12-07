@@ -88,6 +88,7 @@ import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
 import { KeepPhotoOffer } from "./photo-pattern/keep-photo-offer";
 import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
+import { useSimilarColors } from "./similar-colors";
 import { PHOTO_ACCEPT } from "./photo-pattern/photo-source";
 import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
@@ -402,6 +403,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     },
     [replaceTarget, palette],
   );
+  // Similar colours (#82): a pick is a Replace.
+  const similar = useSimilarColors(design.id, palette, (index, b) => dispatch({ type: "replaceColor", index, entry: beadPaletteEntry(b) }));
   const paletteRowActions = useCallback(
     (index: number): PaletteMenuAction[] => {
       const actions: PaletteMenuAction[] = [
@@ -415,6 +418,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             setReplaceOpen(true);
           },
         },
+        similar.action(index),
       ];
       const move = (id: string, label: string, icon: PaletteMenuAction["icon"], to: number) =>
         actions.push({ id, group: "order", label, icon, onSelect: () => moveColor(index, to) });
@@ -422,7 +426,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       if (index < palette.length - 1) move("move-down", t("designs.palette.actions.moveDown"), ArrowDownIcon, index + 1);
       return actions;
     },
-    [palette, moveColor, t],
+    [palette, moveColor, similar.action, t],
   );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
   const [sortOpen, setSortOpen] = useState(false);
@@ -1095,6 +1099,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {bottomBar}
       {overlays}
       {removeUnused.dialog}
+      {similar.dialog}
       {wordChartDialog}
       {shareImageDialog}
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
