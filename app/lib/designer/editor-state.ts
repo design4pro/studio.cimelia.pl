@@ -133,6 +133,8 @@ export type EditorAction =
   | { type: "setShapeFilled"; filled: boolean }
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
+  /** Drops every Palette entry that no cell shows (spec #75). */
+  | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
   /** Sorts the Palette as one undo step. */
   | { type: "sortPalette"; by: PaletteSortBy; direction: SortDirection; reassignSymbols: boolean }
@@ -596,6 +598,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const doc = { ...snapshot(state), ...after, palette: action.reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
       // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
       return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 });
+    }
+    case "removeUnused": {
+      if (state.stroke) return state;
+      const counts = countColors(state.doc.grid, state.doc.palette.length);
+      const order = [...counts.keys()].filter((i) => counts[i] > 0);
+      if (order.length === counts.length) return state;
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
     case "applyPattern": {
       if (state.stroke) return state;
