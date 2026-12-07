@@ -119,6 +119,8 @@ test.describe("on touch", () => {
 
     // Playwright has no touch drag of its own, so the finger is sent through the DevTools protocol.
     const cdp = await page.context().newCDPSession(page);
+    // The positions are read once the sheet has stopped sliding up; mid-slide they are over half a row too low.
+    await page.getByRole("dialog").evaluate((sheet) => Promise.allSettled(sheet.getAnimations().map((a) => a.finished)));
     const from = await centre(handle(page, "Blue"));
     const to = { x: from.x, y: (await rows(page).nth(0).boundingBox())!.y + 2 };
     const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>

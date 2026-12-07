@@ -13,7 +13,16 @@ import {
   type Edges,
   type Grid,
 } from "~/lib/beading/grid";
-import { isSymbol, nextSymbol, remapPalette } from "~/lib/beading/palette";
+import {
+  isSymbol,
+  nextSymbol,
+  paletteOrder,
+  remapPalette,
+  replaceEntry,
+  symbolsInOrder,
+  type PaletteSortBy,
+  type SortDirection,
+} from "~/lib/beading/palette";
 import {
   applyPatch,
   applyTool,
@@ -127,9 +136,13 @@ export type EditorAction =
   | { type: "removeColor"; index: number }
   /** Moves a Palette entry from one place to another (a drag drop, or one keyboard step) as one undo step. */
   | { type: "moveColor"; from: number; to: number }
+  /** Replace (a colour): the entry at `index` takes another Bead and keeps its symbol (see `replaceEntry`). */
+  | { type: "replaceColor"; index: number; entry: Extract<NewPaletteView, { kind: "bead" }> }
   /** Drops every Palette entry that no cell shows (spec #75). */
   | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
+  /** Sorts the Palette as one undo step. */
+  | { type: "sortPalette"; by: PaletteSortBy; direction: SortDirection; reassignSymbols: boolean }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
   | { type: "select"; rows: RowRange | null }
@@ -598,6 +611,28 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       order.splice(to, 0, from);
       const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "replaceColor": {
+      if (state.stroke) return state;
+      const { palette } = state.doc;
+      const k = action.index;
+      if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
+      // The mask is untouched: Locked cells change with their entry and stay locked.
+      const bead = { ...action.entry, symbol: palette[k].symbol } as Extract<PaletteView, { kind: "bead" }>;
+      const replaced = replaceEntry<PaletteView>({ ...state.doc, color: state.color, color2: state.color2 }, k, bead);
+      if (!replaced) return state;
+      const { color, color2, ...after } = replaced;
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "sortPalette": {
+      if (state.stroke) return state;
+      const { grid, palette } = state.doc;
+      // The same counts `designStats` shows in the panels.
+      const order = paletteOrder(palette, countColors(grid, palette.length), action.by, action.direction);
+      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      const doc = { ...snapshot(state), ...after, palette: action.reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
+      // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
+      return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 });
     }
     case "removeUnused": {
       if (state.stroke) return state;

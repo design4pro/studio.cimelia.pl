@@ -1,6 +1,7 @@
 import {
   ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpDownIcon,
   ArrowUpIcon,
   CopyIcon,
   DownloadIcon,
@@ -17,6 +18,7 @@ import {
   PlusIcon,
   PrinterIcon,
   Redo2Icon,
+  ReplaceIcon,
   ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
@@ -94,6 +96,7 @@ import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
+import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useReferenceImage } from "./use-reference-image";
@@ -389,19 +392,49 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
   // Tools: Sort…, Match to beads…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
   const moveColor = useCallback((from: number, to: number) => dispatch({ type: "moveColor", from, to }), []);
+  // Replace (#78). The entry itself is kept, not its index, so the dialog keeps its title while it closes.
+  const [replaceTarget, setReplaceTarget] = useState<PaletteView | null>(null);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const replaceWith = useCallback(
+    (b: PickerBead) => {
+      if (replaceTarget) dispatch({ type: "replaceColor", index: palette.indexOf(replaceTarget), entry: beadPaletteEntry(b) });
+      setReplaceOpen(false);
+    },
+    [replaceTarget, palette],
+  );
   const paletteRowActions = useCallback(
     (index: number): PaletteMenuAction[] => {
-      const actions: PaletteMenuAction[] = [];
+      const actions: PaletteMenuAction[] = [
+        {
+          id: "replace",
+          group: "colour",
+          label: t("designs.palette.actions.replace"),
+          icon: ReplaceIcon,
+          onSelect: () => {
+            setReplaceTarget(palette[index]);
+            setReplaceOpen(true);
+          },
+        },
+      ];
       const move = (id: string, label: string, icon: PaletteMenuAction["icon"], to: number) =>
         actions.push({ id, group: "order", label, icon, onSelect: () => moveColor(index, to) });
       if (index > 0) move("move-up", t("designs.palette.actions.moveUp"), ArrowUpIcon, index - 1);
       if (index < palette.length - 1) move("move-down", t("designs.palette.actions.moveDown"), ArrowDownIcon, index + 1);
       return actions;
     },
-    [palette.length, moveColor, t],
+    [palette, moveColor, t],
   );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
-  const paletteToolActions = useMemo((): PaletteMenuAction[] => [removeUnused.action], [removeUnused.action]);
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortable = palette.length > 0;
+  const paletteToolActions = useMemo((): PaletteMenuAction[] => {
+    const actions: PaletteMenuAction[] = [removeUnused.action];
+    if (sortable) {
+      const label = t("designs.palette.actions.sort");
+      actions.push({ id: "sort", group: "order", label, icon: ArrowUpDownIcon, onSelect: () => setSortOpen(true) });
+    }
+    return actions;
+  }, [removeUnused.action, sortable, t]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -812,11 +845,25 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onSearch={picker.onSearch}
           onAdd={addBead}
         />
+        <BeadPickerDialog
+          open={replaceOpen}
+          onOpenChange={setReplaceOpen}
+          designSize={design.beadSize}
+          sizes={picker.sizes}
+          results={picker.results}
+          addedIds={addedIds}
+          onSearch={picker.onSearch}
+          onAdd={replaceWith}
+          replacing={
+            replaceTarget ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null } : undefined
+          }
+        />
         <CustomColorDialog
           open={customOpen}
           onOpenChange={setCustomOpen}
           onAdd={({ hex, label }) => dispatch({ type: "addColor", entry: { kind: "custom", hex, label, bead: null } })}
         />
+        <SortPaletteDialog open={sortOpen} onOpenChange={setSortOpen} onSort={(sort) => dispatch({ type: "sortPalette", ...sort })} />
         <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} design={design} onSubmit={onSettings} />
         <ResizeDialog
           open={resizeOpen}
@@ -857,6 +904,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       meta.name,
       pickerOpen,
       customOpen,
+      sortOpen,
       settingsOpen,
       resizeOpen,
       shortcutsOpen,
@@ -872,6 +920,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       picker,
       addedIds,
       addBead,
+      replaceOpen,
+      replaceTarget,
+      replaceWith,
       onSettings,
       remove,
       dispatch,

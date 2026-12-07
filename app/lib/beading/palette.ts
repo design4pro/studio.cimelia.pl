@@ -28,6 +28,27 @@ export function nextSymbol(used: readonly string[]): string | null {
   return SYMBOLS.find((s) => !taken.has(s)) ?? null;
 }
 
+/**
+ * Replace (a colour): the entry at `index` becomes `bead` and keeps its own symbol (`bead.symbol` is ignored). When
+ * another entry already has that Bead, the cells and selected colours of `index` move to it and the entry at `index`
+ * goes, so entries after it move down by one. `index` must be in the Palette. Null when that entry already has this
+ * Bead.
+ */
+export function replaceEntry<E extends PaletteEntry>(
+  before: PaletteState<E>,
+  index: number,
+  bead: E & { kind: "bead" },
+): (PaletteState<E> & { palette: E[] }) | null {
+  const into = before.palette.findIndex((p) => p.kind === "bead" && p.beadId === bead.beadId);
+  if (into === index) return null;
+  if (into >= 0) {
+    const order = [...before.palette.keys()].filter((i) => i !== index);
+    return remapPalette(before, order, new Map([[index, into]]));
+  }
+  const palette = before.palette.map((p, i) => (i === index ? { ...bead, symbol: p.symbol } : p));
+  return { ...before, palette };
+}
+
 /** Grey used for a catalog bead with no colour yet. */
 export const NO_COLOR_HEX = "#9ca3af";
 
@@ -53,4 +74,45 @@ export function remapPalette<E>(
   const color = moved.get(before.color) ?? (palette.length ? 0 : EMPTY);
   const color2 = moved.get(before.color2) ?? EMPTY;
   return { grid: { ...before.grid, cells }, palette, color, color2 };
+}
+
+/**
+ * The Palette with SYMBOLS given out in its order: A, B, C… An entry that already has its symbol is returned as it is.
+ * A Palette has at most as many entries as there are symbols.
+ */
+export function symbolsInOrder<E extends { symbol: string }>(palette: readonly E[]): E[] {
+  return palette.map((entry, i) => (entry.symbol === SYMBOLS[i] ? entry : { ...entry, symbol: SYMBOLS[i] }));
+}
+
+/** "keep" leaves the order alone, so that symbols can be re-assigned after a manual reorder. */
+export type PaletteSortBy = "count" | "code" | "keep";
+export type SortDirection = "asc" | "desc";
+
+/** Natural order (TR-2 before TR-10), case ignored. Fixed to Polish, so ł and ż sort the same on every machine. */
+const BY_TEXT = new Intl.Collator("pl", { numeric: true, sensitivity: "accent" });
+
+/** Sort by code: beads with a code, then beads without one, then custom colours; the last two by name. */
+function codeKey(entry: PaletteEntry): { group: number; text: string } {
+  if (entry.kind === "custom") return { group: 2, text: entry.label };
+  return entry.code ? { group: 0, text: entry.code } : { group: 1, text: entry.label };
+}
+
+/**
+ * The old indexes in sorted order, for `remapPalette`. Ties keep their order. `counts` holds the cells per entry.
+ * `direction` reverses the order inside a code group, never the groups themselves.
+ */
+export function paletteOrder(
+  palette: readonly PaletteEntry[],
+  counts: ArrayLike<number>,
+  by: PaletteSortBy,
+  direction: SortDirection,
+): number[] {
+  const sign = direction === "asc" ? 1 : -1;
+  const order = [...palette.keys()];
+  if (by === "count") order.sort((a, b) => sign * (counts[a] - counts[b]));
+  if (by === "code") {
+    const keys = palette.map(codeKey);
+    order.sort((a, b) => keys[a].group - keys[b].group || sign * BY_TEXT.compare(keys[a].text, keys[b].text));
+  }
+  return order;
 }
