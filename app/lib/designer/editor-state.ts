@@ -138,6 +138,8 @@ export type EditorAction =
   | { type: "moveColor"; from: number; to: number }
   /** Replace (a colour): the entry at `index` takes another Bead and keeps its symbol (see `replaceEntry`). */
   | { type: "replaceColor"; index: number; entry: Extract<NewPaletteView, { kind: "bead" }> }
+  /** Match to beads: a Replace per row, together one undo step. Each `index` is in the Palette as it is now. */
+  | { type: "matchToBeads"; rows: { index: number; entry: Extract<NewPaletteView, { kind: "bead" }> }[] }
   /** Drops every Palette entry that no cell shows (spec #75). */
   | { type: "removeUnused" }
   | { type: "setSymbol"; index: number; symbol: string }
@@ -406,6 +408,29 @@ function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorS
   return pushHistory(next, { kind: "doc", before, after });
 }
 
+/**
+ * A Replace per row, as one doc change. Each `index` names an entry of the Palette as it is before the first row; a
+ * merge moves later entries down, so each row's entry is found again by identity. A row whose entry is not there, or
+ * already has that Bead, is skipped; the same state when no row applies.
+ */
+function replaceColors(state: EditorState, rows: Extract<EditorAction, { type: "matchToBeads" }>["rows"]): EditorState {
+  if (state.stroke) return state;
+  const original = state.doc.palette;
+  const start = { grid: state.doc.grid, palette: original, color: state.color, color2: state.color2 };
+  let next = start;
+  for (const { index, entry } of rows) {
+    const target = original[index];
+    const k = target ? next.palette.indexOf(target) : -1;
+    if (k < 0) continue;
+    const bead = { ...entry, symbol: target.symbol } as Extract<PaletteView, { kind: "bead" }>;
+    next = replaceEntry(next, k, bead) ?? next;
+  }
+  if (next === start) return state;
+  // The mask is untouched: Locked cells change with their entry and stay locked.
+  const { color, color2, ...after } = next;
+  return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+}
+
 /** Same cells and the same palette entries (applying a pattern keeps the size and the mask). */
 const sameDoc = (a: DocSnapshot, b: DocSnapshot) =>
   a.palette.length === b.palette.length &&
@@ -612,18 +637,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
-    case "replaceColor": {
-      if (state.stroke) return state;
-      const { palette } = state.doc;
-      const k = action.index;
-      if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
-      // The mask is untouched: Locked cells change with their entry and stay locked.
-      const bead = { ...action.entry, symbol: palette[k].symbol } as Extract<PaletteView, { kind: "bead" }>;
-      const replaced = replaceEntry<PaletteView>({ ...state.doc, color: state.color, color2: state.color2 }, k, bead);
-      if (!replaced) return state;
-      const { color, color2, ...after } = replaced;
-      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
-    }
+    case "replaceColor":
+      return replaceColors(state, [action]);
+    case "matchToBeads":
+      return replaceColors(state, action.rows);
     case "sortPalette": {
       if (state.stroke) return state;
       const { grid, palette } = state.doc;

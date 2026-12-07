@@ -1,5 +1,5 @@
-// Similar colours (spec #75): which Beads lie close to one colour. Pure; the maths is `deltaE2000` of ./color.
-import { deltaE2000, hexToRgb, type Lab, rgbToLab } from "./color";
+// Similar colours and Match to beads (spec #75): which Beads lie close to a colour. Pure; the maths is in ./color.
+import { deltaE2000, hexToRgb, type Lab, nearestColor, rgbToLab } from "./color";
 
 /** The ΔE bands (GLOSSARY.md), closest first. A difference falls in the first band it is under. */
 const BANDS = [
@@ -43,4 +43,27 @@ export function similarColors<B extends { id: string; colorHex: string | null }>
   return BANDS.map(({ band }) => ({ band, matches: matches.filter((m) => deltaEBand(m.deltaE) === band) })).filter(
     (group) => group.matches.length > 0,
   );
+}
+
+export type MatchSuggestion<E, B> = { entry: E; bead: B; deltaE: number };
+
+/**
+ * Match to beads (spec #75): each Custom colour of the Palette, in its order, with the candidate nearest to it by
+ * CIEDE2000, however far (ties keep the candidates' order). Candidates without a colour are left out; empty when
+ * none has one, or when the Palette has no Custom colour.
+ */
+export function matchSuggestions<E extends { kind: "bead" | "custom"; hex: string }, B extends { colorHex: string | null }>(
+  palette: readonly E[],
+  candidates: readonly B[],
+): MatchSuggestion<E, B>[] {
+  const coloured = candidates.flatMap((bead) => {
+    const lab = labOf(bead.colorHex);
+    return lab ? [{ bead, lab }] : [];
+  });
+  const labs = coloured.map((c) => c.lab);
+  return palette.flatMap((entry) => {
+    const target = entry.kind === "custom" ? labOf(entry.hex) : null;
+    const nearest = target ? coloured[nearestColor(target, labs)] : undefined;
+    return target && nearest ? [{ entry, bead: nearest.bead, deltaE: deltaE2000(target, nearest.lab) }] : [];
+  });
 }

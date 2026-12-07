@@ -83,6 +83,7 @@ import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-col
 import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import type { PaletteMenuAction } from "./palette-menu";
+import { useMatchToBeads } from "./match-to-beads";
 import { useRemoveUnused } from "./remove-unused";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
@@ -428,17 +429,20 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     },
     [palette, moveColor, similar.action, t],
   );
+  const matchToBeads = useMatchToBeads(design.id, palette, (rows) =>
+    dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+  );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
   const [sortOpen, setSortOpen] = useState(false);
   const sortable = palette.length > 0;
   const paletteToolActions = useMemo((): PaletteMenuAction[] => {
-    const actions: PaletteMenuAction[] = [removeUnused.action];
+    const actions: PaletteMenuAction[] = [matchToBeads.action, removeUnused.action];
     if (sortable) {
       const label = t("designs.palette.actions.sort");
       actions.push({ id: "sort", group: "order", label, icon: ArrowUpDownIcon, onSelect: () => setSortOpen(true) });
     }
     return actions;
-  }, [removeUnused.action, sortable, t]);
+  }, [matchToBeads.action, removeUnused.action, sortable, t]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -1100,6 +1104,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {overlays}
       {removeUnused.dialog}
       {similar.dialog}
+      {matchToBeads.dialog}
       {wordChartDialog}
       {shareImageDialog}
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
