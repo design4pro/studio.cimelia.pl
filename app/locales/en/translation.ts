@@ -553,6 +553,7 @@ export default {
       otherSize: "Other size",
       otherSizeHint: "This bead is {{size}}. The design uses {{design}}.",
       full: "62 colours is the maximum.",
+      patternFull: "Nothing was changed: the design would need more than 62 colours. Lower the palette limit and try again.",
       colors: "{{count}} of 62 colours",
       beads_one: "{{number}} bead",
       beads_other: "{{number}} beads",

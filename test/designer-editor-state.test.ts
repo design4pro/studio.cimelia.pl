@@ -3,6 +3,7 @@
  * acceptance A19, A20, A23). Pure module.
  */
 import { describe, expect, it } from "vitest";
+import { decodeGrid, GRID_ALPHABET } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
 import {
@@ -11,8 +12,10 @@ import {
   initEditor,
   isDirty,
   pasteRow,
+  patternRefusal,
   type EditorAction,
   type EditorState,
+  type PatternResult,
 } from "~/lib/designer/editor-state";
 import { beadColor, customColor, makeDoc } from "./designer-fixtures";
 
@@ -1029,6 +1032,156 @@ describe("3a: brick paste and repeat keep row parity (G9)", () => {
     for (const stitch of ["loom", "peyote"]) {
       const s = run(six(stitch), A({ type: "select", rows: { top: 1, bottom: 1 } }), A({ type: "repeat", times: 1 }));
       expect(rowOf0(s), stitch).toEqual([1, 2]);
+    }
+  });
+});
+
+// =============================================================================================
+// Phase 3b: applying a Photo to pattern result (spec #60 seam D, decisions 3 and 7; ticket #64).
+// =============================================================================================
+
+/** A result of cols × rows: `text` is a grid string whose indices name `beadIds`, "." empty. */
+function pattern(cols: number, rows: number, text: string, beadIds: string[]): PatternResult {
+  return {
+    grid: decodeGrid(text, cols, rows, beadIds.length)!,
+    palette: beadIds.map((id) => beadColor(id, "") as PatternResult["palette"][number]),
+  };
+}
+const apply = (mode: "replace" | "fill", p: PatternResult): EditorAction => ({ type: "applyPattern", mode, pattern: p });
+/** What each cell shows: the bead's id, the custom colour's symbol, or "" for empty. */
+const shown = (s: EditorState) =>
+  cells(s).map((v) => {
+    if (v < 0) return "";
+    const p = s.doc.palette[v];
+    return p.kind === "bead" ? p.beadId : p.symbol;
+  });
+
+/** 3 × 2 loom: custom colour A at cells 0 and 1, the rest empty. */
+const small = () => initEditor(makeDoc({ cols: 3, rows: 2, grid: "00....", palette: [customColor("A")] }));
+
+describe("3b: apply a pattern, replace all", () => {
+  it("decision 7: every cell takes the result (empty empties), as one doc undo entry that autosave picks up", () => {
+    const before = small();
+    const s = run(before, apply("replace", pattern(3, 2, ".01.10", ["bead-1", "bead-2"])));
+    expect(shown(s)).toEqual(["", "bead-1", "bead-2", "", "bead-2", "bead-1"]);
+    expect(s.doc.palette.map((p) => p.symbol)).toEqual(["A", "B", "C"]);
+    expect(kinds(s)).toEqual(["doc"]);
+    expect(isDirty(s)).toBe(true);
+    const back = run(s, { type: "undo" });
+    expect(cells(back)).toEqual([0, 0, -1, -1, -1, -1]);
+    expect(back.doc.palette).toEqual(before.doc.palette);
+    expect(back.doc.mask).toBeNull();
+    expect(shown(run(back, { type: "redo" }))).toEqual(shown(s));
+  });
+});
+
+describe("3b: apply a pattern, Locked cells", () => {
+  it('decision 7: "replace all" leaves Locked cells as they are, painted or empty, and Undo restores grid and mask', () => {
+    // Lock cell 0 (colour A) and cell 3 (empty).
+    const before = stroke(stroke(run(small(), tool("mask")), [0]), [3]);
+    const s = run(before, apply("replace", pattern(3, 2, "000000", ["bead-1"])));
+    expect(shown(s)).toEqual(["A", "bead-1", "bead-1", "", "bead-1", "bead-1"]);
+    expect(locked(s)).toEqual([1, 0, 0, 1, 0, 0]);
+    const back = run(s, { type: "undo" });
+    expect(cells(back)).toEqual(cells(before));
+    expect(locked(back)).toEqual(locked(before));
+  });
+});
+
+describe("3b: apply a pattern, fill empty", () => {
+  it('decision 7: "fill empty" paints only empty cells: drawn cells and Locked empty cells stay', () => {
+    const before = stroke(run(small(), tool("mask")), [3]); // lock an empty cell
+    const s = run(before, apply("fill", pattern(3, 2, "00000.", ["bead-1"])));
+    expect(shown(s)).toEqual(["A", "A", "bead-1", "", "bead-1", ""]);
+    expect(kinds(s)).toEqual(["mask", "doc"]);
+    expect(cells(run(s, { type: "undo" }))).toEqual(cells(before));
+  });
+});
+
+describe("3b: apply a pattern that changes nothing", () => {
+  it('"fill empty" with no empty cell and no new Bead adds no undo entry; a new Bead alone is a change', () => {
+    const full = initEditor(makeDoc({ cols: 2, rows: 1, grid: "00", palette: [beadColor("bead-1", "A")] }));
+    expect(run(full, apply("fill", pattern(2, 1, "00", ["bead-1"])))).toBe(full);
+    expect(kinds(run(full, apply("fill", pattern(2, 1, "00", ["bead-2"]))))).toEqual(["doc"]);
+  });
+});
+
+describe("3b: apply a pattern, palette", () => {
+  it("decision 3: the entry of a Bead already in the palette is reused; a near-miss id and a custom colour of the same hex are not", () => {
+    const s0 = initEditor(makeDoc({ cols: 3, rows: 1, grid: "0..", palette: [beadColor("bead-1", "A"), customColor("B", "#112233")] }));
+    const s = run(s0, apply("replace", pattern(3, 1, "01.", ["bead-1", "bead-10"])));
+    expect(s.doc.palette.map((p) => (p.kind === "bead" ? p.beadId : p.kind))).toEqual(["bead-1", "custom", "bead-10"]);
+    expect(s.doc.palette.map((p) => p.symbol)).toEqual(["A", "B", "C"]);
+    expect(cells(s)).toEqual([0, 2, -1]);
+  });
+
+  /** 4 × 1 with 62 custom colours in the palette; `grid` is the stored grid string. */
+  const fullPalette = (grid: string) => initEditor(makeDoc({ cols: 4, rows: 1, grid, palette: SYMBOLS.map((sym) => customColor(sym)) }));
+
+  it("decision 3: past 62, entries no cell uses after applying are dropped and cells keep their colour", () => {
+    // Colour 5 ("F") is locked at cell 0, colour 61 ("&") stays drawn at cell 1 under "fill empty".
+    const s0 = stroke(run(fullPalette("5z.."), tool("mask")), [0]);
+    const [f, last] = [s0.doc.palette[5], s0.doc.palette[61]];
+    const s = run(s0, apply("fill", pattern(4, 1, "..01", ["bead-1", "bead-2"])));
+    expect(shown(s)).toEqual([f.symbol, last.symbol, "bead-1", "bead-2"]);
+    expect(s.doc.palette).toHaveLength(4);
+    expect(new Set(s.doc.palette.map((p) => p.symbol)).size).toBe(4);
+    expect(s.doc.palette.slice(0, 2)).toEqual([f, last]);
+    const back = run(s, { type: "undo" });
+    expect(cells(back)).toEqual(cells(s0));
+    expect(back.doc.palette).toEqual(s0.doc.palette);
+    expect(locked(back)).toEqual(locked(s0));
+  });
+
+  it("decision 3: the active and second colour follow their entry when others are dropped, or are reset", () => {
+    const s0 = fullPalette("5z..");
+    const p = pattern(4, 1, "..0.", ["bead-1"]);
+    const kept = run(s0, { type: "setColor", index: 61 }, { type: "setColor2", index: 5 }, apply("fill", p));
+    expect([kept.color, kept.color2]).toEqual([1, 0]);
+    const gone = run(s0, { type: "setColor", index: 30 }, { type: "setColor2", index: 31 }, apply("fill", p));
+    expect([gone.color, gone.color2]).toEqual([0, -1]);
+  });
+
+  it("decision 3: near miss: a merged palette of exactly 62 keeps its unused entries", () => {
+    const s0 = initEditor(makeDoc({ cols: 4, rows: 1, palette: SYMBOLS.slice(0, 61).map((sym) => customColor(sym)) }));
+    const s = run(s0, apply("replace", pattern(4, 1, "0...", ["bead-1"])));
+    expect(s.doc.palette).toHaveLength(62);
+    expect(cells(s)).toEqual([61, -1, -1, -1]);
+  });
+});
+
+describe("3b: apply a pattern, refusal", () => {
+  /** 63 × 1 with 62 palette entries: the first `used` cells use one entry each, the rest are empty. */
+  const crowded = (used: number) =>
+    initEditor(
+      makeDoc({
+        cols: 63,
+        rows: 1,
+        grid: GRID_ALPHABET.slice(0, used) + ".".repeat(63 - used),
+        palette: SYMBOLS.map((sym) => customColor(sym)),
+      }),
+    );
+  const oneNewBead = pattern(63, 1, `${".".repeat(62)}0`, ["bead-1"]);
+
+  it("decision 3: still over 62 with every entry used is refused: same state, and the reason is told", () => {
+    const before = crowded(62);
+    expect(patternRefusal(before, "fill", oneNewBead)).toBe("palette-full");
+    expect(run(before, apply("fill", oneNewBead))).toBe(before);
+  });
+
+  it("decision 3: near miss: one unused entry is enough room, and nothing is refused", () => {
+    const before = crowded(61);
+    expect(patternRefusal(before, "fill", oneNewBead)).toBeNull();
+    const s = run(before, apply("fill", oneNewBead));
+    expect(s.doc.palette).toHaveLength(62);
+    expect(shown(s)[62]).toBe("bead-1");
+  });
+
+  it("a result of another size is refused, even with the same number of cells (2 × 3 on a 3 × 2 design)", () => {
+    const before = small();
+    for (const p of [pattern(2, 3, "000000", ["bead-1"]), pattern(3, 1, "000", ["bead-1"])]) {
+      expect(patternRefusal(before, "replace", p), `${p.grid.cols} × ${p.grid.rows}`).toBe("size");
+      expect(run(before, apply("replace", p))).toBe(before);
     }
   });
 });
