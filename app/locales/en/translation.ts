@@ -594,7 +594,7 @@ export default {
       pickerDescription: "Select a bead to add it to the palette.",
       replaceDialog: {
         title: "Replace {{name}}",
-        description: "Pick a bead. The symbol stays. A bead already in the palette joins the two colours.",
+        description: "Pick a bead. The symbol stays. If that bead is already in the palette, the two colours join under its symbol.",
         current: "Current",
         inPalette: "In palette",
       },
@@ -613,7 +613,8 @@ export default {
       },
       matchDialog: {
         title: "Match to beads",
-        description: "The nearest bead for each custom colour. The ticked colours change together and keep their symbols.",
+        description:
+          "The nearest bead for each custom colour. Ticked colours change together and keep their symbols. Colours that end up on the same bead join into one.",
         tickAll: "Tick all",
         tickHint: "Tick the colours to change.",
         apply: "Apply ({{number}})",
