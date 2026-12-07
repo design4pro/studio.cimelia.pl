@@ -12,6 +12,7 @@ On 2026-12-06 the wiki started.
 - [Auto push and merge rules](2026-12-06-auto-push-and-merge-rules.md): 2026-12-06, PR #40: Matt pushes, opens the PR and merges into `develop` on green; `main`, production, secrets, Cloudflare, force-push and data deletion still need a yes.
 - [Phase 5](2026-12-07-phase-5.md): 2026-12-07, Design file v1 (ADR 0004), code match ignores case, 8 mm cell cap, CI limit 30; PR #56 merged; CI split (PR #57, `26273c1`) merged; Phase 5 live (PR #55, `50f31b1`); signed-in checks not reported.
 - [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; nothing built; real iPhone behaviour unverified, #69 gates the merge into `main`.
+- [Phase 3b build](2026-12-07-phase-3b-build.md): 2026-12-07, PR #71 (`8aaf86a`) open, the user's to merge; eleven decisions accepted automatically; what was not done or verified.
 
 ## User preferences
 
@@ -24,13 +25,15 @@ On 2026-12-06 the wiki started.
 - [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b planning.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites, isolation refusals (including edits to another agent's worktree), classifier denials.
-- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution.
+- [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent.
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites, isolation refusals (including edits to another agent's worktree), classifier denials, context overflow.
+- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
 
 ## Retros
 
 - [Phase 4 retro](../retro/2026-12-06-phase-4-bead-mode.md): 2026-12-06, worktree base, lint wiring, e2e port and state, 11 candidates.
 - [Phase 5 retro](../retro/2026-12-07-phase-5-print-share-design-file.md): 2026-12-07, secrets listing attempt, stale instructions, worktree base, 12 candidates.
+- [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md): 2026-12-07, list L merge rule, rtk refusals, load timeouts, unwired speed budget, 9 candidates.
 
 ## Subsystems
 
