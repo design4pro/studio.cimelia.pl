@@ -49,3 +49,12 @@ Reading: do not stop for a yes on a step the user has already allowed; keep aski
 ## Ticket issues close after the production release (2026-12-07)
 
 On 2026-12-07 (code at `design4pro/studio.cimelia.pl@4f7874c`) the user's preference was: ticket issues are closed after the production release, not at the merge into `develop`. See [Phase 3b release](2026-12-07-phase-3b-production-release.md).
+
+## Phase 6 decisions (2026-12-07)
+
+On 2026-12-07 (code at `design4pro/studio.cimelia.pl@2c182c6`), during [Phase 6 planning](2026-12-07-phase-6-planning.md), the user confirmed:
+
+- colourways deferred (plan Q3, the recommended option);
+- a nullable `bead.swatch_made_at` column;
+- Stock import with Add and Set;
+- a new route with a 256 KiB body cap.
