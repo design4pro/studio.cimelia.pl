@@ -1417,7 +1417,7 @@ export const GridCanvas = memo(function GridCanvas({
       // A drag cut short by the mode ending gets no pointerup, and a later pinch must not undo it.
       paint.imageDrag = null;
     };
-  }, [movingImage]);
+  }, [movingImage, paint]);
 
   const content = { w: Math.max(drawing.width, frame.w), h: Math.max(drawing.height, frame.h) };
 
