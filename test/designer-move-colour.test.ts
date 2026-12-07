@@ -32,14 +32,14 @@ const ready = (over: Parameters<typeof makeDoc>[0] = {}) =>
   );
 
 describe("moveColor (spec #75, reorder)", () => {
-  it("decision moveColor: the entry goes down to its new place; cells keep their colours and entries their symbols", () => {
+  it("decisions 35, 36 (stories): the entry goes down to its new place; cells keep their colours and entries their symbols", () => {
     const s = run(ready(), { type: "moveColor", from: 0, to: 2 });
     expect(hexes(s)).toEqual([GREEN, BLUE, RED]);
     expect(symbols(s)).toEqual(["B", "C", "A"]);
     expect(painted(s)).toEqual([RED, GREEN, BLUE, null, RED]);
   });
 
-  it("decision moveColor: the entry goes up to its new place, before the ones it passes", () => {
+  it("decisions 35, 36 (stories): the entry goes up to its new place, before the ones it passes", () => {
     const s = run(ready(), { type: "moveColor", from: 2, to: 0 });
     expect(symbols(s)).toEqual(["C", "A", "B"]);
     expect(painted(s)).toEqual([RED, GREEN, BLUE, null, RED]);

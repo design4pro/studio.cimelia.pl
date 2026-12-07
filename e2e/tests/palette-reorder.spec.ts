@@ -42,7 +42,7 @@ async function centre(target: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-test("the keyboard moves a colour, one undo step each, and the order survives a reload", async ({ page }) => {
+test("decisions 34, 40, 45: the keyboard moves a colour, one undo step each, and the order survives a reload", async ({ page }) => {
   await signUp(page);
   const id = await seedDesign(page);
   await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
@@ -81,7 +81,7 @@ test("the keyboard moves a colour, one undo step each, and the order survives a 
   await expectOrder(page, "Red", "Blue", "Green");
 });
 
-test("a mouse drag drops a colour where the line shows", async ({ page }) => {
+test("decision 33: a mouse drag drops a colour where the line shows", async ({ page }) => {
   await signUp(page);
   const id = await seedDesign(page);
   await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
@@ -104,7 +104,7 @@ test("a mouse drag drops a colour where the line shows", async ({ page }) => {
 test.describe("on touch", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
-  test("a finger drags a colour, and the handle and menu items are at least 44 px", async ({ page }) => {
+  test("decisions 33, 43: a finger drags a colour, and the handle and menu items are at least 44 px", async ({ page }) => {
     await signUp(page);
     const id = await seedDesign(page);
     await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
