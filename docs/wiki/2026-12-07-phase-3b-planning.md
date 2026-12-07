@@ -20,6 +20,11 @@ On 2026-12-07 (code at `design4pro/studio.cimelia.pl@5ec93d4`), Phase 3b was pla
 
 - On 2026-12-07 #65 and #66 both touched the editor and the locales in their planned scope. They have no blocking edge, on purpose; expect to reconcile them at integration.
 
+## Later
+
+- On 2026-12-07 the ADRs and the research note were committed in `design4pro/studio.cimelia.pl@bca8c11` (PR #70), which supersedes "uncommitted" above.
+- On 2026-12-07 #61-#68 were built, which supersedes "nothing was built": see [Phase 3b build](2026-12-07-phase-3b-build.md).
+
 ## Related
 
 - [User preferences: Phase 3b one-way doors](user-preferences.md#phase-3b-one-way-doors-2026-12-07)

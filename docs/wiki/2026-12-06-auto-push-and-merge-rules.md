@@ -17,6 +17,13 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 - Force-pushes, and direct pushes to `develop` or `main`.
 - Deleting data.
 
+## Recurring problem: the list L exception is missing from the merge rules
+
+- On 2026-12-07 (code at `design4pro/studio.cimelia.pl@bca8c11`) `.github/list-l.txt` said the user always merges a PR into `develop` that touches its paths (`migrations/**`, `vitest.config.ts`, `.github/**`, `package.json` and others), and agents never do.
+- On 2026-12-07, at the same commit, `CLAUDE.md` and `.claude/agents/matt.md` said merge on green and did not mention it. The wrapper the file names, `.claude/scripts/merge-into-develop.sh`, was absent from `origin/develop`.
+- On 2026-12-07 another session warned Matt before the Phase 3b PR; Matt checked and left the merge of [PR #71](2026-12-07-phase-3b-build.md) to the user.
+- This qualifies the 2026-12-06 claim above that Matt merges on green without asking. Fix offered in the [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md), not applied when this was written.
+
 ## Open option
 
 - On 2026-12-06 `develop` has no branch protection, so GitHub auto-merge does not wait for checks when none are pending. Adding a required `check` rule is an open option and needs the user's yes. Not decided.
