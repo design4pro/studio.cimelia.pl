@@ -1,7 +1,8 @@
-// The editor's calls to /designs/:id/reference-image (spec #60 decision U2, ticket #61). A plain `fetch`, not a
-// fetcher: a fetcher posts to the `.data` path, which keeps the 64 KB body cap. Every rule about the picture is on the
-// server; this only says why the answer was a refusal.
-import type { ReferencePlacement } from "~/lib/beading/reference-image";
+// The editor's calls to /designs/:id/reference-image and its /placement (spec #60 decisions 10 and U2, tickets #61 and
+// #65). A plain `fetch`, not a fetcher: a fetcher posts to the `.data` path, which keeps the 64 KB body cap, and a
+// placement save must not reload the editor's data. Every rule about the picture is on the server; this only says why
+// the answer was a refusal.
+import type { ReferencePlacement, ReferenceSettings } from "~/lib/beading/reference-image";
 
 export type ReferenceResult = "ok" | "too_large" | "not_image" | "failed";
 
@@ -37,4 +38,29 @@ export function uploadReference(
 
 export function removeReference(designId: string, send: typeof fetch = fetch): Promise<ReferenceResult> {
   return call(path(designId), { method: "DELETE" }, send);
+}
+
+/** `refused`: sending the same again cannot help (the picture is gone, or the settings are wrong). */
+export type PlacementResult = "ok" | "refused" | "failed";
+
+/** Saves the image's place, scale, opacity and lock (decision 10). `keepalive` is for a page that is going away. */
+export async function saveReferencePlacement(
+  designId: string,
+  settings: ReferenceSettings,
+  send: typeof fetch = fetch,
+  { keepalive }: { keepalive?: boolean } = {},
+): Promise<PlacementResult> {
+  try {
+    const res = await send(`${path(designId)}/placement`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(settings),
+      keepalive,
+    });
+    if (res.status === 400 || res.status === 404) return "refused";
+    const answer = (await res.json()) as { ok?: unknown };
+    return res.ok && answer.ok === true ? "ok" : "failed";
+  } catch {
+    return "failed";
+  }
 }

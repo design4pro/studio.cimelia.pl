@@ -468,6 +468,18 @@ export const referencePlacementSchema = z.object({
   scale: z.number().positive().max(1_000_000),
 });
 
+/**
+ * What the user sets on a Reference image in the editor (ticket #65). Any finite number: the service clamps it to its
+ * range. All five, as the editor holds them. No key: that is the server's.
+ */
+export const referenceSettingsSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  scale: z.number(),
+  opacity: z.number(),
+  locked: z.boolean(),
+});
+
 export const designFilterSchema = z.object({
   q: optText(100),
   /** 2b: the collection filter. */

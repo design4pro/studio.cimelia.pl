@@ -86,3 +86,47 @@ describe("/designs/:id/reference-image", () => {
     expect(await referenceOf()).toBeNull();
   });
 });
+
+describe("/designs/:id/reference-image/placement", () => {
+  const moved = { x: -4.25, y: 12.5, scale: 0.05, opacity: 0.35, locked: true };
+
+  async function place(userId: string, id: string, body: string, type = "application/json"): Promise<[number, unknown]> {
+    const { action } = (await import("~/routes/design-reference-placement")) as unknown as { action: Action };
+    const context = new RouterContextProvider();
+    context.set(sessionContext, { user: { id: userId }, session: {} } as never);
+    const url = `http://localhost/designs/${id}/reference-image/placement`;
+    const request = new Request(url, { method: "POST", headers: { "content-type": type }, body });
+    const res = await action({ params: { id }, context, request });
+    return [res.status, await res.json()];
+  }
+
+  beforeEach(async () => {
+    await call(alice.id, designId, "POST", upload(PNG));
+  });
+
+  it("decision 10: POST saves the place, scale, opacity and lock", async () => {
+    expect(await place(alice.id, designId, JSON.stringify(moved))).toEqual([200, { ok: true }]);
+    expect(await referenceOf()).toMatchObject(moved);
+  });
+
+  it("story 70: another user's design id is not found, and nothing moves", async () => {
+    const before = await referenceOf();
+
+    expect((await place(bob.id, designId, JSON.stringify(moved)))[0]).toBe(404);
+
+    expect(await referenceOf()).toEqual(before);
+  });
+
+  it.each([
+    ["a body that is not JSON", "x=1", "application/x-www-form-urlencoded", 415],
+    ["broken JSON", "{", "application/json", 400],
+    ["settings with a field missing", JSON.stringify({ ...moved, locked: undefined }), "application/json", 400],
+    ["a body over the cap", JSON.stringify({ ...moved, pad: "x".repeat(5_000) }), "application/json", 413],
+  ])("decision 10: %s is refused and nothing moves", async (_name, body, type, status) => {
+    const before = await referenceOf();
+
+    expect((await place(alice.id, designId, body, type))[0]).toBe(status);
+
+    expect(await referenceOf()).toEqual(before);
+  });
+});

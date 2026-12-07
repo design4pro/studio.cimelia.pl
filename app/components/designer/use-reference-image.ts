@@ -11,8 +11,9 @@ import { removeReference, uploadReference, type ReferenceResult } from "./refere
  * Adding, replacing and removing the design's Reference image (ticket #61). The editor puts `fileRef` and `onFile` on a
  * hidden file input. A change reloads the loader data, which carries the new picture; the document is not touched, so
  * unsaved beads and the undo history stay. `layout` is the drawing in mm, which a new picture is fitted into.
+ * `settle` sends the placement still waiting to be saved, so that it can't land on the next picture.
  */
-export function useReferenceImage(designId: string, layout: { width: number; height: number }) {
+export function useReferenceImage(designId: string, layout: { width: number; height: number }, settle: () => Promise<void>) {
   const { t } = useTranslation();
   const { revalidate } = useRevalidator();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -26,6 +27,7 @@ export function useReferenceImage(designId: string, layout: { width: number; hei
       setBusy(true);
       const id = toast.loading(pending);
       try {
+        await settle();
         const result = await change();
         if (result === "ok") {
           await revalidate();
@@ -43,7 +45,7 @@ export function useReferenceImage(designId: string, layout: { width: number; hei
         setBusy(false);
       }
     },
-    [revalidate, t],
+    [revalidate, settle, t],
   );
 
   const choose = useCallback(() => fileRef.current?.click(), []);

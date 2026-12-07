@@ -3,7 +3,7 @@
  * (story 71). `fetch` is faked.
  */
 import { describe, expect, it } from "vitest";
-import { removeReference, uploadReference } from "~/components/designer/reference-image-requests";
+import { removeReference, saveReferencePlacement, uploadReference } from "~/components/designer/reference-image-requests";
 
 const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
 const placement = { x: 1.5, y: 0, scale: 0.02 };
@@ -47,6 +47,46 @@ describe("uploadReference", () => {
     const send = (() => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch;
 
     expect(await uploadReference("d1", jpeg, placement, send)).toBe("failed");
+  });
+});
+
+describe("saveReferencePlacement", () => {
+  const settings = { x: 1.5, y: -2, scale: 0.02, opacity: 0.35, locked: true };
+
+  it("decision 10: posts the settings as JSON to the design's own placement path", async () => {
+    const { send, calls } = answering(Response.json({ ok: true }));
+
+    expect(await saveReferencePlacement("d1", settings, send)).toBe("ok");
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("/designs/d1/reference-image/placement");
+    expect(calls[0].init.method).toBe("POST");
+    expect(new Headers(calls[0].init.headers).get("content-type")).toBe("application/json");
+    expect(JSON.parse(calls[0].init.body as string)).toEqual(settings);
+    expect(calls[0].init.keepalive).toBeFalsy();
+  });
+
+  it("decision 10: asks the browser to finish the request when the page is going away", async () => {
+    const { send, calls } = answering(Response.json({ ok: true }));
+
+    await saveReferencePlacement("d1", settings, send, { keepalive: true });
+
+    expect(calls[0].init.keepalive).toBe(true);
+  });
+
+  it.each([
+    ["a picture or design that is gone", Response.json({ error: "not_found" }, { status: 404 }), "refused"],
+    ["settings the server will not take", Response.json({ error: "invalid" }, { status: 400 }), "refused"],
+    ["a server error", new Response("boom", { status: 500 }), "failed"],
+    ["a sign-in page", new Response("<!doctype html>", { status: 200 }), "failed"],
+  ])("decision 10: %s reads as %s", async (_name, response, result) => {
+    expect(await saveReferencePlacement("d1", settings, answering(response).send)).toBe(result);
+  });
+
+  it("decision 10: a network failure reads as failed, to be sent again", async () => {
+    const send = (() => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch;
+
+    expect(await saveReferencePlacement("d1", settings, send)).toBe("failed");
   });
 });
 
