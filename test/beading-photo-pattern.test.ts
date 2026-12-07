@@ -2,9 +2,16 @@
  * Photo to pattern, the pure module (spec #60 seam A, ADR 0006, ticket #63). Images are built pixel by pixel, so
  * what each cell must come out as is read off the picture, not recomputed the way the module does it.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import type { Pixels } from "~/lib/beading/color";
 import { photoToPattern, type CandidateBead, type PatternInput } from "~/lib/beading/photo-pattern";
+
+// Set in vitest.config.ts from the STRICT_SPEED variable, which workerd itself does not see.
+declare module "vitest" {
+  interface ProvidedContext {
+    strictSpeed: boolean;
+  }
+}
 
 type Rgba = readonly [number, number, number, number?];
 
@@ -216,9 +223,12 @@ describe("decision 15: speed", () => {
   // Budget: 500 ms on an Apple silicon Mac, 2 s on an iPhone. A wall clock on a shared or loaded machine says
   // little about that, so the ceiling is far above it (it only catches a run gone badly wrong) and the measured
   // time is logged. The clock does run during CPU work in local workerd.
+  // The budget itself is opt-in, for an idle machine: STRICT_SPEED=1 pnpm exec vitest run test/beading-photo-pattern.test.ts
   const CEILING_MS = 10_000;
+  const BUDGET_MS = 500;
 
-  it("30 000 cells, 62 colours, 1000 candidate Beads, dithering on, a 768 × 1024 picture", () => {
+  /** 30 000 cells, 62 colours, 1000 candidate Beads, dithering on, a 768 × 1024 picture. */
+  function largestRun() {
     let state = 1;
     const byte = () => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -250,10 +260,19 @@ describe("decision 15: speed", () => {
     const took = performance.now() - started;
 
     console.log(`photoToPattern, 30 000 cells, dithering: ${Math.round(took)} ms, ${pattern.palette.length} Beads`);
+    return { pattern, took };
+  }
+
+  it("30 000 cells, 62 colours, 1000 candidate Beads, dithering on, a 768 × 1024 picture", () => {
+    const { pattern, took } = largestRun();
     expect(pattern.grid.cells).toHaveLength(30_000);
     expect(pattern.palette.length).toBeGreaterThan(40);
     expect(took).toBeGreaterThan(0);
     expect(took).toBeLessThan(CEILING_MS);
+  }, 20_000);
+
+  it.runIf(inject("strictSpeed"))("decision 15: the same run stays within the 500 ms budget (STRICT_SPEED=1)", () => {
+    expect(largestRun().took).toBeLessThan(BUDGET_MS);
   }, 20_000);
 });
 
