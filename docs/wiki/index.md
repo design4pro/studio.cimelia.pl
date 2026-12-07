@@ -11,10 +11,11 @@ On 2026-12-06 the wiki started.
 - [Phase 4 production release](2026-12-06-phase-4-production-release.md): 2026-12-06, Phase 4 live (PR #53, `d19d74e`); release PRs must be merged with "Create a merge commit"; #50 squash failed the staged gate; GitGuardian false positive; what is still open.
 - [Auto push and merge rules](2026-12-06-auto-push-and-merge-rules.md): 2026-12-06, PR #40: Matt pushes, opens the PR and merges into `develop` on green; `main`, production, secrets, Cloudflare, force-push and data deletion still need a yes.
 - [Phase 5](2026-12-07-phase-5.md): 2026-12-07, Design file v1 (ADR 0004), code match ignores case, 8 mm cell cap, CI limit 30; PR #56 merged; CI split (PR #57, `26273c1`) merged; Phase 5 live (PR #55, `50f31b1`); signed-in checks not reported.
+- [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; nothing built; real iPhone behaviour unverified, #69 gates the merge into `main`.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-07, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job.
+- [User preferences](user-preferences.md): 2026-12-07, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes).
 
 ## Recurring problems
 
@@ -22,7 +23,7 @@ On 2026-12-06 the wiki started.
 - [Plan status lines go stale](plan-status-lines-go-stale.md): 2026-12-06, `docs/plans/` status lines lag shipped work; check git.
 - [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
-- [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running.
+- [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b planning.
 - [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites, isolation refusals (including edits to another agent's worktree), classifier denials.
 - [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution.
 

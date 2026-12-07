@@ -89,3 +89,29 @@ _Avoid_: backup, JSON export
 **Design file import**:
 Creating a new **Design** from a **Design file**; a bead entry matches one of the user's **Beads** by brand + code (both trimmed, case ignored, like the other brand + code lookups), else it becomes a custom colour. Plain "import" stays the shop-URL import of `app/server/import/`.
 _Avoid_: import, restore, upload
+
+## Photo to pattern and reference image
+
+**Photo to pattern**:
+Making a **Design**'s grid and palette from a photo, matched to the user's **Beads**: either a new **Design** or into an existing one (replacing all cells or filling empty ones). For loom, peyote and brick only.
+_Avoid_: import, photo import, conversion, auto-pattern
+
+**Bead source**:
+The set of **Beads** a **Photo to pattern** run may pick from: all of the user's non-archived **Beads** that have a colour and fit the **Design**'s bead size and shape, or only those **In stock**.
+_Avoid_: catalog mode, colour source
+
+**In stock (of a Bead)**:
+A **Bead** whose linked **Item** is not archived and holds a quantity above zero. It says nothing about whether there is enough for a **Design**; that is the **Shortfall**.
+_Avoid_: owned, available, have
+
+**Palette limit**:
+The most distinct **Beads** a **Photo to pattern** result may use (24 by default, at most 62, the number of palette symbols).
+_Avoid_: colour count, max colours, number of colours
+
+**Locked cells**:
+Grid cells of a **Design** that drawing tools and **Photo to pattern** leave unchanged; the editor's "Lock beads" tool sets them. "Mask" is the code's name for the stored set, not a word for users.
+_Avoid_: mask, frozen cells, protected cells
+
+**Reference image**:
+One photo shown under a **Design**'s grid in the editor to trace or compare against, with its own opacity, place, scale and lock; at most one per **Design**. It is not part of the pattern: no **Design file**, **Print page**, **Share image** or **Bead Mode** shows it.
+_Avoid_: background, overlay, underlay, photo layer, tracing image
