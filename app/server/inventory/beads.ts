@@ -1,8 +1,8 @@
 import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { normalizeSizeLabel, resolveGeometry, type BeadGeometry } from "~/lib/beading/geometry";
-import type { Unit } from "~/lib/domain";
+import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
+import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, design, item, type Bead, type Item } from "../db/schema";
@@ -223,6 +223,24 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
       db.select({ total: sql<number>`count(*)` }).from(bead).leftJoin(item, linkedItem).where(where),
     ]);
     return { total, beads: rows.map(withStock) };
+  }
+
+  /**
+   * The Bead source of a Design with this bead size and shape: every non-archived Bead with a colour whose resolved size
+   * and shape equal them, by name, with no page cap. `inStockOnly`: only Beads In stock. Size and shape are matched
+   * here and not in SQL, because a Delica code can name them while the columns are empty.
+   */
+  async function candidates(
+    entry: { beadSize: string; beadShape: BeadShapeForDesign },
+    opts: { inStockOnly?: boolean } = {},
+  ): Promise<BeadWithStock[]> {
+    const rows = await selectWithStock()
+      .where(and(own, isNull(bead.archivedAt), isNotNull(bead.colorHex), opts.inStockOnly ? inStock : undefined))
+      .orderBy(asc(bead.name), asc(bead.id));
+    return rows.map(withStock).filter((b) => {
+      const { sizeLabel, shape } = resolveSizeAndShape(b);
+      return sizeLabel === entry.beadSize && shape === entry.beadShape;
+    });
   }
 
   /** Brands and sizes of all the user's beads (archived included, for "Show archived"), and the archived count. */
@@ -505,6 +523,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
 
   return {
     search,
+    candidates,
     facets,
     get,
     getMany,
