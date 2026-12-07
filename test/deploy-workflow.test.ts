@@ -298,6 +298,8 @@ const isObj = (v: unknown): v is Record<string, Json> => v !== null && typeof v 
 const isWorkflow = (p: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p);
 const isAction = (p: string) => /^\.github\/actions\/.+\/action\.ya?ml$/.test(p);
 const isScript = (p: string) => /^\.github\/scripts\/[^/]+\.(mjs|js|cjs)$/.test(p);
+/** A value as text, a map's keys sorted: two YAML maps that differ only in key order compare equal. */
+const norm = (o: Json) => (isObj(o) ? JSON.stringify(Object.fromEntries(Object.entries(o).sort())) : JSON.stringify(o));
 
 /** Shell lines of a `run:` value: `\`-continuations joined, blank and comment lines dropped, trimmed. */
 function runLines(run: unknown): string[] {
@@ -471,7 +473,6 @@ export function lintProblems(files: Files): string[] {
     for (const id of ids) {
       const want = A1_PERMISSIONS[id];
       const got = deploy.jobs[id]?.permissions;
-      const norm = (o: Json) => (isObj(o) ? JSON.stringify(Object.fromEntries(Object.entries(o).sort())) : JSON.stringify(o));
       if (!want || norm(got) !== norm(want))
         add(3, `${DEPLOY} ${id}: permissions ${JSON.stringify(got)} differ from App. A1 ${JSON.stringify(want)}`);
     }
@@ -889,7 +890,7 @@ function mutateLine(file: string, re: RegExp, edit: (line: string) => string, ba
  * Applies `re` -> `to` once inside one job of a workflow (deploy.yml unless `file` says otherwise), from "  <job>:" to
  * the next 2-space key; exactly one match.
  */
-function mutateInJob(job: string, re: RegExp, to: string, base: Files = REAL, file: string = DEPLOY): Files {
+function mutateInJob(job: string, re: RegExp, to: string, file: string = DEPLOY, base: Files = REAL): Files {
   const text = base[file];
   const a = text.indexOf(`\n  ${job}:\n`);
   if (a < 0) throw new Error(`no job ${job}`);
@@ -1097,7 +1098,7 @@ const MUTATIONS: [number, string, () => Files][] = [
   [
     6,
     "a tag-pinned action in a workflow",
-    () => mutateInJob("test", /actions\/checkout@[0-9a-f]{40} # v7\.0\.1/, "actions/checkout@v7.0.1", REAL, CI),
+    () => mutateInJob("test", /actions\/checkout@[0-9a-f]{40} # v7\.0\.1/, "actions/checkout@v7.0.1", CI),
   ],
   [
     6,
@@ -2027,10 +2028,10 @@ const VERDICT = [
 
 /**
  * The develop ruleset requires the check named `check`, and GitHub counts a skipped required check as passed. So
- * `check` always runs, waits for every other job of ci.yml and fails unless each result is "success"; no job or step
- * of ci.yml may swallow a failure; and deploy.yml deploys only after the whole of ci.yml succeeded. Pure.
+ * `check` always runs, waits for every other job of ci.yml (test and e2e, no more) and fails unless each result is
+ * "success"; and no job or step of ci.yml may swallow a failure. Pure.
  */
-export function ciVerdictProblems(files: Files): string[] {
+function ciVerdictProblems(files: Files): string[] {
   const p: string[] = [];
   const ci = parseYaml(files[CI]) as Json;
   const jobs: Record<string, Json> = ci.jobs ?? {};
@@ -2042,18 +2043,25 @@ export function ciVerdictProblems(files: Files): string[] {
   const needs = [check.needs ?? []].flat();
   if (JSON.stringify([...needs].sort()) !== JSON.stringify([...others].sort()))
     p.push(`\`check\` must need every other job (${others.join(", ")}), needs ${needs.join(", ")}`);
+  // The verdict reads these two results only, so one more need would be waited for and then ignored.
+  if (JSON.stringify([...needs].sort()) !== '["e2e","test"]') p.push(`\`check\` must need exactly test and e2e, needs ${needs.join(", ")}`);
   const steps: Json[] = check.steps ?? [];
   if (steps.length !== 1) p.push(`\`check\` must have one step, the verdict, has ${steps.length}`);
   const step = steps[0] ?? {};
   const wantEnv = { TEST_RESULT: "${{ needs.test.result }}", E2E_RESULT: "${{ needs.e2e.result }}" };
-  if (JSON.stringify(step.env) !== JSON.stringify(wantEnv)) p.push(`the verdict must read both results: ${JSON.stringify(step.env)}`);
+  if (norm(step.env) !== norm(wantEnv)) p.push(`the verdict must read both results: ${JSON.stringify(step.env)}`);
   if (JSON.stringify(runLines(step.run)) !== JSON.stringify(VERDICT)) p.push(`the verdict script differs: ${String(step.run)}`);
   if ("if" in step || "shell" in step) p.push("the verdict step takes no if and no shell");
   for (const [id, job] of Object.entries(jobs)) {
     if ("continue-on-error" in job) p.push(`ci.yml ${id}: continue-on-error turns a failure into success`);
     for (const s of job.steps ?? []) if ("continue-on-error" in s) p.push(`ci.yml ${id}: a step with continue-on-error hides its failure`);
   }
+  return p;
+}
 
+/** deploy.yml deploys only after the whole of ci.yml succeeded: check calls it, build needs check, deploys need build. Pure. */
+function deployGateProblems(files: Files): string[] {
+  const p: string[] = [];
   const deploy = parseYaml(files[DEPLOY]) as Json;
   const d: Record<string, Json> = deploy.jobs ?? {};
   if (d.check?.uses !== "./.github/workflows/ci.yml" || "if" in (d.check ?? {}))
@@ -2066,9 +2074,16 @@ export function ciVerdictProblems(files: Files): string[] {
   return p;
 }
 
-describe("ci.yml's `check` job is green only when every CI job succeeded, and a deploy waits for it", () => {
-  it("passes the real ci.yml and deploy.yml", () => {
+describe("ci.yml's `check` job is green only when every CI job succeeded", () => {
+  it("passes the real ci.yml", () => {
     expect(ciVerdictProblems(REAL)).toEqual([]);
+  });
+
+  it("passes the verdict env written in the other order (a map has no order)", () => {
+    const [t, e] = ["          TEST_RESULT: ${{ needs.test.result }}\n", "          E2E_RESULT: ${{ needs.e2e.result }}\n"];
+    const files = mutate(CI, t + e, e + t);
+    expect(files).not.toEqual(REAL);
+    expect(ciVerdictProblems(files)).toEqual([]);
   });
 
   it.each([
@@ -2078,6 +2093,16 @@ describe("ci.yml's `check` job is green only when every CI job succeeded, and a 
     ["renamed: name: Check", () => mutate(CI, "    name: check\n", "    name: Check\n")],
     ["e2e left out of needs", () => mutate(CI, "    needs: [test, e2e]\n", "    needs: [test]\n")],
     ["a third job the verdict does not wait for", () => mutate(CI, "  check:\n", "  audit:\n    runs-on: ubuntu-latest\n\n  check:\n")],
+    [
+      "near miss: a third job that `check` waits for but the verdict does not read",
+      () =>
+        mutate(
+          CI,
+          "    needs: [test, e2e]\n",
+          "    needs: [test, e2e, audit]\n",
+          mutate(CI, "  check:\n", "  audit:\n    runs-on: ubuntu-latest\n\n  check:\n"),
+        ),
+    ],
     [
       "near miss: only a failure fails the verdict (skipped and cancelled pass)",
       () => mutate(CI, '[ "$TEST_RESULT" != "success" ]', '[ "$TEST_RESULT" = "failure" ]'),
@@ -2090,12 +2115,25 @@ describe("ci.yml's `check` job is green only when every CI job succeeded, and a 
       "continue-on-error on the Test step",
       () => mutate(CI, "      - name: Test\n", "      - name: Test\n        continue-on-error: true\n"),
     ],
+  ])("fails: %s", (_name, make) => {
+    const files = make();
+    expect(files).not.toEqual(REAL);
+    expect(ciVerdictProblems(files).length).toBeGreaterThan(0);
+  });
+});
+
+describe("deploy.yml deploys only after the whole of ci.yml succeeded", () => {
+  it("passes the real deploy.yml", () => {
+    expect(deployGateProblems(REAL)).toEqual([]);
+  });
+
+  it.each([
     ["deploy.yml build no longer needs check", () => mutate(DEPLOY, "    needs: check\n", "")],
     ["deploy.yml build runs even after a failed check", () => mutate(DEPLOY, "    needs: check\n", "    needs: check\n    if: always()\n")],
     ["deploy-production runs after a failed build", () => mutateInJob("deploy-production", /\n {4}if: /, "\n    if: always() && ")],
   ])("fails: %s", (_name, make) => {
     const files = make();
     expect(files).not.toEqual(REAL);
-    expect(ciVerdictProblems(files).length).toBeGreaterThan(0);
+    expect(deployGateProblems(files).length).toBeGreaterThan(0);
   });
 });
