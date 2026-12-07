@@ -588,6 +588,12 @@ export default {
       alreadyAdded: "Added",
       pickerTitle: "Add beads from your catalog",
       pickerDescription: "Select a bead to add it to the palette.",
+      replaceDialog: {
+        title: "Replace {{name}}",
+        description: "Pick a bead. The symbol stays. A bead already in the palette joins the two colours.",
+        current: "Current",
+        inPalette: "In palette",
+      },
       pickerSearch: "Search by name or code",
       pickerSize: "Size",
       allSizes: "All sizes",

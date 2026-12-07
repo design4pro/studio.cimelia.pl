@@ -13,7 +13,7 @@ import {
   type Edges,
   type Grid,
 } from "~/lib/beading/grid";
-import { isSymbol, nextSymbol, remapPalette } from "~/lib/beading/palette";
+import { isSymbol, nextSymbol, remapPalette, replaceEntry } from "~/lib/beading/palette";
 import {
   applyPatch,
   applyTool,
@@ -125,6 +125,8 @@ export type EditorAction =
   | { type: "setShapeFilled"; filled: boolean }
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
+  /** Replace (a colour): the entry at `index` takes another Bead and keeps its symbol (see `replaceEntry`). */
+  | { type: "replaceColor"; index: number; entry: Extract<NewPaletteView, { kind: "bead" }> }
   | { type: "setSymbol"; index: number; symbol: string }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
@@ -575,6 +577,18 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const order = [...palette.keys()].filter((i) => i !== k);
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
       const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+    }
+    case "replaceColor": {
+      if (state.stroke) return state;
+      const { palette } = state.doc;
+      const k = action.index;
+      if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
+      // The mask is untouched: Locked cells change with their entry and stay locked.
+      const bead = { ...action.entry, symbol: palette[k].symbol } as Extract<PaletteView, { kind: "bead" }>;
+      const replaced = replaceEntry<PaletteView>({ ...state.doc, color: state.color, color2: state.color2 }, k, bead);
+      if (!replaced) return state;
+      const { color, color2, ...after } = replaced;
       return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
     }
     case "applyPattern": {
