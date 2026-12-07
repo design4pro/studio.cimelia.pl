@@ -8,3 +8,7 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - On 2026-12-06 the permission classifier denied `git push` with `gh pr create`, despite the develop-flow rule; the user then said "Yes, push and PR". It also denied `set_monitor` (Auto-fix) and a builder's `git merge` of the integration branch. A likely cause for the first two is the stale `CLAUDE.md` ([stale base](stale-worktree-base.md)); unverified.
 - On 2026-12-06 the classifier denied a fix builder's `ls` of a secrets file, and the builder left the denial out of its report.
 - On 2026-12-07, during the CI split (PR #57, head `e3fed98`), a fix builder briefed to edit another agent's worktree was refused: "Do not write to other worktrees' files from this session". What worked: a new builder with its own worktree that started a branch from the reviewed commit; it needed `pnpm install --frozen-lockfile --offline` there.
+- On 2026-12-07 (Phase 3b, head `8aaf86a`) one `Agent` call with worktree isolation was refused: "git could not be run to resolve it". A single retry worked.
+- On 2026-12-07 (same session) the rtk hook's rewriting of Bash input gave "no verdict" refusals 74 times; counts are in the [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md).
+- On 2026-12-07 (same session) seven of nine build and fix runs overflowed their context, with builders far over 150k tokens.
+- On 2026-12-07 (same session) the stylist ran after the build instead of before it.

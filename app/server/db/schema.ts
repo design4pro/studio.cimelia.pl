@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PaletteEntry } from "~/lib/beading/palette";
 import type { Preview } from "~/lib/beading/preview";
+import type { ReferenceImage } from "~/lib/beading/reference-image";
 import type {
   BeadShapeForDesign,
   BeadUnit,
@@ -194,6 +195,9 @@ export const design = sqliteTable(
     // Bead Mode Progress (ADR 0003): one nullable JSON document per design, null until the user starts. The shape is
     // owned by the Bead Mode module; a save that changes cols or rows resets it, `duplicate` never copies it.
     trackerState: text("tracker_state", { mode: "json" }).$type<Record<string, unknown>>(),
+    // The Reference image (ADR 0005), null for none. Written only by the design service's own methods; never part of
+    // a save body or a Design file.
+    referenceImage: text("reference_image", { mode: "json" }).$type<ReferenceImage>(),
     ...timestamps,
   },
   (t) => [index("design_user_updated_idx").on(t.userId, t.updatedAt), index("design_user_collection_idx").on(t.userId, t.collection)],

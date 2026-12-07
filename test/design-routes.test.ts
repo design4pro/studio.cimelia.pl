@@ -202,6 +202,63 @@ describe("/designs/new action: create", () => {
     expect(doc).toMatchObject({ userId: alice.id, grid: "....", palette: [] });
     expect(doc?.revision).not.toBe("chosen");
   });
+
+  // Start from a photo (spec #60, ticket #67): the form sends the whole pattern as one `pattern` field.
+  const photo = (u: U, pattern: string) => create(u, { ...valid, cols: "2", rows: "2", pattern });
+  const total = async (u: U) => (await u.inv.designs.list({ limit: 24, offset: 0 })).total;
+
+  it("decision 8: a pattern field creates the Design with its grid and palette and opens it in the editor", async () => {
+    const { bead: mine } = await makeBead(alice, { code: "48" });
+
+    const res = await photo(alice, JSON.stringify({ grid: "0.0.", palette: [beadRef(mine.id, "A")] }));
+
+    expect(isRedirect(res), `status ${res.status}`).toBe(true);
+    const doc = await alice.inv.designs.get(res.location!.split("/")[2]);
+    expect(doc).toMatchObject({ name: "Summer cuff", cols: 2, rows: 2, grid: "0.0." });
+    expect(doc?.palette).toMatchObject([{ kind: "bead", beadId: mine.id, symbol: "A" }]);
+  });
+
+  // Keeping the photo (ticket #68): the browser names the photo it holds, and the editor offers to keep that one.
+  it("decision 9: the editor is told which photo to offer, and creating stores no image", async () => {
+    const res = await create(alice, { ...valid, offerPhoto: "1765123456789" });
+
+    const [, id] = /^\/designs\/([^/?]+)\?photo=1765123456789$/.exec(res.location ?? "") ?? [];
+    expect(id, `redirect with the offer, got ${res.location}`).toBeTruthy();
+    expect((await alice.inv.designs.get(id!))?.referenceImage).toBeNull();
+  });
+
+  it.each(["", "0", "-1", "1.5", "12a", "1&reload=2"])(
+    "decision 9: an offer of %j is ignored, and the Design is still made",
+    async (offerPhoto) => {
+      const res = await create(alice, { ...valid, offerPhoto });
+
+      expect(res.location, `plain redirect, got ${res.location}`).toMatch(/^\/designs\/[^/?]+$/);
+    },
+  );
+
+  it("decision 8: another user's Bead in the pattern -> 400 on the palette;nothing created", async () => {
+    const { bead: bobs } = await makeBead(bob, { code: "48" });
+
+    const res = await photo(alice, JSON.stringify({ grid: "0...", palette: [beadRef(bobs.id, "A")] }));
+
+    expect(res.status).toBe(400);
+    expect((res.data as { errors?: Record<string, unknown> }).errors).toHaveProperty("palette");
+    expect(await total(alice)).toBe(0);
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["no palette", JSON.stringify({ grid: "...." })],
+    ["no grid", JSON.stringify({ palette: [] })],
+    ["not an object", JSON.stringify("....")],
+    ["empty", ""],
+  ])("decision 8: a pattern that is %s -> 400, never an empty Design", async (_, pattern) => {
+    const res = await photo(alice, pattern);
+
+    expect(res.status).toBe(400);
+    expect((res.data as { errors?: Record<string, unknown> }).errors).toHaveProperty("pattern");
+    expect(await total(alice)).toBe(0);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, Link, useNavigation } from "react-router";
 import { formatDecimalInput } from "~/components/catalog/format";
+import { PhotoStartFields, usePhotoStart } from "~/components/designer/photo-pattern/photo-start";
 import { PageHeader } from "~/components/page-header";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -59,7 +60,10 @@ function parseDecimal(text: string) {
   return t === "" ? Number.NaN : Number(t);
 }
 
-/** `/designs/new` (plan §3.12). Posts `intent=create` with the planned `cols` and `rows`. */
+/**
+ * `/designs/new` (plan §3.12). Posts `intent=create` with the planned `cols` and `rows`. Start from a photo (spec #60)
+ * takes both from the pattern and adds the `pattern` field, and `offerPhoto` for the photo held in the browser.
+ */
 export function DesignNewView({ errors }: { errors?: Record<string, string[] | undefined> }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -80,6 +84,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const [countCols, setCountCols] = useState("10");
   const [countRows, setCountRows] = useState("80");
   const grid = stitch !== "stringing";
+  const [startWith, setStartWith] = useState<"empty" | "photo">("empty");
+  // Stringing has no grid to put a picture on.
+  const fromPhoto = grid && startWith === "photo";
+  const photoStart = usePhotoStart({ stitch: stitch === "stringing" ? "loom" : stitch, bead, active: fromPhoto });
   const peyote = stitch === "peyote";
   // Peyote count mode asks for peyote rows (2 per grid row), even only (plan 3a §3.8, open question 2).
   const peyoteRows = peyote && mode === "count" ? parseDecimal(countRows) : Number.NaN;
@@ -118,7 +126,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
       ...(grid ? (widthUnit === "cols" ? { cols: Math.round(wd) } : { widthMm: wd }) : {}),
     });
   })();
-  const canCreate = plan != null && plan.problem == null;
+  const summary = fromPhoto ? photoStart.wizard.size : plan;
+  const posted = fromPhoto ? photoStart.ready : plan;
+  const canCreate = fromPhoto ? posted != null : plan != null && plan.problem == null;
+  const patternRefused = errors?.pattern || errors?.grid || errors?.palette;
 
   return (
     <>
@@ -132,12 +143,18 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         <PageHeader title={t("designs.new.title")} description={t("designs.new.description")} />
       </div>
 
-      <Form method="post" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,40rem)_22rem]">
+      <Form
+        method="post"
+        onSubmit={() => fromPhoto && photoStart.hold()}
+        className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,40rem)_22rem]"
+      >
         <input type="hidden" name="intent" value="create" />
         <input type="hidden" name="stitch" value={stitch} />
         <input type="hidden" name="bead" value={bead} />
-        {plan && <input type="hidden" name="cols" value={plan.cols} />}
-        {plan && <input type="hidden" name="rows" value={plan.rows} />}
+        {posted && <input type="hidden" name="cols" value={posted.cols} />}
+        {posted && <input type="hidden" name="rows" value={posted.rows} />}
+        {fromPhoto && photoStart.ready && <input type="hidden" name="pattern" value={photoStart.ready.field} />}
+        {fromPhoto && photoStart.ready && <input type="hidden" name="offerPhoto" value={photoStart.offer} />}
         {stitch === "stringing" && <input type="hidden" name="cord" value={cord} />}
 
         <FieldGroup className="gap-8">
@@ -220,118 +237,150 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
             )}
           </div>
 
+          {grid && (
+            <FieldSet>
+              <FieldLegend>{t("designs.new.start")}</FieldLegend>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={0}
+                value={startWith}
+                onValueChange={(v) => v && setStartWith(v as "empty" | "photo")}
+                aria-label={t("designs.new.start")}
+                className="w-full sm:max-w-sm"
+              >
+                <ToggleGroupItem value="empty" className="flex-1 pointer-coarse:min-h-11">
+                  {t("designs.new.startEmpty")}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="photo" className="flex-1 pointer-coarse:min-h-11">
+                  {t("designs.new.startPhoto")}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </FieldSet>
+          )}
+
+          {fromPhoto && <PhotoStartFields start={photoStart} />}
+          {patternRefused && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{t("designs.new.patternRefused")}</AlertDescription>
+            </Alert>
+          )}
+
           {/* min-w-0: a fieldset is min-content wide by default, and the Polish tab labels outgrow 375 px. */}
-          <FieldSet className="min-w-0">
-            <FieldLegend>{t("designs.new.size")}</FieldLegend>
-            <Tabs value={mode} onValueChange={(v) => setMode(v as "wrist" | "count")} className="gap-4">
-              <TabsList className="w-full group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-8 sm:w-fit">
-                <TabsTrigger value="wrist" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
-                  {t("designs.new.byWrist")}
-                </TabsTrigger>
-                <TabsTrigger value="count" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
-                  {t("designs.new.byCount")}
-                </TabsTrigger>
-              </TabsList>
+          {!fromPhoto && (
+            <FieldSet className="min-w-0">
+              <FieldLegend>{t("designs.new.size")}</FieldLegend>
+              <Tabs value={mode} onValueChange={(v) => setMode(v as "wrist" | "count")} className="gap-4">
+                <TabsList className="w-full group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-8 sm:w-fit">
+                  <TabsTrigger value="wrist" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
+                    {t("designs.new.byWrist")}
+                  </TabsTrigger>
+                  <TabsTrigger value="count" className="tap-target min-w-0 py-1 leading-tight whitespace-normal sm:whitespace-nowrap">
+                    {t("designs.new.byCount")}
+                  </TabsTrigger>
+                </TabsList>
 
-              <TabsContent value="wrist">
-                <FieldGroup className="grid gap-5 sm:grid-cols-3">
-                  <UnitField
-                    id="wristCm"
-                    label={t("designs.new.wrist")}
-                    unit="cm"
-                    value={wrist}
-                    onChange={setWrist}
-                    hint={t("designs.new.wristHint")}
-                  />
-                  <UnitField
-                    id="easeCm"
-                    label={t("designs.new.ease")}
-                    unit="cm"
-                    value={easeText}
-                    onChange={setEase}
-                    hint={t("designs.new.easeHint")}
-                  />
-                  <UnitField
-                    id="claspMm"
-                    label={t("designs.new.clasp")}
-                    unit="mm"
-                    value={claspText}
-                    onChange={setClasp}
-                    hint={t("designs.new.claspHint")}
-                  />
-                  {grid && (
-                    <Field className="sm:col-span-3 sm:max-w-sm">
-                      <div className="flex items-end justify-between gap-3">
-                        <FieldLabel htmlFor="design-width">{t("designs.new.width")}</FieldLabel>
-                        <ToggleGroup
-                          type="single"
-                          size="sm"
-                          variant="outline"
-                          spacing={0}
-                          value={widthUnit}
-                          onValueChange={(v) => {
-                            if (!v || v === widthUnit) return;
-                            // Keep the band about the same width when switching unit.
-                            const n = parseDecimal(width);
-                            if (Number.isFinite(n))
-                              setWidth(
-                                formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang),
-                              );
-                            setWidthUnit(v as "cols" | "mm");
-                          }}
-                        >
-                          <ToggleGroupItem value="cols" className="pointer-coarse:min-w-11">
-                            {t("designs.new.widthCols")}
-                          </ToggleGroupItem>
-                          <ToggleGroupItem value="mm" className="pointer-coarse:min-w-11">
-                            {t("designs.new.widthMm")}
-                          </ToggleGroupItem>
-                        </ToggleGroup>
-                      </div>
-                      <Input
-                        id="design-width"
-                        inputMode="decimal"
-                        value={width}
-                        onChange={(e) => setWidth(e.target.value)}
-                        className="pointer-coarse:h-11"
-                      />
-                    </Field>
-                  )}
-                </FieldGroup>
-              </TabsContent>
+                <TabsContent value="wrist">
+                  <FieldGroup className="grid gap-5 sm:grid-cols-3">
+                    <UnitField
+                      id="wristCm"
+                      label={t("designs.new.wrist")}
+                      unit="cm"
+                      value={wrist}
+                      onChange={setWrist}
+                      hint={t("designs.new.wristHint")}
+                    />
+                    <UnitField
+                      id="easeCm"
+                      label={t("designs.new.ease")}
+                      unit="cm"
+                      value={easeText}
+                      onChange={setEase}
+                      hint={t("designs.new.easeHint")}
+                    />
+                    <UnitField
+                      id="claspMm"
+                      label={t("designs.new.clasp")}
+                      unit="mm"
+                      value={claspText}
+                      onChange={setClasp}
+                      hint={t("designs.new.claspHint")}
+                    />
+                    {grid && (
+                      <Field className="sm:col-span-3 sm:max-w-sm">
+                        <div className="flex items-end justify-between gap-3">
+                          <FieldLabel htmlFor="design-width">{t("designs.new.width")}</FieldLabel>
+                          <ToggleGroup
+                            type="single"
+                            size="sm"
+                            variant="outline"
+                            spacing={0}
+                            value={widthUnit}
+                            onValueChange={(v) => {
+                              if (!v || v === widthUnit) return;
+                              // Keep the band about the same width when switching unit.
+                              const n = parseDecimal(width);
+                              if (Number.isFinite(n))
+                                setWidth(
+                                  formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang),
+                                );
+                              setWidthUnit(v as "cols" | "mm");
+                            }}
+                          >
+                            <ToggleGroupItem value="cols" className="pointer-coarse:min-w-11">
+                              {t("designs.new.widthCols")}
+                            </ToggleGroupItem>
+                            <ToggleGroupItem value="mm" className="pointer-coarse:min-w-11">
+                              {t("designs.new.widthMm")}
+                            </ToggleGroupItem>
+                          </ToggleGroup>
+                        </div>
+                        <Input
+                          id="design-width"
+                          inputMode="decimal"
+                          value={width}
+                          onChange={(e) => setWidth(e.target.value)}
+                          className="pointer-coarse:h-11"
+                        />
+                      </Field>
+                    )}
+                  </FieldGroup>
+                </TabsContent>
 
-              <TabsContent value="count">
-                <FieldGroup className="grid gap-5 sm:grid-cols-3">
-                  {grid && (
-                    <Field>
-                      <FieldLabel htmlFor="count-cols">{t("designs.new.cols")}</FieldLabel>
-                      <Input
-                        id="count-cols"
-                        inputMode="numeric"
-                        value={countCols}
-                        onChange={(e) => setCountCols(e.target.value)}
-                        className="pointer-coarse:h-11"
-                      />
-                    </Field>
-                  )}
-                  {peyote ? (
-                    <PeyoteRowsField value={countRows} onChange={setCountRows} odd={peyoteRowsOdd} />
-                  ) : (
-                    <Field>
-                      <FieldLabel htmlFor="count-rows">{grid ? t("designs.new.rows") : t("designs.stats.totalBeads")}</FieldLabel>
-                      <Input
-                        id="count-rows"
-                        inputMode="numeric"
-                        value={countRows}
-                        onChange={(e) => setCountRows(e.target.value)}
-                        className="pointer-coarse:h-11"
-                      />
-                    </Field>
-                  )}
-                </FieldGroup>
-              </TabsContent>
-            </Tabs>
-          </FieldSet>
+                <TabsContent value="count">
+                  <FieldGroup className="grid gap-5 sm:grid-cols-3">
+                    {grid && (
+                      <Field>
+                        <FieldLabel htmlFor="count-cols">{t("designs.new.cols")}</FieldLabel>
+                        <Input
+                          id="count-cols"
+                          inputMode="numeric"
+                          value={countCols}
+                          onChange={(e) => setCountCols(e.target.value)}
+                          className="pointer-coarse:h-11"
+                        />
+                      </Field>
+                    )}
+                    {peyote ? (
+                      <PeyoteRowsField value={countRows} onChange={setCountRows} odd={peyoteRowsOdd} />
+                    ) : (
+                      <Field>
+                        <FieldLabel htmlFor="count-rows">{grid ? t("designs.new.rows") : t("designs.stats.totalBeads")}</FieldLabel>
+                        <Input
+                          id="count-rows"
+                          inputMode="numeric"
+                          value={countRows}
+                          onChange={(e) => setCountRows(e.target.value)}
+                          className="pointer-coarse:h-11"
+                        />
+                      </Field>
+                    )}
+                  </FieldGroup>
+                </TabsContent>
+              </Tabs>
+            </FieldSet>
+          )}
 
           <Field>
             <FieldLabel htmlFor="design-collection">{t("designs.new.collection")}</FieldLabel>
@@ -341,11 +390,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         </FieldGroup>
 
         <SizeSummary
-          plan={plan}
+          plan={summary}
           stitch={stitch}
           canCreate={canCreate}
           submitting={submitting}
-          blocker={peyoteRowsOdd ? t("designs.new.peyoteRowsEven") : null}
+          blocker={peyoteRowsOdd && !fromPhoto ? t("designs.new.peyoteRowsEven") : null}
+          hint={fromPhoto && !photoStart.wizard.photo ? t("designs.photoPattern.pickFirst") : null}
+          fromPhoto={fromPhoto}
         />
       </Form>
     </>
@@ -437,7 +488,8 @@ function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v
 
 /**
  * The live result of `planSize`: a to-scale outline of the bracelet, then the numbers.
- * Sticky beside the form from `lg`; below the form on a phone, with the Create button.
+ * Sticky beside the form from `lg`, with the Create button. Below `lg` the card follows the form and Create moves to a
+ * bar pinned to the bottom of the screen (the photo fields make the form long), with the grid size beside it.
  */
 function SizeSummary({
   plan,
@@ -445,6 +497,8 @@ function SizeSummary({
   canCreate,
   submitting,
   blocker,
+  hint,
+  fromPhoto,
 }: {
   plan: SizePlan | null;
   stitch: Stitch;
@@ -452,6 +506,10 @@ function SizeSummary({
   submitting: boolean;
   /** A form problem that blocks Create before there is a plan (peyote rows not even). */
   blocker?: string | null;
+  /** Why Create waits when nothing is wrong yet (no photo chosen), shown in the phone bar. */
+  hint?: string | null;
+  /** The outline is drawn as the pattern lies in the editor (columns across), like the photo preview. */
+  fromPhoto: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -459,55 +517,74 @@ function SizeSummary({
   const ok = plan && !plan.problem;
   // Rows as a beader counts them (peyote: 2 per grid row); bead count = every cell (the grid is dense).
   const rules = ok && stitch !== "stringing" ? stitchRules(stitch, plan.cols, plan.rows) : null;
+  const gridValue = ok
+    ? rules
+      ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
+      : t("designs.palette.beads", countParams(plan.rows, lang))
+    : "–";
+  const problem = plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker;
+  const create = (
+    <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
+      {submitting && <Spinner data-icon="inline-start" />}
+      {t("designs.new.create")}
+    </Button>
+  );
   return (
-    <Card className="lg:sticky lg:top-6" aria-live="polite">
-      <CardHeader>
-        <CardTitle>{t("designs.new.summary")}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {ok && <BandOutline plan={plan} stitch={stitch} />}
-        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
-          <dd className="text-right font-medium tabular-nums">
-            {ok
-              ? rules
-                ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
-                : t("designs.palette.beads", countParams(plan.rows, lang))
-              : "–"}
-            {ok && stitch === "peyote" && (
-              <span className="block text-xs font-normal text-muted-foreground">
-                {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
-              </span>
+    <>
+      <Card className="lg:sticky lg:top-6" aria-live="polite">
+        <CardHeader>
+          <CardTitle>{t("designs.new.summary")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {ok && <BandOutline plan={plan} stitch={stitch} upright={fromPhoto} />}
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
+            <dd className="text-right font-medium tabular-nums">
+              {gridValue}
+              {ok && stitch === "peyote" && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
+                </span>
+              )}
+            </dd>
+            {rules && (
+              <>
+                <dt className="text-muted-foreground">{t("designs.stats.totalBeads")}</dt>
+                <dd className="text-right tabular-nums">{n(rules.cols * rules.rows, 0)}</dd>
+              </>
             )}
-          </dd>
-          {rules && (
-            <>
-              <dt className="text-muted-foreground">{t("designs.stats.totalBeads")}</dt>
-              <dd className="text-right tabular-nums">{n(rules.cols * rules.rows, 0)}</dd>
-            </>
+            <dt className="text-muted-foreground">{t("designs.new.summaryFinished")}</dt>
+            <dd className="text-right font-medium tabular-nums">{ok ? `≈ ${n(plan.finishedLengthMm / 10)} cm` : "–"}</dd>
+            <dt className="text-muted-foreground">{t("designs.new.summaryBeadwork")}</dt>
+            <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.beadworkLengthMm / 10)} cm` : "–"}</dd>
+            <dt className="text-muted-foreground">{t("designs.new.summaryWidth")}</dt>
+            <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.widthMm)} mm` : "–"}</dd>
+          </dl>
+          {problem && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
           )}
-          <dt className="text-muted-foreground">{t("designs.new.summaryFinished")}</dt>
-          <dd className="text-right font-medium tabular-nums">{ok ? `≈ ${n(plan.finishedLengthMm / 10)} cm` : "–"}</dd>
-          <dt className="text-muted-foreground">{t("designs.new.summaryBeadwork")}</dt>
-          <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.beadworkLengthMm / 10)} cm` : "–"}</dd>
-          <dt className="text-muted-foreground">{t("designs.new.summaryWidth")}</dt>
-          <dd className="text-right tabular-nums">{ok ? `≈ ${n(plan.widthMm)} mm` : "–"}</dd>
-        </dl>
-        {(plan?.problem || blocker) && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker}</AlertDescription>
-          </Alert>
-        )}
-        <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
-      </CardContent>
-      <CardFooter>
-        <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
-          {submitting && <Spinner data-icon="inline-start" />}
-          {t("designs.new.create")}
-        </Button>
-      </CardFooter>
-    </Card>
+          <p className="text-xs text-muted-foreground">{t("designs.new.summaryNote")}</p>
+        </CardContent>
+        <CardFooter className="hidden lg:flex">{create}</CardFooter>
+      </Card>
+      {/* Phone and tablet: Create stays in reach at the bottom of the screen. Only one Create is ever displayed. */}
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex items-center gap-3 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:-mx-6 md:-mb-6 md:px-6 lg:hidden">
+        <p className="min-w-0 flex-1 text-sm">
+          {ok ? (
+            // One text node, so it never repeats the card's own "≈ 11.7 cm" and grid lines word for word.
+            <span aria-hidden className="font-medium tabular-nums">{`${gridValue} · ≈ ${n(plan.finishedLengthMm / 10)} cm`}</span>
+          ) : (
+            <span className={cn("line-clamp-2 text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
+              {problem ?? hint ?? "–"}
+            </span>
+          )}
+        </p>
+        <div className="w-40 shrink-0 sm:w-48">{create}</div>
+      </div>
+    </>
   );
 }
 
@@ -515,7 +592,7 @@ function SizeSummary({
  * The bracelet's outline to scale (beadwork plus clasp), with a tick every 10 rows like the editor's guides.
  * Ticks only where rows run straight across the band: loom and brick (peyote rows zig-zag; a strand has none).
  */
-function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
+function BandOutline({ plan, stitch, upright }: { plan: SizePlan; stitch: Stitch; upright: boolean }) {
   const len = plan.beadworkLengthMm;
   const clasp = Math.max(0, plan.finishedLengthMm - plan.beadworkLengthMm);
   const w = Math.max(plan.widthMm, 1.5);
@@ -523,26 +600,33 @@ function BandOutline({ plan, stitch }: { plan: SizePlan; stitch: Stitch }) {
   const step = len / plan.rows;
   let ticks = "";
   if (stitch === "loom" || stitch === "brick") for (let r = 10; r < plan.rows; r += 10) ticks += `M${(r * step).toFixed(2)} 0v${w}`;
+  // Upright: the same drawing mirrored across its diagonal, so the band runs down the page and rows go across.
   return (
-    <svg viewBox={`-1 -1 ${total + 2} ${w + 2}`} className="h-auto max-h-24 w-full" aria-hidden>
-      <rect
-        width={len}
-        height={w}
-        rx={stitch === "stringing" ? w / 2 : 0.8}
-        className={cn("fill-bead-empty stroke-foreground/40")}
-        strokeWidth={0.4}
-      />
-      {ticks && <path d={ticks} className="stroke-canvas-guide" strokeWidth={0.3} />}
-      {clasp > 0 && (
+    <svg
+      viewBox={upright ? `-1 -1 ${w + 2} ${total + 2}` : `-1 -1 ${total + 2} ${w + 2}`}
+      className={cn("h-auto w-full", upright ? "max-h-36" : "max-h-24")}
+      aria-hidden
+    >
+      <g transform={upright ? "matrix(0 1 1 0 0 0)" : undefined}>
         <rect
-          x={len + 0.6}
-          y={w * 0.2}
-          width={Math.max(clasp - 0.6, 0.5)}
-          height={w * 0.6}
-          rx={w * 0.3}
-          className="fill-muted-foreground/60"
+          width={len}
+          height={w}
+          rx={stitch === "stringing" ? w / 2 : 0.8}
+          className={cn("fill-bead-empty stroke-foreground/40")}
+          strokeWidth={0.4}
         />
-      )}
+        {ticks && <path d={ticks} className="stroke-canvas-guide" strokeWidth={0.3} />}
+        {clasp > 0 && (
+          <rect
+            x={len + 0.6}
+            y={w * 0.2}
+            width={Math.max(clasp - 0.6, 0.5)}
+            height={w * 0.6}
+            rx={w * 0.3}
+            className="fill-muted-foreground/60"
+          />
+        )}
+      </g>
     </svg>
   );
 }

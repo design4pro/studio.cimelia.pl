@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { DownloadIcon } from "lucide-react";
 import { useId, useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -126,14 +127,16 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * A small picture of the PNG Download saves: the same white page, margin, bead shape, empty-bead grey and symbols, drawn
  * as SVG (one path per colour) from the editor's layout, so it needs no canvas and follows the symbols checkbox at once.
  * Symbols show only when a bead is big enough in the preview to read one. Decorative: the dialog's text says what it is.
+ * Photo to pattern shows its result with it too.
  */
-function SharePreview({
+export function SharePreview({
   layout,
   cells,
   palette,
   shape,
   symbols,
-}: Pick<ShareImageDialogProps, "layout" | "cells" | "palette" | "shape"> & { symbols: boolean }) {
+  className,
+}: Pick<ShareImageDialogProps, "layout" | "cells" | "palette" | "shape"> & { symbols: boolean; className?: string }) {
   const drawing = useMemo(() => {
     const n = layout.cols * layout.rows;
     if (n === 0 || !(layout.width > 0) || !(layout.height > 0)) return null;
@@ -171,7 +174,7 @@ function SharePreview({
         aria-hidden
         data-slot="share-preview"
         viewBox={`0 0 ${r2(width)} ${r2(height)}`}
-        className="block h-auto max-h-48 w-auto max-w-full rounded-sm shadow-sm"
+        className={cn("block h-auto max-h-48 w-auto max-w-full rounded-sm shadow-sm", className)}
         style={{ aspectRatio: `${width} / ${height}` }}
       >
         <rect width={width} height={height} fill={IMAGE_BACKGROUND} />
