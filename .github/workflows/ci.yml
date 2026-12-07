@@ -1,8 +1,11 @@
 name: CI
 
-# Pull requests, and the `check` job of deploy.yml (workflow_call). Install, lint, typecheck, test, e2e; no deploy.
-# The job id and name stay `check`: the develop ruleset requires that check.
+# Pull requests, and the `check` job of deploy.yml (workflow_call). No deploy.
+# `test` (install, lint, typecheck, test) and `e2e` (install, Playwright) run in parallel; `check` is their verdict.
+# The `check` job id and name stay: the develop ruleset requires that check.
 # Push runs on main were dropped: deploy.yml runs this on every develop and main push.
+# The setup steps are repeated rather than put in a composite action: test/deploy-workflow.test.ts holds every
+# action under .github/actions to the deploy jobs' rules (no pnpm cache).
 on:
   pull_request:
   workflow_call:
@@ -17,11 +20,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
-    # Unit tests and the e2e run one after the other on a 2-vCPU runner (Playwright gets one worker): 15 minutes ran
-    # out mid-E2E on PR #56 (run 47702109215). test/deploy-workflow.test.ts keeps this at 30 or more.
-    timeout-minutes: 30
+    # Unit tests took 7.3 minutes on the 2-vCPU runner (PR #56, run 47702109215). test/deploy-workflow.test.ts
+    # keeps this job and e2e at 20 or more.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +51,27 @@ jobs:
       - name: Test
         run: pnpm test
 
+  e2e:
+    runs-on: ubuntu-latest
+    # Playwright gets one worker on the 2-vCPU runner and took about 8.5 minutes in the same run.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
       - name: E2E
         run: |
           pnpm exec playwright install --with-deps chromium
@@ -62,3 +86,21 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  check:
+    runs-on: ubuntu-latest
+    name: check
+    needs: [test, e2e]
+    # Runs after a failure, a cancel or a skip too: GitHub counts a skipped required check as passed.
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Require test and e2e to succeed
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          if [ "$TEST_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "::error::CI failed: test=$TEST_RESULT, e2e=$E2E_RESULT"
+            exit 1
+          fi
