@@ -96,13 +96,25 @@ const GENERIC_ROWS: Record<string, Row> = {
   "cylinder 8/0": LINE_ROWS["miyuki delica 8/0"],
 };
 
-/** Miyuki Delica codes name their size: DB- 11/0, DBM- 10/0, DBL- 8/0. */
-function delicaSizeFromCode(code: string | null | undefined) {
-  const c = code?.trim().toUpperCase() ?? "";
+/** Miyuki Delica codes name their size: DB- 11/0, DBM- 10/0, DBL- 8/0. Another brand's code says nothing. */
+function delicaSizeFromCode(bead: Pick<GeometryInput, "brand" | "manufacturerCode">) {
+  const brand = bead.brand?.trim().toLowerCase() || null;
+  if (brand !== null && brand !== "miyuki") return null;
+  const c = bead.manufacturerCode?.trim().toUpperCase() ?? "";
   if (c.startsWith("DBM-")) return "10/0";
   if (c.startsWith("DBL-")) return "8/0";
   if (c.startsWith("DB-")) return "11/0";
   return null;
+}
+
+/** The size and shape a bead counts as: a Delica code names both; else its own size label, and an empty shape is round. */
+export function resolveSizeAndShape(bead: Pick<GeometryInput, "brand" | "manufacturerCode" | "sizeLabel" | "shape">): {
+  sizeLabel: string | null;
+  shape: Shape;
+} {
+  const codeSize = delicaSizeFromCode(bead);
+  if (codeSize) return { sizeLabel: codeSize, shape: "cylinder" };
+  return { sizeLabel: normalizeSizeLabel(bead.sizeLabel), shape: bead.shape ?? "round" };
 }
 
 function findRow(bead: GeometryInput): { row: Row; match: "line" | "generic" } | null {
@@ -110,7 +122,7 @@ function findRow(bead: GeometryInput): { row: Row; match: "line" | "generic" } |
   const series = bead.series?.trim().toLowerCase() || null;
   const size = normalizeSizeLabel(bead.sizeLabel);
 
-  const codeSize = brand === null || brand === "miyuki" ? delicaSizeFromCode(bead.manufacturerCode) : null;
+  const codeSize = delicaSizeFromCode(bead);
   if (codeSize) {
     const hit = LINE_ROWS[`miyuki delica ${codeSize}`];
     if (hit) return { row: hit, match: "line" };

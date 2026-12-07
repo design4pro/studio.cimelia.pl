@@ -593,6 +593,7 @@ const pl = {
       otherSize: "Inny rozmiar",
       otherSizeHint: "Rozmiar tego koralika: {{size}}. Siatka projektu: {{design}}.",
       full: "Paleta może mieć najwyżej 62 kolory.",
+      patternFull: "Nic nie zmieniono: projekt potrzebowałby więcej niż 62 kolorów. Zmniejsz limit kolorów i spróbuj ponownie.",
       colors: "{{count}} z 62 kolorów",
       beads_one: "{{number}} koralik",
       beads_few: "{{number}} koraliki",
