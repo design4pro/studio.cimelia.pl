@@ -164,7 +164,7 @@ export function PhotoFraming({ photo, framing, shape, onTurn, onFlip, onShape, o
         className="flex-wrap justify-center self-center"
       >
         {CROP_SHAPES.map((value) => (
-          <ToggleGroupItem key={value} value={value} className="pointer-coarse:min-h-11">
+          <ToggleGroupItem key={value} value={value}>
             {value === "free" ? t("designs.photoPattern.cropFree") : value}
           </ToggleGroupItem>
         ))}

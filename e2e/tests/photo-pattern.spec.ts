@@ -328,6 +328,33 @@ test.describe("start a new design from a photo", () => {
   });
 });
 
+test.describe("photo to pattern on touch", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  // Polled: a dialog is measured smaller while it still zooms in.
+  const tall = (target: Locator) =>
+    expect.poll(async () => (await target.boundingBox())?.height, { message: String(target) }).toBeGreaterThanOrEqual(44);
+
+  test("the wizard's fields, toggles and rows are at least 44 px high", async ({ page }) => {
+    await signUp(page);
+    await seedBeads(page);
+    const form = await openNewDesign(page);
+    await form.pick();
+    await expect(form.preview).toBeVisible();
+    expect(await page.evaluate("matchMedia('(pointer: coarse)').matches")).toBe(true);
+    const within = (slot: string, has: Locator) => page.locator(`[data-slot="${slot}"]`).filter({ has });
+
+    for (const name of ["Simple", "16:9", "In stock only"]) await tall(page.getByRole("radio", { name }));
+    await tall(form.width);
+    await tall(within("input-group", page.getByLabel("Palette limit")));
+    await tall(within("field", page.getByRole("checkbox")));
+
+    const id = await seedDesign(page, "0".repeat(COLS * ROWS));
+    await openWizard(page, id);
+    await tall(within("field", page.getByRole("radio", { name: "Fill empty cells" })));
+  });
+});
+
 // Ticket #68: Photo to pattern and the Reference image together.
 
 const picture = (page: Page) => page.locator("[data-reference-image]");
@@ -427,6 +454,8 @@ const useReference = (dialog: Locator) => dialog.getByRole("button", { name: "Us
 
 test.describe("the Reference image as the wizard's photo", () => {
   test("decision 9: it gives the same pattern as picking that photo by hand, wherever the picture lies", async ({ page }) => {
+    // Three editor loads and two wizard runs, about three tests' work: 12 s alone, over 30 s beside the rest of the suite.
+    test.slow();
     await signUp(page);
     await seedBeads(page);
     const id = await seedDesign(page, "0".repeat(COLS * ROWS));

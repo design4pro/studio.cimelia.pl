@@ -82,6 +82,7 @@ import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
 import { KeepPhotoOffer } from "./photo-pattern/keep-photo-offer";
 import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
+import { PHOTO_ACCEPT } from "./photo-pattern/photo-source";
 import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
@@ -939,7 +940,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <input
             ref={referenceFileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={PHOTO_ACCEPT}
             className="hidden"
             onChange={(e) => onReferenceFile(e.currentTarget)}
           />

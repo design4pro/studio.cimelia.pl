@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
-import { GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
+import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
@@ -403,7 +403,7 @@ export const designCreateSchema = z
   })
   .superRefine((v, ctx) => {
     checkStitchCols(v.stitch, v.cols, ctx);
-    const grid = v.grid ?? ".".repeat(v.cols * v.rows);
+    const grid = v.grid ?? emptyGridText(v.cols, v.rows);
     checkDesignPattern({ ...v, grid, mask: null, palette: v.palette ?? [] }, ctx);
   });
 export type DesignCreateInput = z.infer<typeof designCreateSchema>;
@@ -501,12 +501,13 @@ export type DesignTrackerInput = z.infer<typeof designTrackerSchema>;
 
 /**
  * Where the browser first fits a Reference image (spec #60, decision U1; units in ~/lib/beading/reference-image), sent
- * with the upload. The bounds only keep nonsense out of the row. No key, opacity or lock: those are the server's.
+ * with the upload. Any finite position and positive scale: the service clamps them to `REFERENCE_LIMITS`
+ * (~/lib/beading/reference-image), the one place the ranges are written. No key, opacity or lock: those are the server's.
  */
 export const referencePlacementSchema = z.object({
-  x: z.number().min(-1_000_000).max(1_000_000),
-  y: z.number().min(-1_000_000).max(1_000_000),
-  scale: z.number().positive().max(1_000_000),
+  x: z.number(),
+  y: z.number(),
+  scale: z.number().positive(),
 });
 
 /**

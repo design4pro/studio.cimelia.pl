@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, exists, getTableColumns, inArray, isNotNull,
 import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
 import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
-import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
+import { countColors, createGrid, decodeGrid, decodeMask, emptyGridText, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import {
@@ -14,7 +14,6 @@ import {
   type ReferenceImage,
   type ReferenceImageView,
   type ReferencePlacement,
-  type ReferenceSettings,
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -367,7 +366,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const entries = v.palette ?? [];
     const beads = await ownBeads(entries);
     const palette = storedPalette(entries, beads);
-    const gridText = v.grid ?? ".".repeat(v.cols * v.rows);
+    const gridText = v.grid ?? emptyGridText(v.cols, v.rows);
     const grid = decodeGrid(gridText, v.cols, v.rows, palette.length);
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
@@ -646,6 +645,16 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
+   * The Bead source of the design for Photo to pattern (spec #60, decision 2): the user's candidates of its bead size
+   * and shape. `not_found` when the design is not the user's.
+   */
+  async function candidates(id: string, opts: { inStockOnly?: boolean } = {}): Promise<BeadWithStock[]> {
+    const row = await getRow(id);
+    if (!row) throw new InventoryError("not_found", "Design not found");
+    return beadService(db, userId).candidates(row, opts);
+  }
+
+  /**
    * What the design needs, has and lacks: one row per palette colour with at least one bead, in palette order.
    * `not_found` when the design is not the user's.
    */
@@ -880,8 +889,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * Where the Reference image lies, how faded it is and whether it is locked (spec #60, decision 10), each number
    * clamped to its range. Like the rest of the column: no new revision, `updatedAt` kept, last write wins. One statement
    * that changes only these fields, so it never writes back a key that a replace at the same moment has already deleted.
+   * `input` is checked here (`referenceSettingsSchema`), which drops every other key.
    */
-  async function placeReferenceImage(id: string, input: ReferenceSettings): Promise<void> {
+  async function placeReferenceImage(id: string, input: unknown): Promise<void> {
     const v = clampReference(parseInput(referenceSettingsSchema, input));
     const written = await db
       .update(design)
@@ -920,6 +930,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     updateSettings,
     duplicate,
     importDesign,
+    candidates,
     materials,
     legend,
     deductStock,

@@ -19,9 +19,7 @@ export function DeleteDesignDescription({
   hasReferenceImage: boolean;
 }) {
   const { t } = useTranslation();
-  const text = hasReferenceImage
-    ? `${t("designs.list.deleteDescription", { name })} ${t("designs.list.deleteReferenceImage")}`
-    : t("designs.list.deleteDescription", { name });
+  const text = t(hasReferenceImage ? "designs.list.deleteDescriptionWithReference" : "designs.list.deleteDescription", { name });
   if (!deducted) return <AlertDialogDescription>{text}</AlertDialogDescription>;
   return (
     <AlertDialogDescription asChild>

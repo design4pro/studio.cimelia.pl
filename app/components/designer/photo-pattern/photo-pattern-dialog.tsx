@@ -9,10 +9,9 @@ import type { PhotoStitch } from "~/lib/beading/photo-pattern";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { patternRefusal, type EditorState, type PatternMode, type PatternResult } from "~/lib/designer/editor-state";
 import type { BeadShapeForDesign } from "~/lib/domain";
-import type { CandidateBeads } from "~/routes/design-candidates";
-import { PatternPreview } from "./pattern-preview";
+import { fetchCandidates } from "./fetch-candidates";
 import { PatternSettings } from "./pattern-settings";
-import { PhotoFraming } from "./photo-framing";
+import { PhotoCompare } from "./photo-compare";
 import { PhotoSource } from "./photo-source";
 import { usePhotoPattern } from "./use-photo-pattern";
 
@@ -61,14 +60,7 @@ export function PhotoPatternDialog({
   const { t } = useTranslation();
   const modeId = useId();
   const [mode, setMode] = useState<PatternMode>("replace");
-  const loadCandidates = useCallback(
-    async (inStockOnly: boolean) => {
-      const response = await fetch(`/designs/${designId}/candidates${inStockOnly ? "?inStock=1" : ""}`);
-      if (!response.ok) throw new Error(`Candidates: ${response.status}`);
-      return ((await response.json()) as CandidateBeads).beads;
-    },
-    [designId],
-  );
+  const loadCandidates = useCallback((inStockOnly: boolean) => fetchCandidates({ designId }, inStockOnly), [designId]);
   const { cols, rows } = doc.grid;
   const wizard = usePhotoPattern({ target: { stitch, beadSize, beadShape, size: () => ({ cols, rows }) }, loadCandidates });
 
@@ -104,27 +96,7 @@ export function PhotoPatternDialog({
             )}
           </PhotoSource>
 
-          <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
-            {wizard.photo && (
-              <PhotoFraming
-                photo={wizard.photo}
-                framing={wizard.framing}
-                shape={wizard.shape}
-                onTurn={wizard.turn}
-                onFlip={wizard.flip}
-                onShape={wizard.pickShape}
-                onCrop={wizard.setCrop}
-              />
-            )}
-            <PatternPreview
-              pattern={wizard.pattern}
-              status={wizard.status}
-              inStockOnly={wizard.settings.inStockOnly}
-              stitch={stitch}
-              beadSize={beadSize}
-              beadShape={beadShape}
-            />
-          </div>
+          <PhotoCompare wizard={wizard} target={{ stitch, beadSize, beadShape }} />
 
           <div className="grid gap-5 sm:grid-cols-2">
             <PatternSettings settings={wizard.settings} onChange={wizard.changeSettings} />
@@ -132,7 +104,7 @@ export function PhotoPatternDialog({
               <FieldLegend variant="label">{t("designs.photoPattern.mode")}</FieldLegend>
               <RadioGroup value={mode} onValueChange={(v) => setMode(v as PatternMode)} aria-label={t("designs.photoPattern.mode")}>
                 {MODES.map(([value, label]) => (
-                  <Field key={value} orientation="horizontal" className="pointer-coarse:min-h-11">
+                  <Field key={value} orientation="horizontal" touchRow>
                     <RadioGroupItem id={`${modeId}-${value}`} value={value} />
                     <FieldLabel htmlFor={`${modeId}-${value}`} className="font-normal">
                       {t(label)}

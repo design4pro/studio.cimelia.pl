@@ -360,7 +360,8 @@ const pl = {
       delete: "Usuń",
       deleteConfirm: "Usunąć ten projekt?",
       deleteDescription: "„{{name}}” zostanie usunięty na zawsze. Koraliki i zapasy zostaną bez zmian.",
-      deleteReferenceImage: "Zdjęcie referencyjne tego projektu też zostanie usunięte.",
+      deleteDescriptionWithReference:
+        "„{{name}}” zostanie usunięty na zawsze. Koraliki i zapasy zostaną bez zmian. Zdjęcie referencyjne tego projektu też zostanie usunięte.",
       updated: "Zmieniono {{date}}",
       size: "{{cols}} × {{rows}}",
       length: "≈ {{length}} cm",
@@ -516,6 +517,7 @@ const pl = {
         larger: "Powiększ zdjęcie",
         opacity: "Krycie zdjęcia",
         lock: "Zablokuj zdjęcie",
+        lockedHint: "Zdjęcie zablokowane. Odblokuj, aby przesunąć lub zmienić rozmiar.",
         keepLabel: "Zachować zdjęcie?",
         keepQuestion: "Zachować to zdjęcie jako referencyjne? Zapisze się w projekcie i będzie widoczne pod siatką.",
         keep: "Zachowaj zdjęcie",

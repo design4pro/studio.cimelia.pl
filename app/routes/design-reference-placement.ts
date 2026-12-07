@@ -1,4 +1,3 @@
-import type { ReferenceSettings } from "~/lib/beading/reference-image";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
 import { jsonAction, readJsonBody } from "~/server/json-action";
@@ -18,7 +17,6 @@ const PLACEMENT_BODY_LIMIT = 4 * 1024;
 
 export const action = jsonAction(async ({ userId, request, params }) => {
   const body = await readJsonBody(request, PLACEMENT_BODY_LIMIT);
-  // Unchecked here on purpose: the service parses it with referenceSettingsSchema first, and drops every other key.
-  await inventory(getDb(), userId).designs.placeReferenceImage(params.id, body as ReferenceSettings);
+  await inventory(getDb(), userId).designs.placeReferenceImage(params.id, body);
   return { ok: true };
 });

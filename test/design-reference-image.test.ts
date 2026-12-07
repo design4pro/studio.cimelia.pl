@@ -82,6 +82,25 @@ describe("setting a Reference image", () => {
     expect((await alice.inv.designs.get(d.id))?.referenceImage).toMatchObject({ x: 0, y: 3, scale: 0.5 });
   });
 
+  it("decision U3: of two sets at the same time, one object survives and the design names it", async () => {
+    const d = await alice.inv.designs.create(loomInput);
+
+    await Promise.all([
+      alice.inv.designs.setReferenceImage(d.id, PNG, placement),
+      alice.inv.designs.setReferenceImage(d.id, PNG, { ...placement, x: 9 }),
+    ]);
+
+    expect(await keysOf(alice.id)).toEqual([await keyOf(alice, d.id)]);
+  });
+
+  it("decision 12: a first placement past the limits is clamped to them, however far past", async () => {
+    const d = await alice.inv.designs.create(loomInput);
+
+    await alice.inv.designs.setReferenceImage(d.id, PNG, { x: 2e9, y: -2e9, scale: 2e9 });
+
+    expect((await alice.inv.designs.get(d.id))?.referenceImage).toMatchObject({ x: 10_000, y: -10_000, scale: 1_000 });
+  });
+
   it("decision U3: removing it clears the design and deletes the object", async () => {
     const d = await alice.inv.designs.create(loomInput);
     await alice.inv.designs.setReferenceImage(d.id, PNG, placement);

@@ -10,16 +10,14 @@ import type { PhotoStitch } from "~/lib/beading/photo-pattern";
 import { planPatternSize, SIZE_PRESETS, type PatternSizeChoice, type SizePreset } from "~/lib/beading/photo-size";
 import { DESIGN_BEADS, type DesignBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
-import type { CandidateBeads } from "~/routes/design-candidates";
-import { PatternPreview } from "./pattern-preview";
+import { fetchCandidates } from "./fetch-candidates";
 import { PatternSettings } from "./pattern-settings";
-import { PhotoFraming } from "./photo-framing";
+import { PhotoCompare } from "./photo-compare";
 import { holdPhoto } from "./photo-handoff";
 import { PhotoSource } from "./photo-source";
-import { usePhotoPattern } from "./use-photo-pattern";
+import { isWholeNumber, usePhotoPattern } from "./use-photo-pattern";
 
 const PRESETS = Object.keys(SIZE_PRESETS) as SizePreset[];
-const isWholeNumber = (text: string) => /^\d+$/.test(text.trim());
 
 /**
  * Start from a photo on /designs/new (spec #60, ticket #67): Photo to pattern for a Design that does not exist yet, so
@@ -33,12 +31,7 @@ export function usePhotoStart({ stitch, bead, active }: { stitch: PhotoStitch; b
   /** The width field once the user types in it; null shows the planned width. */
   const [typed, setTyped] = useState<string | null>(null);
   const loadCandidates = useCallback(
-    async (inStockOnly: boolean) => {
-      if (!active) return [];
-      const response = await fetch(`/designs/candidates?bead=${bead}${inStockOnly ? "&inStock=1" : ""}`);
-      if (!response.ok) throw new Error(`Candidates: ${response.status}`);
-      return ((await response.json()) as CandidateBeads).beads;
-    },
+    async (inStockOnly: boolean) => (active ? fetchCandidates({ bead }, inStockOnly) : []),
     [active, bead],
   );
   const target = {
@@ -100,27 +93,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
         <PhotoSource hasPhoto={!!wizard.photo} opening={wizard.opening} error={wizard.openError} onPick={wizard.openPhoto} />
       </div>
 
-      <div className={wizard.photo ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
-        {wizard.photo && (
-          <PhotoFraming
-            photo={wizard.photo}
-            framing={wizard.framing}
-            shape={wizard.shape}
-            onTurn={wizard.turn}
-            onFlip={wizard.flip}
-            onShape={wizard.pickShape}
-            onCrop={wizard.setCrop}
-          />
-        )}
-        <PatternPreview
-          pattern={wizard.pattern}
-          status={wizard.status}
-          inStockOnly={wizard.settings.inStockOnly}
-          stitch={target.stitch}
-          beadSize={target.beadSize}
-          beadShape={target.beadShape}
-        />
-      </div>
+      <PhotoCompare wizard={wizard} target={target} />
 
       <FieldSet className="min-w-0">
         <FieldLegend variant="label">{t("designs.photoPattern.size")}</FieldLegend>
@@ -134,7 +107,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
           className="grid w-full grid-cols-2 sm:grid-cols-4"
         >
           {PRESETS.map((preset) => (
-            <ToggleGroupItem key={preset} value={preset} className="w-full pointer-coarse:min-h-11">
+            <ToggleGroupItem key={preset} value={preset} className="w-full">
               {t(`designs.photoPattern.presets.${preset}`)}
             </ToggleGroupItem>
           ))}
@@ -149,7 +122,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
             onChange={(e) => start.typeWidth(e.target.value)}
             aria-invalid={widthInvalid || undefined}
             aria-describedby={widthInvalid ? errorId : undefined}
-            className="max-w-32 tabular-nums pointer-coarse:h-11"
+            className="max-w-32 tabular-nums"
           />
           {widthInvalid && <FieldError id={errorId}>{t("designs.photoPattern.widthInvalid")}</FieldError>}
         </Field>

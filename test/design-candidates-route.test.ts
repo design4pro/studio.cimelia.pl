@@ -113,6 +113,18 @@ describe("/designs/:id/candidates", () => {
   });
 });
 
+describe("designs.candidates, the service the route maps", () => {
+  it("decision 2: answers the Design's candidates, and is not_found for another user's Design", async () => {
+    const d = await alice.inv.designs.create(loom({ bead: "cyl-11" }));
+    const bead = await delica(alice, "DB-0001");
+    await delica(bob, "DB-0002");
+
+    expect((await alice.inv.designs.candidates(d.id)).map((b) => b.id)).toEqual([bead.id]);
+    expect(await alice.inv.designs.candidates(d.id, { inStockOnly: true })).toEqual([]);
+    await expect(bob.inv.designs.candidates(d.id)).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+
 /** `/designs/new` has no Design yet (ticket #67), so the wizard asks by the bead it will use. */
 async function candidatesByBead(context: RouterContextProvider, query: string): Promise<Response> {
   const { loader } = (await import("~/routes/design-bead-candidates")) as unknown as { loader: Loader };

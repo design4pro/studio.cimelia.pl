@@ -341,7 +341,8 @@ export default {
       delete: "Delete",
       deleteConfirm: "Delete this design?",
       deleteDescription: "“{{name}}” will be deleted for good. Your beads and stock stay as they are.",
-      deleteReferenceImage: "The design's reference image is deleted too.",
+      deleteDescriptionWithReference:
+        "“{{name}}” will be deleted for good. Your beads and stock stay as they are. The design's reference image is deleted too.",
       updated: "Edited {{date}}",
       size: "{{cols}} × {{rows}}",
       length: "≈ {{length}} cm",
@@ -491,6 +492,7 @@ export default {
         larger: "Make image larger",
         opacity: "Image opacity",
         lock: "Lock image",
+        lockedHint: "Image locked. Unlock to move or resize.",
         keepLabel: "Keep the photo",
         keepQuestion: "Keep the photo as reference image? It is saved with this design and shown under the grid.",
         keep: "Keep photo",

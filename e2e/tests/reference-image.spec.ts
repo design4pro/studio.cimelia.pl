@@ -174,6 +174,26 @@ test.describe("reference image", () => {
     await expectOnGrid(page, placed);
   });
 
+  test("decision 12: a locked picture says why it can't be moved or resized; Move image is a plain button until on", async ({ page }) => {
+    await openWithPicture(page);
+    const why = "Image locked. Unlock to move or resize.";
+    const move = page.getByRole("button", { name: "Move image" });
+    const lock = page.getByRole("button", { name: "Lock image" });
+    await expect(move).toHaveCSS("border-top-width", "0px");
+    await expect(page.getByText(why)).toHaveCount(0);
+
+    await lock.click();
+
+    await expect(page.getByText(why)).toBeVisible();
+    for (const name of ["Move image", "Make image smaller", "Make image larger"]) {
+      await expect(page.getByRole("button", { name })).toHaveAccessibleDescription(why);
+    }
+
+    await lock.click();
+    await expect(page.getByText(why)).toHaveCount(0);
+    await expect(move).toHaveAccessibleDescription("");
+  });
+
   test("decision 12: a tool ends Move image and paints again", async ({ page }) => {
     await openWithPicture(page);
     const move = page.getByRole("button", { name: "Move image" });
