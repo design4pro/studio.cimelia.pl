@@ -121,6 +121,16 @@ test.describe("sort the palette", () => {
     const next = await openSort(page);
     await expect(next.getByRole("checkbox", { name: "Re-assign symbols in palette order" })).not.toBeChecked();
   });
+
+  test("a custom colour's row stays with its colour when its symbol changes: focus returns to its symbol", async ({ page }) => {
+    const id = await seedDesign(page);
+    await openDesign(page, id);
+
+    await page.getByRole("button", { name: "Symbol for Red: A" }).click();
+    await page.getByRole("radio", { name: "D", exact: true }).click();
+
+    await expect(page.getByRole("button", { name: "Symbol for Red: D" })).toBeFocused();
+  });
 });
 
 test.describe("sort the palette on a phone", () => {

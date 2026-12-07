@@ -39,7 +39,7 @@ export type PalettePanelProps = {
   onSymbol?: (index: number, symbol: string) => void;
   /** Items of one row's "⋯" menu (Replace…, Similar colours…, Move up, Move down). No items, no menu. */
   rowActions?: (index: number) => readonly PaletteMenuAction[];
-  /** Items of the palette tools "⋯" menu beside the add buttons (Sort…, Match to beads…, Remove unused…). No items, no menu. */
+  /** Items of the palette tools "⋯" menu beside the add buttons (Match to beads…, Sort…, Remove unused…). No items, no menu. */
   toolActions?: readonly PaletteMenuAction[];
   /** Move a colour to another place (`moveColor`). Each row gets a drag handle only when this is passed. */
   onMove?: (from: number, to: number) => void;
@@ -66,6 +66,7 @@ export function PalettePanel({
     palette.map((p) => p.label),
     onMove,
   );
+  const keys = rowKeys(palette);
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
   const removingCount = removing == null ? 0 : (stats[removing]?.count ?? 0);
@@ -128,7 +129,7 @@ export function PalettePanel({
       <ul ref={reorder.listRef} role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
         {palette.map((entry, i) => (
           <PaletteRow
-            key={entry.kind === "bead" ? entry.beadId : `c-${entry.symbol}`}
+            key={keys[i]}
             entry={entry}
             stat={stats[i]}
             active={i === active}
@@ -187,6 +188,21 @@ export function PalettePanel({
       </AlertDialog>
     </div>
   );
+}
+
+/**
+ * A React key per row that stays with its colour through a reorder and a new symbol, so a row (and the focus in it) is
+ * never handed to another colour. Custom colours that look the same are told apart by which comes first.
+ */
+function rowKeys(palette: readonly PaletteView[]): string[] {
+  const seen = new Map<string, number>();
+  return palette.map((entry) => {
+    if (entry.kind === "bead") return entry.beadId;
+    const look = `c-${entry.hex}-${entry.label}`;
+    const n = seen.get(look) ?? 0;
+    seen.set(look, n + 1);
+    return `${look}-${n}`;
+  });
 }
 
 function PaletteRow({
