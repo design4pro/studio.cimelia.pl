@@ -107,6 +107,42 @@ describe("re-assign symbols", () => {
   });
 });
 
+describe("undo and redo of a sort that re-assigns symbols", () => {
+  const selected = (s: EditorState) => [s.doc.palette[s.color].label, s.doc.palette[s.color2].label];
+
+  it("story 41: the painting colour and the second colour stay the same colours", () => {
+    const s = run(counted(), { type: "setColor", index: 0 }, { type: "setColor2", index: 2 }, sort("count", "desc", true));
+    const back = run(s, { type: "undo" });
+    expect(selected(back)).toEqual(["red", "blue"]);
+    expect(selected(run(back, { type: "redo" }))).toEqual(["red", "blue"]);
+  });
+
+  it("story 41: follows the colours picked after the sort, and leaves an unset second colour unset", () => {
+    const s = run(counted(), sort("count", "desc", true), { type: "setColor", index: 0 });
+    const back = run(s, { type: "undo" });
+    expect(back.doc.palette[back.color].label).toBe("green");
+    expect(back.color2).toBe(-1);
+  });
+});
+
+describe("what a sort clears and where it works", () => {
+  it("story 40: clears the row clipboard, which holds palette numbers", () => {
+    const copied = run(counted(), { type: "select", rows: { top: 0, bottom: 0 } }, { type: "copy" });
+    expect(copied.clipboard).not.toBeNull();
+    expect(run(copied, sort("count", "desc")).clipboard).toBeNull();
+  });
+
+  it("story 44: sorts a peyote design the same way, cells keeping their colour", () => {
+    const palette = [custom("red", "A"), custom("green", "B")];
+    const before = initEditor(makeDoc({ stitch: "peyote", cols: 3, rows: 2, grid: "011.11", palette }));
+    expect(before.stitch).toBe("peyote");
+    const s = run(before, sort("count", "desc"));
+    expect(labels(s)).toEqual(["green", "red"]);
+    expect(shown(s)).toEqual(["red", "green", "green", ".", "green", "green"]);
+    expect(designSaveSchema.safeParse(toSavePayload(s)).success).toBe(true);
+  });
+});
+
 describe("what a sort leaves alone", () => {
   it("story 45: locked cells stay, and the result is a document the save schema accepts", () => {
     const start = run(counted(), { type: "setTool", tool: "mask" }, { type: "strokeStart", cell: 0 }, { type: "strokeEnd" });

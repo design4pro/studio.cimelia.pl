@@ -81,8 +81,11 @@ type DocSnapshot = { grid: Grid; mask: Uint8Array | null; palette: PaletteView[]
 export type HistoryEntry =
   | { kind: "cells"; patch: Patch }
   | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
-  /** Palette, symbol and resize changes. */
-  | { kind: "doc"; before: DocSnapshot; after: DocSnapshot };
+  /**
+   * Palette, symbol and resize changes. `order` is set when entries moved or went (see `remapPalette`): Undo and Redo
+   * find a selected colour through it, because a re-assigned symbol makes its entry a new object.
+   */
+  | { kind: "doc"; before: DocSnapshot; after: DocSnapshot; order?: readonly number[] };
 
 export type EditorState = {
   doc: { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
@@ -402,10 +405,21 @@ function withDoc(state: EditorState, snap: DocSnapshot): EditorState {
 const snapshot = (state: EditorState): DocSnapshot => ({ grid: state.doc.grid, mask: state.doc.mask, palette: state.doc.palette });
 
 /** A doc change (palette, symbol, resize): one undo entry, and the clipboard is cleared (it stores palette numbers). */
-function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorState> = {}): EditorState {
+function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorState> = {}, order?: readonly number[]): EditorState {
   const before = snapshot(state);
   const next = { ...withDoc(state, after), ...over, clipboard: null, version: state.version + 1 };
-  return pushHistory(next, { kind: "doc", before, after });
+  return pushHistory(next, { kind: "doc", before, after, order });
+}
+
+/**
+ * Puts the Palette in `order` (`remapPalette`: cells and selected colours follow their entries) and, when asked,
+ * gives the symbols out again. The same state when that changes nothing.
+ */
+function commitOrder(state: EditorState, order: readonly number[], reassignSymbols = false): EditorState {
+  const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+  const doc = { ...snapshot(state), ...after, palette: reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
+  // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
+  return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 }, order);
 }
 
 /**
@@ -501,8 +515,10 @@ function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward
   const snap = direction === "back" ? entry.before : entry.after;
   const next = withDoc(state, snap);
   // A selected colour follows its entry to its place in the restored Palette (Undo of a reorder keeps the colour).
+  const { order } = entry;
   const follow = (index: number, otherwise: number) => {
-    const at = snap.palette.indexOf(state.doc.palette[index]);
+    // `order[new] = old`. Without one, entries that stayed are still the same objects.
+    const at = !order ? snap.palette.indexOf(state.doc.palette[index]) : direction === "back" ? (order[index] ?? -1) : order.indexOf(index);
     return at < 0 ? otherwise : at;
   };
   return { ...next, color: follow(state.color, next.color), color2: follow(state.color2, next.color2), clipboard: null };
@@ -621,10 +637,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { palette } = state.doc;
       const k = action.index;
       if (!(Number.isInteger(k) && k >= 0 && k < palette.length)) return state;
-      const order = [...palette.keys()].filter((i) => i !== k);
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
-      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
-      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+      return commitOrder(
+        state,
+        [...palette.keys()].filter((i) => i !== k),
+      );
     }
     case "moveColor": {
       if (state.stroke) return state;
@@ -634,8 +651,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!inPalette(from) || !inPalette(to) || from === to) return state;
       const order = [...palette.keys()].filter((i) => i !== from);
       order.splice(to, 0, from);
-      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
-      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+      return commitOrder(state, order);
     }
     case "replaceColor":
       return replaceColors(state, [action]);
@@ -646,18 +662,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { grid, palette } = state.doc;
       // The same counts `designStats` shows in the panels.
       const order = paletteOrder(palette, countColors(grid, palette.length), action.by, action.direction);
-      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
-      const doc = { ...snapshot(state), ...after, palette: action.reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
-      // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
-      return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 });
+      return commitOrder(state, order, action.reassignSymbols);
     }
     case "removeUnused": {
       if (state.stroke) return state;
       const counts = countColors(state.doc.grid, state.doc.palette.length);
-      const order = [...counts.keys()].filter((i) => counts[i] > 0);
-      if (order.length === counts.length) return state;
-      const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
-      return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+      return commitOrder(
+        state,
+        [...counts.keys()].filter((i) => counts[i] > 0),
+      );
     }
     case "applyPattern": {
       if (state.stroke) return state;
