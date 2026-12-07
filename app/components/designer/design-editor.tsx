@@ -19,6 +19,7 @@ import {
   Trash2Icon,
   TypeIcon,
   Undo2Icon,
+  WandSparklesIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from "lucide-react";
@@ -77,6 +78,7 @@ import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
+import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
@@ -222,6 +224,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -533,6 +536,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ScalingIcon />
                   {t("designs.editor.resizeGrid")}
                 </DropdownMenuItem>
+                {stitch !== "stringing" && (
+                  <DropdownMenuItem onSelect={() => setPhotoOpen(true)}>
+                    <WandSparklesIcon />
+                    {t("designs.editor.photoPattern")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
@@ -928,6 +937,19 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {overlays}
       {wordChartDialog}
       {shareImageDialog}
+      {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
+      {photoOpen && stitch !== "stringing" && (
+        <PhotoPatternDialog
+          designId={design.id}
+          stitch={stitch}
+          beadSize={design.beadSize}
+          beadShape={design.beadShape}
+          doc={state.doc}
+          onApply={(mode, pattern) => dispatch({ type: "applyPattern", mode, pattern })}
+          onClose={() => setPhotoOpen(false)}
+          returnFocusRef={moreTriggerRef}
+        />
+      )}
     </div>
   );
 }

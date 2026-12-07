@@ -22,9 +22,12 @@ import { stitchLayout } from "~/lib/beading/stitches";
 function picture(...lines: string[]): Pixels {
   const width = lines[0].length;
   const data = new Uint8ClampedArray(width * lines.length * 4);
-  lines.join("").split("").forEach((letter, i) => {
-    if (letter !== ".") data.set([letter.charCodeAt(0), 0, 0, 255], i * 4);
-  });
+  lines
+    .join("")
+    .split("")
+    .forEach((letter, i) => {
+      if (letter !== ".") data.set([letter.charCodeAt(0), 0, 0, 255], i * 4);
+    });
   return { data, width, height: lines.length };
 }
 
