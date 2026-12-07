@@ -24,6 +24,7 @@ On 2026-12-07 (code at `design4pro/studio.cimelia.pl@5ec93d4`), Phase 3b was pla
 
 - On 2026-12-07 the ADRs and the research note were committed in `design4pro/studio.cimelia.pl@bca8c11` (PR #70), which supersedes "uncommitted" above.
 - On 2026-12-07 #61-#68 were built, which supersedes "nothing was built": see [Phase 3b build](2026-12-07-phase-3b-build.md).
+- On 2026-12-07 #69 passed as reported by the user, which supersedes "no behaviour on a real iPhone had been verified" as far as that check goes: see [the release](2026-12-07-phase-3b-production-release.md).
 
 ## Related
 

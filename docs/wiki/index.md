@@ -11,12 +11,13 @@ On 2026-12-06 the wiki started.
 - [Phase 4 production release](2026-12-06-phase-4-production-release.md): 2026-12-06, Phase 4 live (PR #53, `d19d74e`); release PRs must be merged with "Create a merge commit"; #50 squash failed the staged gate; GitGuardian false positive; what is still open.
 - [Auto push and merge rules](2026-12-06-auto-push-and-merge-rules.md): 2026-12-06, PR #40: Matt pushes, opens the PR and merges into `develop` on green; `main`, production, secrets, Cloudflare, force-push and data deletion still need a yes.
 - [Phase 5](2026-12-07-phase-5.md): 2026-12-07, Design file v1 (ADR 0004), code match ignores case, 8 mm cell cap, CI limit 30; PR #56 merged; CI split (PR #57, `26273c1`) merged; Phase 5 live (PR #55, `50f31b1`); signed-in checks not reported.
-- [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; nothing built; real iPhone behaviour unverified, #69 gates the merge into `main`.
-- [Phase 3b build](2026-12-07-phase-3b-build.md): 2026-12-07, PR #71 (`8aaf86a`) open, the user's to merge; eleven decisions accepted automatically; what was not done or verified.
+- [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; planned, with #69 as the gate before `main`; later built and released.
+- [Phase 3b build](2026-12-07-phase-3b-build.md): 2026-12-07, PR #71 (`8aaf86a`), later merged (`8c1b897`); eleven decisions accepted automatically; what was not done or verified then.
+- [Phase 3b production release](2026-12-07-phase-3b-production-release.md): 2026-12-07, PR #73 (`4f7874c`) live, migration 0004 applied, smoke checks healthy, #69 passed as reported, #60-#69 closed; signed-in checks not reported.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-07, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes).
+- [User preferences](user-preferences.md): 2026-12-07, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release.
 
 ## Recurring problems
 
