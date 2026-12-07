@@ -5,6 +5,8 @@ import {
   DropletIcon,
   EllipsisVerticalIcon,
   ImageDownIcon,
+  ImageOffIcon,
+  ImageUpIcon,
   KeyboardIcon,
   ListOrderedIcon,
   MoveHorizontalIcon,
@@ -85,6 +87,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
+import { useReferenceImage } from "./use-reference-image";
 import { WordChartDialog } from "./word-chart-dialog";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
@@ -236,6 +239,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
   const rules = rulesFor(state);
   const isGrid = layout.kind === "grid";
+  // Reference image (#61): grid stitches only (spec #60, decision 1).
+  const referenceImage = isGrid ? design.referenceImage : null;
+  const {
+    fileRef: referenceFileRef,
+    busy: referenceBusy,
+    choose: chooseReference,
+    onFile: onReferenceFile,
+    remove: removeReference,
+  } = useReferenceImage(design.id, layout);
+  const hasReference = referenceImage != null;
   /** Rows as a beader counts them (peyote: 2 per grid row). */
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
@@ -576,6 +589,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.shareImage")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              {isGrid && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onSelect={chooseReference} disabled={referenceBusy}>
+                      <ImageUpIcon />
+                      {t(hasReference ? "designs.editor.reference.replace" : "designs.editor.reference.add")}
+                    </DropdownMenuItem>
+                    {hasReference && (
+                      <DropdownMenuItem onSelect={removeReference} disabled={referenceBusy}>
+                        <ImageOffIcon />
+                        {t("designs.editor.reference.remove")}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </>
+              )}
               {/* Below `full-bar` the view toggle and the shortcuts help live here; with room for them, they are in the bar. */}
               <DropdownMenuSeparator className="full-bar:hidden" />
               <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as GridView)} className="full-bar:hidden">
@@ -632,6 +662,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       openShortcuts,
       duplicate,
       exportFile,
+      hasReference,
+      referenceBusy,
+      chooseReference,
+      removeReference,
       dispatch,
       t,
     ],
@@ -758,7 +792,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("designs.list.deleteConfirm")}</AlertDialogTitle>
-              <DeleteDesignDescription name={meta.name} deducted={deducted} />
+              <DeleteDesignDescription name={meta.name} deducted={deducted} hasReferenceImage={design.referenceImage != null} />
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t("designs.settings.cancel")}</AlertDialogCancel>
@@ -888,6 +922,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             mask={state.doc.mask}
             symbols={symbols}
             selection={selection}
+            reference={referenceImage}
+          />
+          <input
+            ref={referenceFileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => onReferenceFile(e.currentTarget)}
           />
           {/* The cursor's cell, read after each cursor move or paint. A new key per announcement, so a repeat is read too. */}
           <div aria-live="polite" className="sr-only">

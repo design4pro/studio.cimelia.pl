@@ -8,6 +8,12 @@ import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
+import {
+  DEFAULT_REFERENCE_OPACITY,
+  type ReferenceImage,
+  type ReferenceImageView,
+  type ReferencePlacement,
+} from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
@@ -17,6 +23,7 @@ import {
   designSaveSchema,
   designSettingsSchema,
   designTrackerSchema,
+  referencePlacementSchema,
   type DesignCreateInput,
   type DesignFilter,
   type DesignSaveInput,
@@ -26,6 +33,7 @@ import {
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, design, designDeduction, item, type DeductionLines, type Design } from "../db/schema";
+import { ImageError, images, imageUrl, type ImageStore } from "../images";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
 import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, type MaterialColor, type MaterialRow } from "./design-materials";
@@ -84,7 +92,10 @@ export type PrintDesign = {
 };
 /** The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from. */
 export type DesignLegend = { design: PrintDesign; rows: LegendRow[]; corner: Corner };
-export type DesignDoc = Omit<Design, "palette" | "preview"> & { palette: PaletteView[] };
+export type DesignDoc = Omit<Design, "palette" | "preview" | "referenceImage"> & {
+  palette: PaletteView[];
+  referenceImage: ReferenceImageView | null;
+};
 export type DesignSummary = Pick<
   Design,
   "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "collection" | "updatedAt"
@@ -94,6 +105,8 @@ export type DesignSummary = Pick<
   finishedLengthMm: number;
   /** The design has a Deduction: deleting it drops the Undo (ADR 0001), which the delete dialog says. */
   deducted: boolean;
+  /** The design has a Reference image: deleting it deletes the image too (ADR 0005), which the delete dialog says. */
+  hasReferenceImage: boolean;
 };
 
 /** Bead entries get their current hex, code and label from the bead row. */
@@ -160,12 +173,27 @@ export type UnmatchedColour = { symbol: string; label: string; hex: string; bran
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
 export const MAX_DESIGNS_PER_USER = 500;
 
-/** The bead lookup designService uses. Tests pass their own to reach the SQL-level ownership check in `save`. */
+/**
+ * What designService works through, each defaulting to the user's own. Tests pass a bead lookup to reach the SQL-level
+ * ownership check in `save`, or an image store to make R2 fail.
+ */
 export type DesignDeps = {
   getMany: (ids: string[]) => Promise<BeadWithStock[]>;
+  images: ImageStore;
 };
 
-export function designService(db: Db, userId: string, deps: DesignDeps = { getMany: beadService(db, userId).getMany }) {
+/** The stored Reference image as the editor gets it: a URL in place of the key. */
+function referenceView(stored: ReferenceImage | null): ReferenceImageView | null {
+  if (!stored) return null;
+  const { key, ...placed } = stored;
+  return { ...placed, url: imageUrl(key)! };
+}
+
+export function designService(db: Db, userId: string, given: Partial<DesignDeps> = {}) {
+  const deps: DesignDeps = {
+    getMany: given.getMany ?? beadService(db, userId).getMany,
+    images: given.images ?? images(userId),
+  };
   const own = eq(design.userId, userId);
 
   /**
@@ -224,6 +252,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
           preview: design.preview,
           beadworkLengthMm: design.beadworkLengthMm,
           claspMm: design.claspMm,
+          // D1 returns a test as 0 or 1; the map below turns it into a boolean.
+          hasReferenceImage: sql<number>`${design.referenceImage} is not null`,
           // D1 returns an EXISTS as 0 or 1; the map below turns it into a boolean.
           deducted: sql<number>`${exists(
             db
@@ -241,10 +271,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     ]);
     return {
       total,
-      designs: rows.map(({ beadworkLengthMm, claspMm, deducted, ...r }) => ({
+      designs: rows.map(({ beadworkLengthMm, claspMm, deducted, hasReferenceImage, ...r }) => ({
         ...r,
         finishedLengthMm: beadworkLengthMm + (claspMm ?? 0),
         deducted: deducted === 1,
+        hasReferenceImage: hasReferenceImage === 1,
       })),
     };
   }
@@ -285,8 +316,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     const row = await getRow(id);
     if (!row) return null;
     const palette = viewPalette(row.palette, await beadMap(row.palette));
-    const { palette: _stored, preview: _preview, ...rest } = row;
-    return { ...rest, palette };
+    const { palette: _stored, preview: _preview, referenceImage, ...rest } = row;
+    return { ...rest, palette, referenceImage: referenceView(referenceImage) };
   }
 
   /**
@@ -535,6 +566,17 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return row;
   }
 
+  /** The Reference image for a copy: the same placement over its own copy of the object. None if the object is gone. */
+  async function copyReference(stored: ReferenceImage | null): Promise<ReferenceImage | null> {
+    if (!stored) return null;
+    try {
+      return { ...stored, key: await deps.images.copy(stored.key) };
+    } catch (e) {
+      if (e instanceof ImageError) return null;
+      throw e;
+    }
+  }
+
   /**
    * A copy with the given name, a new id, a new revision and no Progress. One statement reads the source and writes the copy,
    * with the bead ownership check inside (plan §3.15.4, F4): a save that drops bead X and a delete of X running
@@ -543,8 +585,11 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
    */
   async function duplicate(id: string, name: string): Promise<Design> {
     const { name: newName } = parseInput(designSettingsSchema.required({ name: true }).pick({ name: true }), { name });
-    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
+    const source = await getRow(id);
+    if (!source) throw new InventoryError("not_found", "Design not found");
     await assertRoom();
+    // Copied before the insert and written by it, so the two designs never share a key, not even for a moment.
+    const reference = await copyReference(source.referenceImage);
     // Drizzle 0.45 needs every column, in table order (probe R20): copy them all, then override the new ones.
     const now = sql<Date>`(cast(unixepoch('subsecond') * 1000 as integer))`;
     const fields = {
@@ -554,18 +599,25 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
       revision: sql<string>`${crypto.randomUUID()}`.as("revision"),
       // A copy starts with no Progress (ADR 0003); getTableColumns copies every column, so say it here.
       trackerState: sql<null>`null`.as("tracker_state"),
+      referenceImage: sql<string | null>`${reference ? JSON.stringify(reference) : null}`.as("reference_image"),
       createdAt: now.as("created_at"),
       updatedAt: now.as("updated_at"),
     };
-    const [row] = await db
-      .insert(design)
-      .select(
-        db
-          .select(fields)
-          .from(design)
-          .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
-      )
-      .returning();
+    let row: Design | undefined;
+    try {
+      [row] = await db
+        .insert(design)
+        .select(
+          db
+            .select(fields)
+            .from(design)
+            .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
+        )
+        .returning();
+    } finally {
+      // No copy was written: the object copied for it belongs to nothing.
+      if (!row) await discard(reference);
+    }
     if (row) return row;
     if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
     throw new InventoryError("invalid", "A palette bead was not found", "palette");
@@ -760,12 +812,60 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     return row != null;
   }
 
+  /**
+   * Deletes a Reference image's object. Best effort, always after the row no longer names it (ADR 0005): a failed delete
+   * leaves an object nobody can reach, never a design that points at nothing.
+   */
+  const discard = (stored: ReferenceImage | null) => deps.images.delete(stored?.key).catch(() => {});
+
+  /**
+   * Writes the Reference image column and deletes the object it held. Not a save (spec #60, decision 10): no new
+   * revision, no undo, `updatedAt` kept, last write wins. The read and the write are one batch, so two writes at once
+   * each see the key they replace.
+   */
+  async function writeReference(id: string, next: ReferenceImage | null): Promise<void> {
+    const mine = and(own, eq(design.id, id));
+    const [[before], [after]] = await db.batch([
+      db.select({ referenceImage: design.referenceImage }).from(design).where(mine),
+      db
+        .update(design)
+        .set({ referenceImage: next, updatedAt: sql`${design.updatedAt}` })
+        .where(mine)
+        .returning({ id: design.id }),
+    ]);
+    if (!after) throw new InventoryError("not_found", "Design not found");
+    await discard(before.referenceImage);
+  }
+
+  /**
+   * Stores `bytes` as the design's Reference image at `placement`, replacing any it has. `not_found` before anything is
+   * stored for a design that is not the user's; bytes the store refuses are its ImageError.
+   */
+  async function setReferenceImage(id: string, bytes: ArrayBuffer | Uint8Array, placement: ReferencePlacement): Promise<void> {
+    const placed = parseInput(referencePlacementSchema, placement);
+    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
+    const next = { ...placed, key: await deps.images.store(bytes), opacity: DEFAULT_REFERENCE_OPACITY, locked: false };
+    try {
+      await writeReference(id, next);
+    } catch (e) {
+      // Not written (the design went while the bytes uploaded): the new object belongs to nothing.
+      await discard(next);
+      throw e;
+    }
+  }
+
+  /** Takes the Reference image off the design and deletes its object; nothing to do when it has none. */
+  async function removeReferenceImage(id: string): Promise<void> {
+    await writeReference(id, null);
+  }
+
   async function remove(id: string): Promise<void> {
     const [row] = await db
       .delete(design)
       .where(and(own, eq(design.id, id)))
-      .returning({ id: design.id });
+      .returning({ referenceImage: design.referenceImage });
     if (!row) throw new InventoryError("not_found", "Design not found");
+    await discard(row.referenceImage);
   }
 
   return {
@@ -786,6 +886,8 @@ export function designService(db: Db, userId: string, deps: DesignDeps = { getMa
     tracker,
     saveTracker,
     exportDesign,
+    setReferenceImage,
+    removeReferenceImage,
     remove,
   };
 }

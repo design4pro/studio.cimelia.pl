@@ -42,6 +42,7 @@ vi.mock("virtual:react-router/server-build", async () => {
   const design = await import("~/routes/design").catch(() => ({}));
   const designSave = await import("~/routes/design-save").catch(() => ({}));
   const designImport = await import("~/routes/design-import").catch(() => ({}));
+  const designReferenceImage = await import("~/routes/design-reference-image");
   // Read loosely and keep only the handlers a module really exports, so this mock still loads
   // while the catalog routes are being built.
   const handlers = (mod: object) =>
@@ -78,6 +79,12 @@ vi.mock("virtual:react-router/server-build", async () => {
       parentId: "routes/app-layout",
       path: "designs/import",
       module: handlers(designImport),
+    },
+    "routes/design-reference-image": {
+      id: "routes/design-reference-image",
+      parentId: "routes/app-layout",
+      path: "designs/:id/reference-image",
+      module: handlers(designReferenceImage),
     },
   };
   const assetRoutes = Object.fromEntries(
@@ -511,6 +518,38 @@ describe("bodyLimitFor: POST /designs/import takes a Design file", () => {
   });
 });
 
+describe("bodyLimitFor: POST /designs/:id/reference-image takes a photo", () => {
+  // Independent literal: 5 MiB of image plus 64 KiB for the boundaries and the placement fields.
+  const IMAGE = 5 * 1024 * 1024 + 64 * 1024;
+
+  it("decision U2: POST /designs/<id>/reference-image gets the image cap", () => {
+    expect(bodyLimitFor("POST", "/designs/abc-123/reference-image")).toBe(IMAGE);
+  });
+
+  it.each([
+    ["GET", "/designs/x/reference-image"],
+    ["PUT", "/designs/x/reference-image"],
+    ["DELETE", "/designs/x/reference-image"],
+    ["POST", "/designs/x/Reference-Image"],
+    ["POST", "/Designs/x/reference-image"],
+    ["POST", "/designs/x/reference-image/"],
+    ["POST", "/designs/x/reference-image/extra"],
+    ["POST", "/designs/x/reference-image.data"],
+    ["POST", "/designs/x/reference-images"],
+    ["POST", "/designs//reference-image"],
+    ["POST", "/designs/reference-image"],
+    ["POST", "/designs/x/y/reference-image"],
+    ["POST", "/my-designs/x/reference-image"],
+    ["POST", "/designs/x/save"],
+  ])("near miss: %s %s keeps 64 KB", (method, path) => {
+    expect(bodyLimitFor(method, path)).toBe(64 * 1024);
+  });
+
+  it("decision U2: POST /designs/import keeps its own 128 KiB", () => {
+    expect(bodyLimitFor("POST", "/designs/import")).toBe(128 * 1024);
+  });
+});
+
 describe("Worker: single-fetch image upload (what the UI's fetcher posts)", () => {
   it("POST /items/<id>.data with an image just under the cap: not 411/413, and the body reaches the action", async () => {
     const { userId, cookie } = await signUp();
@@ -732,4 +771,124 @@ describe("Worker: design file import body size", () => {
     expect.soft(res.status).toBe(411);
     expect(body.meter.pulled).toBe(0);
   }, 20_000);
+});
+
+/**
+ * Ticket #61 (seam F, and the route over seam E): the editor posts the Reference image to
+ * /designs/<id>/reference-image with a plain fetch. Needs an after-deploy check: these Requests are built in JS with an
+ * explicit Content-Length; how a real browser upload is framed over HTTP/2 or HTTP/3 is not shown here.
+ */
+describe("Worker: Reference image upload", () => {
+  const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const PLACEMENT = { x: "1.5", y: "0", scale: "0.02" };
+
+  /** A PNG signature followed by zeros: the server only sniffs the first bytes. */
+  const png = (bytes: number) => {
+    const out = new Uint8Array(bytes);
+    out.set(PNG_MAGIC);
+    return out;
+  };
+
+  /** The editor's multipart POST, with the Content-Length a browser would add. */
+  async function upload(designId: string, cookie: string, file: Uint8Array, fields: Record<string, string> = PLACEMENT) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    form.set("image", new File([file], "reference.png", { type: "image/png" }));
+    const encoded = new Response(form);
+    const body = new Uint8Array(await encoded.arrayBuffer());
+    return callWorker(
+      new Request(`${ORIGIN}/designs/${designId}/reference-image`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          cookie,
+          "content-type": encoded.headers.get("content-type")!,
+          "content-length": String(body.byteLength),
+        },
+        body,
+      }),
+    );
+  }
+
+  const remove = (designId: string, cookie: string, origin = ORIGIN) =>
+    callWorker(new Request(`${ORIGIN}/designs/${designId}/reference-image`, { method: "DELETE", headers: { origin, cookie } }));
+
+  async function designFor() {
+    const { userId, cookie } = await signUp();
+    const { designs } = inventory(createDb(env.DB), userId);
+    const design = await designs.create(designCreateSchema.parse({ name: "Cuff", stitch: "loom", bead: "round-11", cols: 10, rows: 40 }));
+    const referenceOf = async () => (await designs.get(design.id))?.referenceImage ?? null;
+    return { cookie, id: design.id, referenceOf };
+  }
+
+  it("decision U2: an image of exactly 5 MiB is stored with the placement sent with it", async () => {
+    const d = await designFor();
+
+    const res = await upload(d.id, d.cookie, png(MAX_IMAGE_BYTES));
+
+    expect(res.status).toBe(200);
+    expect(await d.referenceOf()).toMatchObject({ x: 1.5, y: 0, scale: 0.02, opacity: 0.6, locked: false });
+  });
+
+  it("decision U2: an image one byte over 5 MiB is refused as too large and nothing is stored", async () => {
+    const d = await designFor();
+
+    const res = await upload(d.id, d.cookie, png(MAX_IMAGE_BYTES + 1));
+
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "too_large" });
+    expect(await d.referenceOf()).toBeNull();
+  });
+
+  it("decision U2: a body over the cap is refused before it is read", async () => {
+    const d = await designFor();
+    const body = paddedForm(ITEM_ROUTE_LIMIT + 1, PLACEMENT);
+
+    const res = await callWorker(postWithLength(`/designs/${d.id}/reference-image`, body, { cookie: d.cookie }));
+
+    expect(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+  });
+
+  it("decision 19: bytes that are not an image are refused, whatever the file claims to be", async () => {
+    const d = await designFor();
+
+    const res = await upload(d.id, d.cookie, enc.encode("<svg xmlns='http://www.w3.org/2000/svg'/>"));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "not_image" });
+    expect(await d.referenceOf()).toBeNull();
+  });
+
+  it("decision U2: an upload with no placement is refused", async () => {
+    const d = await designFor();
+
+    const res = await upload(d.id, d.cookie, png(64), {});
+
+    expect(res.status).toBe(400);
+    expect(await d.referenceOf()).toBeNull();
+  });
+
+  it("decision U3: DELETE removes it; another user's upload and delete get 404", async () => {
+    const owner = await designFor();
+    const other = await signUp();
+    await upload(owner.id, owner.cookie, png(64));
+    const stored = await owner.referenceOf();
+    expect(stored).not.toBeNull();
+
+    expect((await upload(owner.id, other.cookie, png(64))).status).toBe(404);
+    expect((await remove(owner.id, other.cookie)).status).toBe(404);
+    expect(await owner.referenceOf()).toEqual(stored);
+
+    expect((await remove(owner.id, owner.cookie)).status).toBe(200);
+    expect(await owner.referenceOf()).toBeNull();
+  });
+
+  it("a DELETE from another origin is refused", async () => {
+    const d = await designFor();
+    await upload(d.id, d.cookie, png(64));
+
+    expect((await remove(d.id, d.cookie, "https://evil.example")).status).toBe(403);
+    expect(await d.referenceOf()).not.toBeNull();
+  });
 });
