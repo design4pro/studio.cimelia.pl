@@ -36,6 +36,7 @@ export default [
     route("designs/:id/deduction/undo", "routes/design-deduction-undo.ts"),
     route("designs/:id/shopping", "routes/design-shopping.ts"),
     route("designs/:id/reference-image", "routes/design-reference-image.ts"),
+    route("designs/:id/reference-image/placement", "routes/design-reference-placement.ts"),
     route("designs/:id/candidates", "routes/design-candidates.ts"),
     route("shopping-list", "routes/shopping-list.tsx"),
     route("settings", "routes/settings.tsx"),

@@ -81,6 +81,7 @@ import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
 import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
+import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
@@ -90,6 +91,7 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useReferenceImage } from "./use-reference-image";
+import { useReferencePlacement } from "./use-reference-placement";
 import { WordChartDialog } from "./word-chart-dialog";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
@@ -242,15 +244,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
   const rules = rulesFor(state);
   const isGrid = layout.kind === "grid";
-  // Reference image (#61): grid stitches only (spec #60, decision 1).
+  // Reference image (#61): grid stitches only (spec #60, decision 1). Its place, opacity and lock (#65) are saved on
+  // their own, outside the document.
   const referenceImage = isGrid ? design.referenceImage : null;
+  const placement = useReferencePlacement(design.id, referenceImage, state.tool);
+  const { flush: flushPlacement, setMoving: setMovingImage } = placement;
   const {
     fileRef: referenceFileRef,
     busy: referenceBusy,
     choose: chooseReference,
     onFile: onReferenceFile,
     remove: removeReference,
-  } = useReferenceImage(design.id, layout);
+  } = useReferenceImage(design.id, layout, flushPlacement);
   const hasReference = referenceImage != null;
   /** Rows as a beader counts them (peyote: 2 per grid row). */
   const chartRows = rules.chartRowCount;
@@ -353,9 +358,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const stateRef = useRef(state);
   stateRef.current = state;
   const duplicate = useCallback(async () => {
-    await flush();
+    await Promise.all([flush(), flushPlacement()]);
     onDuplicate();
-  }, [flush, onDuplicate]);
+  }, [flush, flushPlacement, onDuplicate]);
   // The Design file is what the server has (spec #42, Q18), so save first; a failed save gives no file that would look current.
   const exportFile = useCallback(async () => {
     if (!(await flush())) {
@@ -657,7 +662,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     ],
   );
 
-  const onTool = useCallback((tool: EditorTool) => dispatch({ type: "setTool", tool }), [dispatch]);
+  const onTool = useCallback(
+    (tool: EditorTool) => {
+      // Picking the tool already in use is also the way back from "Move image".
+      setMovingImage(false);
+      dispatch({ type: "setTool", tool });
+    },
+    [dispatch, setMovingImage],
+  );
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
@@ -888,6 +900,17 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               />
             </div>
           )}
+          {placement.image && (
+            <ReferenceBar
+              settings={placement.image}
+              layout={layout}
+              moving={placement.moving}
+              busy={referenceBusy}
+              onMoving={placement.setMoving}
+              onLocked={placement.setLocked}
+              onAdjust={placement.adjust}
+            />
+          )}
           <GridCanvas
             ref={frameRef}
             className="flex-1"
@@ -908,7 +931,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             mask={state.doc.mask}
             symbols={symbols}
             selection={selection}
-            reference={referenceImage}
+            reference={placement.image}
+            onReferenceAdjust={placement.moving && !referenceBusy ? placement.adjust : undefined}
           />
           <input
             ref={referenceFileRef}

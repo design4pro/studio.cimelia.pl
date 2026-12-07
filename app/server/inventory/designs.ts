@@ -9,10 +9,12 @@ import { countColors, createGrid, decodeGrid, decodeMask, encodeMask, type Grid 
 import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import {
+  clampReference,
   DEFAULT_REFERENCE_OPACITY,
   type ReferenceImage,
   type ReferenceImageView,
   type ReferencePlacement,
+  type ReferenceSettings,
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -24,6 +26,7 @@ import {
   designSettingsSchema,
   designTrackerSchema,
   referencePlacementSchema,
+  referenceSettingsSchema,
   type DesignCreateInput,
   type DesignFilter,
   type DesignSaveInput,
@@ -854,6 +857,26 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     }
   }
 
+  /**
+   * Where the Reference image lies, how faded it is and whether it is locked (spec #60, decision 10), each number
+   * clamped to its range. Like the rest of the column: no new revision, `updatedAt` kept, last write wins. One statement
+   * that changes only these fields, so it never writes back a key that a replace at the same moment has already deleted.
+   */
+  async function placeReferenceImage(id: string, input: ReferenceSettings): Promise<void> {
+    const v = clampReference(parseInput(referenceSettingsSchema, input));
+    const written = await db
+      .update(design)
+      .set({
+        referenceImage: sql`json_set(${design.referenceImage}, '$.x', ${v.x}, '$.y', ${v.y}, '$.scale', ${v.scale},
+          '$.opacity', ${v.opacity}, '$.locked', json(${JSON.stringify(v.locked)}))`,
+        updatedAt: sql`${design.updatedAt}`,
+      })
+      .where(and(own, eq(design.id, id), isNotNull(design.referenceImage)))
+      .returning({ id: design.id })
+      .get();
+    if (!written) throw new InventoryError("not_found", "Reference image not found");
+  }
+
   /** Takes the Reference image off the design and deletes its object; nothing to do when it has none. */
   async function removeReferenceImage(id: string): Promise<void> {
     await writeReference(id, null);
@@ -887,6 +910,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     saveTracker,
     exportDesign,
     setReferenceImage,
+    placeReferenceImage,
     removeReferenceImage,
     remove,
   };
