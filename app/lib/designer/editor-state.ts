@@ -2,6 +2,7 @@
 // Tested in workerd like the other pure modules. The editor component is rendered with key={design.id},
 // and the reducer owns the document after mount: a later loaderData change does not reset it.
 import {
+  countColors,
   createGrid,
   decodeGrid,
   decodeMask,
@@ -55,6 +56,12 @@ export type NewPaletteView = PaletteView extends infer P
     ? Omit<P, "symbol"> & { symbol?: string }
     : never
   : never;
+
+/** A Photo to pattern result at the design's size. `grid` cells index `palette` (EMPTY for none). */
+export type PatternResult = { grid: Grid; palette: Extract<NewPaletteView, { kind: "bead" }>[] };
+/** "replace": every cell takes the result. "fill": only empty cells do. Locked cells change in neither. */
+export type PatternMode = "replace" | "fill";
+export type PatternRefusal = "palette-full" | "size";
 
 /** Rows, both included. */
 export type RowRange = { top: number; bottom: number };
@@ -120,6 +127,8 @@ export type EditorAction =
   | { type: "addColor"; entry: NewPaletteView }
   | { type: "removeColor"; index: number }
   | { type: "setSymbol"; index: number; symbol: string }
+  /** Applies a Photo to pattern result as one undo step. */
+  | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
   | { type: "select"; rows: RowRange | null }
   | { type: "copy" }
   | { type: "paste"; atRow: number }
@@ -381,6 +390,60 @@ function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorS
   return pushHistory(next, { kind: "doc", before, after });
 }
 
+/** Same cells and the same palette entries (applying a pattern keeps the size and the mask). */
+const sameDoc = (a: DocSnapshot, b: DocSnapshot) =>
+  a.palette.length === b.palette.length &&
+  a.palette.every((p, i) => p === b.palette[i]) &&
+  a.grid.cells.every((v, i) => v === b.grid.cells[i]);
+
+/** `moved` maps an old palette index to its new one; a dropped entry is not in it. */
+type PatternPlan = { refusal: PatternRefusal } | { refusal: null; doc: DocSnapshot; moved: Map<number, number> };
+
+/** The document after a Photo to pattern result is applied, or why it cannot be. */
+function planPattern(state: Pick<EditorState, "doc">, mode: PatternMode, pattern: PatternResult): PatternPlan {
+  const { grid, mask, palette } = state.doc;
+  if (pattern.grid.cols !== grid.cols || pattern.grid.rows !== grid.rows) return { refusal: "size" };
+  // At most 62 old entries and 62 new ones, so a merged index still fits an Int8Array cell.
+  const merged: NewPaletteView[] = palette.slice();
+  const indexOf = pattern.palette.map((entry) => {
+    const same = merged.findIndex((p) => p.kind === "bead" && p.beadId === entry.beadId);
+    return same >= 0 ? same : merged.push(entry) - 1;
+  });
+  const cells = grid.cells.map((old, i) => {
+    if (mask?.[i] || (mode === "fill" && old !== EMPTY)) return old;
+    const v = pattern.grid.cells[i];
+    return v === EMPTY ? EMPTY : indexOf[v];
+  });
+
+  // Past the palette's size, entries no cell uses go (a Locked cell's entry is used, so it stays).
+  let kept = merged.map((_, i) => i);
+  if (merged.length > MAX_COLORS) {
+    const counts = countColors({ ...grid, cells }, merged.length);
+    kept = kept.filter((i) => counts[i] > 0);
+    if (kept.length > MAX_COLORS) return { refusal: "palette-full" };
+  }
+  // Old entries keep their symbols; new ones take the first free ones.
+  const taken = kept.flatMap((i) => (i < palette.length ? [palette[i].symbol] : []));
+  const nextPalette = kept.map((i) => {
+    if (i < palette.length) return palette[i];
+    const symbol = nextSymbol(taken)!;
+    taken.push(symbol);
+    return { ...merged[i], symbol } as PaletteView;
+  });
+  const moved = new Map(kept.map((i, n) => [i, n]));
+  const nextCells = cells.map((v) => (v === EMPTY ? EMPTY : moved.get(v)!));
+  return { refusal: null, doc: { grid: { ...grid, cells: nextCells }, mask, palette: nextPalette }, moved };
+}
+
+/**
+ * Why `applyPattern` would refuse this result, or null. "palette-full": the cells would still need more than 62
+ * colours. "size": the result is not the design's size. The reducer returns the same state on a refusal, so ask this
+ * before dispatching to tell the user.
+ */
+export function patternRefusal(state: Pick<EditorState, "doc">, mode: PatternMode, pattern: PatternResult): PatternRefusal | null {
+  return planPattern(state, mode, pattern).refusal;
+}
+
 function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward" | "back"): EditorState {
   if (entry.kind === "cells") return { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
   if (entry.kind === "mask") {
@@ -508,6 +571,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       // A removed second colour is unset, so the gradient falls back to its default (gradientColor2).
       const color2 = state.color2 === k ? -1 : state.color2 > k ? state.color2 - 1 : state.color2;
       return commitDoc(state, after, { color: shift(state.color), color2 });
+    }
+    case "applyPattern": {
+      if (state.stroke) return state;
+      const plan = planPattern(state, action.mode, action.pattern);
+      if (plan.refusal || sameDoc(snapshot(state), plan.doc)) return state;
+      const color = plan.moved.get(state.color) ?? (plan.doc.palette.length ? 0 : -1);
+      return commitDoc(state, plan.doc, { color, color2: plan.moved.get(state.color2) ?? -1 });
     }
     case "setSymbol": {
       if (state.stroke) return state;

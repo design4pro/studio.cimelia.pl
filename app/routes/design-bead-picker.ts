@@ -2,6 +2,7 @@ import type { PickerBead } from "~/components/designer/types";
 import { beadFilterSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
+import { toPickerBead } from "~/server/picker-bead";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design-bead-picker";
 
@@ -21,16 +22,5 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Pi
   });
   if (!parsed.success) return [];
   const { beads } = await inventory(getDb(), user.id).beads.search(parsed.data);
-  return beads.map((b) => ({
-    id: b.id,
-    name: b.name,
-    code: b.manufacturerCode,
-    colorHex: b.colorHex,
-    imageKey: b.imageKey,
-    sizeLabel: b.sizeLabel,
-    archived: b.archivedAt != null,
-    beadsPerGram: b.geometry.beadsPerGram,
-    stock: b.stock,
-    geometry: b.geometry,
-  }));
+  return beads.map(toPickerBead);
 }
