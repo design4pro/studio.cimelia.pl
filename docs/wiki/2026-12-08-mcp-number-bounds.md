@@ -23,3 +23,25 @@ The builder reported on 2026-12-08 (`@865f739`) that "removals are allowed" did 
 - Production data had not been checked for rows over the limits. A read-only check needs the user's yes.
 
 Superseded in part on 2026-12-08: the first three items were addressed at `aa676c2`, on a branch not pushed then. See [stock integrity gaps](2026-12-08-stock-integrity-gaps.md).
+
+## Merged (2026-12-08, `6b4494d`)
+
+PR 99 was merged into `develop` as `design4pro/studio.cimelia.pl@6b4494d`, which supersedes "no PR then" above. On 2026-12-08 `origin/main` (`80488dd`) did not contain that merge.
+
+## Production data check (2026-12-08, limits of `6b4494d`)
+
+This supersedes "Production data had not been checked" above. The user asked for a read-only check of production D1 `cimelia-inventory`: SELECT counts only, nothing written.
+
+| Table | Rows | Checked | Found |
+|---|---|---|---|
+| Items | 48 | `quantity`, `min_quantity`, `package_size` or `price` over 1,000,000 | 0 |
+| Items | 48 | `size_mm` or `hole_mm` over 1,000 | 0 |
+| Items | 48 | negative or infinite `quantity` | 0 |
+| Items | 48 | `package_size` above 0 that rounds to 0 at 3 decimals | 0 |
+| Beads | 39 | `package_size` or `price` over 1,000,000 | 0 |
+| Beads | 39 | tiny `package_size` (as for Items) | 0 |
+| Stock movements | 48 | `delta` or `quantity_after` over 1,000,000 in absolute value, or infinite | 0 |
+
+A further read-only count the same day found 0 Items and 0 Beads with `package_size` above 0 and below 0.001.
+
+The counts are a snapshot of 2026-12-08: until these limits are released to production, new rows can still exceed them.
