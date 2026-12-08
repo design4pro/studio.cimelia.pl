@@ -16,6 +16,7 @@ On 2026-12-06 the wiki started.
 - [Phase 3b production release](2026-12-07-phase-3b-production-release.md): 2026-12-07, PR #73 (`4f7874c`) live, migration 0004 applied, smoke checks healthy, #69 passed as reported, #60-#69 closed; signed-in checks not reported.
 - [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred (superseded 2026-12-08); #86 the only migration; nothing built then; update 2026-12-08: Workers Paid confirmed.
 - [Colourways planning](2026-12-08-colourways-planning.md): 2026-12-08, spec #105, tickets #106-#114, ADR 0008, ADR 0004 amended; #108 has the migration so the user merges it; nothing built then.
+- [Colourways build](2026-12-08-colourways-build.md): 2026-12-08, spec #105 built at `0cb26a5`, PR #117 open for the user to merge, not released; decisions accepted automatically and three open points.
 - [Phase 6a build](2026-12-08-phase-6a-build.md): 2026-12-08, palette tools built at `3c23fe1`, PR to follow, not released; decisions accepted automatically and open follow-ups.
 - [Phase 6b build](2026-12-08-phase-6b-build.md): 2026-12-08, Stock import, Swatch made and bulk actions at `183e00a`, PR #95 open for the user to merge, not released; decisions accepted automatically and open follow-ups; update: #95 merged.
 - [Applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md): 2026-12-08, PR #96 (`0d0d3f3`); one reissue of a refused call allowed per run; no agent could apply an approved `CLAUDE.md` line; unbounded MCP strings open in another session.
@@ -35,7 +36,7 @@ On 2026-12-06 the wiki started.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08).
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), builders far over 150k tokens again (2026-12-08, `0cb26a5`).
 - [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
 
 ## Retros
@@ -49,6 +50,7 @@ On 2026-12-06 the wiki started.
 - [MCP tool input bounds retro](../retro/2026-12-08-mcp-schema-bounds.md): 2026-12-08, refused calls reissued without a yes, number limits, merge listener 403, 5 candidates.
 - [Number input bounds retro](../retro/2026-12-08-mcp-number-bounds.md): 2026-12-08, refused calls reissued and mostly unreported, no standard for limits on stored totals, limits typed into copy, 3 candidates.
 - [Stock integrity gaps retro](../retro/2026-12-08-stock-integrity-gaps.md): 2026-12-08, unreported refused calls, a new limit missing from some readers, stock write rule still unwritten, 4 candidates.
+- [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
 
 ## Subsystems
 

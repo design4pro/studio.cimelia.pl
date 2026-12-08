@@ -20,7 +20,8 @@ type Line = DeductionLines["items"][number];
  * colours that cannot be subtracted are listed with why. Pure.
  */
 export function deductionLines(rows: readonly MaterialRow[]): DeductionLines {
-  // A stock item serves one colour, but sum per item anyway: an item's need is taken once, from its one stock.
+  // `materials` gives one row per Bead and a stock item serves one Bead, but sum per item anyway: an item's need is taken
+  // once, from its one stock.
   const byItem = new Map<string, { first: MaterialRow; unit: BeadUnit; stock: number; need: number }>();
   const skipped: DeductionLines["skipped"] = [];
   for (const r of rows) {
@@ -68,7 +69,8 @@ export async function deduct(
   materials: DesignMaterials,
 ): Promise<{ createdAt: Date; lines: DeductionLines }> {
   if (materials.deduction) throw new InventoryError("conflict", "This design is already subtracted from stock");
-  const lines = deductionLines(materials.rows);
+  const { colorwayName } = materials;
+  const lines: DeductionLines = { ...deductionLines(materials.rows), ...(colorwayName != null && { colorwayName }) };
   // Decision 33: a Deduction that takes nothing (every colour skipped, an empty grid, every item already at zero) would
   // block a real one and mean nothing, so it is refused.
   if (lines.items.every((l) => l.subtracted <= 0)) throw new InventoryError("invalid", "Nothing to subtract from stock");

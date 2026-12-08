@@ -34,7 +34,7 @@ async function stored(page: Page, id: string) {
 }
 
 const rows = (page: Page) => page.getByRole("radiogroup", { name: "Palette" }).getByRole("radio");
-const handle = (page: Page, name: string) => page.getByRole("button", { name: `Move ${name}`, exact: true });
+const handle = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^Move ${name}, symbol .$`) });
 const expectOrder = (page: Page, ...names: string[]) => expect(rows(page)).toContainText(names);
 
 async function centre(target: Locator) {

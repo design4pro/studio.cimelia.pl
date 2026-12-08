@@ -9,18 +9,35 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { printMetrics } from "~/lib/beading/print-pages";
 import { PAPERS, PRINT_SECTIONS, printSearch, printSections, type Paper } from "~/lib/beading/print-sections";
 import type { Corner } from "~/lib/beading/stitches";
-import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
+import { orderColourways } from "~/lib/designer/colorways";
+import type { DesignLegend, LegendRow, PrintDesign } from "~/server/inventory/designs";
+import { PrintColourwayChoice } from "./print-colourway";
 import { PrintSheet } from "./print-sheet";
 
 /** The CSS paper size for `@page`. */
 const PAGE_SIZE: Record<Paper, string> = { a4: "A4", letter: "letter" };
 
 /**
- * The Print page: a screen-only bar (back, section toggles, paper, Print) above the sheet that prints. The choices are
- * the URL's search params (`printSections`), so a reopened link prints the same page. Paper is set with `@page`.
+ * The Print page: a screen-only bar (back, section toggles, paper, Colourway, Print) above the sheet that prints. The
+ * choices are the URL's search params (`printSections`, and `colorway` for the loader), so a reopened link prints the
+ * same page. Paper is set with `@page`.
  */
-export function PrintPage({ design, legend, corner }: { design: PrintDesign; legend: readonly LegendRow[]; corner: Corner }) {
+export function PrintPage({
+  design,
+  legend,
+  corner,
+  colorways,
+  colorwayName,
+}: {
+  design: PrintDesign;
+  legend: readonly LegendRow[];
+  corner: Corner;
+  /** Every Colourway of the design; `design` and `legend` are the one named `colorwayName`. */
+  colorways: DesignLegend["colorways"];
+  colorwayName: string | null;
+}) {
   const { t } = useTranslation();
+  const ordered = orderColourways(colorways);
   const [params, setParams] = useSearchParams();
   const { sections, paper } = printSections(params);
   const { paperWidthMm, marginMm } = printMetrics(paper);
@@ -69,6 +86,11 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
             ))}
           </ToggleGroup>
         </div>
+        <PrintColourwayChoice
+          colourways={ordered}
+          chosen={ordered.findIndex((c) => c.name === colorwayName)}
+          onChoose={(i) => change({ colorway: ordered[i].name })}
+        />
         <Button type="button" className="ml-auto" onClick={() => window.print()}>
           <PrinterIcon data-icon="inline-start" />
           {t("designs.print.button")}
@@ -79,7 +101,15 @@ export function PrintPage({ design, legend, corner }: { design: PrintDesign; leg
         className="print-sheet mx-auto w-full p-4 shadow-sm ring-1 ring-swatch-edge sm:my-6 sm:p-(--sheet-margin) print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0"
         style={{ maxWidth: `${paperWidthMm}mm`, "--sheet-margin": `${marginMm}mm` } as CSSProperties}
       >
-        <PrintSheet design={design} legend={legend} corner={corner} sections={sections} paper={paper} />
+        <PrintSheet
+          design={design}
+          legend={legend}
+          corner={corner}
+          sections={sections}
+          paper={paper}
+          // The cover names the Colourway only when there is more than one to tell apart.
+          colourway={colorways.length > 1 ? { name: colorwayName } : null}
+        />
       </main>
     </div>
   );

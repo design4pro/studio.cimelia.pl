@@ -62,10 +62,7 @@ export function PalettePanel({
 }: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
-  const reorder = usePaletteReorder(
-    palette.map((p) => p.label),
-    onMove,
-  );
+  const reorder = usePaletteReorder(palette, onMove);
   const keys = rowKeys(palette);
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
@@ -148,7 +145,7 @@ export function PalettePanel({
                       variant="ghost"
                       size="icon-sm"
                       className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground aria-expanded:opacity-100"
-                      aria-label={t("designs.palette.rowMenu", { name: entry.label })}
+                      aria-label={t("designs.palette.rowMenu", { name: entry.label, symbol: entry.symbol })}
                     >
                       <EllipsisVerticalIcon />
                     </Button>
@@ -192,13 +189,13 @@ export function PalettePanel({
 
 /**
  * A React key per row that stays with its colour through a reorder and a new symbol, so a row (and the focus in it) is
- * never handed to another colour. Custom colours that look the same are told apart by which comes first.
+ * never handed to another colour. Entries that look the same (one Bead twice, or Custom colours of one hex and name)
+ * are told apart by which comes first.
  */
 function rowKeys(palette: readonly PaletteView[]): string[] {
   const seen = new Map<string, number>();
   return palette.map((entry) => {
-    if (entry.kind === "bead") return entry.beadId;
-    const look = `c-${entry.hex}-${entry.label}`;
+    const look = entry.kind === "bead" ? `b-${entry.beadId}` : `c-${entry.hex}-${entry.label}`;
     const n = seen.get(look) ?? 0;
     seen.set(look, n + 1);
     return `${look}-${n}`;
@@ -298,7 +295,7 @@ function PaletteRow({
         variant="ghost"
         size="icon-sm"
         className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground"
-        aria-label={t("designs.palette.remove", { name: entry.label })}
+        aria-label={t("designs.palette.remove", { name: entry.label, symbol: entry.symbol })}
         onClick={onRemove}
       >
         <XIcon />

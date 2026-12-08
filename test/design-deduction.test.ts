@@ -552,6 +552,107 @@ describe("the differs note after the palette changes", () => {
   });
 });
 
+// Spec #105, ticket #112 (ADR 0008): a Deduction is of the Current colourway.
+/** A bead Palette entry of a save body; `symbol` only for the Current colourway, which carries the symbols. */
+const entry = (beadId: string, symbol?: string) => ({ kind: "bead" as const, beadId, ...(symbol ? { symbol } : {}) });
+
+/** Saves the design with these Colourways, grid unchanged: `current` is the Palette the design then shows. */
+async function saveColourways(
+  u: U,
+  designId: string,
+  current: { name: string | null; beadId: string },
+  others: { name: string | null; beadId: string }[] = [],
+) {
+  const doc = (await u.inv.designs.get(designId))!;
+  await u.inv.designs.save(designId, {
+    revision: doc.revision,
+    cols: doc.cols,
+    rows: doc.rows,
+    grid: doc.grid,
+    mask: doc.mask,
+    palette: [entry(current.beadId, doc.palette[0].symbol)],
+    colorwayName: current.name,
+    colorways: others.length ? others.map((o) => ({ name: o.name, palette: [entry(o.beadId)] })) : null,
+  } as never);
+}
+
+describe("the Deduction names the Current colourway (#105 story 32)", () => {
+  it("#105 story 32: a named Current colourway is stored in the lines, returned and read back", async () => {
+    const { bead } = await makeBead(alice, { code: "C-01", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
+    await saveColourways(alice, d.id, { name: "Sea", beadId: bead.id });
+
+    const { lines } = await alice.inv.designs.deductStock(d.id);
+
+    expect(lines.colorwayName).toBe("Sea");
+    expect((await deducted(alice, d.id))?.lines.colorwayName).toBe("Sea");
+    expect(await refusedWith(() => bob.inv.designs.materials(d.id))).toBe("not_found");
+  });
+
+  it("#105 story 31: takes the Current colourway's beads only, and a switch does not allow a second Deduction", async () => {
+    const sea = await makeBead(alice, { code: "C-06", bpg: 100, item: { quantity: 10 } });
+    const earth = await makeBead(alice, { code: "C-07", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: sea.bead.id }], [250]);
+    const inSea = { name: "Sea", beadId: sea.bead.id };
+    const inEarth = { name: "Earth", beadId: earth.bead.id };
+    await saveColourways(alice, d.id, inEarth, [inSea]);
+
+    await alice.inv.designs.deductStock(d.id);
+
+    expect([await quantityOf(alice, sea.itemId!), await quantityOf(alice, earth.itemId!)]).toEqual([10, 7.5]);
+    await saveColourways(alice, d.id, inSea, [inEarth]);
+    expect(await refusedWith(() => alice.inv.designs.deductStock(d.id))).toBe("conflict");
+    expect(await quantityOf(alice, sea.itemId!)).toBe(10);
+  });
+
+  it("#105 A5: an unnamed Current colourway stores no name, whatever the other Colourways are called", async () => {
+    const { bead } = await makeBead(alice, { code: "C-02", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
+    await saveColourways(alice, d.id, { name: null, beadId: bead.id }, [{ name: "Earth", beadId: bead.id }]);
+
+    const { lines } = await alice.inv.designs.deductStock(d.id);
+
+    expect(lines).not.toHaveProperty("colorwayName");
+    expect((await deducted(alice, d.id))?.lines).not.toHaveProperty("colorwayName");
+  });
+
+  it("#105 story 32: a row stored without a name reads as unnamed, even when the Current colourway has one now, and still undoes", async () => {
+    const { bead, itemId } = await makeBead(alice, { code: "C-03", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
+    const old = {
+      items: [{ itemId: itemId!, beadId: bead.id, code: "C-03", label: "Bead C-03", unit: "g" as const, subtracted: 2.5, short: 0 }],
+      skipped: [],
+    };
+    await db.insert(designDeduction).values({ id: crypto.randomUUID(), userId: alice.id, designId: d.id, lines: old });
+    await saveColourways(alice, d.id, { name: "Sea", beadId: bead.id });
+
+    const saved = await deducted(alice, d.id);
+    expect(saved?.lines).toEqual(old);
+    expect(saved?.lines).not.toHaveProperty("colorwayName");
+    expect(saved?.differs).toBe(false);
+
+    await alice.inv.designs.undoDeduction(d.id);
+    expect(await quantityOf(alice, itemId!)).toBe(12.5);
+  });
+
+  it('#105 story 33: "differs" compares with the Current colourway: set by a switch, cleared by switching back, the name stays', async () => {
+    const sea = await makeBead(alice, { code: "C-04", bpg: 100, item: { quantity: 10 } });
+    const earth = await makeBead(alice, { code: "C-05", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: sea.bead.id }], [250]);
+    const inSea = { name: "Sea", beadId: sea.bead.id };
+    const inEarth = { name: "Earth", beadId: earth.bead.id };
+    await saveColourways(alice, d.id, inSea, [inEarth]);
+    await alice.inv.designs.deductStock(d.id);
+    expect((await deducted(alice, d.id))?.differs).toBe(false);
+
+    await saveColourways(alice, d.id, inEarth, [inSea]);
+    expect(await deducted(alice, d.id)).toMatchObject({ differs: true, lines: { colorwayName: "Sea" } });
+
+    await saveColourways(alice, d.id, inSea, [inEarth]);
+    expect((await deducted(alice, d.id))?.differs).toBe(false);
+  });
+});
+
 describe("deleting a deducted design (ADR 0001: the movements stay, the beads are not added back)", () => {
   it("drops the Deduction but leaves the `used` movements and the item quantities as they were", async () => {
     const a = await makeBead(alice, { code: "X-01", bpg: 100, item: { quantity: 10 } });

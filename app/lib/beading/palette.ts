@@ -7,6 +7,25 @@ export type PaletteEntry =
   | { kind: "custom"; symbol: string; hex: string; label: string };
 
 /**
+ * A Colourway that is not the Current one, as stored in design.colorways (ADR 0008). Its Palette has the same length as
+ * the current one, and the same symbol at the same place. A null name is the one unnamed Colourway.
+ */
+export type Colorway = { name: string | null; palette: PaletteEntry[] };
+
+/**
+ * A label or name without control characters and lone surrogates. JSON writes each of those as six bytes, so a full
+ * Design carrying them would pass the save cap. Dropped, not refused, so that a stored one never blocks a save.
+ */
+export function stripControls(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cs}]/gu, "");
+}
+
+/** Two Colourway names with the same key are the same name: trimmed, case ignored (JavaScript folds Ł and Ż too). */
+export function colorwayNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
  * 62 symbols that read clearly on paper: A–Z without I and O, a–z without l and o, 2–9, and + * # @ % &.
  * I, O, l and o are left out on purpose: on a printed chart they look like 1 and 0.
  */
@@ -30,17 +49,21 @@ export function nextSymbol(used: readonly string[]): string | null {
 
 /**
  * Replace (a colour): the entry at `index` becomes `bead` and keeps its own symbol (`bead.symbol` is ignored). When
- * another entry already has that Bead, the cells and selected colours of `index` move to it and the entry at `index`
- * goes, so entries after it move down by one. `index` must be in the Palette. Null when that entry already has this
- * Bead.
+ * another entry already has that Bead and `join` is on, the cells and selected colours of `index` move to it and the
+ * entry at `index` goes, so entries after it move down by one. A Design with two or more Colourways turns `join` off:
+ * the others may colour the two places differently (spec #105). `index` must be in the Palette. Null when that entry
+ * already has this Bead.
  */
 export function replaceEntry<E extends PaletteEntry>(
   before: PaletteState<E>,
   index: number,
   bead: E & { kind: "bead" },
+  join = true,
 ): (PaletteState<E> & { palette: E[] }) | null {
-  const into = before.palette.findIndex((p) => p.kind === "bead" && p.beadId === bead.beadId);
-  if (into === index) return null;
+  const holdsIt = (p: E) => p.kind === "bead" && p.beadId === bead.beadId;
+  // Asked first: another entry may hold the same Bead too (spec #105).
+  if (holdsIt(before.palette[index])) return null;
+  const into = join ? before.palette.findIndex(holdsIt) : -1;
   if (into >= 0) {
     const order = [...before.palette.keys()].filter((i) => i !== index);
     return remapPalette(before, order, new Map([[index, into]]));
@@ -49,7 +72,7 @@ export function replaceEntry<E extends PaletteEntry>(
   return { ...before, palette };
 }
 
-/** The ids of the Beads that have a Palette entry. A Replace with one of them merges two entries. */
+/** The ids of the Beads that have a Palette entry. With one Colourway, a Replace with one of them merges two entries. */
 export function paletteBeadIds(palette: readonly PaletteEntry[]): Set<string> {
   return new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : [])));
 }
