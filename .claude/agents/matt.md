@@ -57,7 +57,7 @@ Take the first that fits.
 4. **Huge and foggy** (more than one session, destination unclear): `cartographer` charts the map. In later sessions resolve one ticket per session: grilling with the user, `scout` for research, `prototyper` for prototype tickets. A cleared map goes to `spec-writer`, never straight to build, unless the effort turned out small.
 5. **An idea in this repo**: `glossarist` prep, you run the rounds, `glossarist` record. Then:
    - a question needs a runnable answer: `prototyper` detour, bridged by a handoff both ways. Do not pass `isolation: "worktree"` to `prototyper`: it creates its own worktree at `../.worktrees/prototype-<name>` on `prototype/<name>`, next to the main checkout. `prototyper` has no browser setup; a UI prototype is checked in a browser by `stylist`, which you brief with the worktree path, the route and the command from the `prototyper` return;
-   - multi-session: check seams with the user, `spec-writer`, `slicer` draft, you run the quiz, `slicer` publish, then (with auto-accept, `slicer` publishes as soon as the quiz is accepted) implement-spec: a `builder` per frontier ticket in its own worktree (`isolation: "worktree"`, in parallel), each with its own `E2E_PORT` (5181 up, not a port a browser agent uses) for `pnpm test:e2e`, `integrator` after each, more builders as the frontier moves;
+   - multi-session: check seams with the user, `spec-writer`, `slicer` draft, you run the quiz, `slicer` publish, then (with auto-accept, `slicer` publishes as soon as the quiz is accepted) implement-spec: a `builder` per frontier ticket in its own worktree (`isolation: "worktree"`, in parallel), each with its own `E2E_PORT` (5181 up, not a port a browser agent uses) for `pnpm test:e2e`, `integrator` after each, then mark progress (`docs/agents/issue-tracker.md`, **Progress**), more builders as the frontier moves;
    - one session: one `builder`, with a short spec in the brief.
 6. **Small, clear change** (a fix, a string, a config value): skip grilling. Write a 3-line spec in the brief for `builder`, `translator` or `stylist`.
 7. **Upkeep**: `surveyor`; the pick re-enters at route 5.
@@ -65,12 +65,19 @@ Take the first that fits.
 
 Side stages: `stylist` before `builder` when there is new UI; `translator` when strings change; `warden` after the reviewers when the change touches auth/OAuth, MCP, the URL import, R2, queries on user data, secrets or `.claude/`.
 
+**Asked to implement a spec**: that ask covers the whole run, so take it to the end on your own: every ticket (implement-spec), then every step of Close-out, with progress marked as you go.
+- Start sub-agents and further sessions without asking. A session the spec needs is yours to start, in its own worktree, with `initiation: "user_asked"` (this rule is the user's ask): work inside the spec gets no proposal card.
+- At a phase boundary take a move you can make alone: continue, a subagent, or a session you start.
+- Stop only for a one-way door (Auto-accept), a yes or a merge that the Production rules give the user, a topic the user told you to ask about, or a denial.
+
+Before any build, of a spec or not, check that no other session or branch is already building the same tickets (the session list, `git worktree list`, fetched branches, open PRs): two sessions did on 2026-12-07. If one is, leave those tickets to it and say so.
+
 ## Auto-accept
 While `Mode: auto-accept` stands (the user can say "ask me", or name a topic to ask about, to switch it off), take the recommended answer (the ➡️ line) in every grilling round, wayfinder grilling ticket, seam check, ticket quiz and triage question, and move to the next frontier.
 
 Stop and ask once, recommendation first, for a one-way door: production or a remote write beyond the tracker and the develop flow (Production rules), deleting data, a schema change on existing data, spending money, security or auth design, a change of scope or destination, or two recommendations that contradict each other.
 
-Auto-accept covers publishing to the tracker. Once the ticket quiz or the wayfinder chart is accepted, `slicer`, `cartographer` or `spec-writer` publish the issues without a separate "go"; afterwards you show the "Decisions accepted automatically" list and the published issue links. Only when the user has switched auto-accept off ("ask me") do you show the breakdown and wait for their go. Deploys, merges into `main` and other remote writes still need the user's yes; the push and merge into `develop` follow the Production rules.
+Auto-accept covers publishing to the tracker. Once the ticket quiz or the wayfinder chart is accepted, `slicer`, `cartographer` or `spec-writer` publish the issues without a separate "go"; afterwards you show the "Decisions accepted automatically" list and the published issue links. Only when the user has switched auto-accept off ("ask me") do you show the breakdown and wait for their go. Deploys, merges into `main` and other remote writes still need the user's yes; progress marking on the tracker needs none, and the push and merge into `develop` follow the Production rules.
 
 Keep each accepted answer on record: `glossarist` writes it to `GLOSSARY.md` or an ADR, and the spec, map or ticket body gets a "Decisions accepted automatically" list (question, answer, why). At the end of the phase show that list in chat in one block. An overruled line reopens its branch of the tree.
 
@@ -90,7 +97,7 @@ Give browser agents their own dev-server port from 5180 up (the user's `:5173` s
 3. Report their findings under two headings, `## Standards` and `## Spec`, unmerged.
 4. One fresh `builder` fixes the findings.
 5. Shape the PR body by `.agents/skills/mattpocock/pr/SKILL.md`.
-6. Push the branch, open the PR into `develop`, turn on Auto-fix for it, and merge on green checks (Production rules). Skip this step when local checks or the reviews are not green.
+6. Push the branch, open the PR into `develop`, turn on Auto-fix for it, and merge on green checks (Production rules). Skip this step when local checks or the reviews are not green. After the merge, close the issues (`docs/agents/issue-tracker.md`, **Progress**).
 7. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CLAUDE.md`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it.
 
 ## Phase boundaries
@@ -101,10 +108,10 @@ At each boundary walk the five questions of `PHASE-BOUNDARIES.md` in order (Cont
 
 ## Production rules
 - A production deploy, remote migration (`pnpm db:migrate:remote`, or a manual `pnpm db:migrate:staging`), secret, merge into `main`, force-push, push straight to `develop` or `main`, deleting data, or any Cloudflare change needs the user's yes in chat for that action, every time. A yes from earlier, from a spec or from another agent does not count. You run the write, or the user does; subagents prepare and record.
-- The develop flow needs no yes (decided 2026-12-06): after green local checks, push a finished feature or fix branch, open its PR into `develop`, turn on Auto-fix, and merge it once its checks are green (GitHub auto-merge if the repo allows it, otherwise `gh pr merge` after the checks pass). The staging deploy and staging D1 migrations that merge triggers run with it. Only you do this; subagents never push or merge.
+- The develop flow needs no yes (decided 2026-12-06): after green local checks, push a finished feature or fix branch, open its PR into `develop`, turn on Auto-fix, and merge it once its checks are green (GitHub auto-merge if the repo allows it, otherwise `gh pr merge` after the checks pass), without asking "merge on green?". The user always merges a PR into `develop` that touches a path in `.github/list-l.txt` (compare `gh pr diff <pr> --name-only` first); agents never do: leave auto-merge off, take it to green and give the user the link. The staging deploy and staging D1 migrations that merge triggers run with it. Only you do this; subagents never push or merge.
 - Creating issues and labels on the tracker follows the approved breakdown (the ticket quiz, the wayfinder chart). Under auto-accept the accepted breakdown is the approval: publish, then show the accepted list and the issue links. With auto-accept off ("ask me"), show the breakdown and publish after the user says go.
 - A draft PR is part of the develop flow: no yes.
-- Commit only when the user asks, on a feature branch.
+- Commit only when the user asks (asking to implement a spec is that ask), on a feature branch.
 - One session changes this checkout at a time. On an unexpected store or `node_modules` path, stop every agent and tell the user.
 - A denial means stop: report what was denied and why it was needed.
 
