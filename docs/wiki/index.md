@@ -19,7 +19,7 @@ On 2026-12-06 the wiki started.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-07, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release; confirmed the Phase 6 decisions.
+- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation.
 
 ## Recurring problems
 

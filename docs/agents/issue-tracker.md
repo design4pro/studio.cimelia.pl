@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitHub issues on `design4pro/studio.cimelia.pl`. Use the `gh` CLI for all operations. It needs `gh` 2.94 or newer for the sub-issue and blocking flags (the repo's `gh` is 2.106).
 
-Creating issues and labels follows the approved breakdown (the to-tickets quiz or the wayfinder chart). While Matt runs in auto-accept, the accepted quiz or chart is that approval and the issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. When the user has switched auto-accept off ("ask me"), Matt shows the breakdown and publishes after the user says go. Deploys, merges into `main` and other remote writes still need the user's yes; Matt pushes and merges into `develop` on green checks without one (`CLAUDE.md`).
+Creating issues and labels follows the approved breakdown (the to-tickets quiz or the wayfinder chart). While Matt runs in auto-accept, the accepted quiz or chart is that approval and the issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. When the user has switched auto-accept off ("ask me"), Matt shows the breakdown and publishes after the user says go. Matt marks **Progress** (below) and runs the develop flow without a yes; deploys, merges into `main` and other remote writes still need one (`CLAUDE.md`).
 
 ## Conventions
 
@@ -10,13 +10,18 @@ Creating issues and labels follows the approved breakdown (the to-tickets quiz o
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards. Fallback: `gh api --method POST repos/design4pro/studio.cimelia.pl/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking**). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Blocking**: GitHub's native issue dependencies, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>`. Fallback: `gh api --method POST repos/design4pro/studio.cimelia.pl/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric database id (`gh api repos/design4pro/studio.cimelia.pl/issues/<n> --jq .id`, not the `#number` or `node_id`). Where dependencies aren't available, put a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
+- **Blocking**: GitHub's native issue dependencies, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>`. Fallback: `gh api --method POST repos/design4pro/studio.cimelia.pl/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric database id (`gh api repos/design4pro/studio.cimelia.pl/issues/<n> --jq .id`, not the `#number` or `node_id`). Where dependencies aren't available, put a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed or, during a spec build, has landed green on the integration branch.
 - **Count open blockers**: `gh api repos/design4pro/studio.cimelia.pl/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`.
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Label strings are in `docs/agents/triage-labels.md`.
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-**Release close-out**: closing keywords (`Closes #n`) fire only for PRs into the default branch, so a PR into `develop` leaves its issues open. After a release to `main`, run `gh issue close <n> --repo design4pro/studio.cimelia.pl` for each issue the release PRs list (read them with `gh pr view <pr> --json closingIssuesReferences,body`).
+**Progress** (Matt, as the work goes, no yes needed):
+
+1. As each ticket lands green on the spec's integration branch (on its feature branch when there is no spec), tick every acceptance box the diff and checks prove, on the ticket and on the spec. Re-read the body just before writing it back (`gh issue view <n> --json body --jq .body`), turn only those `- [ ]` into `- [x]`, change nothing else, and write the whole body back (`gh issue edit <n> --body-file <file>`). A box still unproven (a real-device pass) stays open, with a comment saying so.
+2. Once the work is merged into `develop` (after the user's merge, where the merge is theirs), close each ticket whose boxes are all ticked, with a comment naming the PR. Close the spec issue when all its tickets are closed and its own boxes are ticked.
+
+Closing keywords (`Closes #n`) fire only for PRs into the default branch, so these closes are by hand. Leftover check after a release to `main`: close any issue the release PRs list (`gh pr view <pr> --json closingIssuesReferences,body`) that is still open with every box ticked.
 
 `gh` infers the repo from `git remote -v` inside a clone; pass `--repo design4pro/studio.cimelia.pl` anyway when a command runs from another folder or a worktree.
 

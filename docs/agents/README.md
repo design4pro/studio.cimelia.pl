@@ -51,11 +51,13 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 Matt runs in `Mode: auto-accept` (one line in `.claude/agents/matt.md`): he takes the recommended answer in every grilling round, seam check, ticket quiz and triage question, and shows you the list of accepted answers at the end of each phase so you can overrule any line. Once the ticket quiz or the wayfinder chart is accepted this way, the tracker issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. If you say "ask me", he waits for your go before publishing. He still stops for a one-way door: production, deleting data, a schema change on existing data, spending, security or auth design, a change of scope, or conflicting recommendations. Say "ask me" to switch it off. Interactive grilling again is a one-word edit of that line.
 
+Ask him to implement a spec and he runs it to the end, starting sub-agents and further sessions without asking, and keeps the tracker's checkboxes and issues up to date as the work lands (`.claude/agents/matt.md`, `docs/agents/issue-tracker.md`).
+
 ## Limits that apply
 
 - Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
 - `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads.
-- Matt pushes a finished feature or fix branch whose local checks are green, opens its PR into `develop`, turns on Auto-fix and merges it on green checks without asking; the staging deploy and staging migrations that merge triggers run with it. Production commands (deploy, remote migration, secrets, merges into `main`, force-pushes, pushes to `develop` or `main`, Cloudflare writes) and a manual staging migration need your yes in chat each time (`CLAUDE.md`).
+- Matt pushes a finished feature or fix branch whose local checks are green, opens its PR into `develop`, turns on Auto-fix and merges it on green checks without asking (a PR that touches `.github/list-l.txt` you merge yourself); the staging deploy and staging migrations that merge triggers run with it. Production commands (deploy, remote migration, secrets, merges into `main`, force-pushes, pushes to `develop` or `main`, Cloudflare writes) and a manual staging migration need your yes in chat each time (`CLAUDE.md`).
 - CI (`.github/workflows/ci.yml`) runs on every PR, in two parallel jobs: `test` (lint, typecheck, tests) and `e2e`. The job `check`, which the `develop` ruleset requires and a deploy waits for, passes only when both succeed.
 
 ## MCP servers
