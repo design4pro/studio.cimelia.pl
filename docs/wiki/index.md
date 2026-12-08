@@ -14,7 +14,8 @@ On 2026-12-06 the wiki started.
 - [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; planned, with #69 as the gate before `main`; later built and released.
 - [Phase 3b build](2026-12-07-phase-3b-build.md): 2026-12-07, PR #71 (`8aaf86a`), later merged (`8c1b897`); eleven decisions accepted automatically; what was not done or verified then.
 - [Phase 3b production release](2026-12-07-phase-3b-production-release.md): 2026-12-07, PR #73 (`4f7874c`) live, migration 0004 applied, smoke checks healthy, #69 passed as reported, #60-#69 closed; signed-in checks not reported.
-- [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred; #86 the only migration; nothing built then.
+- [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred; #86 the only migration; nothing built then; update 2026-12-08: Workers Paid confirmed.
+- [Phase 6a build](2026-12-08-phase-6a-build.md): 2026-12-08, palette tools built at `3c23fe1`, PR to follow, not released; decisions accepted automatically and open follow-ups.
 
 ## User preferences
 
@@ -26,9 +27,9 @@ On 2026-12-06 the wiki started.
 - [Plan status lines go stale](plan-status-lines-go-stale.md): 2026-12-06, `docs/plans/` status lines lag shipped work; check git.
 - [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
-- [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b and Phase 6 planning.
+- [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites, isolation refusals (including edits to another agent's worktree), classifier denials, context overflow.
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow.
 - [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
 
 ## Retros
@@ -36,6 +37,7 @@ On 2026-12-06 the wiki started.
 - [Phase 4 retro](../retro/2026-12-06-phase-4-bead-mode.md): 2026-12-06, worktree base, lint wiring, e2e port and state, 11 candidates.
 - [Phase 5 retro](../retro/2026-12-07-phase-5-print-share-design-file.md): 2026-12-07, secrets listing attempt, stale instructions, worktree base, 12 candidates.
 - [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md): 2026-12-07, list L merge rule, rtk refusals, load timeouts, unwired speed budget, 9 candidates.
+- [Phase 6a retro](../retro/2026-12-08-phase-6a-palette-tools.md): 2026-12-08, list L still unwritten, false lint output, 81k starting context, 10 candidates.
 
 ## Subsystems
 

@@ -13,6 +13,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
+import { returnFocusToPaletteMenu } from "./palette-menu";
 import type { PickerBead } from "./types";
 
 export type PickerQuery = { q: string; size: string; showArchived: boolean };
@@ -21,6 +22,9 @@ export type PickerQuery = { q: string; size: string; showArchived: boolean };
  * "Add bead" (plan §3.12): search the user's catalog and add beads to the palette. It stays open, so
  * several beads can be added in one go; added beads show "Added". The route answers `onSearch` with a
  * fetcher on `/designs/bead-picker?q=&size=&showArchived=`, 250 ms after the last change.
+ *
+ * With `replacing` it is the picker of Replace (spec #75): one pick goes to `onAdd` and the caller closes it. Beads
+ * already in the palette can be picked (the two colours then join); the replaced entry's own Bead cannot.
  */
 export function BeadPickerDialog({
   open,
@@ -31,6 +35,7 @@ export function BeadPickerDialog({
   addedIds,
   onSearch,
   onAdd,
+  replacing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +46,8 @@ export function BeadPickerDialog({
   addedIds: ReadonlySet<string>;
   onSearch: (query: PickerQuery) => void;
   onAdd: (bead: PickerBead) => void;
+  /** The Palette entry being replaced: its name, and its Bead (null for a Custom colour). */
+  replacing?: { label: string; beadId: string | null };
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState<PickerQuery>({ q: "", size: designSize, showArchived: false });
@@ -54,10 +61,17 @@ export function BeadPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-2xl">
+      <DialogContent
+        className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-2xl"
+        onCloseAutoFocus={replacing ? returnFocusToPaletteMenu : undefined}
+      >
         <DialogHeader>
-          <DialogTitle>{t("designs.palette.pickerTitle")}</DialogTitle>
-          <DialogDescription>{t("designs.palette.pickerDescription")}</DialogDescription>
+          <DialogTitle>
+            {replacing ? t("designs.palette.replaceDialog.title", { name: replacing.label }) : t("designs.palette.pickerTitle")}
+          </DialogTitle>
+          <DialogDescription>
+            {t(replacing ? "designs.palette.replaceDialog.description" : "designs.palette.pickerDescription")}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <InputGroup className="pointer-coarse:h-11 sm:flex-1">
@@ -115,6 +129,10 @@ export function BeadPickerDialog({
             <ul className="grid grid-cols-2 gap-2 pb-1 sm:grid-cols-3">
               {results.map((b) => {
                 const added = addedIds.has(b.id);
+                const current = replacing?.beadId === b.id;
+                const disabled = replacing ? current : added;
+                // A Bead already in the palette is only marked while replacing: picking it joins the two colours.
+                const merges = replacing !== undefined && added && !current;
                 const stock = b.stock
                   ? formatQuantity(b.stock.quantity, b.stock.unit, t(`enums.unit.${b.stock.unit}`), i18n.language)
                   : t("designs.stats.noStock");
@@ -122,11 +140,11 @@ export function BeadPickerDialog({
                   <li key={b.id} className="min-w-0">
                     <button
                       type="button"
-                      disabled={added}
+                      disabled={disabled}
                       onClick={() => onAdd(b)}
                       className={cn(
                         "flex w-full flex-col overflow-hidden rounded-lg text-left ring-1 ring-foreground/10 outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50 enabled:hover:ring-foreground/30",
-                        added && "opacity-70",
+                        disabled && "opacity-70",
                       )}
                     >
                       <span className="relative">
@@ -135,10 +153,15 @@ export function BeadPickerDialog({
                           imageKey={b.imageKey}
                           className={cn("aspect-[3/2] rounded-none", b.archived && "opacity-45 saturate-50")}
                         />
-                        {added && (
+                        {added && !merges && (
                           <Badge className="absolute top-1.5 right-1.5">
                             <CheckIcon data-icon="inline-start" />
-                            {t("designs.palette.alreadyAdded")}
+                            {t(current ? "designs.palette.replaceDialog.current" : "designs.palette.alreadyAdded")}
+                          </Badge>
+                        )}
+                        {merges && (
+                          <Badge variant="outline" className="absolute top-1.5 right-1.5 bg-background/90">
+                            {t("designs.palette.replaceDialog.inPalette")}
                           </Badge>
                         )}
                         {b.archived && (
@@ -162,7 +185,9 @@ export function BeadPickerDialog({
           )}
         </div>
         <DialogFooter>
-          <Button onClick={() => onOpenChange(false)}>{t("designs.palette.done")}</Button>
+          <Button variant={replacing ? "outline" : "default"} onClick={() => onOpenChange(false)}>
+            {t(replacing ? "designs.settings.cancel" : "designs.palette.done")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

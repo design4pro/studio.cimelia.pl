@@ -12,3 +12,5 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - On 2026-12-07 (same session) the rtk hook's rewriting of Bash input gave "no verdict" refusals 74 times; counts are in the [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md).
 - On 2026-12-07 (same session) seven of nine build and fix runs overflowed their context, with builders far over 150k tokens.
 - On 2026-12-07 (same session) the stylist ran after the build instead of before it.
+- On 2026-12-07 to 2026-12-08 ([Phase 6a build](2026-12-08-phase-6a-build.md), `design4pro/studio.cimelia.pl@3c23fe1`) rtk-rewritten Biome commands printed `Lint: No issues found` while errors remained, and one `biome format --write` did not write; `rtk bypass pnpm exec biome ...` worked. Evidence in the [Phase 6a retro](../retro/2026-12-08-phase-6a-palette-tools.md).
+- Same session: 44 "no verdict" refusals from rtk rewrites, 13 worktree-isolation refusals of shell edits, and builders starting at about 81k tokens of context.
