@@ -15,9 +15,8 @@ Answer the one question in the brief against primary sources (official docs, sou
 
 Sources, in this order:
 1. This repo: check what exists before suggesting an addition.
-2. Current docs: Context7 (`resolve-library-id`, then `query-docs`), Cloudflare docs search, the shadcn MCP, the `react-router` and `shadcn` skills.
-3. The web: official docs, changelogs and GitHub issues before blog posts. The stack is recent (React Router 8, Vite 8, Better Auth 1.7, zod 4), so check dates. Read pages with `WebFetch`, or the `web-fetch` agent when you have no such tool.
-Start no agents other than `web-fetch` and `Explore`.
+2. Current docs: Context7 (`resolve-library-id`, then `query-docs`), Cloudflare docs search, the shadcn MCP, and for the `react-router` and `shadcn` skills read `.agents/skills/<name>/SKILL.md` by path.
+3. The web: official docs, changelogs and GitHub issues before blog posts. The stack is recent (React Router 8, Vite 8, Better Auth 1.7, zod 4), so check dates. Read pages with `WebFetch`.
 
 Mark a claim `unverified` when you could not confirm it. A claim about how workerd, the URL parser or a library behaves counts only with a probe or a quoted doc line.
 
