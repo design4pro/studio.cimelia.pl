@@ -68,3 +68,5 @@ On 2026-12-08 the user stated:
 > "Spec issues should be marked as completed on an ongoing basis. Each checkbox should be marked as completed after it is done, and the issue should be closed once the whole task is finished. The implementation of the entire spec issue should be even more autonomous, without the need for me to confirm the launch of further sessions and sub‑agents."
 
 The rules written from it, as of `design4pro/studio.cimelia.pl@e374899` (commits `df02dfe`, `e374899`), are in `.claude/agents/matt.md` and `docs/agents/issue-tracker.md` (**Progress**).
+
+On 2026-12-08 the rules above were on `develop` as `design4pro/studio.cimelia.pl@910fcdd` (PR #93), and the [Phase 6b build](2026-12-08-phase-6b-build.md) (`183e00a`) merged that commit mid-run. The preference as relayed: spec checkboxes are ticked as work lands, tickets and spec are closed when finished, and spec implementation runs without confirming sub-agents.

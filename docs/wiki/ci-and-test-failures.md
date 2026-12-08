@@ -4,3 +4,5 @@
 - On 2026-12-06 builder #48 saw one failing test on a first `pnpm test` run (code at `a7ef613`); four reruns passed and the test name was lost to a truncated output. Unexplained.
 - On 2026-12-06 an integrator committed a truncated `app/routes.ts` conflict resolution, then amended it before pushing (`fd0bb26`).
 - On 2026-12-07, during the [Phase 3b build](2026-12-07-phase-3b-build.md) (head `8aaf86a`), machine load from another project caused unit and E2E timeouts, including dev-server start timeouts; the failing files passed alone or on a quieter machine. The final tree passed `pnpm test` (3633, 2 skipped) and `pnpm test:e2e` (95).
+- On 2026-12-08, during the [Phase 6b build](2026-12-08-phase-6b-build.md) (final tip `design4pro/studio.cimelia.pl@183e00a`), builder #84 saw one `pnpm test` exit 1 on its branch at `9a95fdf`; the output was truncated, so no test name. Later full runs passed. Unexplained.
+- The same day builder #88 (at `db4f178`) had two 5000 ms timeouts at a load of about 10, in `entry-app-env.test.ts` and `cross-origin-writes.test.ts`; both took under 0.5 s alone and later runs passed. That load caused them was an inference.
