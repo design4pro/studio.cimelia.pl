@@ -11,7 +11,7 @@ import { SYMBOLS } from "~/lib/beading/palette";
 import { designCreateSchema } from "~/lib/schemas";
 import { bead as beadTable, design } from "~/server/db/schema";
 import { InventoryError } from "~/server/inventory";
-import { db, makeBead, makeDesign, makeUser, type U } from "./design-materials-fixtures";
+import { db, type Entry, makeBead, makeDesign, makeUser, type U } from "./design-materials-fixtures";
 
 async function errorOf(p: Promise<unknown>) {
   return p.then(
@@ -247,5 +247,156 @@ describe("designs.legend: whose design", () => {
 
     // The owner still reads it: the refusal above was about whose it is.
     expect((await alice.inv.designs.legend(d.id)).rows).toHaveLength(1);
+  });
+});
+
+/**
+ * A saved design with a Current colourway and others over one grid: every Palette lists the entries at the same places,
+ * and `counts[i]` cells hold the entry at place i.
+ */
+async function makeColorways(
+  u: U,
+  current: { name: string | null; entries: Entry[] },
+  others: { name: string | null; entries: Entry[] }[],
+  counts: number[],
+) {
+  const d = await makeDesign(u, current.entries, counts);
+  const saved = (await u.inv.designs.get(d.id))!;
+  await u.inv.designs.save(d.id, {
+    revision: saved.revision,
+    cols: saved.cols,
+    rows: saved.rows,
+    grid: saved.grid,
+    mask: null,
+    palette: current.entries.map((e, i) => ({ ...e, symbol: SYMBOLS[i] })),
+    colorwayName: current.name,
+    colorways: others.map((c) => ({ name: c.name, palette: c.entries })),
+  } as never);
+  return d;
+}
+
+const custom = (hex: string, label: string): Entry => ({ kind: "custom", hex, label });
+
+describe("designs.legend: the Colourway asked for (spec #105, ticket #113)", () => {
+  it("story 38: a name, trimmed and ignoring case, gives that Colourway's colours and grams", async () => {
+    const { bead: blue } = await makeBead(alice, { code: "CW-01", bpg: 100 });
+    const { bead: gold } = await makeBead(alice, { code: "CW-02", bpg: 50 });
+    await alice.inv.beads.update(gold.id, { colorHex: "#d4af37" });
+    const d = await makeColorways(
+      alice,
+      { name: "Blue", entries: [{ kind: "bead", beadId: blue.id }, custom("#000000", "Black")] },
+      [{ name: "Żółta", entries: [{ kind: "bead", beadId: gold.id }, custom("#ffffff", "White")] }],
+      [300, 100],
+    );
+
+    const printed = await alice.inv.designs.legend(d.id, "  żÓŁTA ");
+
+    expect(printed.rows.map((r) => [r.symbol, r.code, r.label, r.colorHex, r.count])).toEqual([
+      [SYMBOLS[0], "CW-02", "Bead CW-02", "#d4af37", 300],
+      [SYMBOLS[1], null, "White", "#ffffff", 100],
+    ]);
+    // 300 beads at 50 per gram; the Current colourway's bead would give 3 g.
+    expect(printed.rows[0].grams).toBe(6);
+    expect(printed.design.palette.map((p) => [p.symbol, p.hex, p.code, p.beadsPerGram])).toEqual([
+      [SYMBOLS[0], "#d4af37", "CW-02", 50],
+      [SYMBOLS[1], "#ffffff", null, expect.any(Number)],
+    ]);
+  });
+
+  /** "Blue" is current; "Żółta" and the unnamed one are not. Each has one colour, labelled so a read says which it got. */
+  const three = () =>
+    makeColorways(
+      alice,
+      { name: "Blue", entries: [custom("#0000ff", "in Blue")] },
+      [
+        { name: "Żółta", entries: [custom("#ffff00", "in Żółta")] },
+        { name: null, entries: [custom("#808080", "in the unnamed one")] },
+      ],
+      [10],
+    );
+  const printedLabel = async (id: string, name?: string) => (await alice.inv.designs.legend(id, name)).rows[0].label;
+
+  it("story 36: with no name it is the Current colourway", async () => {
+    expect(await printedLabel((await three()).id)).toBe("in Blue");
+  });
+
+  it("A7: a name that matches no Colourway gives the Current colourway, near misses and the default label included", async () => {
+    const d = await three();
+
+    for (const name of ["Zolta", "Żółt", "Żółta 2", "Original", "nothing"]) {
+      expect(await printedLabel(d.id, name), name).toBe("in Blue");
+    }
+  });
+
+  it("ticket #113: an empty name is the unnamed Colourway, which has no other way to be asked for", async () => {
+    const d = await three();
+
+    expect(await printedLabel(d.id, "")).toBe("in the unnamed one");
+  });
+
+  it("ticket #113: an empty name with no unnamed Colourway among the others gives the Current colourway", async () => {
+    const named = await makeColorways(
+      alice,
+      { name: "Blue", entries: [custom("#0000ff", "in Blue")] },
+      [{ name: "Gold", entries: [custom("#d4af37", "in Gold")] }],
+      [10],
+    );
+    const single = await makeDesign(alice, [custom("#c0392b", "Red")], [10]);
+
+    expect(await printedLabel(named.id, "")).toBe("in Blue");
+    expect(await printedLabel(single.id, "")).toBe("Red");
+  });
+
+  it("story 37: lists every Colourway with its swatches, and says which one it prints", async () => {
+    const d = await three();
+
+    const printed = await alice.inv.designs.legend(d.id, "żółta");
+
+    expect(printed.colorwayName).toBe("Żółta");
+    expect(printed.colorways).toHaveLength(3);
+    expect(printed.colorways).toEqual(
+      expect.arrayContaining([
+        { name: "Blue", swatches: ["#0000ff"] },
+        { name: "Żółta", swatches: ["#ffff00"] },
+        { name: null, swatches: ["#808080"] },
+      ]),
+    );
+    expect((await alice.inv.designs.legend(d.id)).colorwayName).toBe("Blue");
+    expect((await alice.inv.designs.legend(d.id, "")).colorwayName).toBeNull();
+  });
+
+  it("story 37: a swatch is the Bead's colour today, in a Colourway that is not printed too", async () => {
+    const { bead } = await makeBead(alice, { code: "CW-03" });
+    const d = await makeColorways(
+      alice,
+      { name: "Red", entries: [custom("#c0392b", "Red")] },
+      [{ name: "Blue", entries: [{ kind: "bead", beadId: bead.id }] }],
+      [10],
+    );
+    await alice.inv.beads.update(bead.id, { colorHex: "#2980b9" });
+
+    const { colorways } = await alice.inv.designs.legend(d.id);
+
+    expect(colorways).toContainEqual({ name: "Blue", swatches: ["#2980b9"] });
+  });
+
+  it("story 38: more Beads with stock across the Colourways than D1 binds in one query still print", async () => {
+    // Two Colourways of 52 Beads each, every Bead with a stock item: 104, over D1's 100 bound parameters.
+    const beads = await Promise.all(Array.from({ length: 104 }, (_, i) => makeBead(alice, { code: `MANY-${i}`, item: { quantity: 1 } })));
+    const entries = beads.map(({ bead }): Entry => ({ kind: "bead", beadId: bead.id }));
+    const d = await makeColorways(
+      alice,
+      { name: "One", entries: entries.slice(0, 52) },
+      [{ name: "Two", entries: entries.slice(52) }],
+      Array.from({ length: 52 }, () => 1),
+    );
+
+    expect((await alice.inv.designs.legend(d.id, "Two")).rows).toHaveLength(52);
+  }, 30_000);
+
+  it("story 50: asking another user's design for a Colourway by name is not_found", async () => {
+    const d = await three();
+
+    expect(((await errorOf(bob.inv.designs.legend(d.id, "Żółta"))) as InventoryError).code).toBe("not_found");
   });
 });
