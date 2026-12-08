@@ -19,7 +19,7 @@ async function expect44(target: Locator) {
           const missed: string[] = [];
           for (let dx = -21; dx <= 21; dx += 2) {
             for (let dy = -21; dy <= 21; dy += 2) {
-              const hit = document.elementFromPoint(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
+              const hit = el.ownerDocument.elementFromPoint(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
               if (!el.contains(hit)) missed.push(`${dx},${dy}`);
             }
           }
