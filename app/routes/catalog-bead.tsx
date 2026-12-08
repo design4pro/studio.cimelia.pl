@@ -7,7 +7,7 @@ import type { ColorSampler, LinkCandidate } from "~/components/catalog/types";
 import { isHeavyFinish } from "~/lib/beading/geometry";
 import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
-import { beadUpdateSchema } from "~/lib/schemas";
+import { beadUpdateSchema, swatchMadeSchema } from "~/lib/schemas";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
@@ -102,10 +102,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         await inv.beads.setArchived(params.id, intent === "archive");
         return { ok: true };
       case "swatch": {
-        // Only "true" or "false": reading anything else as unticked would lose the date.
-        const made = form.get("made");
-        if (made !== "true" && made !== "false") return data({ error: "invalid" }, { status: 400 });
-        await inv.beads.setSwatchMade(params.id, made === "true");
+        const parsed = swatchMadeSchema.safeParse(formObject(form));
+        if (!parsed.success) return data({ error: "invalid" }, { status: 400 });
+        await inv.beads.setSwatchMade(params.id, parsed.data.made);
         return { ok: true };
       }
       case "delete":

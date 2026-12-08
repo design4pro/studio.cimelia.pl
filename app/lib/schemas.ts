@@ -138,6 +138,12 @@ export const stockImportSchema = z.object({
 export type StockImportInput = z.infer<typeof stockImportSchema>;
 export type StockImportRow = StockImportInput["rows"][number];
 
+/**
+ * The Bead page's Swatch made checkbox: the form's `made` is "true" or "false". Nothing else is read as unticked, which
+ * would lose the date.
+ */
+export const swatchMadeSchema = z.object({ made: z.enum(["true", "false"]).transform((v) => v === "true") });
+
 /** The most Items one list shows, and so the most one Bulk action takes. */
 export const MAX_LISTED_ITEMS = 200;
 
