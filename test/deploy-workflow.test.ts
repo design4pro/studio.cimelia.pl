@@ -830,11 +830,11 @@ describe("App. A2 on the real files", () => {
 
   it("ci.yml's test job and each e2e shard have room on the 2-vCPU runner", () => {
     // Runs 48138144828, 48134356591, 48134091261 and 48138130033 (2026-12-08): the test job took 7.5 to 10.3 minutes,
-    // the unsharded e2e job 16.9 to 20.3. The 15 is a limit per shard, not for the whole suite. No shard has been timed
-    // yet: revisit it after the first real shard times.
+    // the unsharded e2e job 16.9 to 20.3. The 12 is a limit per shard, not for the whole suite: the four shards of run
+    // 48149475508 (2026-12-08) took 5.7, 6.9 (with one failed test and its retry), 5.7 and 6.2 minutes.
     const ci = parseYaml(REAL[CI]) as Json;
     expect(ci.jobs.test["timeout-minutes"]).toBeGreaterThanOrEqual(20);
-    expect(ci.jobs.e2e["timeout-minutes"]).toBeGreaterThanOrEqual(15);
+    expect(ci.jobs.e2e["timeout-minutes"]).toBeGreaterThanOrEqual(12);
   });
 
   it("ci.yml runs the unit checks and the e2e as separate jobs that wait for nothing, so they run in parallel", () => {
