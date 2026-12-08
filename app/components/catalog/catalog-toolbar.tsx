@@ -24,7 +24,7 @@ import { COLOR_FAMILIES, FINISHES } from "~/lib/domain";
 import type { CatalogFacets } from "./types";
 
 /** URL keys the toolbar writes. The loader parses the same keys with `beadFilterSchema`. */
-export const CATALOG_FILTER_KEYS = ["brand", "sizeLabel", "finish", "colorFamily", "inStock", "showArchived"] as const;
+export const CATALOG_FILTER_KEYS = ["brand", "sizeLabel", "finish", "colorFamily", "swatchMade", "inStock", "showArchived"] as const;
 
 export function useCatalogParams() {
   const [params] = useSearchParams();
@@ -87,6 +87,15 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
         label: t("item.fields.colorFamily"),
         none: t("catalog.allColors"),
         options: COLOR_FAMILIES.map((c) => ({ value: c, label: t(`enums.colorFamily.${c}`) })),
+      },
+      {
+        key: "swatchMade",
+        label: t("catalog.swatchMade.label"),
+        none: t("catalog.swatchMade.any"),
+        options: [
+          { value: "yes", label: t("catalog.swatchMade.label") },
+          { value: "no", label: t("catalog.swatchMade.notMade") },
+        ],
       },
     ];
     return defs.map((d) =>

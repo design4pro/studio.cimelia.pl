@@ -273,6 +273,12 @@ export default {
       purchase: "Purchase",
       notes: "Notes",
     },
+    swatchMade: {
+      label: "Swatch made",
+      markedOn: "Marked {{date}}",
+      any: "Swatch made: any",
+      notMade: "Swatch not made",
+    },
     color: {
       title: "Color",
       sample: "Sample from photo",

@@ -289,6 +289,12 @@ const pl = {
       purchase: "Zakup",
       notes: "Notatki",
     },
+    swatchMade: {
+      label: "Próbka wykonana",
+      markedOn: "Oznaczono {{date}}",
+      any: "Próbka: dowolnie",
+      notMade: "Próbka niewykonana",
+    },
     color: {
       title: "Kolor",
       sample: "Pobierz kolor ze zdjęcia",
