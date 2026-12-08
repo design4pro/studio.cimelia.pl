@@ -201,6 +201,26 @@ describe("quantities", () => {
     expect(await outcomes(alice, [["25C", "pack"]], { mode: "set" })).toEqual(["bad_quantity"]);
   });
 
+  // The row has no quantity to fix, so the screen has to say something else than for a bad one.
+  it("decision 6: a bad quantity says when it is the package size that is missing, in preview and apply", async () => {
+    await item(alice, "25C");
+    await item(alice, "26C", { packageSize: 5 });
+    const rows: StockImportInput["rows"] = [
+      ["25C", "pack"],
+      ["26C", -1],
+      ["26C", null],
+    ];
+    const expected = [
+      { code: "25C", reason: "bad_quantity", noPackage: true },
+      { code: "26C", reason: "bad_quantity" },
+      { code: "26C", reason: "bad_quantity" },
+    ];
+    for (const result of [(await preview(alice, rows)).rows, (await alice.inv.stockImport.apply({ mode: "add", rows })).unmatched]) {
+      expect(result).toMatchObject(expected);
+      expect(result.map((row) => "noPackage" in row)).toEqual([true, false, false]);
+    }
+  });
+
   it("a bad quantity is reported before the code is looked up", async () => {
     expect(
       await outcomes(alice, [

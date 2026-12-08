@@ -36,7 +36,7 @@ export function SummaryStep({ result }: { result: StockImportResult }) {
                 <TableRow key={row.line}>
                   <CodeCell row={row} />
                   <TableCell className="align-top whitespace-normal">
-                    <ReasonBadge reason={row.reason} />
+                    <ReasonBadge row={row} />
                   </TableCell>
                 </TableRow>
               ))}

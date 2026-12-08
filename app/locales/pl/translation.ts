@@ -222,6 +222,7 @@ const pl = {
       not_in_catalog: "Brak w katalogu",
       ambiguous: "Więcej niż jedno dopasowanie",
       bad_quantity: "Brak poprawnej ilości",
+      no_package: "Brak wielkości opakowania – podaj ilość",
       duplicate_row: "Powtórzony wiersz",
       archived: "Zarchiwizowany",
     },

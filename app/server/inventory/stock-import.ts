@@ -28,7 +28,8 @@ type Outcome =
     }
   /** A Bead with no Item: it would get a new Item, in the Bead's unit. */
   | { outcome: "new_item"; beadId: string; name: string; unit: Unit; amount: number; before: 0; after: number }
-  | { outcome: "unmatched"; reason: StockImportReason };
+  /** `noPackage`: a "bad_quantity" because the row asks for one package and what it matched has no package size. */
+  | { outcome: "unmatched"; reason: StockImportReason; noPackage?: true };
 
 export type StockImportPreviewRow = { code: string; brand: string | null } & Outcome;
 /** `matched` includes the new Items and the rows that change nothing. */
@@ -188,7 +189,7 @@ export function stockImportService(db: Db, userId: string) {
       if ("item" in target && target.item.archivedAt) return unmatched("archived");
       const matched = "bead" in target ? target.bead : target.item;
       const amount = own === "pack" ? packOf(matched.packageSize) : own;
-      if (amount === null) return unmatched("bad_quantity");
+      if (amount === null) return { ...unmatched("bad_quantity"), noPackage: true };
       if (taken.has(matched.id)) return unmatched("duplicate_row");
       taken.add(matched.id);
 

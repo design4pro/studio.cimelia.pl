@@ -191,6 +191,7 @@ export default {
       not_in_catalog: "Not in your catalog",
       ambiguous: "More than one match",
       bad_quantity: "No usable quantity",
+      no_package: "No package size – enter a quantity",
       duplicate_row: "Repeated row",
       archived: "Archived",
     },

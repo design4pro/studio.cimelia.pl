@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~
 import type { Unit } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
-import type { StockImportPreview, StockImportPreviewRow, StockImportReason } from "~/server/inventory/stock-import";
+import type { StockImportPreview, StockImportPreviewRow, StockImportUnmatchedRow } from "~/server/inventory/stock-import";
 
 const COUNTS = ["matched", "newItems", "noChange", "unmatched"] as const;
 
@@ -19,9 +19,14 @@ export function CodeCell({ row }: { row: { code: string; brand: string | null } 
   );
 }
 
-export function ReasonBadge({ reason }: { reason: StockImportReason }) {
+/** Why a row is unmatched. A missing package size has its own words, and they are long enough to wrap. */
+export function ReasonBadge({ row }: { row: StockImportUnmatchedRow }) {
   const { t } = useTranslation();
-  return <Badge variant="destructive">{t(`stockImport.reasons.${reason}`)}</Badge>;
+  return (
+    <Badge variant="destructive" className="h-auto text-left whitespace-normal">
+      {t(`stockImport.reasons.${row.noPackage ? "no_package" : row.reason}`)}
+    </Badge>
+  );
 }
 
 /** What the import would do: the counts, then one row for each row sent, in the order sent. */
@@ -75,7 +80,7 @@ function Row({ row }: { row: StockImportPreviewRow }) {
       <CodeCell row={row} />
       <TableCell className="align-top whitespace-normal">
         {row.outcome === "unmatched" ? (
-          <ReasonBadge reason={row.reason} />
+          <ReasonBadge row={row} />
         ) : (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {row.name}
