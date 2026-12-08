@@ -174,3 +174,28 @@ test("decision 8: only shown Items stay selected when the filter narrows", async
   await expect(item(second)).toBeVisible();
   await expect(bar.getByText("1 selected")).toBeVisible();
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("story 53: the Actions menu moves focus with its two levels", async ({ page }) => {
+    const { bar, selectAll } = await twoItems(page);
+    await selectAll.check();
+    await bar.getByRole("button", { name: /^Actions/ }).press("Enter");
+
+    for (const [label, none] of [
+      ["Move to location", "No location"],
+      ["Set category", "No category"],
+    ]) {
+      // One row of this name at a time: the one that opens the list, then the one that goes back.
+      const row = page.getByRole("menuitem", { name: label });
+      await row.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: none })).toBeVisible();
+      await expect(row).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: none })).toHaveCount(0);
+      await expect(row).toBeFocused();
+    }
+  });
+});

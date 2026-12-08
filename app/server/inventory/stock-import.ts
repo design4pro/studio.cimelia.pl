@@ -28,7 +28,8 @@ type Outcome =
     }
   /** A Bead with no Item: it would get a new Item, in the Bead's unit. */
   | { outcome: "new_item"; beadId: string; name: string; unit: Unit; amount: number; before: 0; after: number }
-  | { outcome: "unmatched"; reason: StockImportReason };
+  /** `noPackage`: a "bad_quantity" because the row asks for one package and what it matched has no package size. */
+  | { outcome: "unmatched"; reason: StockImportReason; noPackage?: true };
 
 export type StockImportPreviewRow = { code: string; brand: string | null } & Outcome;
 /** `matched` includes the new Items and the rows that change nothing. */
@@ -181,14 +182,15 @@ export function stockImportService(db: Db, userId: string) {
       const unmatched = (reason: StockImportReason) => ({ code, brand, outcome: "unmatched" as const, reason });
       const row = { code, brand };
 
-      const own = quantity === "pack" ? "pack" : readAmount(quantity, input.mode);
-      if (own === null) return unmatched("bad_quantity");
+      /** What the row asks for: a number the mode takes, or one package of whatever it matches. */
+      const asked = quantity === "pack" ? "pack" : readAmount(quantity, input.mode);
+      if (asked === null) return unmatched("bad_quantity");
       const target = find(code, brand);
       if (typeof target === "string") return unmatched(target);
       if ("item" in target && target.item.archivedAt) return unmatched("archived");
       const matched = "bead" in target ? target.bead : target.item;
-      const amount = own === "pack" ? packOf(matched.packageSize) : own;
-      if (amount === null) return unmatched("bad_quantity");
+      const amount = asked === "pack" ? packOf(matched.packageSize) : asked;
+      if (amount === null) return { ...unmatched("bad_quantity"), noPackage: true };
       if (taken.has(matched.id)) return unmatched("duplicate_row");
       taken.add(matched.id);
 

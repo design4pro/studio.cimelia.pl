@@ -102,6 +102,30 @@ describe("POST /stock-import", () => {
     expect(await stockOf(alice)).toEqual([10]);
   });
 
+  // The server puts the brand on every row, so without a limit one small request could ask for a gigabyte. The limits
+  // are the Item's own: a brand of 200 characters, a code of 64.
+  it.each([
+    ["a top-level brand of 201 characters", { brand: "b".repeat(201) }],
+    ["a row brand of 201 characters", { rows: [["25C", 5, "b".repeat(201)]] }],
+    ["a code of 65 characters", { rows: [["c".repeat(65), 5]] }],
+  ])("decision 6: refuses %s with 400, before anything is read", async (_name, over) => {
+    const read = vi.spyOn(env.DB, "prepare");
+    for (const intent of ["preview", "apply"]) {
+      expect(await postJson(alice, { ...PREVIEW, ...over, intent })).toMatchObject({ status: 400, data: { error: "invalid" } });
+    }
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+  });
+
+  it("decision 6: takes a brand of 200 characters and a code of 64, as long as an Item's own", async () => {
+    const read = vi.spyOn(env.DB, "prepare");
+    const longest = { ...PREVIEW, brand: "b".repeat(200), rows: [["c".repeat(64), 5, "d".repeat(200)]] };
+    expect(await postJson(alice, longest)).toMatchObject({ status: 200, data: { counts: { unmatched: 1 } } });
+    // The spy does see the reads of a request that gets that far.
+    expect(read).toHaveBeenCalled();
+    read.mockRestore();
+  });
+
   it("decision 11: answers 409 conflict when the stock changed under the apply", async () => {
     const bead = await alice.inv.beads.create({ name: "New", brand: "TOHO", manufacturerCode: "99" });
     const other = await alice.inv.items.create({ name: "In a jar", unit: "g" });

@@ -201,4 +201,22 @@ describe("refused before anything is sent", () => {
     const long = Array.from({ length: 2000 }, (_, i) => `${i}-${"x".repeat(200)}`).join("\n");
     expect(paste(long)).toEqual({ error: "too_large" });
   });
+
+  it("decision 6: a code over 64 characters is refused in the browser, 64 pass", () => {
+    const code = "c".repeat(64);
+    // Counted after trimming, as the server does.
+    expect(parsed(paste(`  ${code}  `)).input.rows).toEqual([[code, "pack"]]);
+    expect(paste(`A\n${code}c`)).toEqual({ error: "code_too_long" });
+    expect(csv(`A;1\n${code}c;1`)).toEqual({ error: "code_too_long" });
+  });
+
+  it("decision 6: a brand over 200 characters is refused in the browser, in the field or in the column", () => {
+    const brand = "b".repeat(200);
+    expect(parsed(paste("A", { brand: `  ${brand}  ` })).input.brand).toBe(brand);
+    expect(paste("A", { brand: `${brand}b` })).toEqual({ error: "brand_too_long" });
+    expect(parsed(csv(`A;1;${brand}`)).input.rows).toEqual([["A", 1, brand]]);
+    expect(csv(`A;1;Toho\nB;1;${brand}b`)).toEqual({ error: "brand_too_long" });
+    // The field's brand is not sent when the file has a brand column, so it is not judged.
+    expect(parsed(csv("A;1;Toho", { brand: `${brand}b` })).input.rows).toEqual([["A", 1, "Toho"]]);
+  });
 });
