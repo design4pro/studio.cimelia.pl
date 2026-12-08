@@ -9,7 +9,7 @@ import { categoryService } from "./categories";
 import { matchCategoryId } from "./import-item";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { countedStock, isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
+import { countedStockText, isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
 
 /** `over_limit`: the row would take its Item past the stock limit. */
 export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived" | "over_limit";
@@ -74,7 +74,7 @@ const WRITES: Record<StockImportMode, { reason: MovementReason; delta: (q: strin
  */
 function movementsSql(mode: StockImportMode) {
   const { reason, delta, after } = WRITES[mode];
-  const counted = countedStock("i.quantity");
+  const counted = countedStockText("i.quantity");
   return `
   insert into stock_movement (id, user_id, item_id, delta, quantity_after, reason, note, occurred_at, created_at)
   select j.value ->> 2, ?2, i.id, ${delta(counted)}, ${after("i.quantity")}, '${reason}', null, ?3, ?3

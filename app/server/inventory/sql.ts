@@ -1,3 +1,5 @@
+import { sql, type SQLWrapper } from "drizzle-orm";
+
 /** True when `test` holds for the message of `e` or of one of its causes: Drizzle wraps the D1 error in `cause`. */
 function someMessage(e: unknown, test: (message: string) => boolean) {
   let cur: unknown = e;
@@ -31,8 +33,15 @@ export function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/** The rule of `countedStock`, written once for its two forms. */
+const countedWith = <Q, R>(tag: (strings: TemplateStringsArray, ...values: Q[]) => R, q: Q) =>
+  tag`case when abs(${q}) = 9e999 then 0 else ${q} end`;
+
 /**
- * SQL text: the stock `q` as a movement counts from it. A stored Infinity (the old inputs could write one) is no amount
- * of anything, so it counts as 0, and the movement that repairs it keeps a finite delta.
+ * The stock as a movement counts from it. A stored infinity (the old inputs could write one) is no amount of anything,
+ * so it counts as 0, and the movement that repairs it keeps a finite delta.
  */
-export const countedStock = (q: string) => `case when abs(${q}) = 9e999 then 0 else ${q} end`;
+export const countedStock = (quantity: SQLWrapper) => countedWith(sql<number>, quantity);
+
+/** `countedStock` as SQL text, for the statements written by hand (Stock import). */
+export const countedStockText = (quantity: string) => countedWith(String.raw, quantity);

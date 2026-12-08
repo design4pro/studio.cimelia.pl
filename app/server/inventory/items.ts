@@ -12,6 +12,7 @@ import {
   type ItemUpdate,
 } from "~/lib/schemas";
 import { round3 } from "~/lib/round";
+import { isUnreadableStock } from "~/lib/stock";
 import type { Db } from "../db/client";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
@@ -53,6 +54,10 @@ export const fitsAfterAdding = (amount: number | SQLWrapper) => sql`round(${item
 /** The refusal of an addition that would pass the limit. */
 export const stockLimitError = (unit: string) =>
   new InventoryError("limit", `Too much stock: an item holds at most ${MAX_STOCK_AMOUNT} ${unit}`);
+
+/** What an MCP caller reads for `unreadable_stock`; the app has its own words (`item.errors.unreadable_stock`). */
+const UNREADABLE_STOCK_MESSAGE =
+  'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".';
 
 type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
 type ParsedItemInput = z.output<typeof itemCreateSchema>;
@@ -353,7 +358,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       insertMovementFromItem(db, {
         userId,
         itemId: id,
-        delta: sql`round(${quantity} - ${sql.raw(countedStock("item.quantity"))}, 3)`,
+        delta: sql`round(${quantity} - ${countedStock(item.quantity)}, 3)`,
         quantityAfter: sql`${quantity}`,
         reason: "adjustment",
         note: null,
@@ -415,13 +420,8 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    // A stored Infinity reads back as null: there is no true result of adding to it or removing from it.
-    if (!Number.isFinite(current.quantity)) {
-      throw new InventoryError(
-        "unreadable_stock",
-        'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".',
-      );
-    }
+    // There is no true result of adding to such a stock or removing from it.
+    if (isUnreadableStock(current.quantity)) throw new InventoryError("unreadable_stock", UNREADABLE_STOCK_MESSAGE);
     const after = sql`round(${item.quantity} + ${input.delta}, 3)`;
     // A removal stops at zero, an addition at the limit; an addition to a stock already below zero is taken.
     const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : sql`${after} >= 0`;

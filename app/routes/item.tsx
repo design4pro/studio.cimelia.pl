@@ -30,6 +30,7 @@ import { formatNumber, formObject, formatPrice, stockLimitParams } from "~/lib/f
 import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
 import { formInput } from "~/lib/form-input";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
+import { isUnreadableStock } from "~/lib/stock";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
@@ -355,8 +356,8 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
             errors={actionData && "errors" in actionData ? actionData.errors : undefined}
             categories={categories}
             locations={locations}
-            // Only for a stored quantity that is no number (read back as null): an adjustment cannot repair it.
-            showQuantity={!Number.isFinite(item.quantity)}
+            // Only for a stored quantity that is no number: an adjustment cannot repair it.
+            showQuantity={isUnreadableStock(item.quantity)}
             cancelHref={`/items/${item.id}`}
             intent="update"
           />

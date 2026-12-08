@@ -73,8 +73,8 @@ beforeEach(async () => {
 /** An Item holding `quantity`, written past the input limits like a row stored before them. */
 async function holding(quantity: number, fields: Partial<ItemInput> = {}) {
   const item = await inv.items.create({ name: `Item ${crypto.randomUUID()}`, ...fields });
-  // D1 binds Infinity as NULL, so that one is written as SQLite spells it.
-  const value = quantity === Infinity ? sql`9e999` : quantity;
+  // D1 binds an infinity as NULL, so those are written as SQLite spells them.
+  const value = quantity === Infinity ? sql`9e999` : quantity === -Infinity ? sql`-9e999` : quantity;
   await db.update(itemTable).set({ quantity: value }).where(eq(itemTable.id, item.id));
   return item.id;
 }
@@ -190,6 +190,7 @@ describe("items.update corrects a stored quantity", () => {
     ["1e20", 1e20, 10, -1e20],
     ["Infinity", Infinity, 10, 10],
     ["Infinity (counted as empty)", Infinity, 0, 0],
+    ["-Infinity", -Infinity, 10, 10],
   ])("sets a valid quantity on a row holding %s", async (_, stored, quantity, delta) => {
     const id = await holding(stored);
 
@@ -362,10 +363,12 @@ describe("a Stock import", () => {
 
 describe("adjust_stock on an Item stored as Infinity", () => {
   it.each([
-    ["an addition", 5],
-    ["a removal", -5],
-  ])("refuses %s and says to set the counted quantity in the app", async (_, delta) => {
-    const id = await holding(Infinity);
+    ["an addition", Infinity, 5],
+    ["a removal", Infinity, -5],
+    ["an addition to a stored -Infinity", -Infinity, 5],
+    ["a removal from a stored -Infinity", -Infinity, -5],
+  ])("refuses %s and says to set the counted quantity in the app", async (_, stored, delta) => {
+    const id = await holding(stored);
 
     expect(await callTool(userId, "adjust_stock", { id, delta, reason: "adjustment" })).toEqual({
       isError: true,
@@ -389,6 +392,7 @@ describe('a Stock import "Set" on an Item stored as Infinity', () => {
     const counted = await coded("A", Infinity);
     const emptied = await coded("B", Infinity);
     const empty = await coded("C", 0);
+    const negative = await coded("D", -Infinity);
 
     const result = await inv.stockImport.apply({
       mode: "set",
@@ -396,12 +400,14 @@ describe('a Stock import "Set" on an Item stored as Infinity', () => {
         ["A", 10],
         ["B", 0],
         ["C", 0],
+        ["D", 7],
       ],
     });
 
-    expect(result).toMatchObject({ changed: 2, unmatched: [] });
-    expect([await stockOf(counted), await stockOf(emptied), await stockOf(empty)]).toEqual([10, 0, 0]);
+    expect(result).toMatchObject({ changed: 3, unmatched: [] });
+    expect([await stockOf(counted), await stockOf(emptied), await stockOf(empty), await stockOf(negative)]).toEqual([10, 0, 0, 7]);
     expect([await movementsOf(counted), await movementsOf(emptied), await movementsOf(empty)]).toEqual([[[10, 10]], [[0, 0]], []]);
+    expect(await movementsOf(negative)).toEqual([[7, 7]]);
   });
 });
 

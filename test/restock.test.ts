@@ -47,6 +47,10 @@ describe("restockReport: one item", () => {
     ["R20 noise in the pack division only", { m: 0.0175, q: 0, size: 0.005, price: 2 }, 0.035, 7, pln(14)],
     ["R21 size 0, nothing to buy", { m: 0, q: 0, size: 0, price: 4.3 }, 0, null, null],
     ["R19 stock above target", { m: 5, q: 11, size: 10, price: 4.3 }, 0, 0, pln(0)],
+    // A size stored before the minimum package size: under 0.001 it is no package size, as in the inventory value.
+    ["R22 size just under the minimum", { m: 5, q: 4, size: 0.0009, price: 4.3 }, 6, null, null],
+    ["R23 size 5e-324, nothing to buy", { m: 0, q: 0, size: 5e-324, price: 4.3 }, 0, null, null],
+    ["R24 the minimum is a size", { m: 5, q: 4, size: 0.001, price: 0.01 }, 6, 6000, pln(60)],
   ];
 
   it.each(cases)("%s", (_name, row, toBuy, packs, restockCost) => {

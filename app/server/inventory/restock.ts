@@ -1,5 +1,6 @@
 import { CURRENCIES, type Currency } from "~/lib/domain";
 import { round3 } from "~/lib/round";
+import { MIN_PACKAGE_SIZE } from "~/lib/schemas";
 import type { Item } from "../db/schema";
 
 export type Money = { amount: number; currency: Currency };
@@ -9,7 +10,7 @@ export type RestockInput = Pick<Item, "quantity" | "minQuantity" | "packageSize"
 export type Restock = {
   /** In the item's unit, 0 or more, at most 3 decimals. */
   toBuy: number;
-  /** null = no package size, or the number of packs is not a finite number. */
+  /** null = no package size (or one under `MIN_PACKAGE_SIZE`), or the number of packs is not a finite number. */
   packs: number | null;
   /**
    * null = the item is skipped and is not in `totals`: no price, no package size, a cost that is not
@@ -40,7 +41,9 @@ function packsAndCost(
   toBuy: number,
   { packageSize, price, currency }: Pick<RestockInput, "packageSize" | "price" | "currency">,
 ): { packs: number | null; restockCost: Money | null; cents: number | null } {
-  const rawPacks = packageSize == null || packageSize <= 0 ? null : toBuy === 0 ? 0 : Math.max(1, Math.ceil(denoise(toBuy / packageSize)));
+  // A size under the minimum (0, or a tiny one stored before it) is no package size, as in the inventory value.
+  const rawPacks =
+    packageSize == null || packageSize < MIN_PACKAGE_SIZE ? null : toBuy === 0 ? 0 : Math.max(1, Math.ceil(denoise(toBuy / packageSize)));
   const packs = rawPacks != null && Number.isFinite(rawPacks) ? rawPacks : null;
   const cur = currency ?? "PLN";
   const rawCents = packs == null || price == null || price < 0 ? null : Math.round(denoise(packs * price * 100));
