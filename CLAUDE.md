@@ -89,5 +89,5 @@ Vitest runs inside workerd (`@cloudflare/vitest-plugin`) with D1 migrations appl
 </important>
 
 <important if="you are working on CI, branches, pull requests, merges or deploys">
-`.github/workflows/ci.yml` runs the checks on every PR (today typecheck and tests), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` (Matt may open and merge a PR into `develop` without a yes once its checks are green; one that touches `.github/list-l.txt` the user merges) deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
+`.github/workflows/ci.yml` runs the checks on every PR (lint, typecheck, tests and e2e), and as the `check` job of `deploy.yml`, so a red check blocks a deploy. A merge into `develop` (Matt may open and merge a PR into `develop` without a yes once its checks are green; one that touches `.github/list-l.txt` the user merges) deploys staging (https://preview-studio.cimelia.pl) and opens or updates the `develop` → `main` release PR. A merge into `main` deploys production (https://studio.cimelia.pl). Only the user merges into `main`; that merge is the production yes.
 </important>
