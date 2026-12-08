@@ -199,8 +199,8 @@ export function BeadDetailView({
             beadName={bead.name}
             sampler={sampler}
             autoSample={autoSample}
+            footer={<SwatchMadeField swatchMadeAt={bead.swatchMadeAt} />}
           />
-          <SwatchMadeField swatchMadeAt={bead.swatchMadeAt} />
           <PhotoPanel imageKey={bead.imageKey} alt={bead.name} />
           <StockPanel
             beadId={bead.id}
