@@ -20,11 +20,13 @@ type LoaderData = {
   design: { id: string; name: string; stitch: string; cols: number; rows: number; grid: string; palette: { symbol: string }[] };
   legend: { symbol: string; label: string; count: number }[];
   corner: string;
+  colorways: { name: string | null; swatches: string[] }[];
+  colorwayName: string | null;
 };
 type Loader = (args: unknown) => Promise<LoaderData>;
-async function loaderFor(u: U, id: string): Promise<LoaderData> {
+async function loaderFor(u: U, id: string, query = ""): Promise<LoaderData> {
   const { loader } = (await import("~/routes/design-print")) as unknown as { loader: Loader };
-  return loader({ params: { id }, context: sessionFor(u.id), request: new Request(`http://localhost/designs/${id}/print`) });
+  return loader({ params: { id }, context: sessionFor(u.id), request: new Request(`http://localhost/designs/${id}/print${query}`) });
 }
 /** The status of a refused loader: React Router's `data(...)` carries it in `init`, a Response in `status`. */
 async function refusedStatus(run: () => Promise<unknown>): Promise<number | null> {
@@ -130,6 +132,76 @@ describe("/designs/:id/print loader: what the page is given", () => {
       brick: ["brick", "bottom-left"],
       stringing: ["stringing", expect.any(String)],
     });
+  });
+});
+
+describe("/designs/:id/print loader: the Colourway (spec #105, ticket #113)", () => {
+  /** "Blue" is current, the unnamed one and "Gold" are not. */
+  async function threeColorways() {
+    const d = await makeDesign(alice, [red], [10]);
+    const saved = (await alice.inv.designs.get(d.id))!;
+    const entry = (label: string) => ({ kind: "custom" as const, hex: "#c0392b", label });
+    await alice.inv.designs.save(d.id, {
+      revision: saved.revision,
+      cols: saved.cols,
+      rows: saved.rows,
+      grid: saved.grid,
+      mask: null,
+      palette: [{ ...entry("in Blue"), symbol: "A" }],
+      colorwayName: "Blue",
+      colorways: [
+        { name: null, palette: [entry("in the unnamed one")] },
+        { name: "Gold", palette: [entry("in Gold")] },
+      ],
+    } as never);
+    return d;
+  }
+
+  it("story 37: `colorway` picks the Colourway; absent is the current one, empty the unnamed one", async () => {
+    const d = await threeColorways();
+    const printed = async (query: string) => {
+      const data = await loaderFor(alice, d.id, query);
+      return [data.colorwayName, data.legend[0].label];
+    };
+
+    expect(await printed("")).toEqual(["Blue", "in Blue"]);
+    expect(await printed("?colorway=gold&paper=letter")).toEqual(["Gold", "in Gold"]);
+    expect(await printed("?colorway=")).toEqual([null, "in the unnamed one"]);
+    expect(await printed("?colorway=Silver")).toEqual(["Blue", "in Blue"]);
+    // Another parameter that only looks like it asks for nothing.
+    expect(await printed("?colorways=Gold")).toEqual(["Blue", "in Blue"]);
+  });
+
+  it("story 37: gives the page every Colourway to choose from", async () => {
+    const d = await threeColorways();
+
+    const data = await loaderFor(alice, d.id);
+
+    expect(data.colorways.map((c) => c.name)).toEqual(["Blue", null, "Gold"]);
+  });
+});
+
+describe("/designs/:id/print: what reloads the page's data", () => {
+  type Revalidate = (args: { currentUrl: URL; nextUrl: URL; defaultShouldRevalidate: boolean }) => boolean;
+  async function reloads(from: string, to: string) {
+    const { shouldRevalidate } = (await import("~/routes/design-print")) as unknown as { shouldRevalidate: Revalidate };
+    const url = (query: string) => new URL(`http://localhost/designs/d1/print${query}`);
+    return shouldRevalidate({ currentUrl: url(from), nextUrl: url(to), defaultShouldRevalidate: true });
+  }
+
+  it("story 38: a change of `colorway` loads the data again, absent to empty included", async () => {
+    expect(await reloads("", "?colorway=Gold")).toBe(true);
+    expect(await reloads("?colorway=Gold", "?colorway=Blue")).toBe(true);
+    expect(await reloads("?colorway=Gold", "")).toBe(true);
+    expect(await reloads("", "?colorway=")).toBe(true);
+    expect(await reloads("?colorway=&paper=letter", "?paper=letter")).toBe(true);
+  });
+
+  it("story 38: the sections, the paper and any other parameter still load nothing", async () => {
+    expect(await reloads("", "?paper=letter")).toBe(false);
+    expect(await reloads("?colorway=Gold", "?colorway=Gold&off=words")).toBe(false);
+    expect(await reloads("?paper=letter&colorway=Gold", "?colorway=Gold")).toBe(false);
+    expect(await reloads("", "?colorways=Gold")).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode"
 import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, emptyGridText, encodeMask, type Grid } from "~/lib/beading/grid";
-import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
+import { colorwayNameKey, NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import {
   clampReference,
@@ -41,7 +41,7 @@ import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { escapeLike } from "./sql";
+import { anyPaletteEntry, escapeLike } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
@@ -57,6 +57,8 @@ export type PaletteView = PaletteEntry & {
   } | null;
 };
 export type DesignMaterials = {
+  /** The name of the Current colourway, the one these figures are for; null when it has none. */
+  colorwayName: string | null;
   rows: MaterialRow[];
   /** How many colours a Deduction would subtract (`subtractableCount`): the one rule the Subtract button follows. */
   subtractableCount: number;
@@ -92,8 +94,18 @@ export type PrintDesign = {
   /** Palette order is the cell value: entry v is the colour of cells holding v. */
   palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
 };
-/** The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from. */
-export type DesignLegend = { design: PrintDesign; rows: LegendRow[]; corner: Corner };
+/**
+ * The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from,
+ * all for one Colourway (`colorwayName`, null for the unnamed one). `colorways` names every Colourway of the design, the
+ * Current one first, each with its Palette's colours, so the page can offer the choice.
+ */
+export type DesignLegend = {
+  design: PrintDesign;
+  rows: LegendRow[];
+  corner: Corner;
+  colorways: { name: string | null; swatches: string[] }[];
+  colorwayName: string | null;
+};
 /** A Colourway that is not current, with the current data of its beads. */
 export type ColorwayView = { name: string | null; palette: PaletteView[] };
 /** `palette` and `colorwayName` are the Current colourway's; `colorways` the other ones, null when there are none. */
@@ -225,10 +237,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * whether it never was or was deleted since. Each argument is JSON text or its `design` column; `colorways` may be
    * null. One rule for `save`, `duplicate`, `create` and `importDesign`.
    */
-  const namesMissingBead = (palette: unknown, colorways: unknown) => sql`(
-    exists (select 1 from json_each(${palette}) p where ${missingEntry})
-    or exists (select 1 from json_each(${colorways}) c, json_each(c.value, '$.palette') p where ${missingEntry})
-  )`;
+  const namesMissingBead = (palette: unknown, colorways: unknown) => anyPaletteEntry(palette, colorways, missingEntry);
 
   /**
    * The user's own Beads a palette names, to copy colour, code and name from. `invalid` (field `palette`) when an entry
@@ -705,7 +714,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
     const beads = known ?? (await beadMap(row.palette));
-    const itemIds = [...beads.values()].flatMap((b) => (b.stock ? [b.stock.itemId] : []));
+    // This Palette's Beads only: `known` may hold other Colourways' too, more than D1 binds in one query.
+    const itemIds = row.palette.flatMap((p) => (p.kind === "bead" ? (beads.get(p.beadId)?.stock?.itemId ?? []) : []));
     const itemRows = itemIds.length
       ? await db
           .select({ id: item.id, packageSize: item.packageSize, price: item.price, currency: item.currency })
@@ -753,7 +763,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
-    return { rows, subtractableCount: subtractableCount(rows), deduction };
+    return { colorwayName: row.colorwayName, rows, subtractableCount: subtractableCount(rows), deduction };
   }
 
   /**
@@ -766,10 +776,19 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
    * `not_found` when the design is not the user's.
    */
-  async function legend(id: string): Promise<DesignLegend> {
-    const row = await getRow(id);
-    if (!row) throw new InventoryError("not_found", "Design not found");
-    const beads = await beadMap(row.palette);
+  async function legend(id: string, colorway?: string): Promise<DesignLegend> {
+    const stored = await getRow(id);
+    if (!stored) throw new InventoryError("not_found", "Design not found");
+    const asked =
+      colorway === undefined ? undefined : stored.colorways?.find((c) => colorwayNameKey(c.name ?? "") === colorwayNameKey(colorway));
+    // The row as it prints: the Colourway asked for in the Palette's place.
+    const row = asked ? { ...stored, palette: asked.palette } : stored;
+    // One lookup for the printed Colourway and for the swatches of the others.
+    const beads = await beadMap(everyEntry(stored.palette, stored.colorways));
+    const colorways = [{ name: stored.colorwayName, palette: stored.palette }, ...(stored.colorways ?? [])].map((c) => ({
+      name: c.name,
+      swatches: viewPalette(c.palette, beads).map((p) => p.hex),
+    }));
     const rows = (await materialColors(row, beads)).map(({ index, color }): LegendRow => {
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
@@ -796,7 +815,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         lengthMm: p.bead?.geometry.lengthMm ?? null,
       })),
     };
-    return { design: printed, rows, corner: storedProgress(row)?.corner ?? startCorners[0] };
+    return {
+      design: printed,
+      rows,
+      corner: storedProgress(row)?.corner ?? startCorners[0],
+      colorways,
+      colorwayName: asked ? asked.name : stored.colorwayName,
+    };
   }
 
   /**

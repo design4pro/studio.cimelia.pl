@@ -221,8 +221,11 @@ export type SkipReason = "no_item" | "archived_item" | "unsupported_unit" | "no_
 /**
  * The stored lines of a Deduction (ADR 0001). Undo reads only `itemId` and `subtracted` from `items`, so a deleted bead
  * (`beadId` null) never loses the item to add back to. `skipped` lists the colours that could not be subtracted, with why.
+ * `colorwayName` is the Current colourway's name at that time (ADR 0008); absent for an unnamed one, and in rows made
+ * before Colourways.
  */
 export type DeductionLines = {
+  colorwayName?: string;
   items: {
     itemId: string;
     beadId: string | null;

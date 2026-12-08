@@ -1238,6 +1238,7 @@ const pl = {
     },
     done: {
       on: "Odjęto od stanu: {{date}}",
+      onColorway: "Odjęto od stanu: {{date}}, kolorystyka: {{name}}",
       line: "{{label}}: −{{amount}}",
       lineShort: "{{label}}: −{{amount}}, brakowało {{short}}",
       differs:
