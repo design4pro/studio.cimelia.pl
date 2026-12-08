@@ -12,7 +12,7 @@ import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { escapeLike, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, escapeLike, isUniqueViolation } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -117,16 +117,17 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     return out;
   }
 
-  /** A design of this user's whose palette names `beadId` (exact match on $.beadId, never LIKE). */
-  const designUses = (beadId: SQL | string) => sql`
-    from ${design} d, json_each(d.palette) p
-    where d.user_id = ${userId} and json_extract(p.value, '$.beadId') = ${beadId}`;
+  /** This user's designs that name `beadId` in the Palette of any Colourway (exact match on $.beadId, never LIKE). */
+  const designUses = (beadId: SQL | string) => {
+    const names = sql`json_extract(p.value, '$.beadId') = ${beadId}`;
+    return sql`from ${design} d where d.user_id = ${userId} and ${anyPaletteEntry(sql`d.palette`, sql`d.colorways`, names)}`;
+  };
 
   /** How many of the user's designs use this bead, and up to 5 of their names, newest first (for the delete dialog). */
   async function usage(id: string): Promise<{ count: number; names: string[] }> {
     const [counted, named] = await Promise.all([
-      db.all<{ count: number }>(sql`select count(distinct d.id) as count ${designUses(id)}`),
-      db.all<{ name: string }>(sql`select d.name as name ${designUses(id)} group by d.id order by d.updated_at desc, d.id limit 5`),
+      db.all<{ count: number }>(sql`select count(*) as count ${designUses(id)}`),
+      db.all<{ name: string }>(sql`select d.name as name ${designUses(id)} order by d.updated_at desc, d.id limit 5`),
     ]);
     return { count: Number(counted[0]?.count ?? 0), names: named.map((r) => r.name) };
   }

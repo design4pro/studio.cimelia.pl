@@ -1138,6 +1138,131 @@ describe("Phase 2: delete blocked while a design uses the bead", () => {
     });
   });
 
+  describe("a Bead used by a Colourway that is not current (spec #105)", () => {
+    /** A save body of a 2 x 1 design: red in the Current colourway "Sea", `others` the Colourways that are not. */
+    const seaAnd = (revision: string, others: unknown[] | null) =>
+      ({
+        revision,
+        cols: 2,
+        rows: 1,
+        grid: "0.",
+        mask: null,
+        palette: [{ kind: "custom", hex: "#ff0000", label: "red", symbol: "A" }],
+        colorwayName: "Sea",
+        colorways: others,
+      }) as never;
+    const colorway = (name: string, beadId: string) => ({ name, palette: [{ kind: "bead", beadId }] });
+
+    /** A design of `u` that names the bead in a Colourway "Earth" only. */
+    async function designWithColorway(u: U, beadId: string, name = "Cuff") {
+      const d = await u.inv.designs.create(loom({ name }));
+      const { revision } = await u.inv.designs.save(d.id, seaAnd(d.revision, [colorway("Earth", beadId)]));
+      return { id: d.id, revision };
+    }
+
+    it("spec #105 story 35: usage counts the Bead, and the delete dialog's list names the Design", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      await designWithColorway(alice, b.id, "Bracelet");
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 1, names: ["Bracelet"] });
+    });
+
+    it("spec #105 story 34: delete is refused in_use; the Bead and its R2 photo stay", async () => {
+      const key = await storeImage(alice.id, PNG.slice());
+      const b = await withPhoto(await alice.inv.beads.create(cobalt()), key);
+      await designWithColorway(alice, b.id);
+      await expectCode(alice.inv.beads.remove(b.id), "in_use");
+      expect(await alice.inv.beads.get(b.id)).not.toBeNull();
+      expect(await env.IMAGES.head(key)).not.toBeNull();
+    });
+
+    it("spec #105 story 35: a Design naming the Bead in its Current colourway and in two others is counted once", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      const d = await alice.inv.designs.create(loom({ name: "Everywhere" }));
+      await alice.inv.designs.save(d.id, {
+        revision: d.revision,
+        cols: 2,
+        rows: 1,
+        grid: "0.",
+        mask: null,
+        palette: [beadRef(b.id, "A")],
+        colorwayName: "Sea",
+        colorways: [colorway("Earth", b.id), colorway("Dusk", b.id)],
+      } as never);
+      await sleep(5);
+      await designWithColorway(alice, b.id, "Colourway only");
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 2, names: ["Colourway only", "Everywhere"] });
+    });
+
+    it("spec #105 story 34: once the Colourway is deleted and saved, delete works", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      const d = await designWithColorway(alice, b.id);
+      await alice.inv.designs.save(d.id, seaAnd(d.revision, null));
+      await alice.inv.beads.remove(b.id);
+      expect(await alice.inv.beads.get(b.id)).toBeNull();
+    });
+
+    it("near miss: a Colourway using X' (id starts with X's id) does not count or block X", async () => {
+      const x = await alice.inv.beads.create(cobalt());
+      const xPrime = `${x.id}-2`;
+      await env.DB.prepare("INSERT INTO bead (id, user_id, name, unit) VALUES (?, ?, ?, 'g')").bind(xPrime, alice.id, "X prime").run();
+      await designWithColorway(alice, xPrime);
+      expect(await alice.inv.beads.usage(x.id)).toEqual({ count: 0, names: [] });
+      await alice.inv.beads.remove(x.id);
+      expect(await alice.inv.beads.get(x.id)).toBeNull();
+    });
+
+    it("near miss: a Colourway named as the bead id, with a custom colour labelled so, does not count or block", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      const d = await alice.inv.designs.create(loom());
+      await alice.inv.designs.save(d.id, seaAnd(d.revision, [{ name: b.id, palette: [{ kind: "custom", hex: "#00ff00", label: b.id }] }]));
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 0, names: [] });
+      await alice.inv.beads.remove(b.id);
+      expect(await alice.inv.beads.get(b.id)).toBeNull();
+    });
+
+    it("isolation: Bob's usage of Alice's bead is empty, and shows none of the Designs that name it in a Colourway", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      await designWithColorway(alice, b.id, "Alice secret");
+      expect(await bob.inv.beads.usage(b.id)).toEqual({ count: 0, names: [] });
+      await expectCode(bob.inv.beads.remove(b.id), "not_found");
+    });
+
+    it("isolation: Bob's Colourway JSON with Alice's bead id does not count, is not listed and does not block", async () => {
+      const b = await alice.inv.beads.create(cobalt());
+      const bobs = await bob.inv.designs.create(loom({ name: "Bob secret" }));
+      // Straight into D1: the save refuses another user's Bead.
+      const stored = [{ name: "Earth", palette: [{ kind: "bead", beadId: b.id, symbol: "A", hex: "#112233", code: null, label: "x" }] }];
+      const written = await env.DB.prepare("UPDATE design SET colorways = ? WHERE id = ? AND user_id = ?")
+        .bind(JSON.stringify(stored), bobs.id, bob.id)
+        .run();
+      expect(written.meta.changes).toBe(1);
+      expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 0, names: [] });
+      await alice.inv.beads.remove(b.id);
+      expect(await alice.inv.beads.get(b.id)).toBeNull();
+    });
+
+    it("spec #105 story 34: a save that adds the Bead to a Colourway and its delete at once never leave one naming a deleted Bead (20 runs)", async () => {
+      const d = await alice.inv.designs.create(loom());
+      let { revision } = d;
+      for (let run = 0; run < 20; run++) {
+        const b = await alice.inv.beads.create(cobalt({ manufacturerCode: `RACE-${run}` }));
+        // Both orders: the save reads before it writes, so a delete started with it (even runs) lands first, and a
+        // delayed one (odd runs) lands after the save.
+        const remove = () => alice.inv.beads.remove(b.id);
+        await Promise.allSettled([
+          alice.inv.designs.save(d.id, seaAnd(revision, [colorway("Earth", b.id)])),
+          run % 2 === 0 ? remove() : sleep(5).then(remove),
+        ]);
+        const exists = (await alice.inv.beads.get(b.id)) !== null;
+        const doc = (await alice.inv.designs.get(d.id))!;
+        const named = (doc.colorways ?? []).some((c) => c.palette.some((p) => p.kind === "bead" && p.beadId === b.id));
+        expect({ run, exists, named }).toEqual({ run, exists: named, named });
+        // Drop the Colourway again, so the next run starts from a Design that names no Bead.
+        ({ revision } = await alice.inv.designs.save(d.id, seaAnd(doc.revision, null)));
+      }
+    }, 60_000);
+  });
+
   describe("getMany", () => {
     it("only the user's beads; unknown ids left out; with stock and geometry", async () => {
       const a1 = await alice.inv.beads.create(cobalt());
