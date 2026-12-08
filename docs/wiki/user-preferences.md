@@ -61,6 +61,8 @@ On 2026-12-07 (code at `design4pro/studio.cimelia.pl@2c182c6`), during [Phase 6 
 - Stock import with Add and Set;
 - a new route with a 256 KiB body cap.
 
+The colourways deferral was superseded on 2026-12-08, see [Colourways decisions](#colourways-decisions-2026-12-08).
+
 ## Spec progress on the tracker; autonomous spec runs (2026-12-08)
 
 On 2026-12-08 the user stated:
@@ -74,3 +76,12 @@ On 2026-12-08 the rules above were on `develop` as `design4pro/studio.cimelia.pl
 ## Reissue a refused call once, per run (2026-12-08)
 
 On 2026-12-08 (code at `design4pro/studio.cimelia.pl@0d0d3f3`) the user allowed a "gave no verdict" refusal to be reissued once, for that run only, and added no rule to `CLAUDE.md`. They were asked again for the next run. See [applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md).
+
+## Colourways decisions (2026-12-08)
+
+On 2026-12-08 (code at `design4pro/studio.cimelia.pl@df3b930`) the user chose "Plan colourways" and, during [Colourways planning](2026-12-08-colourways-planning.md), confirmed in chat, each time the recommended option:
+
+- two nullable columns on `design`;
+- the Design file stays v1 with the current colourway only;
+- one save with a 256 KiB cap on the design save route;
+- deleting a colourway has no confirm dialog, only Undo.

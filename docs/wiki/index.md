@@ -14,7 +14,8 @@ On 2026-12-06 the wiki started.
 - [Phase 3b planning](2026-12-07-phase-3b-planning.md): 2026-12-07, spec #60, tickets #61-#69, ADRs 0005 and 0006; planned, with #69 as the gate before `main`; later built and released.
 - [Phase 3b build](2026-12-07-phase-3b-build.md): 2026-12-07, PR #71 (`8aaf86a`), later merged (`8c1b897`); eleven decisions accepted automatically; what was not done or verified then.
 - [Phase 3b production release](2026-12-07-phase-3b-production-release.md): 2026-12-07, PR #73 (`4f7874c`) live, migration 0004 applied, smoke checks healthy, #69 passed as reported, #60-#69 closed; signed-in checks not reported.
-- [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred; #86 the only migration; nothing built then; update 2026-12-08: Workers Paid confirmed.
+- [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred (superseded 2026-12-08); #86 the only migration; nothing built then; update 2026-12-08: Workers Paid confirmed.
+- [Colourways planning](2026-12-08-colourways-planning.md): 2026-12-08, spec #105, tickets #106-#114, ADR 0008, ADR 0004 amended; #108 has the migration so the user merges it; nothing built then.
 - [Phase 6a build](2026-12-08-phase-6a-build.md): 2026-12-08, palette tools built at `3c23fe1`, PR to follow, not released; decisions accepted automatically and open follow-ups.
 - [Phase 6b build](2026-12-08-phase-6b-build.md): 2026-12-08, Stock import, Swatch made and bulk actions at `183e00a`, PR #95 open for the user to merge, not released; decisions accepted automatically and open follow-ups; update: #95 merged.
 - [Applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md): 2026-12-08, PR #96 (`0d0d3f3`); one reissue of a refused call allowed per run; no agent could apply an approved `CLAUDE.md` line; unbounded MCP strings open in another session.
@@ -24,7 +25,7 @@ On 2026-12-06 the wiki started.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation.
+- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions.
 
 ## Recurring problems
 
@@ -34,7 +35,7 @@ On 2026-12-06 the wiki started.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08).
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08).
 - [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
 
 ## Retros

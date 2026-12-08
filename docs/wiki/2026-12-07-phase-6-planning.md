@@ -33,5 +33,6 @@ On 2026-12-07 Phase 6 was specified and ticketed on branch `claude/phase-6-plann
 - On 2026-12-07 the user confirmed that the Cloudflare account is on Workers Paid (recorded on 2026-12-08, code at `design4pro/studio.cimelia.pl@3c23fe1`). The Free limit above did not apply on that date.
 - On 2026-12-08 `docs/research/2026-12-07-d1-limits-stock-import.md` (lines 28 and 75) still recorded the plan as unknown. The wiki pass did not edit it.
 - On 2026-12-08 Phase 6a was built, not released: [Phase 6a build](2026-12-08-phase-6a-build.md).
+- Superseded on 2026-12-08: "Colourways are deferred" above. The user chose to plan them: [Colourways planning](2026-12-08-colourways-planning.md).
 
 See also [user preferences](user-preferences.md) and [stale worktree base](stale-worktree-base.md).
