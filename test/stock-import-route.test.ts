@@ -7,8 +7,9 @@
  * fetch is framed on the wire. The Worker-level size check with a real Worker is in test/body-limit.test.ts; how a
  * browser frames its own fetch is an after-deploy check.
  */
+import { env } from "cloudflare:workers";
 import { RouterContextProvider } from "react-router";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionContext } from "~/server/session";
 import { makeUser, type U } from "./design-materials-fixtures";
 
@@ -81,6 +82,38 @@ describe("POST /stock-import", () => {
     const out = await postJson(null, PREVIEW);
     expect(out.status).toBe(302);
     expect(out.location).toMatch(/^\/login/);
+  });
+
+  const APPLY = { ...PREVIEW, intent: "apply" };
+  const stockOf = async (u: U) => (await u.inv.items.search({ limit: 200, offset: 0 })).items.map((i) => i.quantity);
+
+  it("decision 6: applies to the signed-in user's own stock only", async () => {
+    await bob.inv.items.create({ name: "Cobalt", brand: "TOHO", manufacturerCode: "25C", unit: "g", quantity: 3 });
+    expect(await postJson(alice, APPLY)).toMatchObject({ status: 200, data: { changed: 1, created: 0, unmatched: [] } });
+    expect(await stockOf(alice)).toEqual([15]);
+    expect(await stockOf(bob)).toEqual([3]);
+  });
+
+  it("refuses to apply for a signed-out request, another content type or more than 5 000 rows, and writes nothing", async () => {
+    expect((await postJson(null, APPLY)).status).toBe(302);
+    expect((await post(alice, JSON.stringify(APPLY), { "content-type": "text/plain" })).status).toBe(415);
+    const many = { ...APPLY, rows: Array.from({ length: 5001 }, () => ["25C", 5]) };
+    expect(await postJson(alice, many)).toMatchObject({ status: 400, data: { error: "invalid" } });
+    expect(await stockOf(alice)).toEqual([10]);
+  });
+
+  it("decision 11: answers 409 conflict when the stock changed under the apply", async () => {
+    const bead = await alice.inv.beads.create({ name: "New", brand: "TOHO", manufacturerCode: "99" });
+    const other = await alice.inv.items.create({ name: "In a jar", unit: "g" });
+    const batch = env.DB.batch.bind(env.DB);
+    // Another tab links the Bead between the matching and the batch.
+    const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+      await alice.inv.beads.linkItem(bead.id, other.id);
+      return batch(statements);
+    });
+    const out = await postJson(alice, { ...APPLY, rows: [["99", 5]] });
+    spy.mockRestore();
+    expect(out).toMatchObject({ status: 409, data: { error: "conflict" } });
   });
 
   it("refuses another method", async () => {

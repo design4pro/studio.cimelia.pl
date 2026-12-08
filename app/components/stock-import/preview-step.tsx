@@ -3,9 +3,24 @@ import { Badge } from "~/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import type { Unit } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
-import type { StockImportPreview, StockImportPreviewRow } from "~/server/inventory/stock-import";
+import type { StockImportPreview, StockImportPreviewRow, StockImportReason } from "~/server/inventory/stock-import";
 
 const COUNTS = ["matched", "newItems", "noChange", "unmatched"] as const;
+
+/** The code a row came with, and its brand under it. */
+export function CodeCell({ row }: { row: { code: string; brand: string | null } }) {
+  return (
+    <TableCell className="align-top break-all whitespace-normal">
+      {row.code}
+      {row.brand && <span className="block text-xs text-muted-foreground">{row.brand}</span>}
+    </TableCell>
+  );
+}
+
+export function ReasonBadge({ reason }: { reason: StockImportReason }) {
+  const { t } = useTranslation();
+  return <Badge variant="destructive">{t(`stockImport.reasons.${reason}`)}</Badge>;
+}
 
 /** What the import would do: the counts, then one row for each row sent, in the order sent. */
 export function PreviewStep({ preview, busy }: { preview: StockImportPreview; busy: boolean }) {
@@ -53,13 +68,10 @@ function Row({ row }: { row: StockImportPreviewRow }) {
 
   return (
     <TableRow>
-      <TableCell className="align-top break-all whitespace-normal">
-        {row.code}
-        {row.brand && <span className="block text-xs text-muted-foreground">{row.brand}</span>}
-      </TableCell>
+      <CodeCell row={row} />
       <TableCell className="align-top whitespace-normal">
         {row.outcome === "unmatched" ? (
-          <Badge variant="destructive">{t(`stockImport.reasons.${row.reason}`)}</Badge>
+          <ReasonBadge reason={row.reason} />
         ) : (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {row.name}
