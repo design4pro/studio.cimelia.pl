@@ -58,6 +58,8 @@ const plainUrl = () =>
     .nullable()
     .optional();
 const plainEnum = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).nullable().optional();
+/** The length of a hex colour like #1a2b3c. */
+const HEX_LENGTH = 7;
 
 type WithoutDefaults<Shape extends z.ZodRawShape> = { [K in keyof Shape]: Shape[K] extends z.ZodDefault<infer T> ? T : Shape[K] };
 /**
@@ -199,6 +201,7 @@ export const beadCreateSchema = z.object({
     .string()
     .trim()
     .regex(/^#[0-9a-fA-F]{6}$/)
+    .max(HEX_LENGTH)
     .overwrite((v) => v.toLowerCase())
     .nullable()
     .optional(),
@@ -289,7 +292,8 @@ function checkCellCap(cols: number, rows: number, ctx: z.RefinementCtx) {
 export const designSettingsSchema = z.object(designSettingsFields).partial();
 export type DesignSettingsInput = z.infer<typeof designSettingsSchema>;
 
-const symbolSchema = z.string().refine(isSymbol, "Unknown symbol");
+// Every symbol is one character.
+const symbolSchema = z.string().refine(isSymbol, "Unknown symbol").max(1);
 
 /** The longest label of a custom colour (and of a colour in a design file once it is imported). */
 export const MAX_LABEL = 80;
@@ -305,6 +309,7 @@ const savePaletteEntrySchema = z.discriminatedUnion("kind", [
     hex: z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/)
+      .max(HEX_LENGTH)
       .transform((v) => v.toLowerCase()),
     label: z.string().trim().min(1).max(MAX_LABEL),
     symbol: symbolSchema,
@@ -458,6 +463,7 @@ const fileText = (max: number) => z.string().trim().max(max);
 const fileHex = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Colour must be a hex colour like #1a2b3c")
+  .max(HEX_LENGTH)
   .transform((v) => v.toLowerCase());
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
