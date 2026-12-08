@@ -11,6 +11,8 @@ import type { Route } from "./+types/stock-import";
  * posts it as compact JSON with an `intent`. Every rule is in the `stockImport` service; this route only reads the body
  * and maps the answer.
  * - 200 for `intent: "preview"`: `{ rows, counts }`. Nothing is written.
+ * - 200 for `intent: "apply"`: `{ changed, created, unmatched }`. The same body; the rows are matched again.
+ *   409 `conflict` when the stock changed under the apply, with nothing written.
  * - 415 unless `application/json` (the cross-site guard, as on /designs/import). 413 over 256 KiB (`bodyLimitFor` gives
  *   this route that cap and the Worker entry refuses it first; this bound holds even if that check moves).
  * - 400 for broken JSON, an unknown intent, and rows the service refuses as `invalid`.
@@ -34,9 +36,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   } catch {
     return invalid();
   }
-  if (body?.intent !== "preview") return invalid();
+  const intent = body?.intent;
+  if (intent !== "preview" && intent !== "apply") return invalid();
   try {
-    return Response.json(await inventory(getDb(), user.id).stockImport.preview(body));
+    return Response.json(await inventory(getDb(), user.id).stockImport[intent](body));
   } catch (e) {
     if (e instanceof InventoryError) {
       const { status, body } = toHttp(e);

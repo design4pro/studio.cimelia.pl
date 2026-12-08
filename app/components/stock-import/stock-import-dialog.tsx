@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, UploadIcon, XIcon } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useRevalidator } from "react-router";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "~/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
@@ -11,6 +12,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { useIsMobile } from "~/hooks/use-mobile";
 import { countParams } from "~/lib/format";
+import type { StockImportInput } from "~/lib/schemas";
 import {
   parseStockList,
   STOCK_IMPORT_MAX_FILE_BYTES,
@@ -19,29 +21,35 @@ import {
   type StockImportMode,
   type StockListError,
 } from "~/lib/stock-import";
-import type { StockImportPreview } from "~/server/inventory/stock-import";
+import type { StockImportPreview, StockImportResult } from "~/server/inventory/stock-import";
 import { PreviewStep } from "./preview-step";
-import { requestStockPreview, type PreviewResult } from "./request-preview";
+import { requestStockApply, requestStockPreview, type ApplyResult } from "./requests";
+import { SummaryStep } from "./summary-step";
 
-type Problem = StockListError | Extract<PreviewResult, { ok: false }>["reason"];
+/** `failed` is a preview that did not come; `apply_failed` an apply nobody can say the end of. */
+type Problem = StockListError | Extract<ApplyResult, { ok: false }>["reason"] | "apply_failed";
 
 /**
- * "Import stock" (spec #76, ticket #85): paste codes or choose a CSV file, then see what the import would do. The
- * browser reads and parses the list (`parseStockList`); the preview comes from `POST /stock-import`. A dialog, or a
- * bottom sheet on a small screen; the state is held here, so closing keeps what was typed.
+ * "Import stock" (spec #76, tickets #85 and #89): paste codes or choose a CSV file, see what the import would do, then
+ * apply it. The browser reads and parses the list (`parseStockList`); the preview and the apply are `POST /stock-import`.
+ * A dialog, or a bottom sheet on a small screen; the state is held here, so closing keeps what was typed.
  */
 export function StockImportDialog() {
   const { t, i18n } = useTranslation();
   const mobile = useIsMobile();
+  const revalidator = useRevalidator();
   const [open, setOpen] = useState(false);
   const [codes, setCodes] = useState("");
   const [quantity, setQuantity] = useState("");
   const [brand, setBrand] = useState("");
   const [mode, setMode] = useState<StockImportMode>("add");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
-  const [preview, setPreview] = useState<StockImportPreview | null>(null);
+  /** The shown preview, with the rows it was made from: apply sends those, whatever the fields hold by then. */
+  const [previewed, setPreviewed] = useState<{ input: StockImportInput; preview: StockImportPreview } | null>(null);
+  const [summary, setSummary] = useState<StockImportResult | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [applying, setApplying] = useState(false);
   /** The latest request. An answer to an older one is dropped. */
   const latest = useRef(0);
 
@@ -55,28 +63,49 @@ export function StockImportDialog() {
   const drop = () => {
     latest.current++;
     setBusy(false);
-    setPreview(null);
+    setPreviewed(null);
+    setSummary(null);
     setProblem(null);
   };
 
   const request = async (as: StockImportMode) => {
     const list = parse(as);
-    if ("error" in list) return setProblem(list.error);
+    if ("error" in list) {
+      // A preview left up would be of rows the fields no longer hold.
+      drop();
+      return setProblem(list.error);
+    }
     const mine = ++latest.current;
     setBusy(true);
     setProblem(null);
     const result = await requestStockPreview(list.input);
     if (mine !== latest.current) return;
     setBusy(false);
-    setPreview(result.ok ? result.preview : null);
+    setPreviewed(result.ok ? { input: list.input, preview: result.preview } : null);
     if (!result.ok) setProblem(result.reason);
+  };
+
+  const apply = async (input: StockImportInput) => {
+    setApplying(true);
+    setProblem(null);
+    const answer = await requestStockApply(input);
+    setApplying(false);
+    // The preview is of the stock as it was before, whatever the answer.
+    setPreviewed(null);
+    if (answer.ok) {
+      setSummary(answer.result);
+      // Used up: left in the fields, one more Preview and Apply would count it twice.
+      setCodes("");
+      setFile(null);
+    } else setProblem(answer.reason === "failed" ? "apply_failed" : answer.reason);
+    void revalidator.revalidate();
   };
 
   const changeMode = (next: string) => {
     if (!next || next === mode) return;
     setMode(next as StockImportMode);
     // A shown preview, or one on its way, is of the other mode: ask again.
-    if (preview || busy) void request(next as StockImportMode);
+    if (previewed || busy) void request(next as StockImportMode);
   };
 
   const chooseFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -93,7 +122,8 @@ export function StockImportDialog() {
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (!next) drop();
+    // An apply cannot be called back: closing leaves it running, and its answer is there on the next opening.
+    if (!next && !applying) drop();
   };
 
   const submit = (event: FormEvent) => {
@@ -108,7 +138,9 @@ export function StockImportDialog() {
     </Button>
   );
 
-  const body = (
+  const body = summary ? (
+    <SummaryStep result={summary} />
+  ) : (
     <>
       <ToggleGroup
         type="single"
@@ -116,6 +148,7 @@ export function StockImportDialog() {
         className="w-full shrink-0"
         value={mode}
         onValueChange={changeMode}
+        disabled={applying}
         aria-label={t("stockImport.mode")}
       >
         {STOCK_IMPORT_MODES.map((m) => (
@@ -124,8 +157,8 @@ export function StockImportDialog() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      {preview ? (
-        <PreviewStep preview={preview} busy={busy} />
+      {previewed ? (
+        <PreviewStep preview={previewed.preview} busy={busy} />
       ) : (
         <FieldGroup>
           {file ? (
@@ -180,20 +213,31 @@ export function StockImportDialog() {
     </>
   );
 
-  const actions = preview ? (
-    <Button type="button" variant="outline" onClick={drop}>
-      <ArrowLeftIcon data-icon="inline-start" />
-      {t("stockImport.back")}
+  // The keys keep React from turning one button's node into another's: a Back turned Preview would submit the form.
+  const actions = summary ? (
+    <Button key="done" type="button" onClick={() => onOpenChange(false)}>
+      {t("stockImport.done")}
     </Button>
+  ) : previewed ? (
+    <>
+      <Button key="back" type="button" variant="outline" disabled={applying} onClick={drop}>
+        <ArrowLeftIcon data-icon="inline-start" />
+        {t("stockImport.back")}
+      </Button>
+      <Button key="apply" type="button" disabled={busy || applying} onClick={() => void apply(previewed.input)}>
+        {applying && <Spinner data-icon="inline-start" />}
+        {t("stockImport.apply")}
+      </Button>
+    </>
   ) : (
-    <Button type="submit" disabled={busy}>
+    <Button key="preview" type="submit" disabled={busy}>
       {busy && <Spinner data-icon="inline-start" />}
       {t("stockImport.preview")}
     </Button>
   );
 
-  // The step scrolls as a whole on the way in; on the preview only the table scrolls, under its counts.
-  const scroll = preview ? "flex min-h-0 flex-col gap-4" : "flex min-h-0 flex-col gap-4 overflow-y-auto p-1";
+  // The step scrolls as a whole on the way in; on the preview and the summary only the table scrolls, under its counts.
+  const scroll = previewed || summary ? "flex min-h-0 flex-col gap-4" : "flex min-h-0 flex-col gap-4 overflow-y-auto p-1";
 
   if (mobile) {
     return (
