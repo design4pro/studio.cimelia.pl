@@ -12,7 +12,7 @@ Domain terms of Cimelia Studio, each with where it lives. Tables are in `app/ser
 
 **Location**: a place where items are stored (box, drawer, organizer cell). Table `location`, module `locations.ts`.
 
-**Design**: a bead pattern (loom, peyote, brick or stringing) with its grid and palette of catalog beads or custom colours. Table `design`, module `designs.ts`.
+**Design**: a bead pattern (loom, peyote, brick or stringing) with its grid and one to ten **Colourways** of catalog beads or custom colours. Table `design`, module `designs.ts`.
 
 **Core schema**: the one zod schema per entity that an inventory module parses its input with, also given to MCP as the tool `inputSchema`. Plain types only, no string coercion. `app/lib/schemas.ts`.
 
@@ -45,7 +45,7 @@ The saved place in **Bead Mode** for one **Design**: its **Start corner**, **Lin
 _Avoid_: tracker state, session
 
 **Deduction**:
-The one subtraction of a **Design**'s beads from stock, at most once per **Design**, recorded as **Stock movements** with reason "used". Its record is "the deduction's lines": per **Item**, the amount subtracted and the amount short, plus the colours skipped and why.
+The one subtraction of a **Design**'s beads from stock, at most once per **Design** whatever its number of **Colourways**, taken from the **Current colourway** and recorded as **Stock movements** with reason "used". Its record is "the deduction's lines": the **Colourway**'s name, per **Item** the amount subtracted and the amount short, plus the colours skipped and why.
 _Avoid_: consumption, usage, snapshot
 
 **Undo (of a Deduction)**:
@@ -63,7 +63,7 @@ _Avoid_: order, cart item
 ## Print, share and design files
 
 **Print page**:
-The printable view of one **Design** at `/designs/:id/print`, outside the app layout, printed with the browser's print; it holds the cover, **Colour chart**, **Symbol chart**, **Legend**, word chart and thread, each switched on or off in the URL. Shows no stock or **Shortfall**.
+The printable view of one **Design** at `/designs/:id/print`, outside the app layout, printed with the browser's print; it holds the cover, **Colour chart**, **Symbol chart**, **Legend**, word chart and thread, each switched on or off in the URL. It shows one **Colourway**, the **Current colourway** unless the URL names another. Shows no stock or **Shortfall**.
 _Avoid_: PDF, booklet
 
 **Colour chart**:
@@ -83,7 +83,7 @@ A PNG of a **Design**'s grid made in the browser, with symbols on or off, for do
 _Avoid_: export, screenshot
 
 **Design file**:
-A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 1`), saved as `<slug>.cimelia.json`; it carries the grid, mask, palette and size settings, never ids, revision, preview, **Progress** or **Deduction**.
+A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 1`), saved as `<slug>.cimelia.json`; it carries the grid, mask, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
 _Avoid_: backup, JSON export
 
 **Design file import**:
@@ -119,7 +119,7 @@ _Avoid_: background, overlay, underlay, photo layer, tracing image
 ## Palette tools
 
 **Palette**:
-The ordered list of a **Design**'s **Palette entries**, at most 62, one per symbol; a **Design** has exactly one.
+The ordered list of one **Colourway**'s **Palette entries**, at most 62, one per symbol. All **Colourways** of a **Design** share the symbols and their order, so a cell shows the entry at the same place in each.
 _Avoid_: colour list, colours
 
 **Palette entry**:
@@ -131,7 +131,7 @@ A **Palette entry** that is only a colour and a label, with no **Bead** behind i
 _Avoid_: free colour, own colour
 
 **Replace (a colour)**:
-Changing one **Palette entry**'s **Bead** for another, so every cell of that entry shows the new **Bead**, as one undo step. When the new **Bead** already has its own **Palette entry**, the cells join that entry and the old entry goes.
+Changing one **Palette entry**'s **Bead** for another, so every cell of that entry shows the new **Bead**, as one undo step. When the new **Bead** already has its own **Palette entry**, the cells join that entry and the old entry goes. With two or more **Colourways** the entries never join, so one **Bead** may sit in several **Palette entries** of a **Colourway**.
 _Avoid_: swap, recolour, replace everywhere
 
 **Similar colours**:
@@ -147,8 +147,12 @@ Turning the **Custom colours** the user ticks into their nearest **Beads**, each
 _Avoid_: auto-match, convert, snap to beads
 
 **Colourway**:
-A named alternative **Palette** for the same **Design**, with the same symbols. Deferred: not in the app, and a **Design** has one **Palette**.
+One named way of colouring a **Design**: its own **Palette** over the shared grid, symbols, **Locked cells**, **Progress** and **Reference image**. A **Design** has one to ten, with names unique ignoring case.
 _Avoid_: variant, colour set, palette version
+
+**Current colourway**:
+The **Colourway** a **Design** shows and works from: the editor, **Bead Mode**, materials, **Shortfalls**, the **Share image**, the **Design file** and the **Deduction** all use it. Switching makes another **Colourway** current.
+_Avoid_: active colourway, selected colourway, main palette
 
 ## Stock import and bulk actions
 
