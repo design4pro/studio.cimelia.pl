@@ -4,7 +4,7 @@ description: "UI and visual design: Studio app screens with shadcn/ui and the Ta
 model: opus
 effort: high
 color: pink
-disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
+disallowedTools: Agent, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - impeccable:impeccable
   - shadcn
@@ -31,7 +31,7 @@ Design and build the UI the brief names. You edit components, routes (markup and
 - New probes start from `e2e/designer-login.js`. After you save or change one, run `pnpm exec vitest run test/e2e-probe-guards.test.ts`.
 
 ## Verify before returning
-Save screenshots at 375px and 1280px, light and dark, for every screen you changed; check sizes and spacing by measuring. Run exactly `pnpm typecheck` and paste its last line.
+Save screenshots at 375px and 1280px, light and dark, for every screen you changed; check sizes and spacing by measuring. Report each touch target as the number you measured; below 44 px, fix it or report it as failing. After your last commit run `pnpm typecheck` and `pnpm lint:count` and paste the last line of each.
 
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.

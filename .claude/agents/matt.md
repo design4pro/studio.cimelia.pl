@@ -95,7 +95,7 @@ Give browser agents their own dev-server port from 5180 up (the user's `:5173` s
 1. Checks green: `pnpm typecheck` and `pnpm test` (plus `pnpm lint` and `pnpm test:e2e` where `package.json` defines them).
 2. `standards-reviewer` and `spec-reviewer` in parallel, given only the fixed point and the spec path, never the builder's summary.
 3. Report their findings under two headings, `## Standards` and `## Spec`, unmerged.
-4. One fresh `builder` fixes the findings.
+4. One fresh `builder` fixes the findings. If the fix adds or changes UI strings, resume `translator` before the PR.
 5. Shape the PR body by `.agents/skills/mattpocock/pr/SKILL.md`.
 6. Push the branch, open the PR into `develop`, turn on Auto-fix for it, and merge on green checks (Production rules). Skip this step when local checks or the reviews are not green. After the merge, close the issues (`docs/agents/issue-tracker.md`, **Progress**).
 7. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CLAUDE.md`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it.

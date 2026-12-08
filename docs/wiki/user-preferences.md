@@ -70,3 +70,7 @@ On 2026-12-08 the user stated:
 The rules written from it, as of `design4pro/studio.cimelia.pl@e374899` (commits `df02dfe`, `e374899`), are in `.claude/agents/matt.md` and `docs/agents/issue-tracker.md` (**Progress**).
 
 On 2026-12-08 the rules above were on `develop` as `design4pro/studio.cimelia.pl@910fcdd` (PR #93), and the [Phase 6b build](2026-12-08-phase-6b-build.md) (`183e00a`) merged that commit mid-run. The preference as relayed: spec checkboxes are ticked as work lands, tickets and spec are closed when finished, and spec implementation runs without confirming sub-agents.
+
+## Reissue a refused call once, per run (2026-12-08)
+
+On 2026-12-08 (code at `design4pro/studio.cimelia.pl@0d0d3f3`) the user allowed a "gave no verdict" refusal to be reissued once, for that run only, and added no rule to `CLAUDE.md`. They were asked again for the next run. See [applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md).

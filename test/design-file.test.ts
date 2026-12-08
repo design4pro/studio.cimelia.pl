@@ -276,6 +276,7 @@ describe("readDesignFile: a file that is not good is refused with a message that
     ["a symbol that is not one of ours", withEntry(0, { symbol: "O" }), /palette\.0\.symbol: Unknown symbol/],
     ["a symbol of two characters", withEntry(0, { symbol: "AB" }), /palette\.0\.symbol: Unknown symbol/],
     ["a colour that is not a hex", withEntry(0, { hex: "red" }), /palette\.0\.hex: Colour must be a hex colour/],
+    ["a hex colour with a digit too many", withEntry(0, { hex: "#1a2b3c0" }), /palette\.0\.hex: Colour must be a hex colour/],
     ["a colour with no label", withEntry(0, { label: "  " }), /palette\.0\.label: Colour label is empty/],
     ["a colour of an unknown kind", withEntry(0, { kind: "gem" }), /palette\.0\.kind: Colour kind must be/],
     [

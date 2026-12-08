@@ -2,6 +2,8 @@
 
 On 2026-12-08 Phase 6b (spec #76, tickets #84-#89) was built on branch `feat/phase-6b-stock-bulk`, tip `design4pro/studio.cimelia.pl@183e00a`, from `develop` at `2117d5e`. On 2026-12-08 PR #95 into `develop` was open. It holds a migration (list L), so the user merges it; #84-#89 and #76 were to be closed after that merge. Nothing was released. See [Phase 6 planning](2026-12-07-phase-6-planning.md), [Phase 6a build](2026-12-08-phase-6a-build.md) and the [retro](../retro/2026-12-08-phase-6b-stock-bulk.md).
 
+Update, 2026-12-08: PR #95 was merged, which supersedes "was open" above. See [applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md).
+
 ## Checks (2026-12-08, `d7ab16d`)
 
 - Typecheck exit 0; `pnpm test` 3916 passed, 2 skipped; lint 0 errors, 132 warnings; `pnpm test:e2e` 134 passed (fix builder's report).
