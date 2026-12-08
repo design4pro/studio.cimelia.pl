@@ -25,6 +25,7 @@ import { requireUser } from "~/server/session";
 import type { Route } from "./+types/inventory";
 import { PackageIcon } from "lucide-react";
 import { pageTitle } from "~/lib/page-title";
+import { cn } from "~/lib/utils";
 
 export const meta: Route.MetaFunction = ({ matches }) => [{ title: pageTitle(matches, "inventory") }];
 
@@ -151,14 +152,17 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
           noneLabel={t("inventory.anyFinish")}
           options={FINISHES.map((f) => ({ value: f, label: t(`enums.finish.${f}`) }))}
         />
-        <Label className="flex items-center gap-2 px-1 text-sm font-normal">
-          <Checkbox checked={params.get("lowStock") === "1"} onCheckedChange={(c) => update("lowStock", c ? "1" : null)} />
-          {t("inventory.lowStockOnly")}
-        </Label>
-        <Label className="flex items-center gap-2 px-1 text-sm font-normal">
-          <Checkbox checked={showArchived} onCheckedChange={(c) => update("showArchived", c ? "1" : null)} />
-          {t("inventory.showArchived")}
-        </Label>
+        {/* The two toggles wrap together, so neither is left alone on a row. */}
+        <div className="flex flex-wrap items-center gap-x-3">
+          <Label className="tap-target flex items-center gap-2 px-1 text-sm font-normal">
+            <Checkbox checked={params.get("lowStock") === "1"} onCheckedChange={(c) => update("lowStock", c ? "1" : null)} />
+            {t("inventory.lowStockOnly")}
+          </Label>
+          <Label className="tap-target flex items-center gap-2 px-1 text-sm font-normal">
+            <Checkbox checked={showArchived} onCheckedChange={(c) => update("showArchived", c ? "1" : null)} />
+            {t("inventory.showArchived")}
+          </Label>
+        </div>
         <OptionSelect
           className="w-44"
           value={params.get("sort") ?? "name"}
@@ -206,11 +210,18 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {items.map((item) => (
             <div key={item.id} className="relative">
-              <div className="absolute top-5 left-5 z-10 flex">
+              {/* A small solid chip in the photo's corner, so the box reads on any photo; its hit area is 44 px on touch. */}
+              <div className="absolute top-4 left-4 z-10 flex size-7 items-center justify-center rounded-md bg-background/90 shadow-xs ring-1 ring-foreground/10">
                 <ItemCheckbox item={item} selection={selection} />
               </div>
               <Link to={`/items/${item.id}`} className="group">
-                <Card className="h-full gap-3 py-3 transition-colors group-hover:border-primary/40">
+                <Card
+                  className={cn(
+                    "h-full gap-3 py-3 transition-colors group-hover:border-primary/40",
+                    // A picked card is outlined, so the selection reads at a glance down the grid.
+                    selection.ids.has(item.id) && "ring-2 ring-primary",
+                  )}
+                >
                   <CardContent className="flex flex-col gap-2 px-3">
                     <ItemThumb imageKey={item.imageKey} alt={item.name} />
                     <div className="flex flex-col gap-0.5">
@@ -244,7 +255,7 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
             </TableHeader>
             <TableBody>
               {items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow key={item.id} data-state={selection.ids.has(item.id) ? "selected" : undefined}>
                   <TableCell>
                     <ItemCheckbox item={item} selection={selection} />
                   </TableCell>

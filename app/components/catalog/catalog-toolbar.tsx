@@ -132,7 +132,14 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
         ["showArchived", t("catalog.showArchived")],
       ] as const
     ).map(([key, label]) => (
-      <Label key={key} className={inSheet ? "tap-target flex items-center gap-3 font-normal" : "flex items-center gap-2 px-1 font-normal"}>
+      <Label
+        key={key}
+        className={
+          inSheet
+            ? "tap-target flex items-center gap-3 font-normal"
+            : "tap-target flex items-center gap-2 px-1 font-normal whitespace-nowrap"
+        }
+      >
         <Checkbox checked={params.get(key) === "1"} onCheckedChange={(c) => update(key, c ? "1" : null)} />
         {label}
       </Label>
@@ -213,15 +220,18 @@ export function CatalogToolbar({ facets }: { facets: CatalogFacets }) {
       </div>
       <div className="hidden flex-wrap items-center gap-2 md:flex">
         {selects(false)}
-        {toggles(false)}
-        {hasFilters && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to={clearHref} replace>
-              <XIcon data-icon="inline-start" />
-              {t("catalog.clearFilters")}
-            </Link>
-          </Button>
-        )}
+        {/* The toggles and Clear filters wrap as one group, so "Show archived" never sits alone on a second row. */}
+        <div className="flex items-center gap-2">
+          {toggles(false)}
+          {hasFilters && (
+            <Button variant="ghost" size="sm" asChild>
+              <Link to={clearHref} replace>
+                <XIcon data-icon="inline-start" />
+                {t("catalog.clearFilters")}
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

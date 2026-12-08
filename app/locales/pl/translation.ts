@@ -116,6 +116,8 @@ const pl = {
       setCategory: "Ustaw kategorię",
       topUp: "Dodaj po opakowaniu",
       markSwatchMade: "Oznacz próbkę",
+      more: "Więcej działań",
+      actions: "Działania ({{n}})",
       noLocation: "Bez miejsca",
       noCategory: "Bez kategorii",
       done: {
@@ -159,7 +161,11 @@ const pl = {
   stockImport: {
     button: "Importuj stany",
     title: "Import stanów",
-    description: "Wklej kody producenta albo wybierz plik CSV, a potem sprawdź, co zmieni import.",
+    descriptions: {
+      input: "Wklej kody producenta albo wybierz plik CSV, a potem sprawdź, co zmieni import.",
+      preview: "Sprawdź każdy wiersz. Nic się nie zmieni, dopóki nie zastosujesz importu.",
+      summary: "Import zakończony. Oto, co zmienił.",
+    },
     mode: "Co zrobić z ilościami",
     modes: { add: "Dodaj do stanu", set: "Ustaw stan" },
     codes: "Kody, po jednym w wierszu",
@@ -418,6 +424,7 @@ const pl = {
     swatchMade: {
       label: "Próbka wykonana",
       markedOn: "Oznaczono {{date}}",
+      hint: "Zaznacz, gdy wyplecisz próbkę z tego koralika.",
       any: "Próbka: dowolnie",
       notMade: "Próbka niewykonana",
     },
