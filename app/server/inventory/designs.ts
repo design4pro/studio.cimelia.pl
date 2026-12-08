@@ -370,7 +370,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return {
       ...rest,
       palette: viewPalette(stored, beads),
-      colorways: others && others.map((c) => ({ name: c.name, palette: viewPalette(c.palette, beads) })),
+      colorways: others?.map((c) => ({ name: c.name, palette: viewPalette(c.palette, beads) })) ?? null,
       referenceImage: referenceView(referenceImage),
     };
   }

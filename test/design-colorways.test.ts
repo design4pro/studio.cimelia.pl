@@ -286,9 +286,7 @@ describe("save: switch and delete", () => {
 
     expect(doc.colorwayName).toBe("Earth");
     expect(doc.palette.map((p) => p.label)).toEqual(["rust", "olive"]);
-    expect(doc.colorways!.map((c) => [c.name, c.palette.map((p) => `${p.symbol} ${p.label}`)])).toEqual([
-      ["Sea", ["A blue", "B cyan"]],
-    ]);
+    expect(doc.colorways!.map((c) => [c.name, c.palette.map((p) => `${p.symbol} ${p.label}`)])).toEqual([["Sea", ["A blue", "B cyan"]]]);
     // The list preview is the Current colourway's (A6).
     const [listed] = (await alice.inv.designs.list({})).designs;
     expect(listed.preview.colors).toContain("#aa5500");
