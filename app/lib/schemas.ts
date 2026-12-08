@@ -4,7 +4,7 @@ import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_CO
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
-import { STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
+import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
   COLOR_FAMILIES,
@@ -123,12 +123,16 @@ export type AdjustStockInput = z.input<typeof adjustStockSchema>;
 // or [code, quantity, brand] when the CSV has a brand column. A quantity of null is one the browser could not read;
 // "pack" is one package of whatever the row matches.
 const stockImportQuantity = z.union([z.number(), z.literal("pack"), z.null()]);
+const stockImportCode = z.string().trim().max(STOCK_IMPORT_MAX_CODE);
+const stockImportBrand = z.string().trim().max(STOCK_IMPORT_MAX_BRAND);
 export const stockImportSchema = z.object({
   mode: z.enum(STOCK_IMPORT_MODES),
   /** The brand of every row that has no brand of its own. */
-  brand: z.string().optional(),
+  brand: stockImportBrand.optional(),
   rows: z
-    .array(z.union([z.tuple([z.string(), stockImportQuantity]), z.tuple([z.string(), stockImportQuantity, z.string()])]))
+    .array(
+      z.union([z.tuple([stockImportCode, stockImportQuantity]), z.tuple([stockImportCode, stockImportQuantity, stockImportBrand])]),
+    )
     .max(STOCK_IMPORT_MAX_ROWS),
 });
 export type StockImportInput = z.infer<typeof stockImportSchema>;

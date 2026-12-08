@@ -15,6 +15,8 @@ import { countParams } from "~/lib/format";
 import type { StockImportInput } from "~/lib/schemas";
 import {
   parseStockList,
+  STOCK_IMPORT_MAX_BRAND,
+  STOCK_IMPORT_MAX_CODE,
   STOCK_IMPORT_MAX_FILE_BYTES,
   STOCK_IMPORT_MAX_ROWS,
   STOCK_IMPORT_MODES,
@@ -226,7 +228,15 @@ export function StockImportDialog() {
           </Field>
         </FieldGroup>
       )}
-      {shown && <FieldError>{t(`stockImport.errors.${shown}`, countParams(STOCK_IMPORT_MAX_ROWS, i18n.language))}</FieldError>}
+      {shown && (
+        <FieldError>
+          {t(`stockImport.errors.${shown}`, {
+            ...countParams(STOCK_IMPORT_MAX_ROWS, i18n.language),
+            code: STOCK_IMPORT_MAX_CODE,
+            brand: STOCK_IMPORT_MAX_BRAND,
+          })}
+        </FieldError>
+      )}
     </>
   );
 

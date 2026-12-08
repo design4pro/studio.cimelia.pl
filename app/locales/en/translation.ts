@@ -199,6 +199,8 @@ export default {
       unreadable: "This file could not be read. It needs a code column and a quantity column.",
       too_many_rows: "At most {{number}} rows can be imported at once. Split the list into smaller parts.",
       too_large: "This list is too large. Split it into smaller parts.",
+      code_too_long: "A code is longer than {{code}} characters. Put one code on each line, then try again.",
+      brand_too_long: "A brand is longer than {{brand}} characters. Shorten it, then try again.",
       invalid: "The server could not read this list. Check the codes and quantities, then try again.",
       failed: "Couldn't get the preview. Try again.",
       conflict: "Your stock changed in the meantime, so nothing was applied. Preview again.",

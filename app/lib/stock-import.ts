@@ -6,6 +6,10 @@ export const STOCK_IMPORT_MODES = ["add", "set"] as const;
 export type StockImportMode = (typeof STOCK_IMPORT_MODES)[number];
 
 export const STOCK_IMPORT_MAX_ROWS = 5000;
+// As long as an Item's own code and brand. The server puts the brand on every row, so an unlimited one would let one
+// small request ask for gigabytes.
+export const STOCK_IMPORT_MAX_CODE = 64;
+export const STOCK_IMPORT_MAX_BRAND = 200;
 /** The body limit of `POST /stock-import`: 5 000 rows of about 52 bytes each (decision 10). */
 export const STOCK_IMPORT_MAX_BYTES = 256 * 1024;
 /** A chosen file larger than this is not read: 5 000 rows with a few extra columns are far smaller. */
@@ -21,7 +25,7 @@ export type StockListOptions = {
 };
 
 /** Why a list is refused in the browser, before anything is sent. */
-export type StockListError = "unreadable" | "empty" | "too_many_rows" | "too_large";
+export type StockListError = "unreadable" | "empty" | "too_many_rows" | "too_large" | "code_too_long" | "brand_too_long";
 export type StockList = { input: StockImportInput; brandColumn: boolean } | { error: StockListError };
 
 type Rows = { rows: StockImportRow[]; brandColumn: boolean } | { error: StockListError };
@@ -124,6 +128,9 @@ export function parseStockList(text: string, options: StockListOptions): StockLi
   const brand = brandColumn ? "" : options.brand?.trim();
   const input: StockImportInput = { mode: options.mode, ...(brand ? { brand } : {}), rows };
   if (new TextEncoder().encode(stockImportBody("preview", input)).byteLength > STOCK_IMPORT_MAX_BYTES) return { error: "too_large" };
+  // The server would refuse these too, but only as a whole: here the user is told which value to shorten.
+  if (rows.some(([code]) => code.length > STOCK_IMPORT_MAX_CODE)) return { error: "code_too_long" };
+  if ([brand, ...rows.map((row) => row[2])].some((b) => b && b.length > STOCK_IMPORT_MAX_BRAND)) return { error: "brand_too_long" };
   return { input, brandColumn };
 }
 

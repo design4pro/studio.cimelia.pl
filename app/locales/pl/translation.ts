@@ -230,6 +230,8 @@ const pl = {
       unreadable: "Nie udało się odczytać pliku. Potrzebne są kolumny z kodem i ilością.",
       too_many_rows: "Naraz można zaimportować najwyżej {{number}} wierszy. Podziel listę na mniejsze części.",
       too_large: "Lista jest zbyt duża. Podziel ją na mniejsze części.",
+      code_too_long: "Jeden z kodów ma więcej niż {{code}} znaki. Zostaw po jednym kodzie w wierszu i spróbuj ponownie.",
+      brand_too_long: "Nazwa marki ma więcej niż {{brand}} znaków. Skróć ją i spróbuj ponownie.",
       invalid: "Serwer nie mógł odczytać tej listy. Sprawdź kody i ilości, a potem spróbuj ponownie.",
       failed: "Nie udało się pobrać podglądu. Spróbuj ponownie.",
       conflict: "Stany zmieniły się w międzyczasie, więc nic nie zostało zapisane. Zrób podgląd ponownie.",
