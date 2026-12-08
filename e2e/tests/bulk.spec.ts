@@ -147,7 +147,7 @@ test("decision 8: mark Swatch made on the Beads of the selected Items", async ({
 
   await selectAll.check();
   await mark();
-  await expect(page.getByText("Swatch made marked on 1 bead")).toBeVisible();
+  await expect(page.getByText("Marked “Swatch made” on 1 bead")).toBeVisible();
   await expect(page.getByText("Skipped, no catalog bead: 1")).toBeVisible();
   await expect(bar.getByText("selected")).toHaveCount(0);
 
