@@ -828,22 +828,18 @@ describe("App. A2 on the real files", () => {
     expect(Object.keys(ci.jobs)).toEqual(["test", "e2e", "check"]);
   });
 
-  it("ci.yml's test and e2e jobs each have room on the 2-vCPU runner", () => {
-    // Run 47702109215 (PR #56) was cancelled at 15 minutes: Test took 7.3 and E2E (one worker) about 8.5 of them.
+  it("ci.yml's test job and each e2e shard have room on the 2-vCPU runner", () => {
+    // 2026-12-08: the test job took up to 10.3 minutes; the unsharded e2e up to 20.3, split here into four shards.
     const ci = parseYaml(REAL[CI]) as Json;
     expect(ci.jobs.test["timeout-minutes"]).toBeGreaterThanOrEqual(20);
-    expect(ci.jobs.e2e["timeout-minutes"]).toBeGreaterThanOrEqual(20);
+    expect(ci.jobs.e2e["timeout-minutes"]).toBeGreaterThanOrEqual(15);
   });
 
   it("ci.yml runs the unit checks and the e2e as separate jobs that wait for nothing, so they run in parallel", () => {
     const ci = parseYaml(REAL[CI]) as Json;
     const commands = (id: string) => ci.jobs[id].steps.flatMap((s: Json) => runLines(s.run));
     expect(commands("test")).toEqual(["pnpm install --frozen-lockfile", "pnpm lint", "pnpm typecheck", "pnpm test"]);
-    expect(commands("e2e")).toEqual([
-      "pnpm install --frozen-lockfile",
-      "pnpm exec playwright install --with-deps chromium",
-      "pnpm test:e2e",
-    ]);
+    expect(commands("e2e")).toEqual(["pnpm install --frozen-lockfile", "pnpm exec playwright install --with-deps chromium", SHARDED_E2E]);
     for (const id of ["test", "e2e"]) {
       expect(ci.jobs[id]).not.toHaveProperty("needs");
       expect(ci.jobs[id]).not.toHaveProperty("if");
@@ -2135,5 +2131,71 @@ describe("deploy.yml deploys only after the whole of ci.yml succeeded", () => {
     const files = make();
     expect(files).not.toEqual(REAL);
     expect(deployGateProblems(files).length).toBeGreaterThan(0);
+  });
+});
+
+// ------------------------------------------------------------------ ci.yml's e2e shards
+
+/** Both numbers come from the matrix, so a shard added or removed cannot leave a stale total behind. */
+const SHARDED_E2E = "pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}";
+
+/**
+ * The e2e suite is split over a matrix, so a wrong split drops tests while every job stays green. `fail-fast: false`
+ * lets each shard report; the shards are 1..N, N the size of a matrix with no other key (strategy.job-total counts
+ * every matrix job). Pure.
+ */
+function e2eShardProblems(files: Files): string[] {
+  const p: string[] = [];
+  const e2e: Json = (parseYaml(files[CI]) as Json).jobs?.e2e;
+  if (e2e?.strategy?.["fail-fast"] !== false) p.push("e2e needs fail-fast: false");
+  const matrix: Json = e2e?.strategy?.matrix ?? {};
+  if (JSON.stringify(Object.keys(matrix)) !== '["shard"]') p.push(`the matrix must hold shard only, holds ${Object.keys(matrix)}`);
+  const shards: Json[] = Array.isArray(matrix.shard) ? matrix.shard : [];
+  const oneToN = shards.map((_, k) => k + 1);
+  if (shards.length === 0 || JSON.stringify([...shards].sort((a, b) => a - b)) !== JSON.stringify(oneToN))
+    p.push(`the shards must be 1..N, are ${JSON.stringify(matrix.shard)}`);
+  const isRun = (l: string) => /\btest:e2e\b|\bplaywright test\b/.test(l);
+  const runs: Json[] = (e2e?.steps ?? []).filter((s: Json) => runLines(s.run).some(isRun));
+  const lines = runs.flatMap((s) => runLines(s.run).filter(isRun));
+  if (JSON.stringify(lines) !== JSON.stringify([SHARDED_E2E]))
+    p.push(`e2e must run \`${SHARDED_E2E}\` once, runs ${JSON.stringify(lines)}`);
+  if (runs.some((s) => "if" in s)) p.push("the e2e step takes no if: a skipped step passes");
+  // upload-artifact refuses a name that another job of the run has already used, so that shard's report is lost.
+  for (const s of (e2e?.steps ?? []).filter((x: Json) => String(x.uses).startsWith("actions/upload-artifact@")))
+    if (!String(s.with?.name).includes("${{ matrix.shard }}")) p.push(`the artifact name is the same in every shard: ${s.with?.name}`);
+  return p;
+}
+
+describe("ci.yml's e2e shards together run every test", () => {
+  const SHARDS = "        shard: [1, 2, 3, 4]\n";
+  const TOTAL = "${{ strategy.job-total }}";
+
+  it("passes the real ci.yml", () => {
+    expect(e2eShardProblems(REAL)).toEqual([]);
+  });
+
+  it.each([
+    ["a gap in the shards", () => mutate(CI, SHARDS, "        shard: [1, 2, 4]\n")],
+    ["a repeated shard", () => mutate(CI, SHARDS, "        shard: [1, 2, 3, 3]\n")],
+    ["near miss: shards counted from 0", () => mutate(CI, SHARDS, "        shard: [0, 1, 2, 3]\n")],
+    ["near miss: a second matrix key doubles job-total", () => mutate(CI, SHARDS, `${SHARDS}        node: [22, 24]\n`)],
+    ["fail-fast: true", () => mutate(CI, "      fail-fast: false\n", "      fail-fast: true\n")],
+    ["no fail-fast (GitHub's default is true)", () => mutate(CI, "      fail-fast: false\n", "")],
+    ["no --shard (every job runs the whole suite)", () => mutate(CI, ` --shard=\${{ matrix.shard }}/${TOTAL}`, "")],
+    ["near miss: the total written as a number", () => mutate(CI, TOTAL, "4")],
+    ["near miss: job-index (counted from 0) as the shard", () => mutate(CI, "=${{ matrix.shard }}/", "=${{ strategy.job-index }}/")],
+    [
+      "a step if that runs the e2e in one shard only",
+      () => mutate(CI, "      - name: E2E\n", "      - name: E2E\n        if: matrix.shard == 1\n"),
+    ],
+    ["one artifact name for all shards", () => mutate(CI, "playwright-report-${{ matrix.shard }}", "playwright-report")],
+    [
+      "near miss: the name holds the total, not the shard",
+      () => mutate(CI, "playwright-report-${{ matrix.shard }}", `playwright-report-${TOTAL}`),
+    ],
+  ])("fails: %s", (_name, make) => {
+    const files = make();
+    expect(files).not.toEqual(REAL);
+    expect(e2eShardProblems(files).length).toBeGreaterThan(0);
   });
 });
