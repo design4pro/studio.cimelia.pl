@@ -208,3 +208,80 @@ test("a chosen CSV file with a brand column is previewed on a small screen", asy
   await dialog.getByRole("button", { name: "Preview" }).click();
   await expect(dialog.getByRole("row", { name: new RegExp(`TR-${tag}`) })).toContainText("11.5 g");
 });
+
+test("decision 53: focus goes into the dialog, to each step's start, and back to the trigger", async ({ page }) => {
+  await signUp(page);
+  const tag = `${Date.now()}`;
+  await seedBeadWithStock(page, tag, { quantity: "10" });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const trigger = page.getByRole("button", { name: "Import stock" });
+  const dialog = page.getByRole("dialog", { name: "Import stock" });
+  const codes = dialog.getByLabel("Codes, one per line");
+  const results = dialog.getByRole("region", { name: "Preview of the import" });
+  await trigger.press("Enter");
+  await expect(dialog.getByRole("radio", { name: "Add to stock" })).toBeFocused();
+
+  await codes.fill(`TR-${tag}`);
+  await dialog.getByLabel("Quantity for each code").fill("2");
+  await dialog.getByRole("button", { name: "Preview" }).press("Enter");
+  await expect(results).toBeFocused();
+  await dialog.getByRole("button", { name: "Back" }).press("Enter");
+  await expect(codes).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await trigger.press("Enter");
+  await dialog.getByRole("button", { name: "Preview" }).press("Enter");
+  await expect(results).toBeFocused();
+  await dialog.getByRole("button", { name: "Apply" }).press("Enter");
+  const done = dialog.getByRole("button", { name: "Done" });
+  await expect(done).toBeFocused();
+  await done.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("decision 6: a row with no package size says so, in the preview and in the summary", async ({ page }) => {
+  await signUp(page);
+  const tag = `${Date.now()}`;
+  await seedBeadWithStock(page, tag, { quantity: "10" });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  await page.getByRole("button", { name: "Import stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import stock" });
+  await dialog.getByLabel("Codes, one per line").fill(`TR-${tag}`);
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  const reason = "No package size – enter a quantity";
+  const results = dialog.getByRole("region", { name: "Preview of the import" });
+  await expect(results.getByText(reason)).toBeVisible();
+  // The long reason wraps: the table does not scroll sideways on a phone.
+  expect(await results.locator("table").evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth)).toBe(0);
+
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(dialog.getByRole("region", { name: "Rows not applied" }).getByText(reason)).toBeVisible();
+});
+
+test("decision 6: a code or a brand that is too long is told in words, and nothing is sent", async ({ page }) => {
+  await signUp(page);
+  let requests = 0;
+  await page.route("**/stock-import", async (route) => {
+    requests++;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Import stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import stock" });
+
+  await dialog.getByLabel("Codes, one per line").fill("c".repeat(65));
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("A code is longer than 64 characters");
+
+  await dialog.getByLabel("Codes, one per line").fill("25C");
+  await dialog.getByLabel("Brand").fill("b".repeat(201));
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("A brand is longer than 200 characters");
+  expect(requests).toBe(0);
+});
