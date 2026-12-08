@@ -30,7 +30,7 @@ async function expect44(target: Locator) {
     .toEqual({ points: 0, first: [] });
 }
 
-test("decision 54: the selection checkboxes and the list toggles take a finger", async ({ page }) => {
+test("story 54: the selection checkboxes and the list toggles take a finger", async ({ page }) => {
   await signUp(page);
   const tag = uid();
   await seedBeadWithStock(page, tag, { quantity: "2" });
@@ -52,7 +52,7 @@ test("decision 54: the selection checkboxes and the list toggles take a finger",
   await expect44(pick);
 });
 
-test("decision 54: the catalog's toggles and the Swatch made checkbox take a finger", async ({ page }) => {
+test("story 54: the catalog's toggles and the Swatch made checkbox take a finger", async ({ page }) => {
   await signUp(page);
   const { beadId } = await seedBeadWithStock(page, uid(), { quantity: "2" });
   await page.goto("/catalog", { waitUntil: "networkidle" });

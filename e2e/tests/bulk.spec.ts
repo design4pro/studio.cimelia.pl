@@ -178,7 +178,7 @@ test("decision 8: only shown Items stay selected when the filter narrows", async
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
-  test("decision 53: the Actions menu moves focus with its two levels", async ({ page }) => {
+  test("story 53: the Actions menu moves focus with its two levels", async ({ page }) => {
     const { bar, selectAll } = await twoItems(page);
     await selectAll.check();
     await bar.getByRole("button", { name: /^Actions/ }).press("Enter");

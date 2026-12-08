@@ -209,7 +209,7 @@ test("a chosen CSV file with a brand column is previewed on a small screen", asy
   await expect(dialog.getByRole("row", { name: new RegExp(`TR-${tag}`) })).toContainText("11.5 g");
 });
 
-test("decision 53: focus goes into the dialog, to each step's start, and back to the trigger", async ({ page }) => {
+test("story 53: focus goes into the dialog, to each step's start, and back to the trigger", async ({ page }) => {
   await signUp(page);
   const tag = `${Date.now()}`;
   await seedBeadWithStock(page, tag, { quantity: "10" });
