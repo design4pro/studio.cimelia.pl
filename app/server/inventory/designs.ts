@@ -94,8 +94,12 @@ export type PrintDesign = {
 };
 /** The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from. */
 export type DesignLegend = { design: PrintDesign; rows: LegendRow[]; corner: Corner };
-export type DesignDoc = Omit<Design, "palette" | "preview" | "referenceImage"> & {
+/** A Colourway that is not current, with the current data of its beads. */
+export type ColorwayView = { name: string | null; palette: PaletteView[] };
+/** `palette` and `colorwayName` are the Current colourway's; `colorways` the other ones, null when there are none. */
+export type DesignDoc = Omit<Design, "palette" | "colorways" | "preview" | "referenceImage"> & {
   palette: PaletteView[];
+  colorways: ColorwayView[] | null;
   referenceImage: ReferenceImageView | null;
 };
 export type DesignSummary = Pick<
@@ -131,6 +135,11 @@ function storedPalette(entries: readonly SavePaletteEntry[], beads: Map<string, 
   return entries.map((p) =>
     p.kind === "bead" ? beadEntry(p, beads.get(p.beadId)!) : { kind: "custom", symbol: p.symbol, hex: p.hex, label: p.label },
   );
+}
+
+/** The entries of the Current colourway's Palette and of every other Colourway's, in one list. */
+function everyEntry<E>(palette: readonly E[], colorways: readonly { palette: readonly E[] }[] | null | undefined): E[] {
+  return [...palette, ...(colorways ?? []).flatMap((c) => c.palette)];
 }
 
 const beadNotFound = () => new InventoryError("invalid", "A palette bead was not found", "palette");
@@ -207,14 +216,18 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   };
   const own = eq(design.userId, userId);
 
+  /** SQL: the Palette entry `p.value` is a bead entry whose Bead is not this user's. */
+  const missingEntry = sql`json_extract(p.value, '$.kind') = 'bead'
+    and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))`;
+
   /**
-   * SQL: true when a bead entry of `palette` (a JSON array: the text, or the `design.palette` column) names a Bead that is
-   * not this user's, whether it never was or was deleted since. One rule for `save`, `duplicate` and `importDesign`.
+   * SQL: true when a bead entry of `palette` or of any Palette in `colorways` names a Bead that is not this user's,
+   * whether it never was or was deleted since. Each argument is JSON text or its `design` column; `colorways` may be
+   * null. One rule for `save`, `duplicate`, `create` and `importDesign`.
    */
-  const namesMissingBead = (palette: unknown) => sql`exists (
-    select 1 from json_each(${palette}) p
-    where json_extract(p.value, '$.kind') = 'bead'
-      and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
+  const namesMissingBead = (palette: unknown, colorways: unknown) => sql`(
+    exists (select 1 from json_each(${palette}) p where ${missingEntry})
+    or exists (select 1 from json_each(${colorways}) c, json_each(c.value, '$.palette') p where ${missingEntry})
   )`;
 
   /**
@@ -233,7 +246,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    */
   async function insertDesign(values: typeof design.$inferInsert & { palette: PaletteEntry[] }): Promise<Design> {
     const [row] = await db.insert(design).values(values).returning();
-    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(values.palette))} as gone`);
+    const named = namesMissingBead(JSON.stringify(values.palette), JSON.stringify(values.colorways ?? null));
+    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${named} as gone`);
     if (gone) {
       await db.delete(design).where(and(own, eq(design.id, row.id)));
       throw beadNotFound();
@@ -347,12 +361,18 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     });
   }
 
+  /** The design as the editor gets it: one read of the row, and one lookup of the Beads of all its Colourways. */
   async function get(id: string): Promise<DesignDoc | null> {
     const row = await getRow(id);
     if (!row) return null;
-    const palette = viewPalette(row.palette, await beadMap(row.palette));
-    const { palette: _stored, preview: _preview, referenceImage, ...rest } = row;
-    return { ...rest, palette, referenceImage: referenceView(referenceImage) };
+    const { palette: stored, colorways: others, preview: _preview, referenceImage, ...rest } = row;
+    const beads = await beadMap(everyEntry(stored, others));
+    return {
+      ...rest,
+      palette: viewPalette(stored, beads),
+      colorways: others && others.map((c) => ({ name: c.name, palette: viewPalette(c.palette, beads) })),
+      referenceImage: referenceView(referenceImage),
+    };
   }
 
   /**
@@ -415,12 +435,30 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       throw new InventoryError("invalid", `At least ${minCols(stitch)} columns`, "cols");
     }
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
+    // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
+    // that the other Colourways are tied to by place, so it may not write over a design that has any. `conflict`, so
+    // the editor stops and offers a reload. The revision check of the update covers one added meanwhile.
+    if (v.colorways === undefined && current.colorways) {
+      throw new InventoryError("conflict", "The design has other colourways");
+    }
 
-    // 2. The friendly bead check: every bead entry must be one of the user's own beads.
-    const map = await ownBeads(v.palette);
+    // The other Colourways take their symbols from the current entry at the same place. `undefined`: the body says
+    // nothing of them.
+    const others =
+      v.colorways === undefined
+        ? undefined
+        : (v.colorways ?? []).map((c) => ({
+            name: c.name,
+            palette: c.palette.map((entry, i): SavePaletteEntry => ({ ...entry, symbol: v.palette[i].symbol })),
+          }));
 
-    // 3. Stored palette (bead copies from the bead rows), preview, beadwork length.
+    // 2. The friendly bead check: every bead entry of every Colourway must be one of the user's own beads.
+    const map = await ownBeads(everyEntry(v.palette, others));
+
+    // 3. Stored palettes (bead copies from the bead rows), preview, beadwork length.
     const palette = storedPalette(v.palette, map);
+    // Left out of the update when `undefined`; null, never [], when there are no other Colourways.
+    const colorways = others && (others.length ? others.map((c) => ({ name: c.name, palette: storedPalette(c.palette, map) })) : null);
     const grid = decodeGrid(v.grid, v.cols, v.rows, palette.length);
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const preview = makePreview(grid, palette);
@@ -435,7 +473,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
 
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
-    const paletteJson = JSON.stringify(palette);
+    const stays = sql`not ${namesMissingBead(JSON.stringify(palette), colorways ? JSON.stringify(colorways) : null)}`;
     const next = crypto.randomUUID();
     const written = await db
       .update(design)
@@ -443,6 +481,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         grid: v.grid,
         mask,
         palette,
+        colorwayName: v.colorwayName,
+        colorways,
         preview,
         cols: v.cols,
         rows: v.rows,
@@ -451,7 +491,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         revision: next,
         updatedAt: new Date(),
       })
-      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), sql`not ${namesMissingBead(paletteJson)}`))
+      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), stays))
       .returning({ revision: design.revision, updatedAt: design.updatedAt })
       .get();
     if (written) return written;
@@ -628,7 +668,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           db
             .select(fields)
             .from(design)
-            .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
+            .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette, design.colorways)}`)),
         )
         .returning();
     } finally {

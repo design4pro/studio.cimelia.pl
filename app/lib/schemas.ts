@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
-import { isSymbol } from "./beading/palette";
+import { colorwayNameKey, isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
@@ -336,17 +336,32 @@ export const MAX_LABEL = 80;
 export const DESIGN_FILE_FORMAT = "cimelia-design";
 export const DESIGN_FILE_VERSION = 1;
 
+// A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
+const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
+const saveCustomSchema = z.object({ kind: z.literal("custom"), hex: hexColor(), label: z.string().trim().min(1).max(MAX_LABEL) });
+
 const savePaletteEntrySchema = z.discriminatedUnion("kind", [
-  // A bead entry carries only its bead and symbol: hex, code and label are copied from the bead row by the server.
-  z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64), symbol: symbolSchema }),
-  z.object({
-    kind: z.literal("custom"),
-    hex: hexColor(),
-    label: z.string().trim().min(1).max(MAX_LABEL),
-    symbol: symbolSchema,
-  }),
+  saveBeadSchema.extend({ symbol: symbolSchema }),
+  saveCustomSchema.extend({ symbol: symbolSchema }),
 ]);
 export type SavePaletteEntry = z.infer<typeof savePaletteEntrySchema>;
+
+/** The most Colourways of a design, the Current one included. */
+export const MAX_COLORWAYS = 10;
+
+/** The longest name of a Colourway, trimmed. */
+export const MAX_COLORWAY_NAME = 40;
+/** A Colourway's name, trimmed; null for the one unnamed Colourway. */
+const colorwayNameSchema = z.string().trim().min(1).max(MAX_COLORWAY_NAME).nullable();
+
+/**
+ * A Colourway that is not current, as a save sends it. Its entries carry no symbol: the server copies the symbol of the
+ * Current colourway's entry at the same place.
+ */
+const saveColorwaySchema = z.object({
+  name: colorwayNameSchema,
+  palette: z.array(z.discriminatedUnion("kind", [saveBeadSchema, saveCustomSchema])).max(MAX_COLORS),
+});
 
 /** Highest palette index used in a grid string of the grid alphabet, -1 for none, -2 for a bad character. */
 function maxGridIndex(grid: string): number {
@@ -425,15 +440,59 @@ function checkDesignPattern(
   checkSymbols(v.palette, ctx);
 }
 
+/**
+ * The Colourways of a save (spec #105): every Palette has the current one's length, and every name is used once, case
+ * ignored. At most one Colourway is unnamed.
+ */
+function checkColorways(
+  v: {
+    palette: readonly unknown[];
+    colorwayName?: string | null;
+    colorways?: readonly { name: string | null; palette: readonly unknown[] }[] | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  // Half of a switch would leave a name over the wrong Palette.
+  if ((v.colorwayName === undefined) !== (v.colorways === undefined)) {
+    ctx.addIssue({ code: "custom", path: ["colorways"], message: "Send colorwayName and colorways together" });
+  }
+  const names = new Set([v.colorwayName ? colorwayNameKey(v.colorwayName) : null]);
+  v.colorways?.forEach((colorway, i) => {
+    if (colorway.palette.length !== v.palette.length) {
+      ctx.addIssue({ code: "custom", path: ["colorways", i, "palette"], message: "A colourway has as many colours as the current one" });
+    }
+    const key = colorway.name === null ? null : colorwayNameKey(colorway.name);
+    if (names.has(key)) {
+      ctx.addIssue({ code: "custom", path: ["colorways", i, "name"], message: "This colourway name is already used" });
+    }
+    names.add(key);
+  });
+}
+
 /** JSON body of POST /designs/:id/save. */
 export const designSaveSchema = z
   .object({
     /** The revision the browser started from; only compared. */
     revision: z.string().min(1).max(64),
     ...patternFields,
+    /** The Palette of the Current colourway. */
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
+    /**
+     * The name of the Current colourway. Sent with `colorways` or not at all: a body with neither leaves the stored ones,
+     * and is refused for a design that has more than one Colourway.
+     */
+    colorwayName: colorwayNameSchema.optional(),
+    /** The other Colourways, null when there are none. */
+    colorways: z
+      .array(saveColorwaySchema)
+      .max(MAX_COLORWAYS - 1)
+      .nullable()
+      .optional(),
   })
-  .superRefine(checkDesignPattern);
+  .superRefine((v, ctx) => {
+    checkDesignPattern(v, ctx);
+    checkColorways(v, ctx);
+  });
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
 
 /** Text that is not JSON stays text, which an object schema then refuses. */
