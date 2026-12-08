@@ -97,7 +97,8 @@ test("decision 8: top up one package, move to a Location and set a Category", as
   const row = (name: string) => page.getByRole("row").filter({ hasText: name });
 
   await selectAll.check();
-  await bar.getByRole("button", { name: "Add one package" }).click();
+  await bar.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Add one package" }).click();
   await expect(page.getByText("1 item topped up by one package")).toBeVisible();
   await expect(page.getByText("Skipped, no package size: 1")).toBeVisible();
   await expect(row(packed)).toContainText("7 g");
@@ -138,16 +139,20 @@ test("decision 8: mark Swatch made on the Beads of the selected Items", async ({
 
   const bar = page.getByRole("region", { name: "Bulk actions" });
   const selectAll = bar.getByRole("checkbox", { name: "Select all shown" });
-  const mark = bar.getByRole("button", { name: "Mark swatch made" });
+  // "Mark swatch made" sits in the bar's "More actions" menu.
+  const mark = async () => {
+    await bar.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Mark swatch made" }).click();
+  };
 
   await selectAll.check();
-  await mark.click();
+  await mark();
   await expect(page.getByText("Swatch made marked on 1 bead")).toBeVisible();
   await expect(page.getByText("Skipped, no catalog bead: 1")).toBeVisible();
   await expect(bar.getByText("selected")).toHaveCount(0);
 
   await selectAll.check();
-  await mark.click();
+  await mark();
   await expect(page.getByText("Skipped, no catalog bead: 1 · Skipped, swatch already made: 1")).toBeVisible();
 
   await page.goto(`/catalog/${beadId}`, { waitUntil: "networkidle" });
