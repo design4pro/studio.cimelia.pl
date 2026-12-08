@@ -33,3 +33,13 @@ On 2026-12-08 two boxes stayed open for these: the warden box on #105 and box 2 
 
 - The PR body asks for one save over 64 KiB on staging after the merge; the production D1 size limit for one value was unverified.
 - `designs.save.tooLarge` and the changed `designs.colourways.count` strings were added after the translator's last check.
+
+## Closed (2026-12-08, `58273e6`)
+
+This section updates the open state above.
+
+- [PR #117](https://github.com/design4pro/studio.cimelia.pl/pull/117) was merged as `58273e6` and the staging deploy succeeded. It was not released to `main`.
+- The user said "Yes, close them" to dropping the editor "Subtracted on" line from the requirement (bead list only) and to deferring the storage cap to [#119](https://github.com/design4pro/studio.cimelia.pl/issues/119). #105 and #106-#114 are closed.
+- A save over 64 KiB was not yet tried on staging.
+- The CI e2e job hit its 20-minute limit on PR #117; the limit was raised to 35, and a session was working on sharding.
+- Retro suggestions 3-8 were applied in PR #118. Suggestions 1, 2 and 9 were not; for 9, the worktrees are removed.
