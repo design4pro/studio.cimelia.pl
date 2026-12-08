@@ -212,6 +212,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     if (filter.colorFamily) conds.push(eq(bead.colorFamily, filter.colorFamily));
     if (filter.shape) conds.push(eq(bead.shape, filter.shape));
     if (filter.inStock) conds.push(inStock);
+    if (filter.swatchMade) conds.push(filter.swatchMade === "yes" ? isNotNull(bead.swatchMadeAt) : isNull(bead.swatchMadeAt));
 
     const where = and(...conds);
     const [rows, [{ total }]] = await Promise.all([
@@ -337,6 +338,17 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const [row] = await db
       .update(bead)
       .set({ archivedAt: archived ? new Date() : null })
+      .where(and(own, eq(bead.id, id)))
+      .returning();
+    if (!row) throw new InventoryError("not_found", "Bead not found");
+    return row;
+  }
+
+  /** Swatch made: ticking dates the mark now, unticking clears it. The date is never the caller's. */
+  async function setSwatchMade(id: string, made: boolean) {
+    const [row] = await db
+      .update(bead)
+      .set({ swatchMadeAt: made ? new Date() : null })
       .where(and(own, eq(bead.id, id)))
       .returning();
     if (!row) throw new InventoryError("not_found", "Bead not found");
@@ -534,6 +546,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     replaceImage,
     removeImage,
     setArchived,
+    setSwatchMade,
     remove,
     saveImported,
     previewImport,

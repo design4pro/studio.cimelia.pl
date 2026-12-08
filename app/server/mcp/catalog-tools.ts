@@ -27,9 +27,9 @@ export const importToCatalogArgs = {
   save: z.boolean().default(false).describe("false: preview only, nothing is written. true: save the bead to the catalog"),
 };
 
-/** A bead for MCP clients: no userId or image key, `archived` instead of archivedAt, absolute URLs, resolved geometry. */
+/** A bead for MCP clients: no userId, image key or Swatch made, `archived` instead of archivedAt, absolute URLs, resolved geometry. */
 export function serializeBead(bead: Bead & Partial<Pick<BeadWithStock, "stock" | "geometry">>, baseUrl: string) {
-  const { userId: _u, imageKey, archivedAt, createdAt: _c, updatedAt, geometry, stock, ...rest } = bead;
+  const { userId: _u, imageKey, archivedAt, swatchMadeAt: _s, createdAt: _c, updatedAt, geometry, stock, ...rest } = bead;
   const g = geometry ?? resolveGeometry(bead);
   return {
     ...rest,
