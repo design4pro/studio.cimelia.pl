@@ -4,7 +4,7 @@ Bring Cimelia Studio to feature parity with BeadBrush (https://beadbrush.com) wh
 
 All paths are relative to the repo root.
 
-**Status: 6a (Palette tools, spec #75) built on its integration branch, not released (2026-12-07).** 6b (spec #76) in progress: #85 (Stock import preview, no apply yet) built (2026-12-08); #87 (Bulk actions: move to Location, set Category, top up one package) built (2026-12-08). Q1 answered (§7). The decisions in §6 use their defaults until answered.
+**Status: 6a (Palette tools, spec #75) built on its integration branch, not released (2026-12-07).** 6b (spec #76) in progress: #85 (Stock import preview, no apply yet) built (2026-12-08); #87 (Bulk actions: move to Location, set Category, top up one package) built (2026-12-08); #88 (Bulk action: mark Swatch made) built (2026-12-08). Q1 answered (§7). The decisions in §6 use their defaults until answered.
 
 **Supersedes** the Phase 3–6 order of the old roadmap (`~/.claude/plans/maj-c-aplikacj-do-zarz-dzania-bubbly-unicorn-of-7415fdb2-9f67-41de-8db8-581782a8c841.md`). Phases A, 0, 1 and 2 of that roadmap are done and stay as written. Mapping: old 3 (peyote, brick, photo) → new 3a + 3b; old 4 (tracker) → new 4; old 5 (export and print) → new 5; old 6 (stock link) → its deduction, shopping list and MCP design tools move into new 4, its materials view already exists (Phase 2 Materials panel).
 
