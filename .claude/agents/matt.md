@@ -98,7 +98,7 @@ Give browser agents their own dev-server port from 5180 up (the user's `:5173` s
 4. One fresh `builder` fixes the findings. If the fix adds or changes UI strings, resume `translator` before the PR.
 5. Shape the PR body by `.agents/skills/mattpocock/pr/SKILL.md`.
 6. Push the branch, open the PR into `develop`, turn on Auto-fix for it, and merge on green checks (Production rules). Skip this step when local checks or the reviews are not green. After the merge, close the issues (`docs/agents/issue-tracker.md`, **Progress**).
-7. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CLAUDE.md`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it.
+7. `retrospector`. Its brief holds: this session's id or transcript log path (from `~/.claude/projects/...`), the task, the route taken, and each agent run with its tokens. When the user approves a change from its report to `.claude/agents/`, `CODING_STANDARDS.md` or the checks, a fresh `builder` applies it. A `CLAUDE.md` change is the user's own edit: give them one command that makes it.
 
 ## Phase boundaries
 At each boundary walk the five questions of `PHASE-BOUNDARIES.md` in order (Continue, `/clear`, handoff, subagent, `/compact`), and name the one you pick and why. Mid-phase, continue or split the rest into subagents. Keep grilling, spec and tickets in one unbroken context.
