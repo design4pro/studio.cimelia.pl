@@ -60,6 +60,12 @@ const plainUrl = () =>
 const plainEnum = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).nullable().optional();
 /** The length of a hex colour like #1a2b3c. */
 const HEX_LENGTH = 7;
+/** `text` held to a hex colour, in lower case. Without a `message`, zod's own is the one a caller reads. */
+const hexColor = (text = z.string(), message?: string) =>
+  text
+    .regex(/^#[0-9a-fA-F]{6}$/, message)
+    .max(HEX_LENGTH)
+    .overwrite((v) => v.toLowerCase());
 
 type WithoutDefaults<Shape extends z.ZodRawShape> = { [K in keyof Shape]: Shape[K] extends z.ZodDefault<infer T> ? T : Shape[K] };
 /**
@@ -197,14 +203,7 @@ export const beadCreateSchema = z.object({
   colorName: plainText(),
   colorFamily: plainEnum(COLOR_FAMILIES),
   material: plainText(),
-  colorHex: z
-    .string()
-    .trim()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .max(HEX_LENGTH)
-    .overwrite((v) => v.toLowerCase())
-    .nullable()
-    .optional(),
+  colorHex: hexColor(z.string().trim()).nullable().optional(),
   colorSource: plainEnum(COLOR_SOURCES),
   diameterMm: plainPositive(30),
   lengthMm: plainPositive(30),
@@ -306,11 +305,7 @@ const savePaletteEntrySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64), symbol: symbolSchema }),
   z.object({
     kind: z.literal("custom"),
-    hex: z
-      .string()
-      .regex(/^#[0-9a-fA-F]{6}$/)
-      .max(HEX_LENGTH)
-      .transform((v) => v.toLowerCase()),
+    hex: hexColor(),
     label: z.string().trim().min(1).max(MAX_LABEL),
     symbol: symbolSchema,
   }),
@@ -460,11 +455,7 @@ export const designCreateSchema = z
 export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 
 const fileText = (max: number) => z.string().trim().max(max);
-const fileHex = z
-  .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, "Colour must be a hex colour like #1a2b3c")
-  .max(HEX_LENGTH)
-  .transform((v) => v.toLowerCase());
+const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c");
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
 const fileLabel = () => fileText(FILE_LABEL_CAP).min(1, "Colour label is empty");
