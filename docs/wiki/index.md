@@ -24,6 +24,8 @@ On 2026-12-06 the wiki started.
 - [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`; Undo may exceed the cap; four follow-ups open then; update: PR 99 merged (`6b4494d`), and a read-only production count found no rows over the limits (a snapshot; limits not in `main` then).
 - [Stock integrity gaps](2026-12-08-stock-integrity-gaps.md): 2026-12-08, the removal floor, repair of non-finite stock and a minimum package size at `aa676c2`, on PR 99's head; four follow-ups not done then; update: PR 100 merged into `develop` (`4b60ce8`).
 - [CI e2e shards](2026-12-08-ci-e2e-shards.md): 2026-12-08, four shards, `fail-fast: false`, 15 minutes per shard at `5e4a461`; PR 121 open for the user to merge then; shard times not measured and the matrix verdict behind `check` unverified; update: shards 5.7 to 6.9 minutes, the verdict proven, limit 12 (`3de1b6a`), green run not yet seen then.
+- [Bash-only versus standard tools](2026-12-08-bash-only-comparison.md): 2026-12-08, one part of #119 at `5c848d6`; less tool output with Bash, both Bash runs stopped by the worktree guard, no quality comparison; the lead's recommendation not decided by the user.
+- [Subagent starting context](2026-12-08-subagent-starting-context.md): 2026-12-08, a separate session's untested estimates (role agents 73-89k; allowlists taking a builder from about 78k to 28k); main checkout 181 commits behind, then updated to `5c848d6`; update: one probe `integrator` with an allowlist used 19k against 77k, a full merge not tried.
 
 ## User preferences
 
