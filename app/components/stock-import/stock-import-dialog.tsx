@@ -75,7 +75,8 @@ export function StockImportDialog() {
   const changeMode = (next: string) => {
     if (!next || next === mode) return;
     setMode(next as StockImportMode);
-    if (preview) void request(next as StockImportMode);
+    // A shown preview, or one on its way, is of the other mode: ask again.
+    if (preview || busy) void request(next as StockImportMode);
   };
 
   const chooseFile = async (event: ChangeEvent<HTMLInputElement>) => {

@@ -35,6 +35,36 @@ test("pasted codes show what the import would do, and nothing is written", async
   await expect(page.getByText("10 g").first()).toBeVisible();
 });
 
+test("changing Add to Set while the preview is loading shows the Set preview", async ({ page }) => {
+  await signUp(page);
+  const tag = `${Date.now()}`;
+  await seedBeadWithStock(page, tag, { quantity: "10" });
+  // Holds the first request back until the second has been answered.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requests = 0;
+  await page.route("**/stock-import", async (route) => {
+    if (++requests === 1) await held;
+    await route.continue();
+  });
+
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Import stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import stock" });
+  await dialog.getByLabel("Codes, one per line").fill(`TR-${tag}`);
+  await dialog.getByLabel("Quantity for each code").fill("2");
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await dialog.getByRole("radio", { name: "Set stock" }).click();
+  const late = page.waitForResponse((res) => res.request().postData()?.includes('"mode":"add"') ?? false);
+  release();
+  await late;
+
+  const row = dialog.getByRole("row", { name: new RegExp(`TR-${tag}`) });
+  await expect(row.getByRole("cell").nth(3)).toHaveText("2 g");
+});
+
 test("a chosen CSV file with a brand column is previewed on a small screen", async ({ page }) => {
   await signUp(page);
   const tag = `${Date.now()}`;
