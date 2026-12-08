@@ -16,7 +16,8 @@ On 2026-12-06 the wiki started.
 - [Phase 3b production release](2026-12-07-phase-3b-production-release.md): 2026-12-07, PR #73 (`4f7874c`) live, migration 0004 applied, smoke checks healthy, #69 passed as reported, #60-#69 closed; signed-in checks not reported.
 - [Phase 6 planning](2026-12-07-phase-6-planning.md): 2026-12-07, specs #75 (palette tools, first) and #76, tickets #77-#89, ADR 0007; colourways deferred; #86 the only migration; nothing built then; update 2026-12-08: Workers Paid confirmed.
 - [Phase 6a build](2026-12-08-phase-6a-build.md): 2026-12-08, palette tools built at `3c23fe1`, PR to follow, not released; decisions accepted automatically and open follow-ups.
-- [Phase 6b build](2026-12-08-phase-6b-build.md): 2026-12-08, Stock import, Swatch made and bulk actions at `183e00a`, PR #95 open for the user to merge, not released; decisions accepted automatically and open follow-ups.
+- [Phase 6b build](2026-12-08-phase-6b-build.md): 2026-12-08, Stock import, Swatch made and bulk actions at `183e00a`, PR #95 open for the user to merge, not released; decisions accepted automatically and open follow-ups; update: #95 merged.
+- [Applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md): 2026-12-08, PR #96 (`0d0d3f3`); one reissue of a refused call allowed per run; no agent could apply an approved `CLAUDE.md` line; unbounded MCP strings open in another session.
 
 ## User preferences
 
@@ -40,6 +41,7 @@ On 2026-12-06 the wiki started.
 - [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md): 2026-12-07, list L merge rule, rtk refusals, load timeouts, unwired speed budget, 9 candidates.
 - [Phase 6a retro](../retro/2026-12-08-phase-6a-palette-tools.md): 2026-12-08, list L still unwritten, false lint output, 81k starting context, 10 candidates.
 - [Phase 6b retro](../retro/2026-12-08-phase-6b-stock-bulk.md): 2026-12-08, unbounded request strings caught only by warden, the denial rule against the retry message, four compacted runs, 9 candidates.
+- [Phase 6b retro, applying it](../retro/2026-12-08-phase-6b-retro-apply.md): 2026-12-08, approved `CLAUDE.md` changes with no applier, refused edits beside a Bash call, 3 candidates.
 
 ## Subsystems
 
