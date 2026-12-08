@@ -23,6 +23,7 @@ import { beadLineage } from "./format";
 import { GeometryPanel } from "./geometry-panel";
 import { PhotoPanel } from "./photo-panel";
 import { StockPanel } from "./stock-panel";
+import { SwatchMadeField } from "./swatch-made-field";
 import type { BeadDetail, ColorSampler, LinkCandidate } from "./types";
 
 export type BeadDetailViewProps = {
@@ -43,10 +44,10 @@ export type BeadDetailViewProps = {
 };
 
 /**
- * `/catalog/:id`. Left column: colour, photo, stock. Right column: dimensions, then the details form.
+ * `/catalog/:id`. Left column: colour, Swatch made, photo, stock. Right column: dimensions, then the details form.
  * One column below `md`, colour first.
  * Intents posted to this route: update, color, geometry, image, removeImage, addToStock, linkItem, unlinkItem,
- * archive, unarchive, delete.
+ * swatch, archive, unarchive, delete.
  */
 export function BeadDetailView({
   bead,
@@ -199,6 +200,7 @@ export function BeadDetailView({
             sampler={sampler}
             autoSample={autoSample}
           />
+          <SwatchMadeField swatchMadeAt={bead.swatchMadeAt} />
           <PhotoPanel imageKey={bead.imageKey} alt={bead.name} />
           <StockPanel
             beadId={bead.id}

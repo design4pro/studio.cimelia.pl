@@ -36,6 +36,13 @@
       "when": 1796643764047,
       "tag": "0004_handy_baron_zemo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796711673941,
+      "tag": "0005_zippy_lifeguard",
+      "breakpoints": true
     }
   ]
 }

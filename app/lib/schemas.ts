@@ -201,6 +201,8 @@ export const beadFilterSchema = z.object({
   shape: optEnum(SHAPES),
   inStock: flag(),
   showArchived: flag(),
+  /** Swatch made: "yes" for Beads with the mark, "no" for those without it, left out for any. */
+  swatchMade: optEnum(["yes", "no"]),
   limit: z.coerce.number().int().min(1).max(200).default(60),
   offset: z.coerce.number().int().min(0).default(0),
 });
