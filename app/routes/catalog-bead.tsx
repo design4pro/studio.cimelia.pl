@@ -101,6 +101,13 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       case "unarchive":
         await inv.beads.setArchived(params.id, intent === "archive");
         return { ok: true };
+      case "swatch": {
+        // Only "true" or "false": reading anything else as unticked would lose the date.
+        const made = form.get("made");
+        if (made !== "true" && made !== "false") return data({ error: "invalid" }, { status: 400 });
+        await inv.beads.setSwatchMade(params.id, made === "true");
+        return { ok: true };
+      }
       case "delete":
         await inv.beads.remove(params.id);
         throw redirect("/catalog");
@@ -130,6 +137,7 @@ export default function CatalogBead({ loaderData, actionData }: Route.ComponentP
   const imageFetcher = useFetcher<ActionResult>({ key: "bead-image" });
   const colorFetcher = useFetcher<ActionResult>({ key: "bead-color" });
   const linkFetcher = useFetcher<ActionResult>({ key: "bead-link-item" });
+  const swatchFetcher = useFetcher<ActionResult>({ key: "bead-swatch" });
 
   // Shop import saved the bead but could not copy the photo (catalog-new redirects with ?photo=failed).
   const photoNoticeShown = useRef(false);
@@ -150,6 +158,7 @@ export default function CatalogBead({ loaderData, actionData }: Route.ComponentP
   useFetcherError(imageFetcher);
   useFetcherError(colorFetcher);
   useFetcherError(linkFetcher);
+  useFetcherError(swatchFetcher);
   useEffect(() => {
     const error = errorOf(actionData);
     if (error) toast.error(t(`catalog.errors.${error}` as "catalog.errors.invalid"));

@@ -49,6 +49,7 @@ export type BeadDetail = BeadListItem & {
   supplier: string | null;
   sourceUrl: string | null;
   notes: string | null;
+  swatchMadeAt: Date | null;
 };
 
 export type CatalogFacets = { brands: string[]; sizes: string[] };
