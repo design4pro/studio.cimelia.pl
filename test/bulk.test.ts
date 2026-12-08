@@ -424,7 +424,7 @@ describe("Bulk actions", () => {
     expect(await markOf(alice, unstocked.id)).toBeNull();
   });
 
-  it("decision 55: markSwatchMade never marks or counts another user's Items and Beads", async () => {
+  it("decision 8: markSwatchMade never marks or counts another user's Items and Beads", async () => {
     const mine = await stocked(alice, "1");
     const theirs = await stocked(bob, "1");
     const theirsMade = await stocked(bob, "2");
@@ -437,7 +437,7 @@ describe("Bulk actions", () => {
     expect(await markOf(bob, theirs.beadId)).toBeNull();
   });
 
-  it("decision 55: markSwatchMade leaves another user's Bead alone even when the user's own Item points at it", async () => {
+  it("decision 8: markSwatchMade leaves another user's Bead alone even when the user's own Item points at it", async () => {
     // The service never makes such a link: this proves the Bead update is limited to the user by itself.
     const theirs = await stocked(bob, "1");
     const mine = await make(alice, "Mine");
