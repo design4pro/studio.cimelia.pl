@@ -20,6 +20,7 @@ On 2026-12-06 the wiki started.
 - [Applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md): 2026-12-08, PR #96 (`0d0d3f3`); one reissue of a refused call allowed per run; no agent could apply an approved `CLAUDE.md` line; unbounded MCP strings open in another session.
 - [MCP tool input bounds](2026-12-08-mcp-schema-bounds.md): 2026-12-08, tool strings bounded and tested at `98fbc3e`; templates and prompts stay empty or get covered; number limits open; #96 merged by the user.
 - [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`, no PR then; Undo may exceed the cap; four open follow-ups.
+- [Stock integrity gaps](2026-12-08-stock-integrity-gaps.md): 2026-12-08, the removal floor, repair of non-finite stock and a minimum package size at `aa676c2`, on PR 99's head, no PR then; four follow-ups not done.
 
 ## User preferences
 
@@ -46,6 +47,7 @@ On 2026-12-06 the wiki started.
 - [Phase 6b retro, applying it](../retro/2026-12-08-phase-6b-retro-apply.md): 2026-12-08, approved `CLAUDE.md` changes with no applier, refused edits beside a Bash call, 3 candidates.
 - [MCP tool input bounds retro](../retro/2026-12-08-mcp-schema-bounds.md): 2026-12-08, refused calls reissued without a yes, number limits, merge listener 403, 5 candidates.
 - [Number input bounds retro](../retro/2026-12-08-mcp-number-bounds.md): 2026-12-08, refused calls reissued and mostly unreported, no standard for limits on stored totals, limits typed into copy, 3 candidates.
+- [Stock integrity gaps retro](../retro/2026-12-08-stock-integrity-gaps.md): 2026-12-08, unreported refused calls, a new limit missing from some readers, stock write rule still unwritten, 4 candidates.
 
 ## Subsystems
 

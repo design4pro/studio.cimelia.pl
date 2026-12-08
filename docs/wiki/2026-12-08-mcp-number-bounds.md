@@ -21,3 +21,5 @@ The builder reported on 2026-12-08 (`@865f739`) that "removals are allowed" did 
 - Repairing an Infinity row wrote a -Infinity movement delta.
 - `packageSize` had no minimum above 0, so the value in the summary could be Infinity.
 - Production data had not been checked for rows over the limits. A read-only check needs the user's yes.
+
+Superseded in part on 2026-12-08: the first three items were addressed at `aa676c2`, on a branch not pushed then. See [stock integrity gaps](2026-12-08-stock-integrity-gaps.md).
