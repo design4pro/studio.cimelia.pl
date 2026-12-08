@@ -28,6 +28,19 @@ Category: navigation.
 Evidence: `docs/agents/issue-tracker.md` has said since `19641db` that `gh event listen` answers 403. PR 118 merged that line about two minutes before this session's first `gh event listen`. The session's checkout was at `9434026`, which lacks it, and a `gh` hint proposed the command.
 Proposed change: none new; this is the [stale base](../wiki/stale-worktree-base.md) problem.
 
+## Update after the first sharded run
+
+Facts as reported by the lead; the limit and its test floor were read in `3de1b6a`.
+
+- Run 48149475508: shards 5.7, 6.9, 5.7 and 6.2 minutes, `test` 6.1, the whole run about 7.
+- Candidate 1 is closed: shard 2 failed and `check` logged `test=success, e2e=failure`. `3de1b6a` records this in `ci.yml`. No throwaway PR is needed.
+- Candidate 3: the limit and its floor moved to 12 in `3de1b6a`. A green run after `abbf703` and `3de1b6a` had not been seen.
+
+### 5. Specs may click before the canvas has a size
+Category: follow-up.
+Evidence: shard 2 failed on a click in `e2e/tests/design-export.spec.ts` before the server-rendered 0x0 canvas had a size; fixed in `abbf703`. Other specs may measure and then click the same way (for example `middleOfGrid` in `reference-image.spec.ts`), not checked.
+Proposed change: "Check every e2e spec that reads an element's box and then clicks by position, and make each wait until the box has a size."
+
 ## Smaller notes
 
 - The first builder's Context7 call answered "Monthly quota exceeded".
