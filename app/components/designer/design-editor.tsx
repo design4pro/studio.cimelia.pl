@@ -102,6 +102,7 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
+import { useColourways } from "./use-colourways";
 import { useReferenceImage } from "./use-reference-image";
 import { useReferencePlacement } from "./use-reference-placement";
 import { WordChartDialog } from "./word-chart-dialog";
@@ -444,6 +445,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     }
     return actions;
   }, [matchToBeads.action, removeUnused.action, sortable, t]);
+  const colourways = useColourways(state, dispatch);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -482,6 +484,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           </TabsList>
         </div>
         <TabsContent value="palette" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {colourways.menu}
           <PalettePanel
             palette={palette}
             stats={stats.colors}
@@ -517,6 +520,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       moveColor,
       paletteRowActions,
       paletteToolActions,
+      colourways.menu,
     ],
   );
 
@@ -835,7 +839,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     () => (
       <>
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden">
+          <SheetContent
+            side="bottom"
+            className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+            // A tap on a toast (the Colourway delete's Undo) is not a tap outside the sheet.
+            onInteractOutside={(e) => {
+              if (e.target instanceof Element && e.target.closest("[data-sonner-toaster]")) e.preventDefault();
+            }}
+          >
             <SheetHeader className="sr-only">
               <SheetTitle>{t("designs.editor.panels")}</SheetTitle>
               <SheetDescription>{meta.name}</SheetDescription>

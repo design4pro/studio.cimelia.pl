@@ -17,12 +17,11 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { colourwayNameError, type ColourwayNameError } from "~/lib/designer/colorways";
+import { MAX_COLORWAY_NAME, MAX_COLORWAYS } from "~/lib/schemas";
 import { cn } from "~/lib/utils";
 
-/** A Design has one to ten Colourways, the current one included (spec #105, ADR 0008). */
-export const MAX_COLOURWAYS = 10;
-/** A Colourway's name is trimmed and 1 to 40 characters long. */
-export const COLOURWAY_NAME_MAX = 40;
+export { orderColourways } from "~/lib/designer/colorways";
 
 /** One Colourway as the controls show it. `name` is the stored name; only the one unnamed Colourway has `null`. */
 export type ColourwayOption = {
@@ -37,38 +36,6 @@ const STRIP_COLOURS = 5;
 /** The name to show: the stored name, or the localized default ("Original") for the unnamed Colourway. */
 export function colourwayLabel(name: string | null, t: TFunction): string {
   return name ?? t("designs.colourways.original");
-}
-
-/** One collation for every language and the server, so the list order never depends on who is looking. */
-const NAME_ORDER = new Intl.Collator("pl", { sensitivity: "base", numeric: true });
-
-/**
- * The list order of a Design's Colourways (ticket #107): the unnamed one first, then the named ones by name ("Blue 2"
- * before "Blue 10"), ties broken by the plain text so the order is total. It depends only on the stored names
- * (`colorway_name` and `colorways[].name`), so it is the same after a switch, a save and a reload; the current one is
- * marked, never moved. Returns a new array.
- */
-export function orderColourways<T extends { name: string | null }>(colourways: readonly T[]): T[] {
-  return [...colourways].sort((a, b) => {
-    if (a.name == null || b.name == null) return a.name == null ? (b.name == null ? 0 : -1) : 1;
-    return NAME_ORDER.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-  });
-}
-
-export type ColourwayNameError = { kind: "empty" } | { kind: "tooLong"; length: number } | { kind: "taken"; name: string };
-
-/**
- * What is wrong with a name typed for a Colourway, or null. `taken` are the names shown for the other Colourways (the
- * unnamed one's default label included, so two Colourways never look the same); compared trimmed and ignoring case,
- * like the save schema.
- */
-export function colourwayNameError(typed: string, taken: readonly string[]): ColourwayNameError | null {
-  const name = typed.trim();
-  if (name.length === 0) return { kind: "empty" };
-  if (name.length > COLOURWAY_NAME_MAX) return { kind: "tooLong", length: name.length };
-  const folded = name.toLowerCase();
-  const clash = taken.find((other) => other.trim().toLowerCase() === folded);
-  return clash ? { kind: "taken", name: clash } : null;
 }
 
 /** A small strip of a Colourway's first colours, with the swatch hairline so white and black beads keep an edge. */
@@ -114,7 +81,7 @@ export function ColourwayMenu({ colourways, current, onSwitch, onAdd, onRename, 
   const labels = colourways.map((c) => colourwayLabel(c.name, t));
   const active = colourways[current];
   const activeLabel = labels[current] ?? "";
-  const full = colourways.length >= MAX_COLOURWAYS;
+  const full = colourways.length >= MAX_COLORWAYS;
   const last = colourways.length <= 1;
 
   return (
@@ -143,9 +110,7 @@ export function ColourwayMenu({ colourways, current, onSwitch, onAdd, onRename, 
             <MenuAction
               icon={PlusIcon}
               label={t("designs.colourways.add")}
-              hint={
-                full ? t("designs.colourways.full", { number: MAX_COLOURWAYS }) : t("designs.colourways.addHint", { name: activeLabel })
-              }
+              hint={full ? t("designs.colourways.full", { number: MAX_COLORWAYS }) : t("designs.colourways.addHint", { name: activeLabel })}
               disabled={full}
               onSelect={() => setDialog("add")}
             />
@@ -257,7 +222,8 @@ export function ColourwayNameDialog({
   }, [open, initialName]);
   useEffect(() => setOutside(error ?? null), [error]);
 
-  const problem = colourwayNameError(name, taken);
+  // The default label is reserved, also while no Colourway shows it.
+  const problem = colourwayNameError(name, taken, t("designs.colourways.original"));
   // "Enter a name" waits for a try; a name that is too long or taken shows while typing.
   const shown = problem && (tried || problem.kind !== "empty") ? problem : null;
   const message = shown ? nameErrorText(shown, t) : outside;
@@ -313,7 +279,7 @@ export function ColourwayNameDialog({
                 <FieldError id={`${id}-hint`}>{message}</FieldError>
               ) : (
                 <FieldDescription id={`${id}-hint`}>
-                  {t("designs.colourways.dialog.nameHint", { number: COLOURWAY_NAME_MAX })}
+                  {t("designs.colourways.dialog.nameHint", { number: MAX_COLORWAY_NAME })}
                 </FieldDescription>
               )}
             </Field>
@@ -335,8 +301,10 @@ function nameErrorText(error: ColourwayNameError, t: TFunction): string {
     case "empty":
       return t("designs.colourways.dialog.errors.empty");
     case "tooLong":
-      return t("designs.colourways.dialog.errors.tooLong", { max: COLOURWAY_NAME_MAX, number: error.length });
+      return t("designs.colourways.dialog.errors.tooLong", { max: MAX_COLORWAY_NAME, number: error.length });
     case "taken":
       return t("designs.colourways.dialog.errors.taken", { name: error.name });
+    case "reserved":
+      return t("designs.colourways.dialog.errors.reserved", { name: error.name });
   }
 }

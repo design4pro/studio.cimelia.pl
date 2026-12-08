@@ -32,7 +32,8 @@ describe("size (A15)", () => {
   // F1 (rev 4, §3.15.1): the mask is packed 6 cells per character (base64url), so a full mask is 5 000
   // characters. Planned worst case: 48 621 bytes (computed 2026-12-03), 12 819 under MAX_SAVE_BYTES.
   // Was it.skip in 2a: one character per cell came to 73 590 bytes.
-  it("F1: the worst case (30 000 cells, every cell locked, 62 custom colours with 80-character Polish labels) is at most 48 621 bytes and under MAX_SAVE_BYTES", () => {
+  // Ticket #109: a save always names its Colourways, 37 bytes with none, so the worst case is 48 627 bytes.
+  it("F1: the worst case (30 000 cells, every cell locked, 62 custom colours with 80-character Polish labels) is at most 48 627 bytes and under MAX_SAVE_BYTES", () => {
     // Every cell painted with a mix of all 62 colours, every cell locked.
     let grid = "";
     for (let i = 0; i < 30_000; i++) grid += ALPHABET[i % 62];
@@ -53,7 +54,7 @@ describe("size (A15)", () => {
     expect(payload.palette.every((p) => p.kind === "custom" && p.label === label)).toBe(true);
 
     const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
-    expect(bytes).toBeLessThanOrEqual(48_621);
+    expect(bytes).toBeLessThanOrEqual(48_627);
     expect(bytes).toBeLessThan(MAX_SAVE_BYTES);
   });
 
@@ -110,6 +111,6 @@ describe("content (A14)", () => {
 
   it("has no server-owned keys at the top level", () => {
     const p = toSavePayload(initEditor(makeDoc()));
-    expect(Object.keys(p).sort()).toEqual(["cols", "grid", "mask", "palette", "revision", "rows"]);
+    expect(Object.keys(p).sort()).toEqual(["colorwayName", "colorways", "cols", "grid", "mask", "palette", "revision", "rows"]);
   });
 });
