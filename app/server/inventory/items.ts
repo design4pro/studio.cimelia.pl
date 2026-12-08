@@ -5,6 +5,7 @@ import {
   itemCreateSchema,
   itemUpdateSchema,
   MAX_STOCK_AMOUNT,
+  MIN_PACKAGE_SIZE,
   type AdjustStockInput,
   type ItemFilter,
   type ItemInput,
@@ -481,7 +482,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         items: sql<number>`count(*)`,
         lowStock: sql<number>`sum(case when ${item.minQuantity} is not null and ${item.quantity} <= ${item.minQuantity} then 1 else 0 end)`,
         outOfStock: sql<number>`sum(case when ${item.quantity} <= 0 then 1 else 0 end)`,
-        value: sql<number>`sum(coalesce(${item.price}, 0) * case when coalesce(${item.packageSize}, 0) > 0 then ${item.quantity} / ${item.packageSize} else 0 end)`,
+        value: sql<number>`sum(coalesce(${item.price}, 0) * case when coalesce(${item.packageSize}, 0) >= ${MIN_PACKAGE_SIZE} then ${item.quantity} / ${item.packageSize} else 0 end)`,
       })
       .from(item)
       .where(and(own, active));

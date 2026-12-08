@@ -1,5 +1,6 @@
 // The upper limit of the stock of an Item: no single amount and no resulting total passes MAX_STOCK_AMOUNT, whoever
 // writes it. MCP callers are third-party OAuth agents, so the tool is the first path tested.
+// With it, the other bounds of a stock: the floor of a removal, an Item already stored as Infinity, a tiny package size.
 import { env } from "cloudflare:workers";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq, sql } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReasonBadge } from "~/components/stock-import/preview-step";
 import type { ItemInput } from "~/lib/schemas";
 import resources from "~/locales";
+import { action as itemAction } from "~/routes/item";
 import { action as newItemAction } from "~/routes/item-new";
 import { createDb } from "~/server/db/client";
 import { item as itemTable, shoppingItem, user } from "~/server/db/schema";
@@ -487,5 +489,66 @@ describe("adjust_stock with a huge delta", () => {
     // Before the limit both calls went through and the total was Infinity, which D1 reads back as null.
     expect((await inv.items.get(item.id))?.quantity).toBe(5);
     expect(answers.map((a) => a.isError)).toEqual([true, true]);
+  });
+});
+
+describe("the smallest package size", () => {
+  const create = (packageSize: number) => callTool(userId, "create_item", { name: `Pack ${packageSize}`, packageSize });
+
+  it("takes 0 (no package size) and 0.001 and up, and nothing between, on an Item", async () => {
+    expect([(await create(0)).isError, (await create(0.001)).isError]).toEqual([false, false]);
+    for (const packageSize of [5e-324, 0.0009]) {
+      const answer = await create(packageSize);
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("Package size is 0 (none) or at least 0.001");
+    }
+    const { id } = await inv.items.create({ name: "Edited", packageSize: 1 });
+    await expect(inv.items.update(id, { packageSize: 0.0009 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    expect((await inv.items.get(id))?.packageSize).toBe(1);
+  });
+
+  it("holds a Bead to the same rule", async () => {
+    await expect(inv.beads.create({ name: "Tiny", packageSize: 0.0009 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    const { id } = await inv.beads.create({ name: "None", packageSize: 0 });
+    await expect(inv.beads.update(id, { packageSize: 5e-324 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    expect((await inv.beads.update(id, { packageSize: 0.001 })).packageSize).toBe(0.001);
+  });
+});
+
+describe("a package size stored before the minimum", () => {
+  /** An Item of 1 g at 2 a package, with a package size written past the input rule. */
+  async function stored(packageSize: number) {
+    const { id } = await inv.items.create({ name: `Stored ${packageSize}`, quantity: 1, price: 2 });
+    await db.update(itemTable).set({ packageSize }).where(eq(itemTable.id, id));
+    return id;
+  }
+
+  it("counts one under 0.001 as no package size in the inventory value", async () => {
+    await stored(5e-324);
+    await stored(0.0009);
+    await stored(0);
+    await stored(0.001);
+
+    // Only the last has a package: 1 g is 1000 packages of 0.001, at 2 each.
+    expect((await inv.items.summary()).estimatedValue).toBe(2000);
+  });
+
+  it("keeps a stored 0 working: the page's form reads it, edits the Item and sends it back", async () => {
+    const id = await stored(0);
+    const body = new FormData();
+    body.set("intent", "update");
+    body.set("name", "Renamed");
+    body.set("packageSize", String((await inv.items.get(id))?.packageSize));
+    const context = new RouterContextProvider();
+    context.set(sessionContext, { user: { id: userId }, session: {} } as never);
+
+    const answer = await itemAction({
+      request: new Request(`http://localhost/items/${id}`, { method: "POST", body }),
+      params: { id },
+      context,
+    } as never);
+
+    expect(answer).toEqual({ ok: true, toast: "saved" });
+    expect(await inv.items.get(id)).toMatchObject({ name: "Renamed", packageSize: 0 });
   });
 });
