@@ -31,6 +31,8 @@ export const MAX_URL = 2000;
 // The largest values of the numbers. The MCP tools bound their own fields with them too.
 /** The most of one stock amount (a quantity, a package size, one change), and the most an addition may leave an Item with. */
 export const MAX_STOCK_AMOUNT = 1_000_000;
+/** The smallest package size above 0 (0 is "no package size"): the precision of quantities. */
+export const MIN_PACKAGE_SIZE = 0.001;
 export const MAX_PRICE = 1_000_000;
 /** The size and the hole of an Item, in mm. */
 export const MAX_ITEM_MM = 1_000;
@@ -71,6 +73,15 @@ const plainText = (max = 200) =>
     .optional()
     .overwrite((v) => (v === "" ? null : v));
 const plainNumber = (max: number) => z.number().nonnegative().max(max).nullable().optional();
+/** A tiny size would divide a quantity into more packages than a number holds. */
+const plainPackageSize = () =>
+  z
+    .number()
+    .nonnegative()
+    .max(MAX_STOCK_AMOUNT)
+    .refine((n) => n === 0 || n >= MIN_PACKAGE_SIZE, `Package size is 0 (none) or at least ${MIN_PACKAGE_SIZE}`)
+    .nullable()
+    .optional();
 /** A positive number up to `max` (geometry overrides: 0 would break the gram converters). */
 const plainPositive = (max: number) => z.number().positive().max(max).nullable().optional();
 // Only http(s) links: a stored "javascript:" or "data:" URL would end up in an <a href>.
@@ -118,7 +129,7 @@ export const itemCreateSchema = z.object({
   colorFamily: plainEnum(COLOR_FAMILIES),
   finish: plainEnum(FINISHES),
   unit: z.enum(UNITS).describe("Stock unit").default("g"),
-  packageSize: plainNumber(MAX_STOCK_AMOUNT).describe("Amount in one shop package, in `unit`"),
+  packageSize: plainPackageSize().describe("Amount in one shop package, in `unit`: 0 (none) or at least 0.001"),
   quantity: plainNumber(MAX_STOCK_AMOUNT).describe("Stock in `unit`; on create it is the starting stock, recorded as a purchase"),
   minQuantity: plainNumber(MAX_STOCK_AMOUNT).describe("Low stock alert threshold, in `unit`"),
   price: plainNumber(MAX_PRICE).describe("Price per package"),
@@ -235,7 +246,7 @@ export const beadCreateSchema = z.object({
   holeMm: plainPositive(10),
   beadsPerGram: plainPositive(5000),
   unit: z.enum(BEAD_UNITS).default("g"),
-  packageSize: plainNumber(MAX_STOCK_AMOUNT),
+  packageSize: plainPackageSize(),
   price: plainNumber(MAX_PRICE),
   currency: plainEnum(CURRENCIES),
   supplier: plainText(),

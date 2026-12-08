@@ -5,24 +5,35 @@ import {
   itemCreateSchema,
   itemUpdateSchema,
   MAX_STOCK_AMOUNT,
+  MIN_PACKAGE_SIZE,
   type AdjustStockInput,
   type ItemFilter,
   type ItemInput,
   type ItemUpdate,
 } from "~/lib/schemas";
 import { round3 } from "~/lib/round";
+import { isUnreadableStock } from "~/lib/stock";
 import type { Db } from "../db/client";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { parseInput } from "./parse";
-import { escapeLike, isUniqueViolation } from "./sql";
+import { countedStock, escapeLike, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
 export class InventoryError extends Error {
   constructor(
-    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock" | "already_linked" | "in_use" | "conflict" | "limit",
+    public code:
+      | "not_found"
+      | "duplicate"
+      | "invalid"
+      | "insufficient_stock"
+      | "already_linked"
+      | "in_use"
+      | "conflict"
+      | "limit"
+      | "unreadable_stock",
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,
@@ -43,6 +54,10 @@ export const fitsAfterAdding = (amount: number | SQLWrapper) => sql`round(${item
 /** The refusal of an addition that would pass the limit. */
 export const stockLimitError = (unit: string) =>
   new InventoryError("limit", `Too much stock: an item holds at most ${MAX_STOCK_AMOUNT} ${unit}`);
+
+/** What an MCP caller reads for `unreadable_stock`; the app has its own words (`item.errors.unreadable_stock`). */
+const UNREADABLE_STOCK_MESSAGE =
+  'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".';
 
 type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
 type ParsedItemInput = z.output<typeof itemCreateSchema>;
@@ -343,7 +358,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       insertMovementFromItem(db, {
         userId,
         itemId: id,
-        delta: sql`round(${quantity} - ${item.quantity}, 3)`,
+        delta: sql`round(${quantity} - ${countedStock(item.quantity)}, 3)`,
         quantityAfter: sql`${quantity}`,
         reason: "adjustment",
         note: null,
@@ -405,15 +420,11 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    const next = round3(current.quantity + input.delta);
-    if (next < 0) {
-      throw new InventoryError(
-        "insufficient_stock",
-        `Not enough stock: ${current.quantity} ${current.unit} available, tried to remove ${-input.delta}`,
-      );
-    }
-    const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : undefined;
+    // There is no true result of adding to such a stock or removing from it.
+    if (isUnreadableStock(current.quantity)) throw new InventoryError("unreadable_stock", UNREADABLE_STOCK_MESSAGE);
     const after = sql`round(${item.quantity} + ${input.delta}, 3)`;
+    // A removal stops at zero, an addition at the limit; an addition to a stock already below zero is taken.
+    const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : sql`${after} >= 0`;
     // One D1 transaction. The movement comes first, so both statements see the same stock and write only while it fits.
     const [, written] = await db.batch([
       insertMovementFromItem(db, {
@@ -433,9 +444,14 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         .returning({ id: item.id }),
     ]);
     if (!written.length) {
-      // Nothing was written: the limit refused an addition, or the Item is gone since the read.
-      if (input.delta > 0 && (await get(id))) throw stockLimitError(current.unit);
-      throw new InventoryError("not_found", "Item not found");
+      // Nothing was written: the Item is gone since the read, or its stock as it is now does not take the change.
+      const now = await get(id);
+      if (!now) throw new InventoryError("not_found", "Item not found");
+      if (input.delta > 0) throw stockLimitError(now.unit);
+      throw new InventoryError(
+        "insufficient_stock",
+        `Not enough stock: ${now.quantity} ${now.unit} available, tried to remove ${-input.delta}`,
+      );
     }
     const updated = (await get(id))!;
     return { item: updated, previousQuantity: current.quantity };
@@ -466,7 +482,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         items: sql<number>`count(*)`,
         lowStock: sql<number>`sum(case when ${item.minQuantity} is not null and ${item.quantity} <= ${item.minQuantity} then 1 else 0 end)`,
         outOfStock: sql<number>`sum(case when ${item.quantity} <= 0 then 1 else 0 end)`,
-        value: sql<number>`sum(coalesce(${item.price}, 0) * case when coalesce(${item.packageSize}, 0) > 0 then ${item.quantity} / ${item.packageSize} else 0 end)`,
+        value: sql<number>`sum(coalesce(${item.price}, 0) * case when coalesce(${item.packageSize}, 0) >= ${MIN_PACKAGE_SIZE} then ${item.quantity} / ${item.packageSize} else 0 end)`,
       })
       .from(item)
       .where(and(own, active));

@@ -278,6 +278,8 @@ export default {
       not_found: "Item not found.",
       invalid: "Check the highlighted fields.",
       limit: "One item can hold at most {{max}} in stock.",
+      unreadable_stock:
+        "The stored quantity isn't a valid number, so nothing can be added or removed. Count what you have, then set the quantity on the “Edit item” tab or with “Import stock” in “Set stock” mode.",
       imageTooLarge: "This photo is over {{mb}} MB. Choose a smaller file.",
     },
   },

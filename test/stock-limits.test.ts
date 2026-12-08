@@ -1,5 +1,6 @@
 // The upper limit of the stock of an Item: no single amount and no resulting total passes MAX_STOCK_AMOUNT, whoever
 // writes it. MCP callers are third-party OAuth agents, so the tool is the first path tested.
+// With it, the other bounds of a stock: the floor of a removal, an Item already stored as Infinity, a tiny package size.
 import { env } from "cloudflare:workers";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq, sql } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReasonBadge } from "~/components/stock-import/preview-step";
 import type { ItemInput } from "~/lib/schemas";
 import resources from "~/locales";
+import { action as itemAction } from "~/routes/item";
 import { action as newItemAction } from "~/routes/item-new";
 import { createDb } from "~/server/db/client";
 import { item as itemTable, shoppingItem, user } from "~/server/db/schema";
@@ -71,8 +73,8 @@ beforeEach(async () => {
 /** An Item holding `quantity`, written past the input limits like a row stored before them. */
 async function holding(quantity: number, fields: Partial<ItemInput> = {}) {
   const item = await inv.items.create({ name: `Item ${crypto.randomUUID()}`, ...fields });
-  // D1 binds Infinity as NULL, so that one is written as SQLite spells it.
-  const value = quantity === Infinity ? sql`9e999` : quantity;
+  // D1 binds an infinity as NULL, so those are written as SQLite spells them.
+  const value = quantity === Infinity ? sql`9e999` : quantity === -Infinity ? sql`-9e999` : quantity;
   await db.update(itemTable).set({ quantity: value }).where(eq(itemTable.id, item.id));
   return item.id;
 }
@@ -116,6 +118,40 @@ describe("adjust_stock up to the limit of an Item", () => {
   });
 });
 
+describe("adjust_stock down to an empty Item", () => {
+  const remove = (id: string, amount: number) => callTool(userId, "adjust_stock", { id, delta: -amount, reason: "used" });
+
+  it("takes a removal that empties the Item and refuses one that passes zero", async () => {
+    const id = await holding(5);
+
+    expect(await remove(id, 5.001)).toEqual({ isError: true, text: "Not enough stock: 5 g available, tried to remove 5.001" });
+    expect(await movementsOf(id)).toEqual([]);
+
+    expect((await remove(id, 5)).isError).toBe(false);
+    expect(await stockOf(id)).toBe(0);
+    expect(await movementsOf(id)).toEqual([[-5, 0]]);
+  });
+
+  it("lets only one of two removals through when together they pass zero, and names what is left", async () => {
+    const id = await holding(5);
+
+    const answers = await Promise.all([remove(id, 4), remove(id, 4)]);
+
+    expect(answers.filter((a) => a.isError)).toEqual([{ isError: true, text: "Not enough stock: 1 g available, tried to remove 4" }]);
+    expect(await stockOf(id)).toBe(1);
+    expect(await movementsOf(id)).toEqual([[-4, 1]]);
+  });
+
+  it("takes an addition to an Item already stored negative, and no removal", async () => {
+    const id = await holding(-5);
+
+    expect((await remove(id, 1)).isError).toBe(true);
+    expect((await callTool(userId, "adjust_stock", { id, delta: 2, reason: "purchase" })).isError).toBe(false);
+    expect(await stockOf(id)).toBe(-3);
+    expect(await movementsOf(id)).toEqual([[2, -3]]);
+  });
+});
+
 describe("adjustStock whose write finds no Item", () => {
   /** The user's item service, with the Item deleted after its read and before its batch. */
   function deletingBeforeTheWrite(id: string) {
@@ -148,18 +184,20 @@ describe("items.update corrects a stored quantity", () => {
     expect(await movementsOf(id)).toEqual([[-4_999_990, 10]]);
   });
 
-  // At 1e20 `10 - quantity` rounds to `-quantity`, so a delta would leave 0. Infinity is what the old inputs could store,
-  // and D1 reads it, and the change from it, back as null.
+  // At 1e20 `10 - quantity` rounds to `-quantity`, so a delta would leave 0. Infinity is what the old inputs could store
+  // (D1 reads it back as null); the movement that repairs it counts from 0.
   it.each([
-    ["1e20", 1e20, -1e20],
-    ["Infinity", Infinity, null],
-  ])("sets a valid quantity on a row holding %s", async (_, stored, delta) => {
+    ["1e20", 1e20, 10, -1e20],
+    ["Infinity", Infinity, 10, 10],
+    ["Infinity (counted as empty)", Infinity, 0, 0],
+    ["-Infinity", -Infinity, 10, 10],
+  ])("sets a valid quantity on a row holding %s", async (_, stored, quantity, delta) => {
     const id = await holding(stored);
 
-    await inv.items.update(id, { quantity: 10 });
+    await inv.items.update(id, { quantity });
 
-    expect(await stockOf(id)).toBe(10);
-    expect(await movementsOf(id)).toEqual([[delta, 10]]);
+    expect(await stockOf(id)).toBe(quantity);
+    expect(await movementsOf(id)).toEqual([[delta, quantity]]);
   });
 
   it("refuses a quantity over the limit", async () => {
@@ -323,6 +361,56 @@ describe("a Stock import", () => {
   });
 });
 
+describe("adjust_stock on an Item stored as Infinity", () => {
+  it.each([
+    ["an addition", Infinity, 5],
+    ["a removal", Infinity, -5],
+    ["an addition to a stored -Infinity", -Infinity, 5],
+    ["a removal from a stored -Infinity", -Infinity, -5],
+  ])("refuses %s and says to set the counted quantity in the app", async (_, stored, delta) => {
+    const id = await holding(stored);
+
+    expect(await callTool(userId, "adjust_stock", { id, delta, reason: "adjustment" })).toEqual({
+      isError: true,
+      text: 'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".',
+    });
+    expect(await stockOf(id)).toBe(null);
+    expect(await movementsOf(id)).toEqual([]);
+  });
+
+  it("answers another user `not_found`", async () => {
+    const id = await holding(Infinity);
+    const other = await makeUser(`limits-b-${crypto.randomUUID()}`);
+
+    await expect(other.items.adjustStock(id, { delta: -5, reason: "used" })).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+
+describe('a Stock import "Set" on an Item stored as Infinity', () => {
+  it("counts the movement from 0, and writes one even when it sets 0", async () => {
+    const coded = (code: string, quantity: number) => holding(quantity, { brand: "TOHO", manufacturerCode: code });
+    const counted = await coded("A", Infinity);
+    const emptied = await coded("B", Infinity);
+    const empty = await coded("C", 0);
+    const negative = await coded("D", -Infinity);
+
+    const result = await inv.stockImport.apply({
+      mode: "set",
+      rows: [
+        ["A", 10],
+        ["B", 0],
+        ["C", 0],
+        ["D", 7],
+      ],
+    });
+
+    expect(result).toMatchObject({ changed: 3, unmatched: [] });
+    expect([await stockOf(counted), await stockOf(emptied), await stockOf(empty), await stockOf(negative)]).toEqual([10, 0, 0, 7]);
+    expect([await movementsOf(counted), await movementsOf(emptied), await movementsOf(empty)]).toEqual([[[10, 10]], [[0, 0]], []]);
+    expect(await movementsOf(negative)).toEqual([[7, 7]]);
+  });
+});
+
 describe("adding a shop package to an Item from /items/new", () => {
   async function addToExisting(packageSize: number) {
     vi.mocked(importFromUrl).mockResolvedValue({
@@ -352,6 +440,24 @@ describe("adding a shop package to an Item from /items/new", () => {
     expect(await addToExisting(packageSize)).toMatchObject({ data: { intent: "addToExisting", error }, init: { status } });
     expect(await stockOf(id)).toBe(999_999);
     expect(await movementsOf(id)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "en",
+      "The stored quantity isn't a valid number, so nothing can be added or removed. Count what you have, then set the quantity on the “Edit item” tab or with “Import stock” in “Set stock” mode.",
+    ],
+    [
+      "pl",
+      "Zapisana ilość nie jest poprawną liczbą, więc nie da się nic dodać ani odjąć. Policz, ile masz, i wpisz ilość w zakładce „Edytuj produkt” albo użyj „Importuj stany” w trybie „Ustaw stan”.",
+    ],
+  ])("says in %s to set the quantity when the Item is stored as Infinity", async (lng, words) => {
+    await holding(Infinity, { brand: "TOHO", manufacturerCode: "SHOP-1" });
+
+    const answer = (await addToExisting(10)) as unknown as { data: { message: "item.errors.unreadable_stock" }; init: unknown };
+
+    expect(answer).toMatchObject({ data: { intent: "addToExisting", error: "unreadable_stock" }, init: { status: 409 } });
+    expect((await i18nFor(lng)).t(answer.data.message)).toBe(words);
   });
 
   // The page has no form to check after this action, so the failure does not ask for that.
@@ -389,5 +495,66 @@ describe("adjust_stock with a huge delta", () => {
     // Before the limit both calls went through and the total was Infinity, which D1 reads back as null.
     expect((await inv.items.get(item.id))?.quantity).toBe(5);
     expect(answers.map((a) => a.isError)).toEqual([true, true]);
+  });
+});
+
+describe("the smallest package size", () => {
+  const create = (packageSize: number) => callTool(userId, "create_item", { name: `Pack ${packageSize}`, packageSize });
+
+  it("takes 0 (no package size) and 0.001 and up, and nothing between, on an Item", async () => {
+    expect([(await create(0)).isError, (await create(0.001)).isError]).toEqual([false, false]);
+    for (const packageSize of [5e-324, 0.0009]) {
+      const answer = await create(packageSize);
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("Package size is 0 (none) or at least 0.001");
+    }
+    const { id } = await inv.items.create({ name: "Edited", packageSize: 1 });
+    await expect(inv.items.update(id, { packageSize: 0.0009 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    expect((await inv.items.get(id))?.packageSize).toBe(1);
+  });
+
+  it("holds a Bead to the same rule", async () => {
+    await expect(inv.beads.create({ name: "Tiny", packageSize: 0.0009 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    const { id } = await inv.beads.create({ name: "None", packageSize: 0 });
+    await expect(inv.beads.update(id, { packageSize: 5e-324 })).rejects.toMatchObject({ code: "invalid", field: "packageSize" });
+    expect((await inv.beads.update(id, { packageSize: 0.001 })).packageSize).toBe(0.001);
+  });
+});
+
+describe("a package size stored before the minimum", () => {
+  /** An Item of 1 g at 2 a package, with a package size written past the input rule. */
+  async function stored(packageSize: number) {
+    const { id } = await inv.items.create({ name: `Stored ${packageSize}`, quantity: 1, price: 2 });
+    await db.update(itemTable).set({ packageSize }).where(eq(itemTable.id, id));
+    return id;
+  }
+
+  it("counts one under 0.001 as no package size in the inventory value", async () => {
+    await stored(5e-324);
+    await stored(0.0009);
+    await stored(0);
+    await stored(0.001);
+
+    // Only the last has a package: 1 g is 1000 packages of 0.001, at 2 each.
+    expect((await inv.items.summary()).estimatedValue).toBe(2000);
+  });
+
+  it("keeps a stored 0 working: the page's form reads it, edits the Item and sends it back", async () => {
+    const id = await stored(0);
+    const body = new FormData();
+    body.set("intent", "update");
+    body.set("name", "Renamed");
+    body.set("packageSize", String((await inv.items.get(id))?.packageSize));
+    const context = new RouterContextProvider();
+    context.set(sessionContext, { user: { id: userId }, session: {} } as never);
+
+    const answer = await itemAction({
+      request: new Request(`http://localhost/items/${id}`, { method: "POST", body }),
+      params: { id },
+      context,
+    } as never);
+
+    expect(answer).toEqual({ ok: true, toast: "saved" });
+    expect(await inv.items.get(id)).toMatchObject({ name: "Renamed", packageSize: 0 });
   });
 });

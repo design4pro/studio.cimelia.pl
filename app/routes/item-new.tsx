@@ -43,7 +43,11 @@ type ActionResult =
       unit: string;
     }
   | { intent: "import"; ok: false }
-  | { intent: "addToExisting"; error: "limit" | "invalid"; message: "item.errors.limit" | "import.addFailed" }
+  | {
+      intent: "addToExisting";
+      error: "limit" | "invalid" | "unreadable_stock";
+      message: "item.errors.limit" | "item.errors.unreadable_stock" | "import.addFailed";
+    }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -65,9 +69,9 @@ export async function action({ request, context }: Route.ActionArgs) {
       try {
         addedTo = (await saveImported(inv, user.id, product, { packages: 1 })).item.id;
       } catch (e) {
-        // The package would take the Item past the stock limit, or is over it by itself.
-        if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid")) {
-          const message = e.code === "limit" ? "item.errors.limit" : "import.addFailed";
+        // The package would take the Item past the stock limit, is over it by itself, or the Item's stock is no number.
+        if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid" || e.code === "unreadable_stock")) {
+          const message = e.code === "invalid" ? "import.addFailed" : (`item.errors.${e.code}` as const);
           return data<ActionResult>({ intent: "addToExisting", error: e.code, message }, { status: INVENTORY_ERROR_STATUS[e.code] });
         }
         throw e;

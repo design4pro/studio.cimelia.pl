@@ -309,6 +309,8 @@ const pl = {
       not_found: "Nie znaleziono produktu.",
       invalid: "Sprawdź zaznaczone pola.",
       limit: "Na stanie jednego produktu może być najwyżej {{max}}.",
+      unreadable_stock:
+        "Zapisana ilość nie jest poprawną liczbą, więc nie da się nic dodać ani odjąć. Policz, ile masz, i wpisz ilość w zakładce „Edytuj produkt” albo użyj „Importuj stany” w trybie „Ustaw stan”.",
       imageTooLarge: "To zdjęcie ma ponad {{mb}} MB. Wybierz mniejszy plik.",
     },
   },
