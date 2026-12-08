@@ -742,6 +742,37 @@ const pl = {
           "Używasz czytnika ekranu? Na siatce włącz tryb formularza (focus mode), żeby docierały do niej strzałki i spacja.",
       },
     },
+    /** Spec #105: Colourways, one to ten named Palettes over one pattern. */
+    colourways: {
+      label: "Kolorystyka",
+      /** The name shown for the one unnamed Colourway (never saved as a name). */
+      original: "Oryginalna",
+      count: "{{number}} z 10 kolorystyk",
+      add: "Nowa kolorystyka…",
+      addHint: "Na start kopia kolorystyki „{{name}}”.",
+      full: "Projekt może mieć najwyżej {{number}} kolorystyk. Usuń jedną, żeby dodać nową.",
+      rename: "Zmień nazwę…",
+      delete: "Usuń kolorystykę",
+      lastOne: "Projekt zawsze ma co najmniej jedną kolorystykę.",
+      deleted: "Usunięto kolorystykę „{{name}}”.",
+      dialog: {
+        addTitle: "Nowa kolorystyka",
+        addDescription:
+          "Na start to kopia kolorystyki „{{name}}”. Zmieniaj w niej kolory; wzór pozostaje ten sam we wszystkich kolorystykach.",
+        renameTitle: "Zmień nazwę: {{name}}",
+        renameDescription: "Nazwa jest widoczna w edytorze i na wydrukach.",
+        name: "Nazwa",
+        nameHint: "Najwyżej {{number}} znaków.",
+        placeholder: "Na przykład Niebieska albo Odcienie ziemi",
+        add: "Dodaj kolorystykę",
+        rename: "Zmień nazwę",
+        errors: {
+          empty: "Wpisz nazwę.",
+          tooLong: "Nazwa może mieć najwyżej {{max}} znaków, a ta ma {{number}}.",
+          taken: "Inna kolorystyka nazywa się już „{{name}}”.",
+        },
+      },
+    },
     palette: {
       title: "Paleta",
       addBead: "Dodaj koralik",

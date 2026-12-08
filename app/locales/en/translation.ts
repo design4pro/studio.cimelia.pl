@@ -687,6 +687,36 @@ export default {
         screenReaderHint: "Using a screen reader? Turn on focus mode (forms mode) on the grid, so the arrow keys and Space reach it.",
       },
     },
+    /** Spec #105: Colourways, one to ten named Palettes over one pattern. */
+    colourways: {
+      label: "Colourway",
+      /** The name shown for the one unnamed Colourway (never saved as a name). */
+      original: "Original",
+      count: "{{number}} of 10 colourways",
+      add: "New colourway…",
+      addHint: "Starts as a copy of {{name}}.",
+      full: "A design can have up to {{number}} colourways. Delete one to add another.",
+      rename: "Rename…",
+      delete: "Delete colourway",
+      lastOne: "A design always keeps one colourway.",
+      deleted: "Deleted the colourway {{name}}.",
+      dialog: {
+        addTitle: "New colourway",
+        addDescription: "It starts as a copy of {{name}}. Change its colours here; the pattern stays the same in every colourway.",
+        renameTitle: "Rename {{name}}",
+        renameDescription: "The name shows in the editor and on printouts.",
+        name: "Name",
+        nameHint: "Up to {{number}} characters.",
+        placeholder: "For example Blue or Earth tones",
+        add: "Add colourway",
+        rename: "Rename",
+        errors: {
+          empty: "Enter a name.",
+          tooLong: "Use at most {{max}} characters. This name has {{number}}.",
+          taken: "Another colourway is already called “{{name}}”.",
+        },
+      },
+    },
     palette: {
       title: "Palette",
       addBead: "Add bead",
