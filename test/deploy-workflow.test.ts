@@ -829,7 +829,9 @@ describe("App. A2 on the real files", () => {
   });
 
   it("ci.yml's test job and each e2e shard have room on the 2-vCPU runner", () => {
-    // 2026-12-08: the test job took up to 10.3 minutes; the unsharded e2e up to 20.3, split here into four shards.
+    // Runs 48138144828, 48134356591, 48134091261 and 48138130033 (2026-12-08): the test job took 7.5 to 10.3 minutes,
+    // the unsharded e2e job 16.9 to 20.3. The 15 is a limit per shard, not for the whole suite. No shard has been timed
+    // yet: revisit it after the first real shard times.
     const ci = parseYaml(REAL[CI]) as Json;
     expect(ci.jobs.test["timeout-minutes"]).toBeGreaterThanOrEqual(20);
     expect(ci.jobs.e2e["timeout-minutes"]).toBeGreaterThanOrEqual(15);
@@ -839,7 +841,12 @@ describe("App. A2 on the real files", () => {
     const ci = parseYaml(REAL[CI]) as Json;
     const commands = (id: string) => ci.jobs[id].steps.flatMap((s: Json) => runLines(s.run));
     expect(commands("test")).toEqual(["pnpm install --frozen-lockfile", "pnpm lint", "pnpm typecheck", "pnpm test"]);
-    expect(commands("e2e")).toEqual(["pnpm install --frozen-lockfile", "pnpm exec playwright install --with-deps chromium", SHARDED_E2E]);
+    // The third line is the sharded run: e2eShardProblems holds its exact text.
+    expect(commands("e2e")).toEqual([
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      expect.any(String),
+    ]);
     for (const id of ["test", "e2e"]) {
       expect(ci.jobs[id]).not.toHaveProperty("needs");
       expect(ci.jobs[id]).not.toHaveProperty("if");
@@ -2142,7 +2149,7 @@ const SHARDED_E2E = "pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-
 /**
  * The e2e suite is split over a matrix, so a wrong split drops tests while every job stays green. `fail-fast: false`
  * lets each shard report; the shards are 1..N, N the size of a matrix with no other key (strategy.job-total counts
- * every matrix job). Pure.
+ * every matrix job: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#strategy-context). Pure.
  */
 function e2eShardProblems(files: Files): string[] {
   const p: string[] = [];
@@ -2160,7 +2167,8 @@ function e2eShardProblems(files: Files): string[] {
   if (JSON.stringify(lines) !== JSON.stringify([SHARDED_E2E]))
     p.push(`e2e must run \`${SHARDED_E2E}\` once, runs ${JSON.stringify(lines)}`);
   if (runs.some((s) => "if" in s)) p.push("the e2e step takes no if: a skipped step passes");
-  // upload-artifact refuses a name that another job of the run has already used, so that shard's report is lost.
+  // upload-artifact refuses a name that another job of the run has already used, so that shard's report is lost:
+  // https://github.com/actions/upload-artifact/blob/ea165f8d65b6e75b540449e92b4886f43607fa02/README.md#not-uploading-to-the-same-artifact
   for (const s of (e2e?.steps ?? []).filter((x: Json) => String(x.uses).startsWith("actions/upload-artifact@")))
     if (!String(s.with?.name).includes("${{ matrix.shard }}")) p.push(`the artifact name is the same in every shard: ${s.with?.name}`);
   return p;

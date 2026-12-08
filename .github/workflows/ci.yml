@@ -23,8 +23,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The job took 7.5 to 10.3 minutes on the 2-vCPU runner (2026-12-08). test/deploy-workflow.test.ts keeps it at
-    # 20 or more.
+    # The job took 7.5 to 10.3 minutes on the 2-vCPU runner (runs 48138144828, 48134356591, 48134091261 and
+    # 48138130033, 2026-12-08). test/deploy-workflow.test.ts keeps it at 20 or more.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,8 +55,11 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # Playwright gets one worker on the 2-vCPU runner, so the suite is split into shards, each on its own runner with
-    # its own cold dev server. Unsharded, the job took 16.9 to 20.3 minutes (146 tests, four runs of 2026-12-08).
-    # The limit is per shard. One failed shard fails the whole job for `check`; the others still run to the end.
+    # its own cold dev server. Unsharded, the job took 16.9 to 20.3 minutes (146 tests; the four runs named at `test`).
+    # The limit is per shard. With fail-fast off, the other shards still run to the end after one fails.
+    # One failed shard fails the whole job for `check`: unverified. The docs list the values of needs.<job_id>.result
+    # but not how a matrix combines them:
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context
     timeout-minutes: 15
     strategy:
       fail-fast: false
