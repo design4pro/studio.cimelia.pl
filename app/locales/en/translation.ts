@@ -110,6 +110,7 @@ export default {
       moveToLocation: "Move to location",
       setCategory: "Set category",
       topUp: "Add one package",
+      markSwatchMade: "Mark swatch made",
       noLocation: "No location",
       noCategory: "No category",
       done: {
@@ -123,6 +124,8 @@ export default {
         setCategory_other: "Category changed for {{count}} items",
         topUpOnePackage_one: "{{count}} item topped up by one package",
         topUpOnePackage_other: "{{count}} items topped up by one package",
+        markSwatchMade_one: "Swatch made marked on {{count}} bead",
+        markSwatchMade_other: "Swatch made marked on {{count}} beads",
       },
       skipped: {
         already_archived: "Skipped, already archived: {{count}}",
@@ -130,6 +133,8 @@ export default {
         location_unchanged: "Skipped, location unchanged: {{count}}",
         category_unchanged: "Skipped, category unchanged: {{count}}",
         no_package_size: "Skipped, no package size: {{count}}",
+        no_bead: "Skipped, no catalog bead: {{count}}",
+        swatch_already_made: "Skipped, swatch already made: {{count}}",
       },
       error: "The action did not run. Try again.",
     },

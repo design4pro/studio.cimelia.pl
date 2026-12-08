@@ -1,8 +1,10 @@
 /** Bulk actions (spec #76, ticket #84): `inventory(db, userId).bulk(ids, action)` on D1. */
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { BulkAction } from "~/lib/schemas";
-import { makeUser, type U } from "./design-materials-fixtures";
+import { bead, item } from "~/server/db/schema";
+import { type BeadSpec, db, makeBead, makeUser, type U } from "./design-materials-fixtures";
 
 const listed = async (u: U, filter: Record<string, unknown> = {}) =>
   (await u.inv.items.search({ limit: 200, offset: 0, ...filter })).items.map((i) => i.name);
@@ -361,5 +363,109 @@ describe("Bulk actions", () => {
       expect(await quantityOf(alice, made.id)).toBe(1);
       expect(await history(alice, made.id)).toHaveLength(1);
     }
+  });
+
+  /** A Bead with its linked Item. */
+  const stocked = async (u: U, code: string, extra: Partial<BeadSpec> = {}) => {
+    const { bead, itemId } = await makeBead(u, { code, item: { quantity: 1 }, ...extra });
+    return { beadId: bead.id, itemId: itemId! };
+  };
+  const markOf = async (u: U, beadId: string) => (await u.inv.beads.get(beadId))?.swatchMadeAt;
+
+  it("decision 8: markSwatchMade dates the mark on the Beads of the selected Items and leaves the others", async () => {
+    const a = await stocked(alice, "1");
+    const b = await stocked(alice, "2");
+    const unpicked = await stocked(alice, "3");
+
+    const before = Date.now();
+    const result = await alice.inv.bulk([a.itemId, b.itemId], { type: "markSwatchMade" });
+
+    expect(result).toEqual({ changed: 2, skipped: [] });
+    for (const { beadId } of [a, b]) {
+      const at = (await markOf(alice, beadId))?.getTime();
+      expect(at).toBeGreaterThanOrEqual(before);
+      expect(at).toBeLessThanOrEqual(Date.now());
+    }
+    expect(await markOf(alice, unpicked.beadId)).toBeNull();
+  });
+
+  it("decision 8: markSwatchMade keeps an earlier date and counts that Item as skipped, not changed", async () => {
+    const made = await stocked(alice, "1");
+    const fresh = await stocked(alice, "2");
+    // A date well in the past, so an overwrite cannot pass for the same moment.
+    const earlier = new Date("2026-01-02T03:04:05.000Z");
+    await db.update(bead).set({ swatchMadeAt: earlier }).where(eq(bead.id, made.beadId));
+
+    const result = await alice.inv.bulk([made.itemId, fresh.itemId], { type: "markSwatchMade" });
+
+    expect(result).toEqual({ changed: 1, skipped: [{ reason: "swatch_already_made", count: 1 }] });
+    expect(await markOf(alice, made.beadId)).toEqual(earlier);
+    expect(await markOf(alice, fresh.beadId)).toBeInstanceOf(Date);
+  });
+
+  it("decision 8: markSwatchMade skips and counts Items with no Bead, apart from the already marked ones", async () => {
+    const made = await stocked(alice, "1");
+    await alice.inv.beads.setSwatchMade(made.beadId, true);
+    const fresh = await stocked(alice, "2");
+    const thread = await make(alice, "Thread");
+    const clasp = await make(alice, "Clasp");
+    // A Bead with no Item cannot be selected, so it stays as it is.
+    const { bead: unstocked } = await makeBead(alice, { code: "3" });
+
+    const result = await alice.inv.bulk([made.itemId, fresh.itemId, thread.id, clasp.id], { type: "markSwatchMade" });
+
+    expect(result).toEqual({
+      changed: 1,
+      skipped: [
+        { reason: "no_bead", count: 2 },
+        { reason: "swatch_already_made", count: 1 },
+      ],
+    });
+    expect(await markOf(alice, unstocked.id)).toBeNull();
+  });
+
+  it("decision 55: markSwatchMade never marks or counts another user's Items and Beads", async () => {
+    const mine = await stocked(alice, "1");
+    const theirs = await stocked(bob, "1");
+    const theirsMade = await stocked(bob, "2");
+    await bob.inv.beads.setSwatchMade(theirsMade.beadId, true);
+    const theirsLoose = await make(bob, "Loose");
+
+    const result = await alice.inv.bulk([mine.itemId, theirs.itemId, theirsMade.itemId, theirsLoose.id], { type: "markSwatchMade" });
+
+    expect(result).toEqual({ changed: 1, skipped: [] });
+    expect(await markOf(bob, theirs.beadId)).toBeNull();
+  });
+
+  it("decision 55: markSwatchMade leaves another user's Bead alone even when the user's own Item points at it", async () => {
+    // The service never makes such a link: this proves the Bead update is limited to the user by itself.
+    const theirs = await stocked(bob, "1");
+    const mine = await make(alice, "Mine");
+    await db.update(item).set({ beadId: theirs.beadId }).where(eq(item.id, mine.id));
+
+    expect(await alice.inv.bulk([mine.id], { type: "markSwatchMade" })).toEqual({ changed: 0, skipped: [] });
+    expect(await markOf(bob, theirs.beadId)).toBeNull();
+  });
+
+  it("decision 8: markSwatchMade marks the Bead of a selected archived Item", async () => {
+    const old = await stocked(alice, "1", { item: { quantity: 0, archived: true } });
+
+    expect(await alice.inv.bulk([old.itemId], { type: "markSwatchMade" })).toEqual({ changed: 1, skipped: [] });
+    expect(await markOf(alice, old.beadId)).toBeInstanceOf(Date);
+  });
+
+  it("decision 8: markSwatchMade is all or nothing: a failure on one Bead leaves every Bead unmarked", async () => {
+    const a = await stocked(alice, "1");
+    const b = await stocked(alice, "2");
+    const trigger = `swatch_fail_${b.beadId.replaceAll("-", "")}`;
+    await env.DB.exec(
+      `CREATE TRIGGER ${trigger} BEFORE UPDATE ON bead WHEN OLD.id = '${b.beadId}' BEGIN SELECT RAISE(ABORT, 'forced'); END`,
+    );
+    try {
+      await expect(alice.inv.bulk([a.itemId, b.itemId], { type: "markSwatchMade" })).rejects.toThrow();
+    } finally {
+      await env.DB.exec(`DROP TRIGGER ${trigger}`);
+    }
+    expect(await markOf(alice, a.beadId)).toBeNull();
   });
 });
