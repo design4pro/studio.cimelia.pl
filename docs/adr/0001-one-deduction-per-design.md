@@ -2,6 +2,10 @@
 
 A **Design** has at most one **Deduction**. A unique index on the design id of `design_deduction` enforces this. The **Deduction** subtracts the whole design's bead counts, whatever the **Progress**, and never takes stock below zero. Stock movements are the audit trail. So an **Undo** deletes the `design_deduction` row and writes positive `adjustment` movements, noted "Undo: <design name>", that add back exactly the deduction's lines. After an undo, a new **Deduction** is allowed. Deleting a design cascades to its `design_deduction` row, and the delete dialog warns that the undo is lost. The stock movements stay.
 
+## Exception to the stock limit
+
+**Undo** is the one exception to the limit of 1 000 000 in stock per **Item**: it never refuses, so it may leave an **Item** over the limit. It still adds only what that **Deduction** subtracted.
+
 ## Considered Options
 
 - Repeatable deduction (one per piece made): dropped. The goal is "subtract once", and a unique index is the only race-safe guard.

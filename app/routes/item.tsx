@@ -26,10 +26,11 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useFormatDate } from "~/hooks/use-format-date";
-import { formatNumber, formObject, formatPrice } from "~/lib/format";
+import { formatNumber, formObject, formatPrice, stockLimitParams } from "~/lib/format";
 import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
 import { formInput } from "~/lib/form-input";
 import { adjustStockSchema, itemUpdateSchema } from "~/lib/schemas";
+import { isUnreadableStock } from "~/lib/stock";
 import { IMAGE_BODY_LIMIT } from "~/server/body-limit";
 import { getDb } from "~/server/db/client";
 import { ImageError, MAX_IMAGE_BYTES } from "~/server/images";
@@ -148,8 +149,10 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   }, [params, setParams, t]);
   useEffect(() => {
     if (actionData && "toast" in actionData) toast.success(t("item.saved"));
-    if (actionData && "error" in actionData && actionData.error) toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid"));
-  }, [actionData, t]);
+    if (actionData && "error" in actionData && actionData.error) {
+      toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid", stockLimitParams(i18n.language)));
+    }
+  }, [actionData, t, i18n.language]);
   // Photo upload and removal go through imageFetcher, whose result actionData never sees.
   const imageResult = imageFetcher.data as { error?: string } | undefined;
   useEffect(() => {
@@ -353,7 +356,8 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
             errors={actionData && "errors" in actionData ? actionData.errors : undefined}
             categories={categories}
             locations={locations}
-            showQuantity={false}
+            // Only for a stored quantity that is no number: an adjustment cannot repair it.
+            showQuantity={isUnreadableStock(item.quantity)}
             cancelHref={`/items/${item.id}`}
             intent="update"
           />

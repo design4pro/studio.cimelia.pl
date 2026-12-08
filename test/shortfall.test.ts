@@ -39,6 +39,10 @@ describe("shortfallOf", () => {
     ["N17 covered, no package size", { need: 5, q: 8, size: null, price: 4.3 }, 0, null, null],
     ["N18 covered, no price", { need: 5, q: 8, size: 10, price: null }, 0, 0, null],
     ["N19 a need of 0", { need: 0, q: 0, size: 10, price: 4.3 }, 0, 0, pln(0)],
+    // A size stored before the minimum package size: under 0.001 it is no package size.
+    ["N20 package size just under the minimum", { need: 10, q: 4, size: 0.0009, price: 4.3 }, 6, null, null],
+    ["N21 package size 5e-324, covered", { need: 5, q: 8, size: 5e-324, price: 4.3 }, 0, null, null],
+    ["N22 the minimum is a size", { need: 10, q: 4, size: 0.001, price: 0.01 }, 6, 6000, pln(60)],
   ];
 
   it.each(cases)("%s", (_name, row, shortfall, packs, cost) => {

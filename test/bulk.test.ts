@@ -284,8 +284,9 @@ describe("Bulk actions", () => {
     const stocked = (name: string, packageSize: number | null) => alice.inv.items.create({ name, quantity: 3, packageSize });
     const none = await stocked("None", null);
     const zero = await stocked("Zero", 0);
-    // Quantities have three decimals, so this package is nothing.
-    const dust = await stocked("Dust", 0.0004);
+    // Quantities have three decimals, so this package is nothing. The input refuses it now; a row stored before may hold it.
+    const dust = await stocked("Dust", null);
+    await db.update(item).set({ packageSize: 0.0004 }).where(eq(item.id, dust.id));
     const tiny = await stocked("Tiny", 0.001);
 
     const result = await alice.inv.bulk([none.id, zero.id, dust.id, tiny.id], { type: "topUpOnePackage" });

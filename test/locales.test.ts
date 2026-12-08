@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { describe, expect, it } from "vitest";
-import { countParams } from "~/lib/format";
+import { countParams, stockLimitParams } from "~/lib/format";
 import resources from "~/locales";
 
 function keys(obj: object, prefix = ""): string[] {
@@ -23,6 +23,25 @@ describe("locales", () => {
         expect(typeof staging?.[key], `${lang} staging.${key}`).toBe("string");
         expect((staging?.[key] as string).trim(), `${lang} staging.${key}`).not.toBe("");
       }
+    }
+  });
+
+  // The limit reaches these from MAX_STOCK_AMOUNT, so none of them types it.
+  it.each([
+    ["en", "1,000,000"],
+    ["pl", "1\u00a0000\u00a0000"],
+  ])("the stock limit strings of %s show the limit they are given, in its format", async (lng, shown) => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ resources, lng, fallbackLng: false });
+
+    for (const key of [
+      "inventory.bulk.skipped.over_limit",
+      "stockImport.reasons.over_limit",
+      "item.errors.limit",
+      "shoppingList.toStock.errors.limit",
+    ]) {
+      expect(i18n.t(key as "item.errors.limit", { ...stockLimitParams(lng), count: 2 }), key).toContain(shown);
+      expect(i18n.t(key as "item.errors.limit", { max: "7", count: 2 }), key).not.toContain("000");
     }
   });
 

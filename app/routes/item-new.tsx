@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/com
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
-import { formObject } from "~/lib/format";
+import { formObject, stockLimitParams } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { itemCreateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
@@ -43,6 +43,11 @@ type ActionResult =
       unit: string;
     }
   | { intent: "import"; ok: false }
+  | {
+      intent: "addToExisting";
+      error: "limit" | "invalid" | "unreadable_stock";
+      message: "item.errors.limit" | "item.errors.unreadable_stock" | "import.addFailed";
+    }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -60,8 +65,18 @@ export async function action({ request, context }: Route.ActionArgs) {
       throw e;
     }
     if (intent === "addToExisting") {
-      const { item } = await saveImported(inv, user.id, product, { packages: 1 });
-      throw redirect(`/items/${item.id}?added=1`);
+      let addedTo: string;
+      try {
+        addedTo = (await saveImported(inv, user.id, product, { packages: 1 })).item.id;
+      } catch (e) {
+        // The package would take the Item past the stock limit, is over it by itself, or the Item's stock is no number.
+        if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid" || e.code === "unreadable_stock")) {
+          const message = e.code === "invalid" ? "import.addFailed" : (`item.errors.${e.code}` as const);
+          return data<ActionResult>({ intent: "addToExisting", error: e.code, message }, { status: INVENTORY_ERROR_STATUS[e.code] });
+        }
+        throw e;
+      }
+      throw redirect(`/items/${addedTo}?added=1`);
     }
     const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
     return data<ActionResult>({
@@ -105,16 +120,17 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function NewItem({ loaderData, actionData }: Route.ComponentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const nav = useNavigation();
   const importing = nav.state === "submitting" && nav.formData?.get("intent") === "import";
   const imported = actionData?.intent === "import" && actionData.ok ? actionData : null;
 
   useEffect(() => {
+    if (actionData?.intent === "addToExisting") toast.error(t(actionData.message, stockLimitParams(i18n.language)));
     if (actionData?.intent !== "import") return;
     if (actionData.ok) toast.success(t("import.success"));
     else toast.error(t("import.failed"));
-  }, [actionData, t]);
+  }, [actionData, t, i18n.language]);
 
   const values = actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
   const formKey = imported ? JSON.stringify(imported.values) : "manual";

@@ -14,6 +14,7 @@ const EXPECTED: Record<Code, number> = {
   in_use: 409,
   conflict: 409,
   limit: 409,
+  unreadable_stock: 409,
 };
 const CODES = Object.keys(EXPECTED) as Code[];
 

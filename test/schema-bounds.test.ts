@@ -1,9 +1,11 @@
-// Every string, array and record that a schema of ~/lib/schemas or an MCP tool takes is bounded. An unbounded `brand` of
-// the Stock import was copied into each of 5 000 rows, and a build and two reviews passed it
-// (docs/retro/2026-12-08-phase-6b-stock-bulk.md, item 1). The MCP tool schemas are read from the `tools/list` of the built
-// server, so a new tool is walked without an edit here.
+// Every string, array, record and number that a schema of ~/lib/schemas or an MCP tool takes is bounded. An unbounded
+// `brand` of the Stock import was copied into each of 5 000 rows, and a build and two reviews passed it
+// (docs/retro/2026-12-08-phase-6b-stock-bulk.md, item 1). Two `adjust_stock` calls with a huge `delta` made a quantity
+// Infinity (test/stock-limits.test.ts). The MCP tool schemas are read from the `tools/list` of the built server, so a
+// new tool is walked without an edit here.
+// A number needs a maximum below the largest safe integer: `.int()` renders that one by itself, so it is no limit.
 // The walk does not check: other schemas outside app/lib/schemas.ts, the raw value before a preprocess or a trim, how
-// large a limit is, or number limits.
+// large a limit is, or the lower bound of a number.
 import { env } from "cloudflare:workers";
 import { createMcpHandler, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
@@ -12,58 +14,104 @@ import * as schemas from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
 import { buildMcpServer } from "~/server/mcp/server";
 
+const CLAMPED = "any finite value is taken: the service clamps it to REFERENCE_LIMITS";
+
 /** `schema.path` to a one-line reason why it needs no limit. */
-const ALLOWED: Record<string, string> = {};
+const ALLOWED: Record<string, string> = {
+  "stockImportSchema.rows[][1]": "an amount over the stock limit is that row's `over_limit`, not a refusal of the whole list",
+  designPhotoOfferSchema: "the browser's Date.now() stamp, only echoed into the editor's URL",
+  "referencePlacementSchema.x": CLAMPED,
+  "referencePlacementSchema.y": CLAMPED,
+  "referencePlacementSchema.scale": CLAMPED,
+  "referenceSettingsSchema.x": CLAMPED,
+  "referenceSettingsSchema.y": CLAMPED,
+  "referenceSettingsSchema.scale": CLAMPED,
+  "referenceSettingsSchema.opacity": CLAMPED,
+};
 
 /**
- * The paths of the strings, arrays and records in `schema` that have no limit, and of the nodes the walk cannot see into
+ * The paths of the strings, arrays, records and numbers in `schema` that have no limit, and of the nodes the walk cannot see into
  * (`{}`: unknown, custom, a cycle). It renders what a caller sends (`io: "input"`): the output of a `.transform()` renders as
  * `{}`, which would hide the string behind it.
  */
 const unbounded = (schema: z.ZodType, name: string) => unboundedJson(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }), name);
 
+/** Calls `see` with every node of a JSON Schema and its path. */
+function walk(root: z.core.JSONSchema.BaseSchema, name: string, see: (node: z.core.JSONSchema.BaseSchema, path: string) => void) {
+  // A child that is `false` allows nothing, so there is nothing to walk.
+  const visit = (node: unknown, path: string) => {
+    if (typeof node !== "object" || node === null) return;
+    const schema = node as z.core.JSONSchema.BaseSchema;
+    see(schema, path);
+    for (const branch of branchesOf(schema)) visit(branch, path);
+    for (const [key, child] of Object.entries(schema.properties ?? {})) visit(child, `${path}.${key}`);
+    visit(schema.additionalProperties, `${path}.*`);
+    visit(schema.propertyNames, `${path}.{key}`);
+    for (const [i, child] of (schema.prefixItems ?? []).entries()) visit(child, `${path}[${i}]`);
+    visit(schema.items, `${path}[]`);
+  };
+  visit(root, name);
+}
+
+const branchesOf = (node: z.core.JSONSchema.BaseSchema) => [...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
+
+// A nullable string renders as `type: ["string", "null"]`.
+const typesOf = (node: z.core.JSONSchema.BaseSchema) => [node.type].flat();
+
+const isListed = (node: z.core.JSONSchema.BaseSchema) => node.enum !== undefined || node.const !== undefined;
+
+/** A number that takes more than the listed values. */
+const isNumber = (node: z.core.JSONSchema.BaseSchema) =>
+  (typesOf(node).includes("number") || typesOf(node).includes("integer")) && !isListed(node);
+
+const maximumOf = (node: z.core.JSONSchema.BaseSchema) =>
+  Math.min(node.maximum ?? Infinity, (node.exclusiveMaximum as number | undefined) ?? Infinity);
+
+/** The path of every number in a JSON Schema, with the largest value it takes. */
+function numbersJson(root: z.core.JSONSchema.BaseSchema, name: string) {
+  const found: Record<string, number> = {};
+  walk(root, name, (node, path) => {
+    if (isNumber(node)) found[path] = Math.max(maximumOf(node), found[path] ?? -Infinity);
+  });
+  return found;
+}
+
 /** `unbounded` of a JSON Schema, which is what an MCP client is sent. */
 function unboundedJson(root: z.core.JSONSchema.BaseSchema, name: string): string[] {
   const found = new Set<string>();
-  const walk = (node: z.core.JSONSchema.BaseSchema, path: string) => {
-    // A nullable string renders as `type: ["string", "null"]`.
-    const types = [node.type].flat();
-    const branches = [...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
-    const listed = node.enum !== undefined || node.const !== undefined;
-    if (node.type === undefined && !listed && branches.length === 0) found.add(path);
+  walk(root, name, (node, path) => {
+    const types = typesOf(node);
+    const listed = isListed(node);
+    if (node.type === undefined && !listed && branchesOf(node).length === 0) found.add(path);
     // A `format` (uri, email) or a `pattern` is no limit.
     if (types.includes("string") && !listed && node.maxLength === undefined) found.add(path);
     // A fixed tuple renders with `maxItems`; one that takes a rest renders without it.
     if (types.includes("array") && node.maxItems === undefined) found.add(path);
+    // `.int()` alone renders `maximum: Number.MAX_SAFE_INTEGER`, which stops nothing that matters.
+    if (isNumber(node) && maximumOf(node) >= Number.MAX_SAFE_INTEGER) found.add(path);
     // A record or a loose object takes any number of keys. A strict object renders `additionalProperties: false`, and a
     // record of an enum lists its keys.
     const keys = node.propertyNames as z.core.JSONSchema.BaseSchema | undefined;
     const open = Boolean(node.additionalProperties) || keys !== undefined;
     if (open && keys?.enum === undefined && node.maxProperties === undefined) found.add(path);
-
-    // A child that is `false` allows nothing, so there is nothing to walk.
-    const visit = (child: unknown, at: string) => {
-      if (typeof child === "object" && child !== null) walk(child as z.core.JSONSchema.BaseSchema, at);
-    };
-    for (const branch of branches) visit(branch, path);
-    for (const [key, child] of Object.entries(node.properties ?? {})) visit(child, `${path}.${key}`);
-    visit(node.additionalProperties, `${path}.*`);
-    visit(node.propertyNames, `${path}.{key}`);
-    for (const [i, child] of (node.prefixItems ?? []).entries()) visit(child, `${path}[${i}]`);
-    visit(node.items, `${path}[]`);
-  };
-  walk(root, name);
+  });
   return [...found];
 }
 
 const exported = Object.entries(schemas).filter((entry): entry is [string, z.ZodType] => entry[1] instanceof z.ZodType);
 
-describe("the walk sees an unbounded string, array or record", () => {
+describe("the walk sees an unbounded string, array, record or number", () => {
   const text = z.string();
   it.each<[string, z.ZodType, string]>([
     ["behind a preprocess", z.preprocess((v) => v, text.nullable().optional()), "s"],
     ["that may be null", text.nullable(), "s"],
     ["as an array that may be null", z.array(z.number()).nullable(), "s"],
+    ["as a number", z.number(), "s"],
+    ["as a number with only a lower bound", z.number().nonnegative(), "s"],
+    ["as a number that may be null", z.number().nullable(), "s"],
+    ["as a whole number, whose safe-integer maximum is no limit", z.number().int(), "s"],
+    ["as a whole number from zero", z.int().min(0), "s"],
+    ["as a coerced number behind a catch", z.coerce.number().int().positive().optional().catch(undefined), "s"],
     ["with an overwrite", text.overwrite((v) => v.toLowerCase()), "s"],
     ["with a refine", text.refine((v) => v.length < 2), "s"],
     ["with a regex, which is no limit", text.regex(/^a*$/), "s"],
@@ -90,16 +138,20 @@ describe("the walk sees an unbounded string, array or record", () => {
       literal: z.literal("a"),
       url: z.url().max(1),
       list: z.array(text.max(1)).max(1),
-      tuple: z.tuple([text.max(1), z.number(), z.boolean()]),
+      tuple: z.tuple([text.max(1), z.number().max(1), z.boolean()]),
       nothing: z.null(),
       closed: z.strictObject({ a: text.max(1) }),
-      keyed: z.record(z.enum(["a"]), z.number()),
+      keyed: z.record(z.enum(["a"]), z.number().max(1)),
+      number: z.number().max(1).nullable(),
+      below: z.number().lt(1),
+      whole: z.number().int().max(1),
+      numbered: z.literal([0, 90]),
     });
     expect(unbounded(bounded, "s")).toEqual([]);
   });
 });
 
-describe("every string, array and record of ~/lib/schemas is bounded", () => {
+describe("every string, array, record and number of ~/lib/schemas is bounded", () => {
   it("walks the exported schemas", () => {
     expect(exported.map(([name]) => name)).toEqual(expect.arrayContaining(["stockImportSchema", "bulkSchema", "designFileSchema"]));
   });
@@ -164,7 +216,30 @@ const URLS = {
   "import_to_catalog.url": 2000,
 };
 
-describe("every string, array and record of the MCP tool inputs is bounded", () => {
+// Every number of the tool inputs, with the largest value it takes; the stock amounts all take the same one.
+const NUMBERS = {
+  "search_items.limit": 200,
+  "search_items.offset": 1_000_000,
+  "create_item.sizeMm": 1_000,
+  "create_item.holeMm": 1_000,
+  "create_item.packageSize": 1_000_000,
+  "create_item.quantity": 1_000_000,
+  "create_item.minQuantity": 1_000_000,
+  "create_item.price": 1_000_000,
+  "update_item.sizeMm": 1_000,
+  "update_item.holeMm": 1_000,
+  "update_item.packageSize": 1_000_000,
+  "update_item.minQuantity": 1_000_000,
+  "update_item.price": 1_000_000,
+  "adjust_stock.delta": 1_000_000,
+  "import_from_url.packages": 1_000,
+  "search_catalog.limit": 200,
+  "search_catalog.offset": 1_000_000,
+  "list_designs.limit": 100,
+  "list_designs.offset": 1_000_000,
+};
+
+describe("every string, array, record and number of the MCP tool inputs is bounded", () => {
   it("walks the input schema of every tool the server advertises", async () => {
     const tools = await listTools();
     // Fails when the server lists no tools, so the walk below cannot pass by seeing nothing.
@@ -195,6 +270,14 @@ describe("every string, array and record of the MCP tool inputs is bounded", () 
       return (node as z.core.JSONSchema.BaseSchema | undefined)?.maxLength;
     };
     expect(Object.fromEntries(Object.keys(expected).map((path) => [path, limit(path)]))).toEqual(expected);
+  });
+
+  it("has these numbers and no other, each with its maximum", async () => {
+    const tools = await listTools();
+    const numbers = Object.assign({}, ...tools.map((t) => numbersJson(t.inputSchema, t.name)));
+    expect(numbers).toStrictEqual(NUMBERS);
+    const delta = tools.find((t) => t.name === "adjust_stock")?.inputSchema.properties?.delta as z.core.JSONSchema.BaseSchema;
+    expect(delta.minimum).toBe(-1_000_000);
   });
 });
 

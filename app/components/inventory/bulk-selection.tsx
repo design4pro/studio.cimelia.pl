@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Label } from "~/components/ui/label";
+import { stockLimitParams } from "~/lib/format";
 import type { BulkAction } from "~/lib/schemas";
 import { cn } from "~/lib/utils";
 import type { BulkResult } from "~/server/inventory/bulk";
@@ -226,7 +227,7 @@ export function BulkBar({
   categories: Option[];
   locations: Option[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fetcher = useFetcher<BulkAnswer>();
   const { ids, shownCount, clear } = selection;
 
@@ -240,9 +241,11 @@ export function BulkBar({
       return;
     }
     clear();
-    const skipped = answer.skipped.map(({ reason, count }) => t(`inventory.bulk.skipped.${reason}`, { count }));
+    const skipped = answer.skipped.map(({ reason, count }) =>
+      t(`inventory.bulk.skipped.${reason}`, { count, ...stockLimitParams(i18n.language) }),
+    );
     toast.success(t(`inventory.bulk.done.${answer.type}`, { count: answer.changed }), { description: skipped.join(" · ") || undefined });
-  }, [fetcher.state, fetcher.data, clear, t]);
+  }, [fetcher.state, fetcher.data, clear, t, i18n.language]);
 
   const run = ({ type, ...target }: BulkAction) => {
     const form = new FormData();
