@@ -6,6 +6,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { GRID_ALPHABET } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { designCreateSchema } from "~/lib/schemas";
 import { createDb } from "~/server/db/client";
@@ -380,4 +381,49 @@ describe("duplicate (A6)", () => {
 
     expect((await alice.inv.designs.list({})).total).toBe(1);
   });
+});
+
+describe("more distinct Beads than D1 binds in one query (story 49)", () => {
+  /** `n` Beads of `u`, written ten at a time: a service create each is slow at this count. */
+  async function manyBeads(u: U, n: number) {
+    const ids = Array.from({ length: n }, () => crypto.randomUUID());
+    for (let i = 0; i < n; i += 10) {
+      const rows = ids.slice(i, i + 10).map((id, j) => ({ id, userId: u.id, name: `Bead ${i + j}`, colorHex: "#1a2b3c" }));
+      await db.insert(beadTable).values(rows);
+    }
+    return ids;
+  }
+
+  it("story 49: ten Colourways naming 620 Beads are saved, read, summed, duplicated and deleted", async () => {
+    // Local D1 refuses the 101st bound parameter, like D1 (test/d1-probes.test.ts, R4).
+    const ids = await manyBeads(alice, 620);
+    const sets = Array.from({ length: 10 }, (_, c) => ids.slice(c * 62, (c + 1) * 62));
+    for (const id of sets[0]) await alice.inv.beads.addToStock(id, { quantity: 5 });
+    const d = await newDesign(alice, { cols: 62 });
+    const beadIds = (palette: object[]) => palette.map((p) => (p as { bead: { id: string } | null }).bead?.id);
+
+    await alice.inv.designs.save(
+      d.id,
+      body(d, {
+        cols: 62,
+        grid: GRID_ALPHABET.slice(0, 62),
+        palette: lettered(...sets[0].map(bead)),
+        colorwayName: "Set 1",
+        colorways: sets.slice(1).map((set, i) => ({ name: `Set ${i + 2}`, palette: set.map(bead) })),
+      }),
+    );
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect([doc.palette, ...doc.colorways!.map((c) => c.palette)].map(beadIds)).toEqual(sets);
+
+    const materials = await alice.inv.designs.materials(d.id);
+    expect(materials.rows.map((r) => [r.beadId, r.stock])).toEqual(sets[0].map((id) => [id, 5]));
+
+    const copy = await alice.inv.designs.duplicate(d.id, "Copy");
+    const copied = (await alice.inv.designs.get(copy.id))!;
+    expect([copied.palette, ...copied.colorways!.map((c) => c.palette)].map(beadIds)).toEqual(sets);
+
+    await alice.inv.designs.remove(d.id);
+    await alice.inv.designs.remove(copy.id);
+    expect((await alice.inv.designs.list({})).total).toBe(0);
+  }, 30_000);
 });
