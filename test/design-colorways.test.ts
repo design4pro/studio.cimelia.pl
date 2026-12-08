@@ -373,7 +373,7 @@ describe("duplicate (A6)", () => {
     const mine = await newBead(alice);
     const d = await newDesign(alice);
     await alice.inv.designs.save(d.id, body(d, { colorwayName: "Sea", colorways: [withBead("Earth", mine.id)] }));
-    // Straight from the table: a delete through the service is to refuse a Bead in use (ticket #111).
+    // Straight from the table: a delete through the service refuses a Bead in use (ticket #111).
     await db.delete(beadTable).where(eq(beadTable.id, mine.id));
 
     await expect(alice.inv.designs.duplicate(d.id, "Copy")).rejects.toMatchObject({ code: "invalid", field: "palette" });
