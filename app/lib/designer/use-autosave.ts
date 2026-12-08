@@ -6,7 +6,7 @@ import { createPath, useBlocker } from "react-router";
 import { debounceDelay, retryDelay } from "./autosave-timing";
 import { editorReducer, isDirty, type EditorAction, type EditorState } from "./editor-state";
 import { createLeaveGuard } from "./leave-guard";
-import { createSaveQueue, type SendResult } from "./save-queue";
+import { createSaveQueue, sendResultOf, type SendResult } from "./save-queue";
 import { MAX_SAVE_BYTES, toSavePayload, type SavePayload } from "./save-payload";
 
 export type AutosaveStatus = "saved" | "pending" | "saving" | "error" | "conflict" | "offline";
@@ -69,10 +69,7 @@ export function useAutosave({ designId, state, dispatch }: { designId: string; s
             headers: { "content-type": "application/json" },
             body: JSON.stringify(payload),
           });
-          if (res.status === 409) return { ok: false, reason: "conflict" };
-          if (!res.ok) return { ok: false, reason: "error" };
-          const body = (await res.json()) as { revision?: unknown };
-          return typeof body.revision === "string" ? { ok: true, revision: body.revision } : { ok: false, reason: "error" };
+          return await sendResultOf(res);
         } catch {
           return { ok: false, reason: isOffline() ? "offline" : "error" };
         }
@@ -86,7 +83,9 @@ export function useAutosave({ designId, state, dispatch }: { designId: string; s
           return;
         }
         if (!mounted.current) return;
-        setNet(r.reason);
+        // Too large is the error state with no retry: the queue will not send the same change again.
+        setNet(r.reason === "tooLarge" ? "error" : r.reason);
+        if (r.reason === "tooLarge") clearRetry();
         if (r.reason === "error") {
           clearRetry();
           const delay = retryDelay(retryCount.current);
