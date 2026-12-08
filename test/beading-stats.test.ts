@@ -98,6 +98,40 @@ describe("designStats: stock against need (A6)", () => {
   it("the stock is passed through", () => {
     expect(need(grams(3)).stock).toMatchObject({ quantity: 3, unit: "g", archived: false });
   });
+
+  // The entries of one Bead share its linked item.
+  const states = (counts: number[], stocks: PaletteStat["stock"][]) =>
+    loom(
+      filled(10, 10, counts),
+      stocks.map((stock) => entry({ beadsPerGram: 100, stock })),
+    ).colors.map((c) => c.stockState);
+
+  it("spec #105 story 29: entries of one Bead are compared with their summed need, so one stock never covers two", () => {
+    const g = { itemId: "i1", ...grams(0.5) };
+    expect(states([30, 30], [g, g])).toEqual(["short", "short"]);
+    const p = { itemId: "i1", ...pcs(59) };
+    expect(states([30, 30], [p, p])).toEqual(["short", "short"]);
+    const enough = { itemId: "i1", ...pcs(60) };
+    expect(states([30, 30], [enough, enough])).toEqual(["ok", "ok"]);
+  });
+
+  it("spec #105 story 29: grams come from the summed count, as in the materials", () => {
+    // 28 beads are 0.3 g; 14 and 14 rounded apart would give 0.2 g.
+    const g = { itemId: "i1", ...grams(0.2) };
+    expect(states([14, 14], [g, g])).toEqual(["short", "short"]);
+  });
+
+  it("near miss: two Beads with their own items are compared apart", () => {
+    expect(
+      states(
+        [30, 30],
+        [
+          { itemId: "i1", ...grams(0.5) },
+          { itemId: "i2", ...grams(0.5) },
+        ],
+      ),
+    ).toEqual(["ok", "ok"]);
+  });
 });
 
 describe("designStats: lengths", () => {

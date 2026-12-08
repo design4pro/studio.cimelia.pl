@@ -38,7 +38,7 @@ import { bead, design, designDeduction, item, type DeductionLines, type Design }
 import { ImageError, images, imageUrl, type ImageStore } from "../images";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
 import { deduct, undo } from "./deduction";
-import { deductionDiffers, materialRow, subtractableCount, type MaterialColor, type MaterialRow } from "./design-materials";
+import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { escapeLike } from "./sql";
@@ -499,8 +499,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * A new Design from a Design file (ADR 0004, spec #42): never an overwrite. The file is read by `readDesignFile` (a
    * refusal is `invalid` with its message, field `file`); the cap of designs is checked like `create` (`limit`); each
    * bead colour is matched to one of the user's own Beads by brand + code (`matchBeads`), and a colour with no match
-   * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours that match the same
-   * Bead are `invalid`. Bead ids are never read from the file. The row is built as `create` and `save` build one: the
+   * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours may match the same
+   * Bead (spec #105). Bead ids are never read from the file. The row is built as `create` and `save` build one: the
    * hex, code and label of a matched colour come from the Bead row, the preview and the length are worked out, and
    * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not.
    */
@@ -511,11 +511,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     await assertRoom();
 
     const matches = await matchBeads(file.palette);
-    const beadIds = [...new Set(matches.values())];
-    if (beadIds.length < matches.size) {
-      throw new InventoryError("invalid", "Two colours of the file are the same bead in your catalog", "file");
-    }
-    const beads = new Map((beadIds.length ? await deps.getMany(beadIds) : []).map((b) => [b.id, b]));
+    const beads = new Map((matches.size ? await deps.getMany([...matches.values()]) : []).map((b) => [b.id, b]));
 
     const unmatched: UnmatchedColour[] = [];
     const palette: PaletteEntry[] = file.palette.map((entry, index): PaletteEntry => {
@@ -655,8 +651,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * What the design needs, has and lacks: one row per palette colour with at least one bead, in palette order.
-   * `not_found` when the design is not the user's.
+   * What the design needs, has and lacks: one row per Bead or custom colour with at least one bead, in palette order.
+   * The entries of one Bead are one row (`sumPerBead`). `not_found` when the design is not the user's.
    */
   async function materials(id: string): Promise<DesignMaterials> {
     const row = await getRow(id);
@@ -664,8 +660,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return materialsOf(row);
   }
 
-  /** The rows of `materials` with the palette index each came from, so a caller can reach the colour's symbol. */
-  async function materialEntries(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; row: MaterialRow }[]> {
+  /** Each Palette entry with at least one bead as the need rules see it, with its index, so a caller can reach its symbol. */
+  async function materialColors(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; color: MaterialColor }[]> {
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
     const beads = known ?? (await beadMap(row.palette));
@@ -679,7 +675,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const priced = new Map(itemRows.map((r) => [r.id, r]));
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
 
-    return row.palette.flatMap((entry, index): { index: number; row: MaterialRow }[] => {
+    return row.palette.flatMap((entry, index): { index: number; color: MaterialColor }[] => {
       const count = counts[index];
       if (count <= 0) return [];
       const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
@@ -705,13 +701,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
             }
           : null,
       };
-      return [{ index, row: materialRow(color) }];
+      return [{ index, color }];
     });
   }
 
   async function materialsOf(row: Design): Promise<DesignMaterials> {
     const id = row.id;
-    const rows = (await materialEntries(row)).map((e) => e.row);
+    const rows = sumPerBead((await materialColors(row)).map((e) => e.color)).map(materialRow);
     const [saved] = await db
       .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
       .from(designDeduction)
@@ -722,8 +718,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
 
   /**
    * What the Print page reads, in one read (spec #42, ticket #44): the design as it prints, its Legend and the Start
-   * corner its word chart is read from. The Legend is the materials rows (one per colour with at least one bead, in
-   * palette order) cut down to what a printout may show: the chart symbol, code, name, swatch hex, count and ≈ grams.
+   * corner its word chart is read from. The Legend has one row per Palette entry with at least one bead, in palette
+   * order (never summed per Bead, as each entry has its own symbol), cut down to what a printout may show: the chart
+   * symbol, code, name, swatch hex, count and ≈ grams.
    * Stock, the linked item, the Shortfall and the need are dropped here, so no caller can print them (Q21). The corner
    * is the saved Progress's, else the stitch's first Start corner (Q9). The design and the Legend come from the same
    * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
@@ -733,16 +730,10 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const row = await getRow(id);
     if (!row) throw new InventoryError("not_found", "Design not found");
     const beads = await beadMap(row.palette);
-    const rows = (await materialEntries(row, beads)).map(
-      ({ index, row: m }): LegendRow => ({
-        symbol: row.palette[index].symbol,
-        code: m.code,
-        label: m.label,
-        colorHex: m.colorHex,
-        count: m.count,
-        grams: m.grams,
-      }),
-    );
+    const rows = (await materialColors(row, beads)).map(({ index, color }): LegendRow => {
+      const m = materialRow(color);
+      return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
+    });
     const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {

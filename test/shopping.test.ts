@@ -39,6 +39,22 @@ describe("shopping.addShortfalls", () => {
   });
 });
 
+describe("shopping.addShortfalls: one Bead in several Palette entries", () => {
+  it("spec #105 story 30: sums the need per Bead, so the list gets one amount and the stock covers it once", async () => {
+    // Two entries of 2.5 g each against 3 g: each alone is covered, together 2 g short.
+    const { bead } = await makeBead(alice, { code: "TR-20", bpg: 100, item: { quantity: 3, packageSize: 10 } });
+    const ref = { kind: "bead" as const, beadId: bead.id };
+    const d = await makeDesign(alice, [ref, ref], [250, 250]);
+
+    const result = await alice.inv.shopping.addShortfalls(d.id);
+
+    expect(result.added).toEqual([{ beadId: bead.id, label: "Bead TR-20", code: "TR-20", quantity: 2, unit: "g" }]);
+    expect(result).toMatchObject({ notAdded: [], enough: 0, replaced: [] });
+    expect(await alice.inv.shopping.list()).toMatchObject([{ beadId: bead.id, quantity: 2, unit: "g", packs: 1 }]);
+    expect(await bob.inv.shopping.list()).toEqual([]);
+  });
+});
+
 describe("shopping.addShortfalls: re-adding", () => {
   it("adds to the open quantity and makes the latest design the source", async () => {
     const { bead } = await makeBead(alice, { code: "TR-02", bpg: 100, item: { quantity: 1, packageSize: 10 } });

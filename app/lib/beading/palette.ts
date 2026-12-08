@@ -39,8 +39,10 @@ export function replaceEntry<E extends PaletteEntry>(
   index: number,
   bead: E & { kind: "bead" },
 ): (PaletteState<E> & { palette: E[] }) | null {
-  const into = before.palette.findIndex((p) => p.kind === "bead" && p.beadId === bead.beadId);
-  if (into === index) return null;
+  const holdsIt = (p: E) => p.kind === "bead" && p.beadId === bead.beadId;
+  // Asked first: another entry may hold the same Bead too (spec #105).
+  if (holdsIt(before.palette[index])) return null;
+  const into = before.palette.findIndex(holdsIt);
   if (into >= 0) {
     const order = [...before.palette.keys()].filter((i) => i !== index);
     return remapPalette(before, order, new Map([[index, into]]));

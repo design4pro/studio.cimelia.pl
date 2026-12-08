@@ -414,22 +414,14 @@ function checkSymbols(palette: readonly { symbol: string }[], ctx: z.RefinementC
 }
 
 /**
- * The pattern a save writes, and a create may start with: the size, grid and mask rules, and a palette that lists each
- * Bead once and uses each symbol once.
+ * The pattern a save writes, and a create may start with: the size, grid and mask rules, and a palette that uses each
+ * symbol once. One Bead may sit in several entries (spec #105).
  */
 function checkDesignPattern(
   v: { cols: number; rows: number; grid: string; mask: string | null; palette: readonly SavePaletteEntry[] },
   ctx: z.RefinementCtx,
 ) {
   checkPattern(v, v.palette.length, ctx);
-  const beadIds = new Set<string>();
-  v.palette.forEach((entry, i) => {
-    if (entry.kind !== "bead") return;
-    if (beadIds.has(entry.beadId)) {
-      ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
-    }
-    beadIds.add(entry.beadId);
-  });
   checkSymbols(v.palette, ctx);
 }
 
