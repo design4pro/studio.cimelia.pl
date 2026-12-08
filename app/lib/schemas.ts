@@ -130,9 +130,7 @@ export const stockImportSchema = z.object({
   /** The brand of every row that has no brand of its own. */
   brand: stockImportBrand.optional(),
   rows: z
-    .array(
-      z.union([z.tuple([stockImportCode, stockImportQuantity]), z.tuple([stockImportCode, stockImportQuantity, stockImportBrand])]),
-    )
+    .array(z.union([z.tuple([stockImportCode, stockImportQuantity]), z.tuple([stockImportCode, stockImportQuantity, stockImportBrand])]))
     .max(STOCK_IMPORT_MAX_ROWS),
 });
 export type StockImportInput = z.infer<typeof stockImportSchema>;
