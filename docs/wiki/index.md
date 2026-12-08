@@ -19,7 +19,7 @@ On 2026-12-06 the wiki started.
 - [Phase 6b build](2026-12-08-phase-6b-build.md): 2026-12-08, Stock import, Swatch made and bulk actions at `183e00a`, PR #95 open for the user to merge, not released; decisions accepted automatically and open follow-ups; update: #95 merged.
 - [Applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md): 2026-12-08, PR #96 (`0d0d3f3`); one reissue of a refused call allowed per run; no agent could apply an approved `CLAUDE.md` line; unbounded MCP strings open in another session.
 - [MCP tool input bounds](2026-12-08-mcp-schema-bounds.md): 2026-12-08, tool strings bounded and tested at `98fbc3e`; templates and prompts stay empty or get covered; number limits open; #96 merged by the user.
-- [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`, no PR then; Undo may exceed the cap; four open follow-ups.
+- [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`; Undo may exceed the cap; four follow-ups open then; update: PR 99 merged (`6b4494d`), and a read-only production count found no rows over the limits (a snapshot; limits not in `main` then).
 - [Stock integrity gaps](2026-12-08-stock-integrity-gaps.md): 2026-12-08, the removal floor, repair of non-finite stock and a minimum package size at `aa676c2`, on PR 99's head, no PR then; four follow-ups not done.
 
 ## User preferences

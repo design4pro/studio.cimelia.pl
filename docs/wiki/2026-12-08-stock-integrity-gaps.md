@@ -18,3 +18,8 @@ The branch was built on PR 99's head `deb2e19`, not on `develop`: sibling sessio
 - `adjust_stock` accepted a delta under 0.001: a history row, stock unchanged.
 - `packOf` in the stock import rounded a stored 0.0005-0.0009 up to a 0.001 package.
 - A huge finite stock swallowed a small removal.
+
+## Production data (2026-12-08)
+
+A read-only count of production D1, asked for by the user, found no negative or infinite Item quantity, no infinite stock movement and no `package_size` above 0 that rounds to 0 at 3 decimals. That test did not count values from 0.0005 up to 0.001, which are also under the minimum above. It was a snapshot: see [the production data check](2026-12-08-mcp-number-bounds.md#production-data-check-2026-12-08-limits-of-6b4494d).
+
