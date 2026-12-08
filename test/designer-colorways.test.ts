@@ -233,18 +233,24 @@ describe("delete", () => {
 });
 
 describe("name check of the controls", () => {
-  it("the localized default is never saved: typing it is refused, ignoring case, when no Colourway shows it", () => {
+  it("a default label of either language is never saved: typing it is refused, ignoring case, when no Colourway shows it", () => {
     for (const typed of ["Original", " ORIGINAL "]) {
-      expect(colourwayNameError(typed, ["Sea"], "Original")).toEqual({ kind: "reserved", name: "Original" });
+      expect(colourwayNameError(typed, ["Sea"])).toEqual({ kind: "reserved", name: "Original" });
     }
-    // Near misses: a longer name, and the other language's default.
-    expect(colourwayNameError("Original 2", ["Sea"], "Original")).toBeNull();
-    expect(colourwayNameError("Oryginalna", ["Sea"], "Original")).toBeNull();
+    for (const typed of ["Oryginalna", " oryginalna "]) {
+      expect(colourwayNameError(typed, ["Sea"])).toEqual({ kind: "reserved", name: "Oryginalna" });
+    }
+    // Near misses: a longer name, and a word that only starts like one of them.
+    for (const typed of ["Original 2", "Oryginalna 2", "Origina", "Oryginalny"]) {
+      expect(colourwayNameError(typed, ["Sea"])).toBeNull();
+    }
+    expect(run(single(), { type: "addColorway", name: "Original" }).undo).toHaveLength(0);
+    expect(run(two(), { type: "renameColorway", name: "oryginalna" }).undo).toHaveLength(0);
   });
 
   it("story 4: a name another Colourway shows is named as taken, the unnamed one's label included", () => {
-    expect(colourwayNameError("original", ["Original"], "Original")).toEqual({ kind: "taken", name: "Original" });
-    expect(colourwayNameError("sea", ["Original", "Sea"], "Original")).toEqual({ kind: "taken", name: "Sea" });
+    expect(colourwayNameError("original", ["Original"])).toEqual({ kind: "taken", name: "Original" });
+    expect(colourwayNameError("sea", ["Original", "Sea"])).toEqual({ kind: "taken", name: "Sea" });
   });
 });
 
