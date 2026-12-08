@@ -42,4 +42,6 @@ This supersedes "Production data had not been checked" above. The user asked for
 | Beads | 39 | tiny `package_size` (as for Items) | 0 |
 | Stock movements | 48 | `delta` or `quantity_after` over 1,000,000 in absolute value, or infinite | 0 |
 
+A further read-only count the same day found 0 Items and 0 Beads with `package_size` above 0 and below 0.001.
+
 The counts are a snapshot of 2026-12-08: until these limits are released to production, new rows can still exceed them.
