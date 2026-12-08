@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "~/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import type { Unit } from "~/lib/domain";
-import { countParams, formatNumber } from "~/lib/format";
+import { countParams, formatNumber, stockLimitParams } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { StockImportPreview, StockImportPreviewRow, StockImportUnmatchedRow } from "~/server/inventory/stock-import";
 
@@ -21,10 +21,10 @@ export function CodeCell({ row }: { row: { code: string; brand: string | null } 
 
 /** Why a row is unmatched. A missing package size has its own words, and they are long enough to wrap. */
 export function ReasonBadge({ row }: { row: StockImportUnmatchedRow }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <Badge variant="destructive" className="h-auto text-left whitespace-normal">
-      {t(`stockImport.reasons.${row.noPackage ? "no_package" : row.reason}`)}
+      {t(`stockImport.reasons.${row.noPackage ? "no_package" : row.reason}`, stockLimitParams(i18n.language))}
     </Badge>
   );
 }

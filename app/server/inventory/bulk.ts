@@ -2,7 +2,7 @@ import { and, eq, exists, inArray, isNotNull, isNull, not, sql, type SQL } from 
 import { bulkSchema, type BulkAction } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, category, item, location } from "../db/schema";
-import { InventoryError } from "./items";
+import { fitsAfterAdding, InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { insertMovementsFromItems } from "./stock-movement";
 
@@ -12,6 +12,7 @@ export type BulkSkipReason =
   | "location_unchanged"
   | "category_unchanged"
   | "no_package_size"
+  | "over_limit"
   | "no_bead"
   | "swatch_already_made";
 /** What a Bulk action did: Items changed, and the user's selected Items it left alone, by reason. */
@@ -76,18 +77,26 @@ export function bulkActions(db: Db, userId: string) {
     return resultOf(rows.length, [unchanged, count]);
   }
 
-  /** One package more of every selected Item that has a package size, each as a purchase. */
+  /**
+   * One package more of every selected Item that has a package size and room for it under the stock limit, each as a
+   * purchase.
+   */
   async function topUp(selected: SQL): Promise<BulkResult> {
     // To three decimals, like every quantity. NULL and 0 are no package size.
     const pack = sql<number>`round(${item.packageSize}, 3)`;
     const hasPack = sql`coalesce(${pack}, 0) > 0`;
-    const packed = and(selected, hasPack)!;
+    const fits = fitsAfterAdding(pack);
+    const packed = and(selected, hasPack, fits)!;
     const after = sql<number>`round(${item.quantity} + ${pack}, 3)`;
-    const [[{ count }], , rows] = await db.batch([
+    const [[noPack], [over], , rows] = await db.batch([
       db
         .select({ count: sql<number>`count(*)` })
         .from(item)
         .where(and(selected, not(hasPack))),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(item)
+        .where(and(selected, hasPack, not(fits))),
       // Before the update: `after` is worked out from the quantity the Item has now.
       insertMovementsFromItems(db, {
         userId,
@@ -100,7 +109,7 @@ export function bulkActions(db: Db, userId: string) {
       }),
       db.update(item).set({ quantity: after }).where(packed).returning({ id: item.id }),
     ]);
-    return resultOf(rows.length, ["no_package_size", count]);
+    return resultOf(rows.length, ["no_package_size", noPack.count], ["over_limit", over.count]);
   }
 
   /**

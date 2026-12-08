@@ -1,4 +1,5 @@
 import type { Unit } from "./domain";
+import { MAX_STOCK_AMOUNT } from "./schemas";
 
 const intlLocale = (locale: string) => (locale === "pl" ? "pl-PL" : "en-GB");
 
@@ -37,6 +38,11 @@ export function formatDeltaE(value: number, locale: string) {
  */
 export function countParams(count: number, locale: string) {
   return { count, number: formatNumber(count, locale, 0) };
+}
+
+/** `{{max}}` of the strings about the stock limit: the most an Item holds, in the locale's format. */
+export function stockLimitParams(locale: string) {
+  return { max: formatNumber(MAX_STOCK_AMOUNT, locale, 0) };
 }
 
 export function formatQuantity(value: number, unit: Unit, unitLabel: string, locale: string) {

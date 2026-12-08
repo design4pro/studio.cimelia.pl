@@ -1,7 +1,7 @@
 // The shopping list (spec #26, tickets #36 and #37, ADR 0002): catalog beads to buy, one row per user and bead. Every
 // query is scoped by `userId`. `addShortfalls` puts a design's Shortfalls on the list; `list`, `update`, `setBought` and
 // `remove` manage the rows; `addBoughtToStock` turns a bought row into a `purchase` movement and takes the row off.
-import { and, asc, eq, exists, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, getTableColumns, isNull, not, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { BeadUnit } from "~/lib/domain";
 import { round3 } from "~/lib/round";
@@ -19,7 +19,7 @@ import { ImageError, images, type ImageStore } from "../images";
 import { categoryService } from "./categories";
 import type { designService } from "./designs";
 import { beadToItemInput, suggestCategoryId } from "./import-item";
-import { InventoryError, itemService, newItemRow } from "./items";
+import { fitsAfterAdding, InventoryError, itemService, newItemRow, stockLimitError } from "./items";
 import { parseInput } from "./parse";
 import { shortfallOf } from "./restock";
 import { isForeignKeyViolation, isUniqueViolation } from "./sql";
@@ -285,8 +285,9 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
    * else a new item made from the bead with the row's quantity. A `purchase` movement records the add. It is one D1
    * batch: the item write and the movement, both guarded by the row as it was read, then the row delete, so a double
    * tap adds once and the second call is `not_found`. `invalid` when the item's unit (the bead's, for a new item) is not
-   * the row's; `duplicate` when the bead's brand + code belong to an item linked to another bead; `conflict` when the
-   * row's amount changed while the call ran. Not `beads.addToStock`, which drops the quantity for a linked bead.
+   * the row's; `duplicate` when the bead's brand + code belong to an item linked to another bead; `limit` when the row
+   * would take the item past the stock limit; `conflict` when the row's amount changed while the call ran. Not
+   * `beads.addToStock`, which drops the quantity for a linked bead.
    */
   async function addBoughtToStock(id: string): Promise<AddToStockResult> {
     const first = await addBoughtOnce(id, true);
@@ -327,14 +328,34 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     const movementId = crypto.randomUUID();
     const itemId = target?.id ?? crypto.randomUUID();
 
+    const after = sql`round(${item.quantity} + ${row.quantity}, 3)`;
+    const movement = (quantityAfter: SQLWrapper, when: SQL) =>
+      insertMovementFromItem(db, {
+        id: movementId,
+        userId,
+        itemId,
+        delta: row.quantity,
+        quantityAfter,
+        reason: "purchase",
+        note: null,
+        at: Date.now(),
+        when,
+      });
+
     // A new item gets its own copy of the bead's photo, as `beads.addToStock` does.
     let copiedKey: string | null = null;
-    let write: BatchItem<"sqlite">;
+    /** The item write and its movement, in the order they run in. */
+    let writes: [BatchItem<"sqlite">, BatchItem<"sqlite">];
     if (target) {
-      write = db
-        .update(item)
-        .set({ quantity: sql`round(${item.quantity} + ${row.quantity}, 3)`, archivedAt: null, beadId: b.id })
-        .where(and(eq(item.userId, userId), eq(item.id, itemId), or(isNull(item.beadId), eq(item.beadId, b.id)), rowStill));
+      const rowUnchangedAndItemCanHoldIt = and(or(isNull(item.beadId), eq(item.beadId, b.id)), rowStill, fitsAfterAdding(row.quantity))!;
+      // The movement first: both statements then test the same stock, so there is no movement for a write that is refused.
+      writes = [
+        movement(after, rowUnchangedAndItemCanHoldIt),
+        db
+          .update(item)
+          .set({ quantity: after, archivedAt: null, beadId: b.id })
+          .where(and(eq(item.userId, userId), eq(item.id, itemId), rowUnchangedAndItemCanHoldIt)),
+      ];
     } else {
       const categoryId = await suggestCategoryId(
         { categories: categoryService(db, userId) },
@@ -353,25 +374,17 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
         { ...v, currency: v.currency ?? undefined },
         { id: itemId, userId, quantity: row.quantity, beadId: b.id, imageKey: copiedKey },
       );
-      write = db.insert(item).select(db.select(selectionOf(values)).from(shoppingItem).where(rowIs));
+      // The movement after the insert, which is what gives it an item to read.
+      writes = [
+        db.insert(item).select(db.select(selectionOf(values)).from(shoppingItem).where(rowIs)),
+        movement(item.quantity, and(eq(item.beadId, b.id), rowStill)!),
+      ];
     }
 
     let deleted: { id: string }[];
     try {
-      [, , deleted] = await db.batch([
-        write,
-        insertMovementFromItem(db, {
-          id: movementId,
-          userId,
-          itemId,
-          delta: row.quantity,
-          // After the item write above, so it is the quantity the item holds now.
-          quantityAfter: item.quantity,
-          reason: "purchase",
-          note: null,
-          at: Date.now(),
-          when: and(eq(item.beadId, b.id), rowStill),
-        }),
+      const results = await db.batch([
+        ...writes,
         db
           .delete(shoppingItem)
           .where(
@@ -387,6 +400,7 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
           )
           .returning({ id: shoppingItem.id }),
       ]);
+      deleted = results[2] as { id: string }[];
     } catch (e) {
       await store.delete(copiedKey);
       // item_user_bead_uq or the brand + code index: a concurrent write made the bead's item since it was read.
@@ -395,10 +409,15 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     }
     if (deleted.length === 0) {
       await store.delete(copiedKey);
-      // Nothing was written. The row is gone (a double tap, or removed meanwhile), or its amount changed under this call.
-      throw (await getRow(id))
-        ? new InventoryError("conflict", "The shopping list item changed while it was added to stock")
-        : new InventoryError("not_found", "Shopping list item not found");
+      // Nothing was written. The row is gone (a double tap, or removed meanwhile), the item has no room for it, or the
+      // row's amount changed under this call.
+      if (!(await getRow(id))) throw new InventoryError("not_found", "Shopping list item not found");
+      const [full] = await db
+        .select({ id: item.id })
+        .from(item)
+        .where(and(eq(item.userId, userId), eq(item.id, itemId), not(fitsAfterAdding(row.quantity))));
+      if (full) throw stockLimitError(row.unit);
+      throw new InventoryError("conflict", "The shopping list item changed while it was added to stock");
     }
     return { created: !target, item: (await items.get(itemId))! };
   }

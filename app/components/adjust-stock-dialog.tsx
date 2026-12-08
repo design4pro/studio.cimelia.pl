@@ -9,6 +9,7 @@ import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { MOVEMENT_REASONS, type MovementReason, type Unit } from "~/lib/domain";
+import { stockLimitParams } from "~/lib/format";
 import { OptionSelect } from "./option-select";
 
 export function AdjustStockDialog({
@@ -22,7 +23,7 @@ export function AdjustStockDialog({
   packageSize: number | null;
   children: React.ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fetcher = useFetcher<{ ok?: boolean; error?: string }>();
   const [open, setOpen] = useState(false);
   const [direction, setDirection] = useState<"add" | "remove">("add");
@@ -95,7 +96,9 @@ export function AdjustStockDialog({
               <FieldLabel htmlFor="note">{t("item.note")}</FieldLabel>
               <Input id="note" name="note" />
             </Field>
-            {fetcher.data?.error && <FieldError>{t(`item.errors.${fetcher.data.error}` as "item.errors.invalid")}</FieldError>}
+            {fetcher.data?.error && (
+              <FieldError>{t(`item.errors.${fetcher.data.error}` as "item.errors.invalid", stockLimitParams(i18n.language))}</FieldError>
+            )}
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" disabled={busy}>
