@@ -1,4 +1,4 @@
-import { sql, type SQLWrapper } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 /** True when `test` holds for the message of `e` or of one of its causes: Drizzle wraps the D1 error in `cause`. */
 function someMessage(e: unknown, test: (message: string) => boolean) {
@@ -32,6 +32,15 @@ export function isNotNullViolation(e: unknown, column: string) {
 export function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
+
+/**
+ * True when `matches`, a test of the Palette entry `p.value`, holds for an entry of `palette` or of any Palette in
+ * `colorways` (ADR 0008). Each of the two is JSON text or its `design` column; `colorways` may be null.
+ */
+export const anyPaletteEntry = (palette: unknown, colorways: unknown, matches: SQL) => sql`(
+  exists (select 1 from json_each(${palette}) p where ${matches})
+  or exists (select 1 from json_each(${colorways}) c, json_each(c.value, '$.palette') p where ${matches})
+)`;
 
 /** The rule of `countedStock`, written once for its two forms. */
 const countedWith = <Q, R>(tag: (strings: TemplateStringsArray, ...values: Q[]) => R, q: Q) =>
