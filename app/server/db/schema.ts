@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { PaletteEntry } from "~/lib/beading/palette";
+import type { Colorway, PaletteEntry } from "~/lib/beading/palette";
 import type { Preview } from "~/lib/beading/preview";
 import type { ReferenceImage } from "~/lib/beading/reference-image";
 import type {
@@ -185,7 +185,13 @@ export const design = sqliteTable(
     rows: integer("rows").notNull(),
     grid: text("grid").notNull(),
     mask: text("mask"),
+    // The Palette of the Current colourway (ADR 0008): every reader of the design's colours reads this one.
     palette: text("palette", { mode: "json" }).$type<PaletteEntry[]>().notNull(),
+    // The name of the Current colourway, null while it is unnamed.
+    colorwayName: text("colorway_name"),
+    // The Colourways that are not current (ADR 0008), null (never []) when there are none. Written only by the design
+    // service; a switch is a save that swaps one of them with `palette` and `colorway_name`.
+    colorways: text("colorways", { mode: "json" }).$type<Colorway[]>(),
     preview: text("preview", { mode: "json" }).$type<Preview>().notNull(),
     beadworkLengthMm: real("beadwork_length_mm").notNull(),
     revision: text("revision").notNull(),
@@ -215,8 +221,11 @@ export type SkipReason = "no_item" | "archived_item" | "unsupported_unit" | "no_
 /**
  * The stored lines of a Deduction (ADR 0001). Undo reads only `itemId` and `subtracted` from `items`, so a deleted bead
  * (`beadId` null) never loses the item to add back to. `skipped` lists the colours that could not be subtracted, with why.
+ * `colorwayName` is the Current colourway's name at that time (ADR 0008); absent for an unnamed one, and in rows made
+ * before Colourways.
  */
 export type DeductionLines = {
+  colorwayName?: string;
   items: {
     itemId: string;
     beadId: string | null;

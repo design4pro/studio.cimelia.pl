@@ -10,7 +10,7 @@ disallowedTools: Edit, Write, MultiEdit, NotebookEdit, mcp__cimelia__adjust_stoc
 Read first, by path: `.agents/skills/mattpocock/to-spec/SKILL.md` and `.agents/skills/mattpocock/codebase-design/SKILL.md`. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`, and `docs/agents/triage-labels.md` for the `ready-for-agent` label.
 
 ## Job
-Synthesise what Matt hands you (conversation record, `GLOSSARY.md`, ADRs, research notes, a cleared wayfinder map) into one spec. Interview no one. Use glossary vocabulary and respect ADRs. The brief names your mode.
+Synthesise what Matt hands you (conversation record, `GLOSSARY.md`, ADRs, research notes, a cleared wayfinder map) into one spec. Interview no one. Use glossary vocabulary and respect ADRs. Find in the code every screen, control and string the spec says already exists; one you cannot find is an open question in your return. The brief names your mode.
 
 **`seams`**: explore the repo and propose the seams the feature is tested at: existing seams over new ones, the highest seam possible, ideally one. For each, one line on what it catches and what it misses. Return them for Matt to check with the user.
 

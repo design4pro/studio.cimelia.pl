@@ -10,7 +10,7 @@ A **Design file** is compact JSON `{format: "cimelia-design", version: 1, name, 
 
 ## Decisions accepted automatically (2026-12-06, the user may overrule)
 
-- Matching a bead entry: brand and code both ignore case and are trimmed (user decided 2026-12-06: case-insensitive code, the same rule as `beads.findByCode` and `items.findByCode`; this replaces the first draft's exact code). Why: one brand + code rule across the app, so `tr-08` in a hand-edited file still finds `TR-08`. An entry without a brand is not looked up; an archived **Bead** matches; two entries that resolve to one **Bead** are `invalid`.
+- Matching a bead entry: brand and code both ignore case and are trimmed (user decided 2026-12-06: case-insensitive code, the same rule as `beads.findByCode` and `items.findByCode`; this replaces the first draft's exact code). Why: one brand + code rule across the app, so `tr-08` in a hand-edited file still finds `TR-08`. An entry without a brand is not looked up; an archived **Bead** matches; two entries that resolve to one **Bead** are `invalid` (amended 2026-12-08, see below).
 - Palette symbols clash in the file: keep the file's symbols and reject duplicates as `invalid`. Why: the **Symbol chart** needs one symbol per entry, and renaming would change the printed chart.
 - Name clash with an existing **Design**: keep the name as is, no suffix. Why: names are not unique today.
 - Entry points: the editor menu (Print, Share image, Export design file) and an "Import design file" button on the design list. Why: one place per **Design**, one place for a new one.
@@ -21,3 +21,7 @@ A **Design file** is compact JSON `{format: "cimelia-design", version: 1, name, 
 - The **Share image** is made in the browser, long side capped near 4096 px; download only.
 - File names are `<ascii-slug>.cimelia.json` and `<slug>.png`; the **Print page** title is the design name.
 - No new MCP design tools in Phase 5.
+
+## Amendment (2026-12-08, accepted automatically, the user may overrule)
+
+- Two entries that resolve to one **Bead** are no longer `invalid`: since ADR 0008 (**Colourways**, spec #105) one **Bead** may sit in several **Palette entries**, so import accepts such files. The format stays version 1.

@@ -35,8 +35,8 @@ type Result = { error?: string };
 /**
  * "Subtract from stock" and "Undo" for the bead list (ticket #34, ADR 0001), each behind a confirm dialog. Before a
  * Deduction: the Subtract button, and a plain line instead of a tooltip when nothing could be subtracted (touch has no
- * hover). After: "Subtracted on <date>", what was taken, the colours that were left out and why, the "differs" note
- * when the design changed since, and Undo.
+ * hover). After: "Subtracted on <date>" (with the name of the Colourway that was subtracted, if it had one), what was
+ * taken, the colours that were left out and why, the "differs" note when the design changed since, and Undo.
  * Posts to `/designs/:id/deduction` and `/deduction/undo` with a fetcher, so the page stays put; the loader then reads the
  * list and the Deduction again. Rendered in the side column and in the sheet, so it holds no state the other copy needs.
  */
@@ -53,13 +53,17 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
 
   const error = fetcher.data?.error ?? null;
   const unitLabel = (unit: BeadUnit) => t(`enums.unit.${unit}`);
+  const subtractedOn = ({ createdAt, lines }: DeductionView) => {
+    const date = formatDate(createdAt, false);
+    return lines.colorwayName ? t("deduction.done.onColorway", { date, name: lines.colorwayName }) : t("deduction.done.on", { date });
+  };
 
   return (
     <div className="flex flex-col gap-3">
       {deduction ? (
         <>
           <div className="flex flex-col gap-1.5 text-sm">
-            <p className="font-medium">{t("deduction.done.on", { date: formatDate(deduction.createdAt, false) })}</p>
+            <p className="font-medium wrap-anywhere">{subtractedOn(deduction)}</p>
             <ul className="flex flex-col gap-0.5 text-muted-foreground tabular-nums">
               {deduction.lines.items.map((line) => (
                 <li key={line.itemId}>

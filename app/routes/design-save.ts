@@ -1,3 +1,4 @@
+import { DESIGN_SAVE_MAX_BYTES } from "~/lib/design-save-limit";
 import type { DesignSaveInput } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -11,16 +12,11 @@ import type { Route } from "./+types/design-save";
  * not a fetcher, so a save never reloads the page's loaders.
  * - POST: JSON body (designSaveSchema) → `{ revision, updatedAt }`. 415 unless `application/json` (the
  *   cross-site guard: a JSON POST from another origin needs a CORS preflight, which this app never grants
- *   outside /mcp and /.well-known). 413 over SAVE_BODY_LIMIT. Broken JSON or invalid input 400, `conflict` 409,
+ *   outside /mcp and /.well-known). 413 over DESIGN_SAVE_MAX_BYTES, which the Worker entry checks first
+ *   (`app/server/body-limit.ts`); the bound here holds even if that check moves. Broken JSON or invalid input 400, `conflict` 409,
  *   `not_found` 404.
  * - GET: `{ revision }`, for "Keep mine".
  */
-
-/**
- * The most this action reads. The largest valid save is about 48 KB (plan 2b, B14), and the Worker entry
- * already refuses bodies over 64 KB (`app/server/body-limit.ts`); this bound holds even if that check moves.
- */
-export const SAVE_BODY_LIMIT = 256 * 1024;
 
 const tooLarge = () => Response.json({ error: "too_large" }, { status: 413 });
 
@@ -37,10 +33,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return Response.json({ error: "unsupported_media_type" }, { status: 415 });
   const declared = Number(request.headers.get("content-length"));
-  if (declared > SAVE_BODY_LIMIT) return tooLarge();
+  if (declared > DESIGN_SAVE_MAX_BYTES) return tooLarge();
   let body: unknown;
   try {
-    const text = await readBounded(request, SAVE_BODY_LIMIT);
+    const text = await readBounded(request, DESIGN_SAVE_MAX_BYTES);
     if (text === null) return tooLarge();
     body = JSON.parse(text);
   } catch {

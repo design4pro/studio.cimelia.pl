@@ -35,10 +35,12 @@ import {
 } from "~/lib/beading/pattern";
 import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
-import type { DesignDoc, PaletteView } from "~/server/inventory/designs";
+import { MAX_COLORWAYS } from "~/lib/schemas";
+import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
+import type { ColorwayView, DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
 
-export type { DesignDoc, Edges, PaletteView };
+export type { ColorwayView, DesignDoc, Edges, PaletteView };
 
 export type EditorTool =
   | "pencil"
@@ -77,7 +79,18 @@ export type RowRange = { top: number; bottom: number };
 /** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
 export type RowClipboard = Grid & { fromRow: number };
 
-type DocSnapshot = { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
+/**
+ * The document, and what one doc undo step keeps of it. `palette` and `colorwayName` are the Current colourway's;
+ * `colorways` the other ones, empty when there is one Colourway (spec #105, ADR 0008). Symbols are shared and `palette`
+ * is their one source: nobody reads those in `colorways`, and a switch puts the current ones on the new Palette.
+ */
+type DocSnapshot = {
+  grid: Grid;
+  mask: Uint8Array | null;
+  palette: PaletteView[];
+  colorwayName: string | null;
+  colorways: ColorwayView[];
+};
 export type HistoryEntry =
   | { kind: "cells"; patch: Patch }
   | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
@@ -88,7 +101,7 @@ export type HistoryEntry =
   | { kind: "doc"; before: DocSnapshot; after: DocSnapshot; order?: readonly number[] };
 
 export type EditorState = {
-  doc: { grid: Grid; mask: Uint8Array | null; palette: PaletteView[] };
+  doc: DocSnapshot;
   /** From the design; never changes. Stringing designs keep one column; resize, paste and repeat follow its rules. */
   stitch: DesignStitch;
   tool: EditorTool;
@@ -150,6 +163,14 @@ export type EditorAction =
   | { type: "sortPalette"; by: PaletteSortBy; direction: SortDirection; reassignSymbols: boolean }
   /** Applies a Photo to pattern result as one undo step. */
   | { type: "applyPattern"; mode: PatternMode; pattern: PatternResult }
+  /** Makes another Colourway current, named by its stored name (null for the unnamed one). */
+  | { type: "switchColorway"; name: string | null }
+  /** Adds a Colourway, a copy of the current one, and makes it current. A name the save would refuse does nothing. */
+  | { type: "addColorway"; name: string }
+  /** Renames the Current colourway. A name, once given, can be changed but not cleared. */
+  | { type: "renameColorway"; name: string }
+  /** Deletes the Current colourway; the first remaining one in list order becomes current. Never the last one. */
+  | { type: "deleteColorway" }
   | { type: "select"; rows: RowRange | null }
   | { type: "copy" }
   | { type: "paste"; atRow: number }
@@ -173,7 +194,13 @@ export function initEditor(design: DesignDoc): EditorState {
   const palette = design.palette.slice();
   const grid = decodeGrid(design.grid, design.cols, design.rows, palette.length) ?? createGrid(design.cols, design.rows);
   return {
-    doc: { grid, mask: decodeMask(design.mask, design.cols * design.rows), palette },
+    doc: {
+      grid,
+      mask: decodeMask(design.mask, design.cols * design.rows),
+      palette,
+      colorwayName: design.colorwayName,
+      colorways: design.colorways ?? [],
+    },
     stitch: toDesignStitch(design.stitch),
     tool: "pencil",
     lastPaintTool: "pencil",
@@ -395,41 +422,69 @@ function withDoc(state: EditorState, snap: DocSnapshot): EditorState {
   const sameSize = snap.grid.cols === state.doc.grid.cols && snap.grid.rows === state.doc.grid.rows;
   return {
     ...state,
-    doc: { grid: snap.grid, mask: snap.mask, palette: snap.palette },
+    doc: snap,
     color,
     color2,
     selection: sameSize ? state.selection : null,
   };
 }
 
-const snapshot = (state: EditorState): DocSnapshot => ({ grid: state.doc.grid, mask: state.doc.mask, palette: state.doc.palette });
-
 /** A doc change (palette, symbol, resize): one undo entry, and the clipboard is cleared (it stores palette numbers). */
 function commitDoc(state: EditorState, after: DocSnapshot, over: Partial<EditorState> = {}, order?: readonly number[]): EditorState {
-  const before = snapshot(state);
+  const before = state.doc;
   const next = { ...withDoc(state, after), ...over, clipboard: null, version: state.version + 1 };
   return pushHistory(next, { kind: "doc", before, after, order });
 }
 
-/**
- * Puts the Palette in `order` (`remapPalette`: cells and selected colours follow their entries) and, when asked,
- * gives the symbols out again. The same state when that changes nothing.
- */
-function commitOrder(state: EditorState, order: readonly number[], reassignSymbols = false): EditorState {
-  const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
-  const doc = { ...snapshot(state), ...after, palette: reassignSymbols ? symbolsInOrder(after.palette) : after.palette };
-  // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
-  return sameDoc(snapshot(state), doc) ? state : commitDoc(state, doc, { color, color2 }, order);
+/** The stored names of the Colourways that have one, the current one's among them when `current` says so. */
+const colorwayNames = (doc: DocSnapshot, current: boolean) =>
+  [...(current ? [doc.colorwayName] : []), ...doc.colorways.map((c) => c.name)].filter((name) => name != null);
+
+/** The other Colourways with the same change to their Palettes: every Palette keeps the same places (spec #105). */
+const inEveryColorway = (doc: DocSnapshot, change: (palette: PaletteView[]) => PaletteView[]): ColorwayView[] =>
+  doc.colorways.map((c) => ({ name: c.name, palette: change(c.palette) }));
+
+/** `target`, one of `colorways`, as the Current colourway's two fields; `kept` are the other ones from then on. */
+function makeCurrent(doc: DocSnapshot, target: ColorwayView, kept: ColorwayView[]) {
+  return { palette: withSymbols(target.palette, doc.palette), colorwayName: target.name, colorways: kept };
+}
+
+/** A change of which Colourways there are, or of a name. No Palette place moves, so the selected colours stay put. */
+function commitColorways(state: EditorState, change: Pick<DocSnapshot, "palette" | "colorwayName" | "colorways">): EditorState {
+  return commitDoc(state, { ...state.doc, ...change }, {}, [...change.palette.keys()]);
+}
+
+/** The Palette of a Colourway that becomes current, with the shared symbols: those of the Palette it takes over from. */
+function withSymbols(palette: PaletteView[], from: PaletteView[]): PaletteView[] {
+  return palette.map((p, i) => (p.symbol === from[i].symbol ? p : ({ ...p, symbol: from[i].symbol } as PaletteView)));
 }
 
 /**
- * A Replace per row, as one doc change. Each `index` names an entry of the Palette as it is before the first row; a
- * merge moves later entries down, so each row's entry is found again by identity. A row whose entry is not there, or
- * already has that Bead, is skipped; the same state when no row applies.
+ * Puts every Colourway's Palette in `order` (`remapPalette`: cells and selected colours follow their entries) and,
+ * when asked, gives the symbols out again. The same state when that changes nothing.
+ */
+function commitOrder(state: EditorState, order: readonly number[], reassignSymbols = false): EditorState {
+  const { color, color2, ...after } = remapPalette({ ...state.doc, color: state.color, color2: state.color2 }, order);
+  const doc = {
+    ...state.doc,
+    ...after,
+    palette: reassignSymbols ? symbolsInOrder(after.palette) : after.palette,
+    colorways: inEveryColorway(state.doc, (other) => order.map((from) => other[from])),
+  };
+  // Unmoved, unchanged entries are the same objects: then the cells are the same too, and there is nothing to undo.
+  return sameDoc(state.doc, doc) ? state : commitDoc(state, doc, { color, color2 }, order);
+}
+
+/**
+ * A Replace per row, as one doc change to the Current colourway; entries join only while it is the one Colourway. Each
+ * `index` names an entry of the Palette as it is before the first row; a merge moves later entries down, so each row's
+ * entry is found again by identity. A row whose entry is not there, or already has that Bead, is skipped; the same
+ * state when no row applies.
  */
 function replaceColors(state: EditorState, rows: Extract<EditorAction, { type: "matchToBeads" }>["rows"]): EditorState {
   if (state.stroke) return state;
   const original = state.doc.palette;
+  const join = replaceJoinsEntries(state.doc);
   const start = { grid: state.doc.grid, palette: original, color: state.color, color2: state.color2 };
   let next = start;
   for (const { index, entry } of rows) {
@@ -437,12 +492,12 @@ function replaceColors(state: EditorState, rows: Extract<EditorAction, { type: "
     const k = target ? next.palette.indexOf(target) : -1;
     if (k < 0) continue;
     const bead = { ...entry, symbol: target.symbol } as Extract<PaletteView, { kind: "bead" }>;
-    next = replaceEntry(next, k, bead) ?? next;
+    next = replaceEntry(next, k, bead, join) ?? next;
   }
   if (next === start) return state;
   // The mask is untouched: Locked cells change with their entry and stay locked.
   const { color, color2, ...after } = next;
-  return commitDoc(state, { ...snapshot(state), ...after }, { color, color2 });
+  return commitDoc(state, { ...state.doc, ...after }, { color, color2 });
 }
 
 /** Same cells and the same palette entries (applying a pattern keeps the size and the mask). */
@@ -494,7 +549,9 @@ function planPattern(state: Pick<EditorState, "doc">, mode: PatternMode, pattern
   });
   const moved = new Map(kept.map((i, n) => [i, n]));
   const nextCells = cells.map((v) => (v === EMPTY ? EMPTY : moved.get(v)!));
-  return { refusal: null, doc: { grid: { ...grid, cells: nextCells }, mask, palette: nextPalette }, moved };
+  // The other Colourways take the same places; a new one gets the new entry itself.
+  const colorways = inEveryColorway(state.doc, (other) => kept.map((i, n) => (i < palette.length ? other[i] : nextPalette[n])));
+  return { refusal: null, doc: { ...state.doc, grid: { ...grid, cells: nextCells }, palette: nextPalette, colorways }, moved };
 }
 
 /**
@@ -625,10 +682,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (e.kind === "bead" && palette.some((p) => p.kind === "bead" && p.beadId === e.beadId)) return state;
       const symbol = nextSymbol(palette.map((p) => p.symbol));
       if (!symbol) return state;
-      const nextPalette = [...palette, { ...e, symbol } as PaletteView];
+      const added = { ...e, symbol } as PaletteView;
+      const nextPalette = [...palette, added];
       return commitDoc(
         state,
-        { ...snapshot(state), palette: nextPalette },
+        { ...state.doc, palette: nextPalette, colorways: inEveryColorway(state.doc, (other) => [...other, added]) },
         { color: nextPalette.length - 1, tool: "pencil", lastPaintTool: "pencil" },
       );
     }
@@ -675,7 +733,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "applyPattern": {
       if (state.stroke) return state;
       const plan = planPattern(state, action.mode, action.pattern);
-      if (plan.refusal || sameDoc(snapshot(state), plan.doc)) return state;
+      if (plan.refusal || sameDoc(state.doc, plan.doc)) return state;
       const color = plan.moved.get(state.color) ?? (plan.doc.palette.length ? 0 : -1);
       return commitDoc(state, plan.doc, { color, color2: plan.moved.get(state.color2) ?? -1 });
     }
@@ -687,7 +745,38 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!isSymbol(action.symbol) || palette[k].symbol === action.symbol) return state;
       if (palette.some((p, i) => i !== k && p.symbol === action.symbol)) return state;
       const nextPalette = palette.map((p, i) => (i === k ? ({ ...p, symbol: action.symbol } as PaletteView) : p));
-      return commitDoc(state, { ...snapshot(state), palette: nextPalette });
+      return commitDoc(state, { ...state.doc, palette: nextPalette });
+    }
+    case "switchColorway": {
+      if (state.stroke) return state;
+      const { palette, colorwayName, colorways } = state.doc;
+      const target = colorways.find((c) => c.name === action.name);
+      if (!target) return state;
+      const kept = colorways.map((c) => (c === target ? { name: colorwayName, palette } : c));
+      return commitColorways(state, makeCurrent(state.doc, target, kept));
+    }
+    case "addColorway": {
+      const { palette, colorwayName, colorways } = state.doc;
+      if (state.stroke || colorways.length >= MAX_COLORWAYS - 1) return state;
+      if (colourwayNameError(action.name, colorwayNames(state.doc, true))) return state;
+      return commitColorways(state, {
+        palette,
+        colorwayName: cleanColourwayName(action.name),
+        colorways: [...colorways, { name: colorwayName, palette }],
+      });
+    }
+    case "renameColorway": {
+      const name = cleanColourwayName(action.name);
+      const { palette, colorwayName, colorways } = state.doc;
+      if (state.stroke || name === colorwayName || colourwayNameError(name, colorwayNames(state.doc, false))) return state;
+      return commitColorways(state, { palette, colorwayName: name, colorways });
+    }
+    case "deleteColorway": {
+      const { colorways } = state.doc;
+      const [next] = orderColourways(colorways);
+      if (state.stroke || !next) return state;
+      const kept = colorways.filter((c) => c !== next);
+      return commitColorways(state, makeCurrent(state.doc, next, kept));
     }
     case "select": {
       const r = action.rows;
@@ -730,9 +819,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       let after: DocSnapshot;
       try {
         after = {
+          ...state.doc,
           grid: resizeGrid(grid, edges),
           mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)),
-          palette: state.doc.palette,
         };
       } catch (e) {
         if (e instanceof RangeError) return state; // outside the limits

@@ -94,6 +94,31 @@ describe("replaceColor", () => {
     expect(run(drawing, replace(1, "new"))).toBe(drawing);
   });
 
+  describe("one Bead already in two entries (spec #105)", () => {
+    const palette = [beadColor("x", "A"), beadColor("x", "B"), beadColor("y", "C")];
+
+    it("spec #105: each entry's own Bead changes nothing, so the two are not joined", () => {
+      const s = ready({ palette });
+      for (const action of [replace(0, "x"), replace(1, "x")]) expect(run(s, action)).toBe(s);
+    });
+
+    it("spec #105 story 24: with one Colourway, another entry replaced with that Bead still joins", () => {
+      const s = run(ready({ palette }), replace(2, "x"));
+      expect(s.doc.palette.map((p) => p.symbol)).toEqual(["A", "B"]);
+      expect(cells(s)).toEqual([0, 1, 0, -1]);
+    });
+
+    it("spec #105: the save payload keeps both entries and passes the save schema", () => {
+      const payload = toSavePayload(ready({ palette }));
+      expect(designSaveSchema.safeParse(payload).error).toBeUndefined();
+      expect(payload.palette).toEqual([
+        { kind: "bead", beadId: "x", symbol: "A" },
+        { kind: "bead", beadId: "x", symbol: "B" },
+        { kind: "bead", beadId: "y", symbol: "C" },
+      ]);
+    });
+  });
+
   it("story 45: the Design after a Replace passes the save schema, with the new Bead in the payload", () => {
     const merged = run(ready(), replace(0, "new"), replace(1, "new"));
     const payload = toSavePayload(merged);

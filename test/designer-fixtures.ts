@@ -50,6 +50,8 @@ export function makeDoc(over: Partial<Record<string, unknown>> & { cols?: number
     grid: ".".repeat(cols * rows),
     mask: null,
     palette: [],
+    colorwayName: null,
+    colorways: null,
     beadworkLengthMm: rows * 2.1,
     revision: "rev-1",
     wristCm: null,

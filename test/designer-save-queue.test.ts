@@ -3,8 +3,25 @@
  * probe R7, acceptance A33). Pure module: `send` is a fake the test resolves by hand.
  */
 import { describe, expect, it } from "vitest";
-import { createSaveQueue, type SendResult } from "~/lib/designer/save-queue";
+import { createSaveQueue, sendResultOf, type SendResult } from "~/lib/designer/save-queue";
 import type { SavePayload } from "~/lib/designer/save-payload";
+
+describe("sendResultOf (the save route's answers)", () => {
+  const of = (status: number, body: unknown = {}) => sendResultOf(Response.json(body, { status }));
+
+  it("spec #105 save cap: 413 is too large; 409 is a conflict; 200 gives the new revision", async () => {
+    await expect(of(413, { error: "too_large" })).resolves.toEqual({ ok: false, reason: "tooLarge" });
+    await expect(of(409)).resolves.toEqual({ ok: false, reason: "conflict" });
+    await expect(of(200, { revision: "r2" })).resolves.toEqual({ ok: true, revision: "r2" });
+  });
+
+  it("near miss: any other refusal, and a 200 without a revision, are errors that are retried", async () => {
+    for (const status of [400, 408, 414, 429, 500, 503]) {
+      await expect(of(status)).resolves.toEqual({ ok: false, reason: "error" });
+    }
+    await expect(of(200, { revision: 2 })).resolves.toEqual({ ok: false, reason: "error" });
+  });
+});
 
 /** Lets every pending promise callback run. */
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -164,6 +181,28 @@ describe("createSaveQueue", () => {
     void h.queue.flush();
     await settle();
     expect(h.sends).toHaveLength(2);
+  });
+
+  it("spec #105 save cap: too large: later flushes of the same change send nothing; the next change is sent", async () => {
+    const h = harness();
+    h.editor.version = 1;
+    const f = h.queue.flush();
+    await settle();
+    h.sends[0].resolve({ ok: false, reason: "tooLarge" });
+    await expect(f).resolves.toBe(false);
+
+    // The retry, the online event and leaving the page all flush: the same body would be refused again.
+    await expect(h.queue.flush()).resolves.toBe(false);
+    await expect(h.queue.flush()).resolves.toBe(false);
+    expect(h.sends).toHaveLength(1);
+    expect(h.results).toEqual([{ ok: false, reason: "tooLarge", version: 1 }]);
+
+    h.editor.version = 2; // a change, perhaps one that made the Design smaller
+    const after = h.queue.flush();
+    await settle();
+    expect(h.sends).toHaveLength(2);
+    h.sends[1].resolve(h.ok());
+    await expect(after).resolves.toBe(true);
   });
 
   it("a failed save does not start a follow-up send by itself, even if the version moved on", async () => {

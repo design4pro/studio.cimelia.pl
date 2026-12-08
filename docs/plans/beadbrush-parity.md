@@ -4,7 +4,7 @@ Bring Cimelia Studio to feature parity with BeadBrush (https://beadbrush.com) wh
 
 All paths are relative to the repo root.
 
-**Status: 6a (Palette tools, spec #75) built on its integration branch, not released (2026-12-07).** 6b (spec #76) in progress: #85 (Stock import preview) built (2026-12-08); #87 (Bulk actions: move to Location, set Category, top up one package) built (2026-12-08); #88 (Bulk action: mark Swatch made) built (2026-12-08); #89 (Stock import apply) built (2026-12-08); review findings fixed (2026-12-08). Q1 answered (§7). The decisions in §6 use their defaults until answered.
+**Status: Phases 3a, 4, 5, 3b and 6 (6a spec #75, 6b spec #76) are released (2026-12-08).** Phase 6 went to production at 80488dd on 2026-12-08, with follow-up limits and fixes at 9434026 the same day. Colourways are being built (spec #105, tickets #106-#114, ADR 0008): #106 (one Bead in several Palette entries), #108 (Colourways stored on the Design), #109 (add, rename, delete and switch Colourways in the editor), #110 (Palette entry actions keep the same places in every Colourway), #111 (bead usage and delete check see every Colourway), #112 (Deduction and MCP name the Current colourway; the name in the editor is left open), #113 (the Print page prints a chosen Colourway) and #114 (the design save takes up to 256 KiB, so a full Design with ten Colourways saves; its security review is not done) are built, not released. Q1 answered (§7). The decisions in §6 use their defaults until answered.
 
 **Supersedes** the Phase 3–6 order of the old roadmap (`~/.claude/plans/maj-c-aplikacj-do-zarz-dzania-bubbly-unicorn-of-7415fdb2-9f67-41de-8db8-581782a8c841.md`). Phases A, 0, 1 and 2 of that roadmap are done and stay as written. Mapping: old 3 (peyote, brick, photo) → new 3a + 3b; old 4 (tracker) → new 4; old 5 (export and print) → new 5; old 6 (stock link) → its deduction, shopping list and MCP design tools move into new 4, its materials view already exists (Phase 2 Materials panel).
 
@@ -119,7 +119,7 @@ Paid plans and limits, multi-user features (sharing, collections across users, c
 
 - **Q1 (answered 2026-12-04: "Rules OK, start 3a")**: confirm the beading rules D1–D4 in `docs/plans/beadbrush-parity-probes.md` and the worked examples in 3a §3.3 (peyote two-row start: even count starts bottom-left or top-right, odd count top-left or top-right; brick from any corner with alternating rows; loom rows all read the same way).
 - **Q2 (Phase 4)**: which device is Bead Mode for: a tablet beside the beading mat (default), a phone, or a desktop? Sets the layout and whether keyboard stepping matters.
-- **Q3 (Phase 6, answered 2026-12-07: colourways deferred, the recommended option)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway.
+- **Q3 (Phase 6, answered 2026-12-07: colourways deferred, the recommended option)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway. Now planned: spec #105, tickets #106-#114, ADR 0008; not built.
 - **Q4**: confirm that public sharing and 3D preview stay out.
 - **Q5**: are earrings (brick fringe) or multi-drop peyote wanted soon? If yes, 3c moves up.
 - **Q6 (Phase 4)**: may a stock deduction be undone (default yes: reverse movements and allow a new deduction)?

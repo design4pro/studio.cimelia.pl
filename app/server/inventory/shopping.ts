@@ -124,7 +124,7 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
    */
   async function addShortfalls(designId: string): Promise<AddShortfallsResult> {
     const { rows } = await designs.materials(designId);
-    // A design's palette holds a bead once (`designs.save` refuses a repeat), so each bead is one row here.
+    // `materials` sums the Palette entries of one bead (`sumPerBead`), so each bead is one row here and one insert below.
     const wanted: AddShortfallsResult["added"] = [];
     const notAdded: AddShortfallsResult["notAdded"] = [];
     let enough = 0;

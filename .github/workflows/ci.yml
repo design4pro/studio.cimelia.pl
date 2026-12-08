@@ -1,7 +1,8 @@
 name: CI
 
 # Pull requests, and the `check` job of deploy.yml (workflow_call). No deploy.
-# `test` (install, lint, typecheck, test) and `e2e` (install, Playwright) run in parallel; `check` is their verdict.
+# `test` (install, lint, typecheck, test) and `e2e` (install, Playwright, in four shards) run in parallel; `check` is
+# their verdict.
 # The `check` job id and name stay: the develop ruleset requires that check.
 # Push runs on main were dropped: deploy.yml runs this on every develop and main push.
 # The setup steps are repeated rather than put in a composite action: test/deploy-workflow.test.ts holds every
@@ -22,8 +23,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Unit tests took 7.3 minutes on the 2-vCPU runner (PR #56, run 47702109215). test/deploy-workflow.test.ts
-    # keeps this job and e2e at 20 or more.
+    # The job took 7.5 to 10.3 minutes on the 2-vCPU runner (runs 48138144828, 48134356591, 48134091261 and
+    # 48138130033, 2026-12-08). test/deploy-workflow.test.ts keeps it at 20 or more.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,8 +54,17 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # Playwright gets one worker on the 2-vCPU runner and took about 8.5 minutes in the same run.
-    timeout-minutes: 20
+    # Playwright gets one worker on the 2-vCPU runner, so the suite is split into shards, each on its own runner with
+    # its own cold dev server. Unsharded, the job took 16.9 to 20.3 minutes (146 tests; the four runs named at `test`).
+    # The limit is per shard: the four shards of run 48149475508 (2026-12-08) took 5.7, 6.9, 5.7 and 6.2 minutes, the
+    # 6.9 with one failed test and its retry. test/deploy-workflow.test.ts keeps it at 12 or more.
+    # With fail-fast off, the other shards still run to the end after one fails. One failed shard fails the whole job for
+    # `check`: in that run shard 2 failed, the others passed, and `check` logged `CI failed: test=success, e2e=failure`.
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,13 +85,13 @@ jobs:
       - name: E2E
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm test:e2e
+          pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload E2E report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
