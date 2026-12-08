@@ -50,6 +50,8 @@ Reading: do not stop for a yes on a step the user has already allowed; keep aski
 
 On 2026-12-07 (code at `design4pro/studio.cimelia.pl@4f7874c`) the user's preference was: ticket issues are closed after the production release, not at the merge into `develop`. See [Phase 3b release](2026-12-07-phase-3b-production-release.md).
 
+Superseded on 2026-12-08 by [Spec progress on the tracker; autonomous spec runs](#spec-progress-on-the-tracker-autonomous-spec-runs-2026-12-08).
+
 ## Phase 6 decisions (2026-12-07)
 
 On 2026-12-07 (code at `design4pro/studio.cimelia.pl@2c182c6`), during [Phase 6 planning](2026-12-07-phase-6-planning.md), the user confirmed:
@@ -58,3 +60,17 @@ On 2026-12-07 (code at `design4pro/studio.cimelia.pl@2c182c6`), during [Phase 6 
 - a nullable `bead.swatch_made_at` column;
 - Stock import with Add and Set;
 - a new route with a 256 KiB body cap.
+
+## Spec progress on the tracker; autonomous spec runs (2026-12-08)
+
+On 2026-12-08 the user stated:
+
+> "Spec issues should be marked as completed on an ongoing basis. Each checkbox should be marked as completed after it is done, and the issue should be closed once the whole task is finished. The implementation of the entire spec issue should be even more autonomous, without the need for me to confirm the launch of further sessions and sub‑agents."
+
+The rules written from it, as of `design4pro/studio.cimelia.pl@e374899` (commits `df02dfe`, `e374899`), are in `.claude/agents/matt.md` and `docs/agents/issue-tracker.md` (**Progress**).
+
+On 2026-12-08 the rules above were on `develop` as `design4pro/studio.cimelia.pl@910fcdd` (PR #93), and the [Phase 6b build](2026-12-08-phase-6b-build.md) (`183e00a`) merged that commit mid-run. The preference as relayed: spec checkboxes are ticked as work lands, tickets and spec are closed when finished, and spec implementation runs without confirming sub-agents.
+
+## Reissue a refused call once, per run (2026-12-08)
+
+On 2026-12-08 (code at `design4pro/studio.cimelia.pl@0d0d3f3`) the user allowed a "gave no verdict" refusal to be reissued once, for that run only, and added no rule to `CLAUDE.md`. They were asked again for the next run. See [applying the Phase 6b retro](2026-12-08-phase-6b-retro-apply.md).

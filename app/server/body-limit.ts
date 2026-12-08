@@ -1,4 +1,5 @@
 import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
+import { STOCK_IMPORT_MAX_BYTES } from "~/lib/stock-import";
 import { MAX_IMAGE_BYTES } from "./images";
 
 /** Cap for every request body, except the photo uploads (see UPLOAD_ROUTES). */
@@ -8,6 +9,8 @@ export const IMAGE_BODY_LIMIT = MAX_IMAGE_BYTES + DEFAULT_BODY_LIMIT;
 
 /** The one route that takes a Design file: POST /designs/import. */
 const DESIGN_IMPORT_PATH = "/designs/import";
+/** The Stock import list, a plain fetch: POST /stock-import. */
+const STOCK_IMPORT_PATH = "/stock-import";
 /** The Reference image upload, a plain fetch: POST /designs/:id/reference-image. */
 const REFERENCE_IMAGE_PATH = /^\/designs\/[^/]+\/reference-image$/;
 
@@ -41,12 +44,14 @@ function decodeSegment(segment: string) {
 
 /**
  * The body cap for a request: the image cap for POST /items/:id and /catalog/:id (not their static siblings) and for
- * POST /designs/:id/reference-image, the Design file cap for POST /designs/import, 64 KB otherwise. The two design
- * routes match exactly: another casing or suffix keeps the default, which is safe.
+ * POST /designs/:id/reference-image, the Design file cap for POST /designs/import, 256 KiB for POST /stock-import,
+ * 64 KB otherwise. The two design routes and /stock-import match exactly: another casing or suffix keeps the default,
+ * which is safe.
  */
 export function bodyLimitFor(method: string, pathname: string) {
   if (method !== "POST") return DEFAULT_BODY_LIMIT;
   if (pathname === DESIGN_IMPORT_PATH) return DESIGN_FILE_MAX_BYTES;
+  if (pathname === STOCK_IMPORT_PATH) return STOCK_IMPORT_MAX_BYTES;
   if (REFERENCE_IMAGE_PATH.test(pathname)) return IMAGE_BODY_LIMIT;
   const match = /^\/([^/]+)\/([^/]+)$/.exec(routePath(pathname));
   if (!match) return DEFAULT_BODY_LIMIT;

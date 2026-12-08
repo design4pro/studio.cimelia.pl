@@ -17,6 +17,7 @@ export default [
   route("designs/:id/export", "routes/design-export.ts"),
   layout("routes/app-layout.tsx", [
     index("routes/inventory.tsx"),
+    route("stock-import", "routes/stock-import.ts"),
     route("items/new", "routes/item-new.tsx"),
     route("items/:id", "routes/item.tsx"),
     route("low-stock", "routes/low-stock.tsx"),

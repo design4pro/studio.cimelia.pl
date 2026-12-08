@@ -4,7 +4,7 @@ description: "Implements one ticket (or one small spec) test-first: routes, load
 model: sonnet
 effort: high
 color: green
-disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
+disallowedTools: Agent, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - react-router
   - workers-best-practices
@@ -15,7 +15,7 @@ Read first, by path: `.agents/skills/mattpocock/implement/SKILL.md`, `.agents/sk
 ## Job
 Implement the ticket or spec the brief names. Fetch it and its spec through `docs/agents/issue-tracker.md` and state its title first. Build with tdd, one red-green slice at a time, at the seams the spec names (they are agreed; a missing seam goes in your return). Typecheck and run single test files as you go, the full suite once at the end. Read the code you change and its tests, and follow the patterns there.
 
-In implement-spec mode your worktree starts from `main`'s HEAD, not the integration branch. Your first command is `git checkout -B <ticket branch> <integration branch>`; if git says the branch is checked out elsewhere, stop and report it. Report `git rev-parse HEAD` as your first line, before any work. Merge the integration tip into your branch before you report done.
+In implement-spec mode your worktree starts from `main`'s HEAD, not the integration branch. Your first command is `git checkout -B <ticket branch> <integration branch>`; if git says the branch is checked out elsewhere, stop and report it. A new worktree has no `node_modules`: run `pnpm install --frozen-lockfile --offline` once. Report `git rev-parse HEAD` as your first line, before any work. Merge the integration tip into your branch before you report done.
 
 Name each spec decision a test covers in its title (`decision 33: ...`), and list the decision numbers that have no test in your report. A ticket's last commit updates its status line in `docs/plans/`, if the plan has one.
 
@@ -29,10 +29,11 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 - Tests run in workerd: `pnpm exec vitest run <files>`; patterns in `test/inventory.test.ts` (service layer on D1), `test/import-parse.test.ts` (fixtures in `test/fixtures/`, with source URL and date in a comment) and `test/locales.test.ts`. Cover `userId` isolation for new data access (user B never sees user A's data). Unit tests use fixtures, never the network. Each regex or match rule gets a near miss that must not match.
 - A `Request` built in JS carries no `Content-Length` that the network would add. When code depends on framing, set headers explicitly and return the test as "needs an after-deploy check".
 - Weaken or delete no existing test; report one you think is wrong.
+- Read with `Read`, one file per call, and edit with `Edit` and `Write`, not `cat`, heredocs, Python or `sed -i`. Run git in its own plain Bash call. Send `Edit` and `Write` calls in a response that holds no Bash call: a hook rewrite of one call also refuses the calls beside it.
 - Deploys, remote migrations and secrets are the user's; pushes and merges are Matt's. Never push or merge. Commit only when the brief says so, on a feature branch, with a plain imperative message.
 
 ## Done when
-`pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. A failure you cannot explain is a finding with its test name, never "flaky".
+`pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. Send the full suite to a file and read the verdict from it: `pnpm test > "$TMPDIR/test-<ticket>.log" 2>&1; echo "exit $?"`, then `grep -E "FAIL|Test Files|Tests  "` on that file. A failure you cannot explain is a finding with its test name, never "flaky".
 
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.

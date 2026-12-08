@@ -1,10 +1,10 @@
 import { PipetteIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetcher, useSearchParams } from "react-router";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Spinner } from "~/components/ui/spinner";
@@ -24,6 +24,8 @@ export type ColorPanelProps = {
   sampler: ColorSampler;
   /** True for `?sample=1` right after an import. Samples once on load and saves with source "photo" when `hex` is empty. */
   autoSample?: boolean;
+  /** A line under the colour, on the card's muted footer: the Bead page puts "Swatch made" there. */
+  footer?: ReactNode;
 };
 
 /**
@@ -31,7 +33,7 @@ export type ColorPanelProps = {
  * Sampling only fills the picker; the user saves (except the one-time `autoSample`).
  * Saves with a fetcher: `intent=color&colorHex=#rrggbb&colorSource=photo|manual`.
  */
-export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSample = false }: ColorPanelProps) {
+export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSample = false, footer }: ColorPanelProps) {
   const { t } = useTranslation();
   const fetcher = useFetcher({ key: "bead-color" });
   const [, setParams] = useSearchParams();
@@ -199,6 +201,7 @@ export function ColorPanel({ hex, source, imageKey, beadName, sampler, autoSampl
           </Button>
         </fetcher.Form>
       </CardContent>
+      {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   );
 }

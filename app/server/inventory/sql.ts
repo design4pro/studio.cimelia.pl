@@ -1,25 +1,29 @@
-/**
- * True for a SQLite UNIQUE constraint failure, also when Drizzle wraps the D1 error in `cause`.
- * With `column` (e.g. "item.bead_id"), only a failure that names that column.
- */
-export function isUniqueViolation(e: unknown, column?: string) {
+/** True when `test` holds for the message of `e` or of one of its causes: Drizzle wraps the D1 error in `cause`. */
+function someMessage(e: unknown, test: (message: string) => boolean) {
   let cur: unknown = e;
   for (let depth = 0; cur instanceof Error && depth < 5; depth++) {
-    const m = /UNIQUE constraint failed:?([^\n]*)/i.exec(cur.message);
-    if (m && (!column || m[1].includes(column))) return true;
+    if (test(cur.message)) return true;
     cur = cur.cause;
   }
   return false;
 }
 
-/** True for a SQLite FOREIGN KEY constraint failure (a row the write points at is gone), also when Drizzle wraps the D1 error in `cause`. */
+/** True for a SQLite UNIQUE constraint failure. With `column` (e.g. "item.bead_id"), only one that names that column. */
+export function isUniqueViolation(e: unknown, column?: string) {
+  return someMessage(e, (message) => {
+    const m = /UNIQUE constraint failed:?([^\n]*)/i.exec(message);
+    return m !== null && (!column || m[1].includes(column));
+  });
+}
+
+/** True for a SQLite FOREIGN KEY constraint failure (a row the write points at is gone). */
 export function isForeignKeyViolation(e: unknown) {
-  let cur: unknown = e;
-  for (let depth = 0; cur instanceof Error && depth < 5; depth++) {
-    if (/FOREIGN KEY constraint failed/i.test(cur.message)) return true;
-    cur = cur.cause;
-  }
-  return false;
+  return someMessage(e, (message) => /FOREIGN KEY constraint failed/i.test(message));
+}
+
+/** True for a SQLite NOT NULL constraint failure on `column` (e.g. "item.name"). */
+export function isNotNullViolation(e: unknown, column: string) {
+  return someMessage(e, (message) => /NOT NULL constraint failed: ([\w.]+)/i.exec(message)?.[1] === column);
 }
 
 /** Escapes `\`, `%` and `_` for a LIKE pattern used with `escape '\'`, so user text is matched literally. */

@@ -1,4 +1,4 @@
-import { PaletteIcon, PlusIcon, SwatchBookIcon, XIcon } from "lucide-react";
+import { EllipsisIcon, EllipsisVerticalIcon, PaletteIcon, PlusIcon, SwatchBookIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,6 +18,8 @@ import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
+import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
+import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
 import { SymbolPicker } from "./symbol-picker";
 import type { ColorStat, PaletteView } from "./types";
@@ -35,6 +37,12 @@ export type PalettePanelProps = {
   onAddCustom: () => void;
   /** Change a colour's chart symbol (`setSymbol`). Each row gets a symbol picker only when this is passed (2b.6). */
   onSymbol?: (index: number, symbol: string) => void;
+  /** Items of one row's "⋯" menu (Replace…, Similar colours…, Move up, Move down). No items, no menu. */
+  rowActions?: (index: number) => readonly PaletteMenuAction[];
+  /** Items of the palette tools "⋯" menu beside the add buttons (Match to beads…, Sort…, Remove unused…). No items, no menu. */
+  toolActions?: readonly PaletteMenuAction[];
+  /** Move a colour to another place (`moveColor`). Each row gets a drag handle only when this is passed. */
+  onMove?: (from: number, to: number) => void;
 };
 
 /** Plan §3.12 palette panel: pick the colour to paint with, see need against stock, add and remove colours. */
@@ -48,9 +56,17 @@ export function PalettePanel({
   onAddBead,
   onAddCustom,
   onSymbol,
+  rowActions,
+  toolActions = [],
+  onMove,
 }: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
+  const reorder = usePaletteReorder(
+    palette.map((p) => p.label),
+    onMove,
+  );
+  const keys = rowKeys(palette);
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
   const removingCount = removing == null ? 0 : (stats[removing]?.count ?? 0);
@@ -61,16 +77,16 @@ export function PalettePanel({
   };
 
   const addButtons = (
-    <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" size="sm" onClick={onAddBead} disabled={full}>
+    <>
+      <Button variant="outline" size="sm" className="min-w-0 flex-1" onClick={onAddBead} disabled={full}>
         <SwatchBookIcon data-icon="inline-start" />
         <span className="truncate">{t("designs.palette.addBead")}</span>
       </Button>
-      <Button variant="outline" size="sm" onClick={onAddCustom} disabled={full}>
+      <Button variant="outline" size="sm" className="min-w-0 flex-1" onClick={onAddCustom} disabled={full}>
         <PlusIcon data-icon="inline-start" />
         <span className="truncate">{t("designs.palette.addCustom")}</span>
       </Button>
-    </div>
+    </>
   );
 
   if (palette.length === 0) {
@@ -83,18 +99,37 @@ export function PalettePanel({
           <EmptyTitle>{t("designs.palette.empty.title")}</EmptyTitle>
           <EmptyDescription>{t("designs.palette.empty.description")}</EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>{addButtons}</EmptyContent>
+        <EmptyContent>
+          <div className="flex w-full gap-2">{addButtons}</div>
+        </EmptyContent>
       </Empty>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {addButtons}
-      <ul role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
+      <div className="flex gap-2">
+        {addButtons}
+        <PaletteMenu
+          id={PALETTE_TOOLS_MENU}
+          actions={toolActions}
+          trigger={
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className="shrink-0"
+              aria-label={t("designs.palette.toolsMenu")}
+              title={t("designs.palette.toolsMenu")}
+            >
+              <EllipsisIcon />
+            </Button>
+          }
+        />
+      </div>
+      <ul ref={reorder.listRef} role="radiogroup" aria-label={t("designs.palette.title")} className="-mx-1 flex flex-col">
         {palette.map((entry, i) => (
           <PaletteRow
-            key={entry.kind === "bead" ? entry.beadId : `c-${entry.symbol}`}
+            key={keys[i]}
             entry={entry}
             stat={stats[i]}
             active={i === active}
@@ -102,9 +137,31 @@ export function PalettePanel({
             onSelect={() => onSelect(i)}
             onRemove={() => askRemove(i)}
             symbolPicker={onSymbol && <SymbolPicker palette={palette} index={i} onPick={(symbol) => onSymbol(i, symbol)} />}
+            menu={
+              rowActions && (
+                <PaletteMenu
+                  id={`row-${i}`}
+                  actions={rowActions(i)}
+                  label={entry.label}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground aria-expanded:opacity-100"
+                      aria-label={t("designs.palette.rowMenu", { name: entry.label })}
+                    >
+                      <EllipsisVerticalIcon />
+                    </Button>
+                  }
+                />
+              )
+            }
+            dragHandle={reorder.handle(i)}
+            drag={reorder.row(i)}
           />
         ))}
       </ul>
+      {reorder.announcement}
       <p className="text-xs text-muted-foreground tabular-nums">
         {full ? t("designs.palette.full") : t("designs.palette.colors", { count: palette.length })}
       </p>
@@ -133,6 +190,21 @@ export function PalettePanel({
   );
 }
 
+/**
+ * A React key per row that stays with its colour through a reorder and a new symbol, so a row (and the focus in it) is
+ * never handed to another colour. Custom colours that look the same are told apart by which comes first.
+ */
+function rowKeys(palette: readonly PaletteView[]): string[] {
+  const seen = new Map<string, number>();
+  return palette.map((entry) => {
+    if (entry.kind === "bead") return entry.beadId;
+    const look = `c-${entry.hex}-${entry.label}`;
+    const n = seen.get(look) ?? 0;
+    seen.set(look, n + 1);
+    return `${look}-${n}`;
+  });
+}
+
 function PaletteRow({
   entry,
   stat,
@@ -141,6 +213,9 @@ function PaletteRow({
   onSelect,
   onRemove,
   symbolPicker,
+  menu,
+  dragHandle,
+  drag,
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
@@ -150,6 +225,11 @@ function PaletteRow({
   onRemove: () => void;
   /** Sits between the row's radio and its remove button (a button can't hold another button). */
   symbolPicker?: React.ReactNode;
+  /** The row's "⋯" menu (`PaletteMenu`), between the symbol picker and the remove button. */
+  menu?: React.ReactNode;
+  /** First in the row, before the radio. */
+  dragHandle?: React.ReactNode;
+  drag: RowDrag;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -167,16 +247,26 @@ function PaletteRow({
   return (
     <li
       className={cn(
-        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors",
+        // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
+        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
         active ? "bg-accent ring-1 ring-foreground/15" : "hover:bg-muted/60",
+        drag.dragged && "bg-muted",
       )}
     >
+      {drag.line && (
+        <span
+          aria-hidden
+          data-drop-line
+          className={cn("pointer-events-none absolute inset-x-1 z-10 h-0.5 bg-primary", drag.line === "before" ? "-top-px" : "-bottom-px")}
+        />
+      )}
+      {dragHandle}
       <button
         type="button"
         role="radio"
         aria-checked={active}
         onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left pointer-coarse:gap-2 pointer-coarse:pr-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
       >
         <PaletteSwatch
           hex={entry.hex}
@@ -203,6 +293,7 @@ function PaletteRow({
         </span>
       </button>
       {symbolPicker}
+      {menu}
       <Button
         variant="ghost"
         size="icon-sm"

@@ -27,6 +27,8 @@ export default defineConfig(async () => {
     test: {
       include: ["test/**/*.test.ts"],
       setupFiles: ["./test/apply-migrations.ts"],
+      // The 5 s default broke under load; the same tests ran under 0.5 s alone (docs/retro/2026-12-08-phase-6b-stock-bulk.md item 4).
+      testTimeout: 20_000,
       // Opt-in wall-clock budgets (test/beading-photo-pattern.test.ts), off unless STRICT_SPEED is set.
       provide: { strictSpeed: Boolean(process.env.STRICT_SPEED) },
       deps: { optimizer: { ssr: { enabled: true, include: ["lucide-react", "radix-ui", "@base-ui/react"] } } },

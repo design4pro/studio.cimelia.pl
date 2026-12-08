@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { resolveGeometry } from "~/lib/beading/geometry";
 import { COLOR_FAMILIES, FINISHES, SHAPES } from "~/lib/domain";
-import { beadFilterSchema } from "~/lib/schemas";
+import { beadFilterSchema, MAX_BRAND, MAX_QUERY, MAX_SIZE_LABEL, MAX_URL, trimmedText } from "~/lib/schemas";
 import type { Bead } from "../db/schema";
 import { importFromUrl } from "../import";
 import type { Inventory } from "../inventory";
@@ -9,9 +9,9 @@ import type { BeadWithStock } from "../inventory/beads";
 
 /** MCP-facing filter for search_catalog: plain types with descriptions, parsed again with `beadFilterSchema`. */
 export const searchCatalogArgs = {
-  query: z.string().optional().describe("Free text: name, code, brand, series or colour name, e.g. 'cobalt', 'DB-0010'"),
-  brand: z.string().optional().describe("e.g. TOHO, Miyuki (any letter case)"),
-  sizeLabel: z.string().optional().describe("e.g. 8/0, 11/0"),
+  query: trimmedText(MAX_QUERY).optional().describe("Free text: name, code, brand, series or colour name, e.g. 'cobalt', 'DB-0010'"),
+  brand: trimmedText(MAX_BRAND).optional().describe("e.g. TOHO, Miyuki (any letter case)"),
+  sizeLabel: trimmedText(MAX_SIZE_LABEL).optional().describe("e.g. 8/0, 11/0"),
   finish: z.enum(FINISHES).optional(),
   colorFamily: z.enum(COLOR_FAMILIES).optional(),
   shape: z.enum(SHAPES).optional(),
@@ -23,13 +23,13 @@ export const searchCatalogArgs = {
 export type SearchCatalogArgs = z.infer<z.ZodObject<typeof searchCatalogArgs>>;
 
 export const importToCatalogArgs = {
-  url: z.url(),
+  url: z.url().max(MAX_URL),
   save: z.boolean().default(false).describe("false: preview only, nothing is written. true: save the bead to the catalog"),
 };
 
-/** A bead for MCP clients: no userId or image key, `archived` instead of archivedAt, absolute URLs, resolved geometry. */
+/** A bead for MCP clients: no userId, image key or Swatch made, `archived` instead of archivedAt, absolute URLs, resolved geometry. */
 export function serializeBead(bead: Bead & Partial<Pick<BeadWithStock, "stock" | "geometry">>, baseUrl: string) {
-  const { userId: _u, imageKey, archivedAt, createdAt: _c, updatedAt, geometry, stock, ...rest } = bead;
+  const { userId: _u, imageKey, archivedAt, swatchMadeAt: _s, createdAt: _c, updatedAt, geometry, stock, ...rest } = bead;
   const g = geometry ?? resolveGeometry(bead);
   return {
     ...rest,

@@ -1,5 +1,8 @@
 import {
+  ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
   CopyIcon,
   DownloadIcon,
   DropletIcon,
@@ -15,6 +18,7 @@ import {
   PlusIcon,
   PrinterIcon,
   Redo2Icon,
+  ReplaceIcon,
   ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
@@ -56,6 +60,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { paletteBeadIds } from "~/lib/beading/palette";
 import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -78,10 +83,14 @@ import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import type { PaletteMenuAction } from "./palette-menu";
+import { useMatchToBeads } from "./match-to-beads";
+import { useRemoveUnused } from "./remove-unused";
 import { PalettePanel } from "./palette-panel";
 import { probe } from "./perf-probe";
 import { KeepPhotoOffer } from "./photo-pattern/keep-photo-offer";
 import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
+import { useSimilarColors } from "./similar-colors";
 import { PHOTO_ACCEPT } from "./photo-pattern/photo-source";
 import { ReferenceBar } from "./reference-bar";
 import { ResizeDialog } from "./resize-dialog";
@@ -90,6 +99,7 @@ import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
+import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useReferenceImage } from "./use-reference-image";
@@ -379,8 +389,61 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, [onDelete]);
 
   // --- Palette ----------------------------------------------------------------------------------------
-  const addedIds = useMemo(() => new Set(palette.flatMap((p) => (p.kind === "bead" ? [p.beadId] : []))), [palette]);
+  const addedIds = useMemo(() => paletteBeadIds(palette), [palette]);
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
+  // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
+  // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
+  // Tools: Match to beads…, Sort…, Remove unused…. Dialog guidance: DESIGN.md "Palette tools".
+  const moveColor = useCallback((from: number, to: number) => dispatch({ type: "moveColor", from, to }), []);
+  // Replace (#78). The entry itself is kept, not its index, so the dialog keeps its title while it closes.
+  const [replaceTarget, setReplaceTarget] = useState<PaletteView | null>(null);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const replaceWith = useCallback(
+    (b: PickerBead) => {
+      if (replaceTarget) dispatch({ type: "replaceColor", index: palette.indexOf(replaceTarget), entry: beadPaletteEntry(b) });
+      setReplaceOpen(false);
+    },
+    [replaceTarget, palette],
+  );
+  // Similar colours (#82): a pick is a Replace.
+  const similar = useSimilarColors(design.id, palette, (index, b) => dispatch({ type: "replaceColor", index, entry: beadPaletteEntry(b) }));
+  const paletteRowActions = useCallback(
+    (index: number): PaletteMenuAction[] => {
+      const actions: PaletteMenuAction[] = [
+        {
+          id: "replace",
+          group: "colour",
+          label: t("designs.palette.actions.replace"),
+          icon: ReplaceIcon,
+          onSelect: () => {
+            setReplaceTarget(palette[index]);
+            setReplaceOpen(true);
+          },
+        },
+        similar.action(index),
+      ];
+      const move = (id: string, label: string, icon: PaletteMenuAction["icon"], to: number) =>
+        actions.push({ id, group: "order", label, icon, onSelect: () => moveColor(index, to) });
+      if (index > 0) move("move-up", t("designs.palette.actions.moveUp"), ArrowUpIcon, index - 1);
+      if (index < palette.length - 1) move("move-down", t("designs.palette.actions.moveDown"), ArrowDownIcon, index + 1);
+      return actions;
+    },
+    [palette, moveColor, similar.action, t],
+  );
+  const matchToBeads = useMatchToBeads(design.id, palette, (rows) =>
+    dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+  );
+  const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortable = palette.length > 0;
+  const paletteToolActions = useMemo((): PaletteMenuAction[] => {
+    const actions: PaletteMenuAction[] = [matchToBeads.action, removeUnused.action];
+    if (sortable) {
+      const label = t("designs.palette.actions.sort");
+      actions.push({ id: "sort", group: "order", label, icon: ArrowUpDownIcon, onSelect: () => setSortOpen(true) });
+    }
+    return actions;
+  }, [matchToBeads.action, removeUnused.action, sortable, t]);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -429,6 +492,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             onAddBead={() => setPickerOpen(true)}
             onAddCustom={() => setCustomOpen(true)}
             onSymbol={(index, symbol) => dispatch({ type: "setSymbol", index, symbol })}
+            onMove={moveColor}
+            rowActions={paletteRowActions}
+            toolActions={paletteToolActions}
           />
         </TabsContent>
         <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -436,7 +502,22 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         </TabsContent>
       </Tabs>
     ),
-    [panel, palette, state.color, stats, deferred.palette, deferred.grid.cols, deferred.grid.rows, design.beadSize, stitch, dispatch, t],
+    [
+      panel,
+      palette,
+      state.color,
+      stats,
+      deferred.palette,
+      deferred.grid.cols,
+      deferred.grid.rows,
+      design.beadSize,
+      stitch,
+      dispatch,
+      t,
+      moveColor,
+      paletteRowActions,
+      paletteToolActions,
+    ],
   );
 
   const topBar = useMemo(
@@ -773,11 +854,25 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onSearch={picker.onSearch}
           onAdd={addBead}
         />
+        <BeadPickerDialog
+          open={replaceOpen}
+          onOpenChange={setReplaceOpen}
+          designSize={design.beadSize}
+          sizes={picker.sizes}
+          results={picker.results}
+          addedIds={addedIds}
+          onSearch={picker.onSearch}
+          onAdd={replaceWith}
+          replacing={
+            replaceTarget ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null } : undefined
+          }
+        />
         <CustomColorDialog
           open={customOpen}
           onOpenChange={setCustomOpen}
           onAdd={({ hex, label }) => dispatch({ type: "addColor", entry: { kind: "custom", hex, label, bead: null } })}
         />
+        <SortPaletteDialog open={sortOpen} onOpenChange={setSortOpen} onSort={(sort) => dispatch({ type: "sortPalette", ...sort })} />
         <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} design={design} onSubmit={onSettings} />
         <ResizeDialog
           open={resizeOpen}
@@ -818,6 +913,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       meta.name,
       pickerOpen,
       customOpen,
+      sortOpen,
       settingsOpen,
       resizeOpen,
       shortcutsOpen,
@@ -833,6 +929,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       picker,
       addedIds,
       addBead,
+      replaceOpen,
+      replaceTarget,
+      replaceWith,
       onSettings,
       remove,
       dispatch,
@@ -1004,6 +1103,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
       {bottomBar}
       {overlays}
+      {removeUnused.dialog}
+      {similar.dialog}
+      {matchToBeads.dialog}
       {wordChartDialog}
       {shareImageDialog}
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}

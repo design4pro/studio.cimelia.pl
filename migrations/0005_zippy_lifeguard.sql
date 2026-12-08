@@ -1,0 +1,1 @@
+ALTER TABLE `bead` ADD `swatch_made_at` integer;

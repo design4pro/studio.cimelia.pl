@@ -94,6 +94,8 @@ export const bead = sqliteTable(
     imageKey: text("image_key"),
     notes: text("notes"),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    /** Swatch made: when the user beaded a test piece with this bead, null for not yet. */
+    swatchMadeAt: integer("swatch_made_at", { mode: "timestamp_ms" }),
     ...timestamps,
   },
   (t) => [
