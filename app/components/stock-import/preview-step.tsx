@@ -3,6 +3,7 @@ import { Badge } from "~/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import type { Unit } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
+import { cn } from "~/lib/utils";
 import type { StockImportPreview, StockImportPreviewRow, StockImportReason } from "~/server/inventory/stock-import";
 
 const COUNTS = ["matched", "newItems", "noChange", "unmatched"] as const;
@@ -10,7 +11,8 @@ const COUNTS = ["matched", "newItems", "noChange", "unmatched"] as const;
 /** The code a row came with, and its brand under it. */
 export function CodeCell({ row }: { row: { code: string; brand: string | null } }) {
   return (
-    <TableCell className="align-top break-all whitespace-normal">
+    // A code stays on one line ("TR-11-100", not "TR-11-1 / 00"); only a long one (a pasted sentence) breaks anywhere.
+    <TableCell className={cn("align-top", row.code.length > 14 ? "break-all whitespace-normal" : "whitespace-nowrap")}>
       {row.code}
       {row.brand && <span className="block text-xs text-muted-foreground">{row.brand}</span>}
     </TableCell>
@@ -35,6 +37,8 @@ export function PreviewStep({ preview, busy }: { preview: StockImportPreview; bu
         ))}
       </p>
       <section
+        // Takes focus when the preview opens (see `StockImportDialog`).
+        id="stock-import-results"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable from the keyboard
         tabIndex={0}
         aria-label={t("stockImport.results")}

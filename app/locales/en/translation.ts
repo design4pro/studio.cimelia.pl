@@ -111,6 +111,8 @@ export default {
       setCategory: "Set category",
       topUp: "Add one package",
       markSwatchMade: "Mark swatch made",
+      more: "More actions",
+      actions: "Actions ({{n}})",
       noLocation: "No location",
       noCategory: "No category",
       done: {
@@ -142,7 +144,11 @@ export default {
   stockImport: {
     button: "Import stock",
     title: "Import stock",
-    description: "Paste manufacturer codes or choose a CSV file, then check what the import would do.",
+    descriptions: {
+      input: "Paste manufacturer codes or choose a CSV file, then check what the import would do.",
+      preview: "Check each row. Nothing changes until you apply.",
+      summary: "The import is done. This is what it changed.",
+    },
     mode: "What to do with the quantities",
     modes: { add: "Add to stock", set: "Set stock" },
     codes: "Codes, one per line",
@@ -374,6 +380,7 @@ export default {
     swatchMade: {
       label: "Swatch made",
       markedOn: "Marked {{date}}",
+      hint: "Tick it once you have beaded a test piece with this bead.",
       any: "Swatch made: any",
       notMade: "Swatch not made",
     },

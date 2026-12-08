@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, UploadIcon, XIcon } from "lucide-react";
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useRevalidator } from "react-router";
 import { Button } from "~/components/ui/button";
@@ -28,6 +28,10 @@ import { SummaryStep } from "./summary-step";
 
 /** `failed` is a preview that did not come; `apply_failed` an apply nobody can say the end of. */
 type Problem = StockListError | Extract<ApplyResult, { ok: false }>["reason"] | "apply_failed";
+type Step = "input" | "preview" | "summary";
+
+/** Where focus goes when a step opens: into the step, never onto the dialog's frame. */
+const STEP_FOCUS: Record<Step, string> = { input: "stock-codes", preview: "stock-import-results", summary: "stock-import-done" };
 
 /**
  * "Import stock" (spec #76, tickets #85 and #89): paste codes or choose a CSV file, see what the import would do, then
@@ -52,6 +56,19 @@ export function StockImportDialog() {
   const [applying, setApplying] = useState(false);
   /** The latest request. An answer to an older one is dropped. */
   const latest = useRef(0);
+
+  const step: Step = summary ? "summary" : previewed ? "preview" : "input";
+  // The button that led to the next step goes with the old step, so focus would fall onto the dialog's frame. A mode
+  // switch keeps the step, and focus stays on the switch.
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    // Closing resets the step too; then focus goes back to the trigger.
+    if (!open) return;
+    // With a file chosen there is no codes field: the Brand field is the first one left.
+    (document.getElementById(STEP_FOCUS[step]) ?? document.getElementById("stock-brand"))?.focus();
+  }, [step, open]);
 
   const parse = (as: StockImportMode) =>
     parseStockList(file ? file.text : codes, { format: file ? "csv" : "paste", mode: as, brand, quantity });
@@ -215,7 +232,7 @@ export function StockImportDialog() {
 
   // The keys keep React from turning one button's node into another's: a Back turned Preview would submit the form.
   const actions = summary ? (
-    <Button key="done" type="button" onClick={() => onOpenChange(false)}>
+    <Button key="done" id={STEP_FOCUS.summary} type="button" onClick={() => onOpenChange(false)}>
       {t("stockImport.done")}
     </Button>
   ) : previewed ? (
@@ -238,6 +255,8 @@ export function StockImportDialog() {
 
   // The step scrolls as a whole on the way in; on the preview and the summary only the table scrolls, under its counts.
   const scroll = previewed || summary ? "flex min-h-0 flex-col gap-4" : "flex min-h-0 flex-col gap-4 overflow-y-auto p-1";
+  // Says what this step is for: the summary tells what was done, not what to check.
+  const description = t(`stockImport.descriptions.${step}`);
 
   if (mobile) {
     return (
@@ -246,11 +265,12 @@ export function StockImportDialog() {
         <SheetContent side="bottom" className="max-h-[90dvh] gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)]">
           <SheetHeader>
             <SheetTitle>{t("stockImport.title")}</SheetTitle>
-            <SheetDescription>{t("stockImport.description")}</SheetDescription>
+            <SheetDescription>{description}</SheetDescription>
           </SheetHeader>
           <form onSubmit={submit} className="flex min-h-0 flex-col">
             <div className={`${scroll} px-4`}>{body}</div>
-            <SheetFooter>{actions}</SheetFooter>
+            {/* One row, Back on the left and the action on the right, like the catalog's filter sheet. */}
+            <SheetFooter className="flex-row *:flex-1">{actions}</SheetFooter>
           </form>
         </SheetContent>
       </Sheet>
@@ -263,7 +283,7 @@ export function StockImportDialog() {
       <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("stockImport.title")}</DialogTitle>
-          <DialogDescription>{t("stockImport.description")}</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
           <div className={scroll}>{body}</div>
