@@ -307,6 +307,75 @@ describe("designs.materials: the Deduction", () => {
   });
 });
 
+describe("designs.materials: one Bead in several Palette entries (spec #105 story 29)", () => {
+  const ref = (beadId: string) => ({ kind: "bead" as const, beadId });
+
+  it("spec #105 story 29: sums the need per Bead before comparing with stock, so one stock never covers two entries", async () => {
+    // 3 g covers either entry (2.5 g, 1.5 g) alone, not both together.
+    const x = await makeBead(alice, { code: "M-01", bpg: 100, item: { quantity: 3, packageSize: 10, price: 4 } });
+    const y = await makeBead(alice, { code: "M-02", bpg: 100, item: { quantity: 3 } });
+    const d = await makeDesign(alice, [ref(x.bead.id), ref(y.bead.id), ref(x.bead.id)], [250, 100, 150]);
+
+    const { rows, subtractableCount } = await alice.inv.designs.materials(d.id);
+
+    expect(rows.map((r) => [r.code, r.count])).toEqual([
+      ["M-01", 400],
+      ["M-02", 100],
+    ]);
+    expect(rows[0]).toMatchObject({ grams: 4, need: 4, stock: 3 });
+    expect(rows[0].shortfall).toEqual({ amount: 1, unit: "g", packs: 1, cost: { amount: 4, currency: "PLN" } });
+    expect(subtractableCount).toBe(2);
+  });
+
+  it("spec #105 story 29: grams come from the summed count, not from two rounded halves", async () => {
+    const x = await makeBead(alice, { code: "M-03", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [ref(x.bead.id), ref(x.bead.id)], [14, 14]);
+
+    // 28 beads are 0.3 g; 14 and 14 rounded apart would give 0.2 g.
+    expect((await alice.inv.designs.materials(d.id)).rows).toMatchObject([{ count: 28, grams: 0.3, need: 0.3 }]);
+  });
+
+  it("spec #105 story 29: sums pieces too, and a Bead with no item has the whole summed need as its Shortfall", async () => {
+    const pcs = await makeBead(alice, { code: "M-04", unit: "pcs", item: { unit: "pcs", quantity: 150 } });
+    const bare = await makeBead(alice, { code: "M-05", bpg: 100 });
+    const d = await makeDesign(alice, [ref(pcs.bead.id), ref(bare.bead.id), ref(pcs.bead.id), ref(bare.bead.id)], [100, 100, 100, 100]);
+
+    const { rows } = await alice.inv.designs.materials(d.id);
+
+    expect(rows).toHaveLength(2);
+    expect(rows).toMatchObject([
+      { code: "M-04", count: 200, shortfall: { amount: 50, unit: "pcs" } },
+      { code: "M-05", count: 200, skipReason: "no_item", shortfall: { amount: 2, unit: "g" } },
+    ]);
+  });
+
+  it("near miss: two Beads with the same code of other brands, and two custom colours that look alike, are not summed", async () => {
+    const toho = await makeBead(alice, { code: "M-06" });
+    const miyuki = await makeBead(alice, { code: "M-06", brand: "Miyuki" });
+    const red = { kind: "custom" as const, hex: "#ff0000", label: "red" };
+    const d = await makeDesign(alice, [ref(toho.bead.id), ref(miyuki.bead.id), red, red], [10, 20, 30, 40]);
+
+    expect((await alice.inv.designs.materials(d.id)).rows.map((r) => [r.beadId, r.count])).toEqual([
+      [toho.bead.id, 10],
+      [miyuki.bead.id, 20],
+      [null, 30],
+      [null, 40],
+    ]);
+  });
+
+  it("spec #105 story 31: a Deduction takes the summed need once, then does not differ", async () => {
+    const x = await makeBead(alice, { code: "M-07", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [ref(x.bead.id), ref(x.bead.id)], [14, 14]);
+
+    const { lines } = await alice.inv.designs.deductStock(d.id);
+
+    expect(lines.items).toHaveLength(1);
+    expect(lines.items).toMatchObject([{ itemId: x.itemId, subtracted: 0.3, short: 0 }]);
+    expect((await alice.inv.items.get(x.itemId!))?.quantity).toBe(9.7);
+    expect((await alice.inv.designs.materials(d.id)).deduction?.differs).toBe(false);
+  });
+});
+
 describe("designs.materials: scoped by userId", () => {
   it("another user's design id is not_found, and so is an unknown id", async () => {
     const { bead } = await makeBead(alice, { code: "U-01", item: { quantity: 1 } });

@@ -253,14 +253,27 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect(unmatched).toEqual([]);
   });
 
-  it("decision Q16: two colours that resolve to the same Bead are refused as invalid", async () => {
-    await makeBead(alice, { code: "TR-08" });
-    const e = await expectCode(
-      alice.inv.designs.importDesign(file({ palette: [beadColour("A", "TOHO", "TR-08"), beadColour("B", "toho", " TR-08 ")] })),
-      "invalid",
+  it("spec #105 story 43 (ADR 0004 amendment): two colours that resolve to one Bead are both that Bead, and the export imports again", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-08" });
+    const { id, unmatched } = await alice.inv.designs.importDesign(
+      file({ palette: [beadColour("A", "TOHO", "TR-08"), beadColour("B", "toho", " TR-08 ")] }),
     );
-    expect(e.message).toMatch(/same bead/i);
-    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
+    const both = [
+      { kind: "bead", beadId: bead.id, symbol: "A" },
+      { kind: "bead", beadId: bead.id, symbol: "B" },
+    ];
+    expect(unmatched).toEqual([]);
+    expect((await alice.inv.designs.get(id))!.palette).toMatchObject(both);
+
+    const exported = await alice.inv.designs.exportDesign(id);
+    expect(exported).toMatchObject({ version: 1, grid: "01.01.01.01." });
+    expect(exported.palette).toMatchObject([
+      { kind: "bead", symbol: "A", brand: "TOHO", code: "TR-08" },
+      { kind: "bead", symbol: "B", brand: "TOHO", code: "TR-08" },
+    ]);
+    const again = await alice.inv.designs.importDesign(JSON.parse(JSON.stringify(exported)));
+    expect(again.unmatched).toEqual([]);
+    expect((await alice.inv.designs.get(again.id))!.palette).toMatchObject(both);
   });
 
   it("near miss: two colours that name two different Beads are fine", async () => {

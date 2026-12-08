@@ -20,7 +20,8 @@ type Line = DeductionLines["items"][number];
  * colours that cannot be subtracted are listed with why. Pure.
  */
 export function deductionLines(rows: readonly MaterialRow[]): DeductionLines {
-  // A stock item serves one colour, but sum per item anyway: an item's need is taken once, from its one stock.
+  // `materials` gives one row per Bead and a stock item serves one Bead, but sum per item anyway: an item's need is taken
+  // once, from its one stock.
   const byItem = new Map<string, { first: MaterialRow; unit: BeadUnit; stock: number; need: number }>();
   const skipped: DeductionLines["skipped"] = [];
   for (const r of rows) {

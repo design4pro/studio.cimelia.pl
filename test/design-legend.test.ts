@@ -1,7 +1,7 @@
 /**
  * The Legend of the Print page (spec #42, ticket #44, seam A): `designs.legend` through `inventory(db, userId)`, on a
- * real local D1. The rows come from the materials rows (test/design-materials.test.ts proves the count and grams
- * rules); what this proves is the part the printout adds: palette order, used colours only, the chart symbol, and
+ * real local D1. The rows follow the materials rules, per Palette entry (test/design-materials.test.ts proves the count
+ * and grams rules); what this proves is the part the printout adds: palette order, used colours only, the chart symbol, and
  * above all what is NOT there: stock, linked item, Shortfall and need (Q21, story 43). Plus the Start corner the
  * printed word chart is read from (Q9). Every test that reads user data has a second user who must not see it.
  */
@@ -51,6 +51,19 @@ describe("designs.legend: the rows", () => {
       [SYMBOLS[2], null, "Red", "#c0392b", 100],
     ]);
     expect(rows[0].grams).toBe(3);
+  });
+
+  it("spec #105: one Bead in two Palette entries keeps two Legend rows, each with its own symbol, count and grams", async () => {
+    const { bead } = await makeBead(alice, { code: "TR-09", bpg: 100, item: { quantity: 1 } });
+    const ref = { kind: "bead" as const, beadId: bead.id };
+    const d = await makeDesign(alice, [ref, ref], [300, 100]);
+
+    const { rows } = await alice.inv.designs.legend(d.id);
+
+    expect(rows.map((r) => [r.symbol, r.code, r.count, r.grams])).toEqual([
+      [SYMBOLS[0], "TR-09", 300, 3],
+      [SYMBOLS[1], "TR-09", 100, 1],
+    ]);
   });
 
   it("decision 21: grams are the materials rows' grams, so the printout and Bead Mode agree", async () => {

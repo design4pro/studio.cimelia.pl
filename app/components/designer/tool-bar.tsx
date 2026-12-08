@@ -414,7 +414,7 @@ function SwatchGrid({
     <div role="radiogroup" aria-label={label} className="grid max-h-72 grid-cols-6 gap-1 overflow-y-auto p-0.5 pointer-coarse:grid-cols-5">
       {palette.map((p, i) => (
         <button
-          key={p.kind === "bead" ? p.beadId : `c-${p.symbol}`}
+          key={p.symbol}
           type="button"
           role="radio"
           aria-checked={i === value}
@@ -577,7 +577,7 @@ function BottomBar({
                     <DropdownMenuSubContent className="max-h-80 w-64 overflow-y-auto">
                       <DropdownMenuRadioGroup value={String(color2)} onValueChange={(v) => onColor2(Number(v))}>
                         {palette.map((p, i) => (
-                          <DropdownMenuRadioItem key={p.kind === "bead" ? p.beadId : `c-${p.symbol}`} value={String(i)}>
+                          <DropdownMenuRadioItem key={p.symbol} value={String(i)}>
                             <PaletteSwatch hex={p.hex} symbol={p.symbol} className="size-6 rounded-sm text-[0.65rem]" />
                             <span className="truncate">{p.label}</span>
                           </DropdownMenuRadioItem>
