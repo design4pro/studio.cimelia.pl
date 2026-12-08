@@ -66,6 +66,35 @@ const saved = (page: Page) => expect(page.getByTitle("Saved", { exact: true })).
 
 const toast = (page: Page) => page.locator("[data-sonner-toast]").filter({ hasText: "Deleted the colourway" });
 
+test("spec #105 save cap: a save refused as too large shows the save error and is not sent again", async ({ page }) => {
+  const { id } = await seed(page);
+  await openEditor(page, id);
+  const save = `**/designs/${id}/save`;
+  let sent = 0;
+  await page.route(save, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent++;
+    await route.fulfill({ status: 413, json: { error: "too_large" } });
+  });
+  const add = async (name: string) => {
+    await pick(page, "New colourway");
+    const dialog = page.getByRole("dialog", { name: "New colourway" });
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Add colourway" }).click();
+  };
+
+  await add("Blue");
+  await expect(page.getByTitle("Design is too large to save", { exact: true })).toBeVisible({ timeout: 20_000 });
+  // Nothing to wait for: this is past both the debounce (1.5 s) and the first retry delay (5 s).
+  await page.waitForTimeout(8_000);
+  expect(sent).toBe(1);
+
+  // The next change is a new body, and it is sent.
+  await page.unroute(save);
+  await add("Earth");
+  await saved(page);
+});
+
 test("stories 1, 3, 5, 6, 7, 14 and 15: add a second Colourway, recolour it, switch, and see both after a reload", async ({ page }) => {
   const { id, second } = await seed(page);
   await openEditor(page, id);

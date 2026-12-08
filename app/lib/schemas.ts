@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
-import { colorwayNameKey, isSymbol } from "./beading/palette";
+import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
@@ -336,9 +336,12 @@ export const MAX_LABEL = 80;
 export const DESIGN_FILE_FORMAT = "cimelia-design";
 export const DESIGN_FILE_VERSION = 1;
 
+/** A label or name of a Design: control characters and lone surrogates are dropped (`stripControls`), then trimmed. */
+const cleanText = () => z.string().overwrite(stripControls).trim();
+
 // A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
 const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
-const saveCustomSchema = z.object({ kind: z.literal("custom"), hex: hexColor(), label: z.string().trim().min(1).max(MAX_LABEL) });
+const saveCustomSchema = z.object({ kind: z.literal("custom"), hex: hexColor(), label: cleanText().min(1).max(MAX_LABEL) });
 
 const savePaletteEntrySchema = z.discriminatedUnion("kind", [
   saveBeadSchema.extend({ symbol: symbolSchema }),
@@ -351,8 +354,8 @@ export const MAX_COLORWAYS = 10;
 
 /** The longest name of a Colourway, trimmed. */
 export const MAX_COLORWAY_NAME = 40;
-/** A Colourway's name, trimmed; null for the one unnamed Colourway. */
-const colorwayNameSchema = z.string().trim().min(1).max(MAX_COLORWAY_NAME).nullable();
+/** A Colourway's name, cleaned (`cleanText`); null for the one unnamed Colourway. */
+const colorwayNameSchema = cleanText().min(1).max(MAX_COLORWAY_NAME).nullable();
 
 /**
  * A Colourway that is not current, as a save sends it. Its entries carry no symbol: the server copies the symbol of the
@@ -544,7 +547,7 @@ export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c");
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
-const fileLabel = () => trimmedText(FILE_LABEL_CAP).min(1, "Colour label is empty");
+const fileLabel = () => cleanText().max(FILE_LABEL_CAP).min(1, "Colour label is empty");
 /** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",

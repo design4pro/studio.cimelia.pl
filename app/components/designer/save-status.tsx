@@ -16,12 +16,13 @@ import { Spinner } from "~/components/ui/spinner";
 import { cn } from "~/lib/utils";
 import type { SaveStatus } from "./types";
 
-const TEXT: Record<SaveStatus, "saved" | "saving" | "unsaved" | "offline" | "error" | "conflict"> = {
+const TEXT: Record<SaveStatus, "saved" | "saving" | "unsaved" | "offline" | "error" | "tooLarge" | "conflict"> = {
   saved: "saved",
   saving: "saving",
   pending: "unsaved",
   offline: "offline",
   error: "error",
+  tooLarge: "tooLarge",
   conflict: "conflict",
 };
 
@@ -32,7 +33,8 @@ const TEXT: Record<SaveStatus, "saved" | "saving" | "unsaved" | "offline" | "err
 export function SaveStatusIndicator({ status, className }: { status: SaveStatus; className?: string }) {
   const { t } = useTranslation();
   const text = t(`designs.save.${TEXT[status]}`);
-  const problem = status === "offline" || status === "error" || status === "conflict";
+  const failed = status === "error" || status === "tooLarge" || status === "conflict";
+  const problem = failed || status === "offline";
   return (
     <span
       role="status"
@@ -40,7 +42,7 @@ export function SaveStatusIndicator({ status, className }: { status: SaveStatus;
       title={text}
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
-        (status === "error" || status === "conflict") && "text-destructive",
+        failed && "text-destructive",
         status === "offline" && "text-warning",
         className,
       )}
@@ -49,7 +51,7 @@ export function SaveStatusIndicator({ status, className }: { status: SaveStatus;
       {status === "saving" && <Spinner className="size-3.5 shrink-0" />}
       {status === "pending" && <span className="mx-1 size-1.5 shrink-0 rounded-full bg-current" />}
       {status === "offline" && <CloudOffIcon className="size-3.5 shrink-0" />}
-      {(status === "error" || status === "conflict") && <TriangleAlertIcon className="size-3.5 shrink-0" />}
+      {failed && <TriangleAlertIcon className="size-3.5 shrink-0" />}
       <span className={cn("truncate", !problem && "sr-only sm:not-sr-only")}>{text}</span>
     </span>
   );

@@ -747,7 +747,7 @@ const pl = {
       label: "Kolorystyka",
       /** The name shown for the one unnamed Colourway (never saved as a name). */
       original: "Oryginalna",
-      count: "{{number}} z 10 kolorystyk",
+      count: "{{number}} z {{max}} kolorystyk",
       add: "Nowa kolorystyka…",
       addHint: "Powstanie jako kopia kolorystyki „{{name}}”.",
       full: "Projekt może mieć najwyżej {{number}} kolorystyk. Usuń jedną, żeby dodać nową.",
@@ -933,6 +933,7 @@ const pl = {
       unsaved: "Niezapisane zmiany",
       offline: "Brak połączenia – zapiszemy, gdy wróci",
       error: "Nie udało się zapisać – próbujemy ponownie",
+      tooLarge: "Projekt jest za duży, aby go zapisać",
       conflict: "Zmieniono gdzie indziej",
       conflictTitle: "Ten projekt zmieniono w innym miejscu",
       conflictDescription: "Inna karta lub urządzenie zapisały nowszą wersję. Autozapis czeka na Twoją decyzję.",

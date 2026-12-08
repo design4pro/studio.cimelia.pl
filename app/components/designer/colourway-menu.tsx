@@ -17,11 +17,9 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { colourwayNameError, type ColourwayNameError } from "~/lib/designer/colorways";
+import { cleanColourwayName, colourwayNameError, type ColourwayNameError } from "~/lib/designer/colorways";
 import { MAX_COLORWAY_NAME, MAX_COLORWAYS } from "~/lib/schemas";
 import { cn } from "~/lib/utils";
-
-export { orderColourways } from "~/lib/designer/colorways";
 
 /** One Colourway as the controls show it. `name` is the stored name; only the one unnamed Colourway has `null`. */
 export type ColourwayOption = {
@@ -96,7 +94,9 @@ export function ColourwayMenu({ colourways, current, onSwitch, onAdd, onRename, 
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) max-w-[calc(100vw-2rem)] min-w-64">
-          <DropdownMenuLabel className="tabular-nums">{t("designs.colourways.count", { number: colourways.length })}</DropdownMenuLabel>
+          <DropdownMenuLabel className="tabular-nums">
+            {t("designs.colourways.count", { number: colourways.length, max: MAX_COLORWAYS })}
+          </DropdownMenuLabel>
           <DropdownMenuRadioGroup value={String(current)} onValueChange={(v) => Number(v) !== current && onSwitch(Number(v))}>
             {colourways.map((c, i) => (
               <DropdownMenuRadioItem key={c.name ?? ""} value={String(i)} className="gap-2.5">
@@ -188,10 +188,8 @@ export type ColourwayNameDialogProps = {
   initialName: string;
   /** The shown names of the other Colourways; a clash with one, ignoring case, is an error. */
   taken: readonly string[];
-  /** Called with the trimmed name once it passes `colourwayNameError`; the dialog then closes. */
+  /** Called with the cleaned name once it passes `colourwayNameError`; the dialog then closes. */
   onSubmit: (name: string) => void;
-  /** A refusal from outside (e.g. the save schema), shown under the field until the name changes. */
-  error?: string | null;
   /** Where focus goes when the dialog closes (it opens from a menu that is gone by then). */
   returnFocusTo?: React.RefObject<HTMLElement | null>;
 };
@@ -205,14 +203,12 @@ export function ColourwayNameDialog({
   initialName,
   taken,
   onSubmit,
-  error,
   returnFocusTo,
 }: ColourwayNameDialogProps) {
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState(initialName);
   const [tried, setTried] = useState(false);
-  const [outside, setOutside] = useState(error ?? null);
 
   useEffect(() => {
     if (open) {
@@ -220,13 +216,13 @@ export function ColourwayNameDialog({
       setTried(false);
     }
   }, [open, initialName]);
-  useEffect(() => setOutside(error ?? null), [error]);
 
   const problem = colourwayNameError(name, taken);
   // "Enter a name" waits for a try; a name that is too long or taken shows while typing.
   const shown = problem && (tried || problem.kind !== "empty") ? problem : null;
-  const message = shown ? nameErrorText(shown, t) : outside;
-  const unchanged = mode === "rename" && name.trim() === initialName;
+  const message = shown ? nameErrorText(shown, t) : null;
+  const cleaned = cleanColourwayName(name);
+  const unchanged = mode === "rename" && cleaned === initialName;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -244,8 +240,8 @@ export function ColourwayNameDialog({
           onSubmit={(e) => {
             e.preventDefault();
             setTried(true);
-            if (problem || outside) return;
-            if (!unchanged) onSubmit(name.trim());
+            if (problem) return;
+            if (!unchanged) onSubmit(cleaned);
             onOpenChange(false);
           }}
         >
@@ -265,10 +261,7 @@ export function ColourwayNameDialog({
               <Input
                 id={`${id}-name`}
                 value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setOutside(null);
-                }}
+                onChange={(e) => setName(e.target.value)}
                 placeholder={t("designs.colourways.dialog.placeholder")}
                 autoComplete="off"
                 aria-invalid={message ? true : undefined}

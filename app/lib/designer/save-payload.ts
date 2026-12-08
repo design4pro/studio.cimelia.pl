@@ -1,6 +1,7 @@
 // What the editor sends to POST /designs/:id/save (plan bead-designer-phase-2 §3.8). Pure.
 // Only the fields designSaveSchema accepts: the server owns preview, length, timestamps and bead copies.
 import { encodeGrid, encodeMask } from "~/lib/beading/grid";
+import { stripControls } from "~/lib/beading/palette";
 import type { DesignSaveInput } from "~/lib/schemas";
 import type { EditorState, PaletteView } from "./editor-state";
 
@@ -16,9 +17,14 @@ export type SavePayload = {
   colorways: NonNullable<DesignSaveInput["colorways"]> | null;
 };
 
-/** An entry as a save names it: a Bead by its id (the server copies the rest), a Custom colour by its hex and label. */
+/**
+ * An entry as a save names it: a Bead by its id (the server copies the rest), a Custom colour by its hex and label. The
+ * label is stripped here as well as by the server: the body is measured against the save cap before it is parsed.
+ */
 function savedEntry(p: PaletteView) {
-  return p.kind === "bead" ? { kind: "bead" as const, beadId: p.beadId } : { kind: "custom" as const, hex: p.hex, label: p.label };
+  return p.kind === "bead"
+    ? { kind: "bead" as const, beadId: p.beadId }
+    : { kind: "custom" as const, hex: p.hex, label: stripControls(p.label) };
 }
 
 /** The pagehide keepalive save is sent only under this size (fetch keepalive allows 64 KiB in flight). */

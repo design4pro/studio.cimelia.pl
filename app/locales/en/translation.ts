@@ -692,7 +692,7 @@ export default {
       label: "Colourway",
       /** The name shown for the one unnamed Colourway (never saved as a name). */
       original: "Original",
-      count: "{{number}} of 10 colourways",
+      count: "{{number}} of {{max}} colourways",
       add: "New colourway…",
       addHint: "Starts as a copy of {{name}}.",
       full: "A design can have up to {{number}} colourways. Delete one to add another.",
@@ -866,6 +866,7 @@ export default {
       unsaved: "Unsaved changes",
       offline: "Offline – will save when back online",
       error: "Couldn't save – retrying",
+      tooLarge: "Design is too large to save",
       conflict: "Changed elsewhere",
       conflictTitle: "This design was changed somewhere else",
       conflictDescription: "Another tab or device saved a newer version. Autosave is paused until you choose.",

@@ -1,5 +1,5 @@
 // The rules of a Design's Colourway names (spec #105), for the editor reducer and its controls. Pure.
-import { colorwayNameKey } from "~/lib/beading/palette";
+import { colorwayNameKey, stripControls } from "~/lib/beading/palette";
 import { MAX_COLORWAY_NAME } from "~/lib/schemas";
 import resources from "~/locales";
 
@@ -25,6 +25,15 @@ export function orderColourways<T extends { name: string | null }>(colourways: r
   });
 }
 
+/**
+ * Whether a Replace may join two Palette entries that name one Bead: only while the Design has one Colourway. With two
+ * or more, the others may colour those places differently (spec #105).
+ */
+export const replaceJoinsEntries = (doc: { colorways: readonly unknown[] }) => doc.colorways.length === 0;
+
+/** A typed name as the save schema will store it. */
+export const cleanColourwayName = (typed: string) => stripControls(typed).trim();
+
 export type ColourwayNameError =
   | { kind: "empty" }
   | { kind: "tooLong"; length: number }
@@ -37,7 +46,7 @@ export type ColourwayNameError =
  * compared as the save schema compares them.
  */
 export function colourwayNameError(typed: string, taken: readonly string[]): ColourwayNameError | null {
-  const name = typed.trim();
+  const name = cleanColourwayName(typed);
   if (name.length === 0) return { kind: "empty" };
   if (name.length > MAX_COLORWAY_NAME) return { kind: "tooLong", length: name.length };
   const key = colorwayNameKey(name);

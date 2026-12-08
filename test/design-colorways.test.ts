@@ -427,3 +427,55 @@ describe("more distinct Beads than D1 binds in one query (story 49)", () => {
     expect((await alice.inv.designs.list({})).total).toBe(0);
   }, 30_000);
 });
+
+// JSON writes a control character or a lone surrogate as six bytes, so a full Design could pass the save cap with them.
+// The save drops them instead of refusing, so a Design stored with one still saves.
+describe("control characters and lone surrogates", () => {
+  const CONTROLS = "\u0000\u0001\t\n\u001f\u007f\u009f";
+
+  it("spec #105 story 49: they are dropped from a Custom colour's label, in every Colourway, before its length is checked", async () => {
+    const d = await newDesign(alice);
+    const full = "a".repeat(80);
+
+    await alice.inv.designs.save(
+      d.id,
+      body(d, {
+        palette: lettered(custom("#ff0000", `${CONTROLS} r\ud800ed ${CONTROLS}`), custom("#0000ff", `${full}${CONTROLS}`)),
+        colorwayName: "Blue",
+        // Near miss: a surrogate pair and a zero width joiner are parts of the label, not controls.
+        colorways: [{ name: "Earth", palette: [custom("#00ff00", "🌹 👩‍🎨"), custom("#123456", "ol\udfffive")] }],
+      }),
+    );
+
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc.palette.map((p) => p.label)).toEqual(["red", full]);
+    expect(doc.colorways![0].palette.map((p) => p.label)).toEqual(["🌹 👩‍🎨", "olive"]);
+  });
+
+  it("spec #105 story 49: they are dropped from every Colourway name before its length is checked", async () => {
+    const d = await newDesign(alice);
+    const full = "n".repeat(40);
+    const palette = [custom("#00ff00", "green"), custom("#123456", "ink")];
+
+    await alice.inv.designs.save(
+      d.id,
+      body(d, { colorwayName: `Bl\u0001ue${CONTROLS}`, colorways: [{ name: `${CONTROLS}${full}\ud800`, palette }] }),
+    );
+
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect([doc.colorwayName, doc.colorways![0].name]).toEqual(["Blue", full]);
+  });
+
+  it("spec #105 names: a name that is empty after stripping, or then taken, is invalid and nothing is written", async () => {
+    const d = await newDesign(alice);
+    const palette = [custom("#00ff00", "green"), custom("#123456", "ink")];
+    const save = (colorwayName: string, name: string) =>
+      alice.inv.designs.save(d.id, body(d, { colorwayName, colorways: [{ name, palette }] }));
+
+    await expect(save(`${CONTROLS}\udfff`, "Earth")).rejects.toMatchObject({ code: "invalid" });
+    await expect(save("Blue", "\u0001 \u0002")).rejects.toMatchObject({ code: "invalid" });
+    await expect(save("Blue", "BL\u0001UE")).rejects.toMatchObject({ code: "invalid" });
+
+    expect((await alice.inv.designs.get(d.id))!.colorways).toBeNull();
+  });
+});

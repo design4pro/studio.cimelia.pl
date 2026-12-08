@@ -67,6 +67,29 @@ describe("designs.exportDesign", () => {
     expect(readDesignFile(JSON.parse(JSON.stringify(file)))).toEqual({ ok: true, file });
   });
 
+  it("spec #105 story 42: a design with other Colourways exports the current one only, as version 1", async () => {
+    const d = await makeDesign(alice, [{ kind: "custom", hex: "#00ff00", label: "Green" }], [4]);
+    const saved = (await alice.inv.designs.get(d.id))!;
+    await alice.inv.designs.save(d.id, {
+      revision: saved.revision,
+      cols: saved.cols,
+      rows: saved.rows,
+      grid: saved.grid,
+      mask: saved.mask,
+      palette: [{ kind: "custom", hex: "#0000ff", label: "Blue", symbol: "A" }],
+      colorwayName: "Sea",
+      colorways: [{ name: "Earth", palette: [{ kind: "custom", hex: "#8b4513", label: "Brown" }] }],
+    });
+
+    const file = await alice.inv.designs.exportDesign(d.id);
+
+    expect(file.version).toBe(1);
+    expect(file.palette).toEqual([{ kind: "custom", symbol: "A", hex: "#0000ff", label: "Blue" }]);
+    // No other Colourway, and no Colourway name, anywhere in the file.
+    expect(JSON.stringify(file)).not.toMatch(/Sea|Earth|Brown|#8b4513|colorway/i);
+    expect(readDesignFile(JSON.parse(JSON.stringify(file)))).toEqual({ ok: true, file });
+  });
+
   it("decision 8: a colour whose Bead was deleted is exported as a custom colour with its stored hex and label", async () => {
     const { bead } = await makeBead(alice, { code: "TR-02" });
     await alice.inv.beads.update(bead.id, { colorHex: "#2980b9" });
