@@ -35,7 +35,8 @@ export class InventoryError extends Error {
 
 /**
  * SQL over the Item row: adding `amount` leaves it with no more than an Item may hold. A write that adds stock takes it
- * in its WHERE, so two writes at once cannot pass the limit together. A removal does not take it.
+ * in its WHERE, so two writes at once cannot pass the limit together. A removal does not take it, nor does the Undo of
+ * a Deduction (ADR 0001).
  */
 export const fitsAfterAdding = (amount: number | SQLWrapper) => sql`round(${item.quantity} + ${amount}, 3) <= ${MAX_STOCK_AMOUNT}`;
 
@@ -431,7 +432,11 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         .where(and(own, eq(item.id, id), fits))
         .returning({ id: item.id }),
     ]);
-    if (!written.length) throw stockLimitError(current.unit);
+    if (!written.length) {
+      // Nothing was written: the limit refused an addition, or the Item is gone since the read.
+      if (input.delta > 0 && (await get(id))) throw stockLimitError(current.unit);
+      throw new InventoryError("not_found", "Item not found");
+    }
     const updated = (await get(id))!;
     return { item: updated, previousQuantity: current.quantity };
   }

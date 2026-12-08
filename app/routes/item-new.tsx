@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/com
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
-import { formObject } from "~/lib/format";
+import { formObject, stockLimitParams } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { itemCreateSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
@@ -43,7 +43,7 @@ type ActionResult =
       unit: string;
     }
   | { intent: "import"; ok: false }
-  | { intent: "addToExisting"; error: "limit" | "invalid" }
+  | { intent: "addToExisting"; error: "limit" | "invalid"; message: "item.errors.limit" | "import.addFailed" }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -67,7 +67,8 @@ export async function action({ request, context }: Route.ActionArgs) {
       } catch (e) {
         // The package would take the Item past the stock limit, or is over it by itself.
         if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid")) {
-          return data<ActionResult>({ intent: "addToExisting", error: e.code }, { status: INVENTORY_ERROR_STATUS[e.code] });
+          const message = e.code === "limit" ? "item.errors.limit" : "import.addFailed";
+          return data<ActionResult>({ intent: "addToExisting", error: e.code, message }, { status: INVENTORY_ERROR_STATUS[e.code] });
         }
         throw e;
       }
@@ -115,17 +116,17 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function NewItem({ loaderData, actionData }: Route.ComponentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const nav = useNavigation();
   const importing = nav.state === "submitting" && nav.formData?.get("intent") === "import";
   const imported = actionData?.intent === "import" && actionData.ok ? actionData : null;
 
   useEffect(() => {
-    if (actionData?.intent === "addToExisting") toast.error(t(actionData.error === "limit" ? "item.errors.limit" : "errors.saveFailed"));
+    if (actionData?.intent === "addToExisting") toast.error(t(actionData.message, stockLimitParams(i18n.language)));
     if (actionData?.intent !== "import") return;
     if (actionData.ok) toast.success(t("import.success"));
     else toast.error(t("import.failed"));
-  }, [actionData, t]);
+  }, [actionData, t, i18n.language]);
 
   const values = actionData?.intent === "create" ? actionData.values : imported ? imported.values : { unit: "g", currency: "PLN" };
   const formKey = imported ? JSON.stringify(imported.values) : "manual";

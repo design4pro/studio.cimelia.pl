@@ -8,7 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
-import { countParams, formatQuantity } from "~/lib/format";
+import { countParams, formatQuantity, stockLimitParams } from "~/lib/format";
 import type { Unit } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 import type { ShoppingListItem } from "~/server/inventory/shopping";
@@ -23,14 +23,14 @@ type StockAnswer =
 
 /** A refused action (the page's action answers `{ error }`) as a toast; anything else the page does not name is the generic one. */
 function useActionError(fetcher: { state: string; data?: unknown }, known: readonly string[] = ERRORS, scope = "shoppingList.errors") {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   useEffect(() => {
     if (fetcher.state !== "idle") return;
     const error = fetcher.data && typeof fetcher.data === "object" && "error" in fetcher.data ? fetcher.data.error : null;
     if (typeof error !== "string") return;
     const key = known.includes(error) ? error : "generic";
-    toast.error(t(`${scope}.${key}` as "shoppingList.errors.generic"));
-  }, [fetcher.state, fetcher.data, known, scope, t]);
+    toast.error(t(`${scope}.${key}` as "shoppingList.errors.generic", stockLimitParams(i18n.language)));
+  }, [fetcher.state, fetcher.data, known, scope, t, i18n.language]);
 }
 
 /** Answers that already got their toast: the effect runs again on the next state change of the same fetcher. */

@@ -3,9 +3,15 @@
 import { env } from "cloudflare:workers";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq, sql } from "drizzle-orm";
+import i18next from "i18next";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { I18nextProvider, initReactI18next } from "react-i18next";
 import { RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ReasonBadge } from "~/components/stock-import/preview-step";
 import type { ItemInput } from "~/lib/schemas";
+import resources from "~/locales";
 import { action as newItemAction } from "~/routes/item-new";
 import { createDb } from "~/server/db/client";
 import { item as itemTable, shoppingItem, user } from "~/server/db/schema";
@@ -13,7 +19,7 @@ import { importFromUrl, type ImportedProduct } from "~/server/import";
 import { inventory, type Inventory } from "~/server/inventory";
 import { buildMcpServer } from "~/server/mcp/server";
 import { sessionContext } from "~/server/session";
-import { makeBead } from "./design-materials-fixtures";
+import { makeBead, makeDesign } from "./design-materials-fixtures";
 
 // The shop page is faked: nothing here touches the network.
 vi.mock("~/server/import", async (importOriginal) => ({
@@ -46,6 +52,12 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
   // The SDK may answer a validation failure as a JSON-RPC error instead of an isError result.
   if (msg.error) return { isError: true, text: String(msg.error.message ?? "") };
   return { isError: msg.result.isError === true, text: String(msg.result.content?.[0]?.text ?? "") };
+}
+
+async function i18nFor(lng: string) {
+  const i18n = i18next.createInstance();
+  await i18n.use(initReactI18next).init({ resources, lng, fallbackLng: false, interpolation: { escapeValue: false } });
+  return i18n;
 }
 
 let userId: string;
@@ -101,6 +113,30 @@ describe("adjust_stock up to the limit of an Item", () => {
     expect((await adjust(id, -1_000_000)).isError).toBe(false);
     expect(await stockOf(id)).toBe(4_000_000);
     expect(await movementsOf(id)).toEqual([[-1_000_000, 4_000_000]]);
+  });
+});
+
+describe("adjustStock whose write finds no Item", () => {
+  /** The user's item service, with the Item deleted after its read and before its batch. */
+  function deletingBeforeTheWrite(id: string) {
+    const raced = createDb(env.DB);
+    const batch = raced.batch.bind(raced);
+    raced.batch = (async (statements: Parameters<typeof batch>[0]) => {
+      await db.delete(itemTable).where(eq(itemTable.id, id));
+      return batch(statements);
+    }) as typeof batch;
+    return inventory(raced, userId).items;
+  }
+
+  it.each([
+    ["a removal", -1],
+    ["an addition", 1],
+  ])("answers `not_found`, not `limit`, for %s", async (_, delta) => {
+    const id = await holding(5);
+
+    await expect(deletingBeforeTheWrite(id).adjustStock(id, { delta, reason: "adjustment" })).rejects.toMatchObject({
+      code: "not_found",
+    });
   });
 });
 
@@ -214,6 +250,21 @@ describe("adding a bought Shopping list row to stock", () => {
   });
 });
 
+describe("ADR 0001: the Undo of a Deduction is not held to the limit", () => {
+  it("takes an Item over it by what the Deduction subtracted and no more", async () => {
+    // 250 beads at 100 a gram: the Deduction takes 2.5 g.
+    const { bead, itemId } = await makeBead({ inv }, { code: "UL-01", bpg: 100, item: { quantity: 1_000_000 } });
+    const design = await makeDesign({ inv }, [{ kind: "bead", beadId: bead.id }], [250], "Full jar");
+    await inv.designs.deductStock(design.id);
+    await inv.items.adjustStock(itemId!, { delta: 2.5, reason: "purchase" });
+
+    await inv.designs.undoDeduction(design.id);
+
+    expect(await stockOf(itemId!)).toBe(1_000_002.5);
+    expect((await movementsOf(itemId!)).filter(([, after]) => after > 1_000_000)).toEqual([[2.5, 1_000_002.5]]);
+  });
+});
+
 describe("a Stock import", () => {
   const coded = (code: string, quantity: number, fields: Partial<ItemInput> = {}) =>
     holding(quantity, { brand: "TOHO", manufacturerCode: code, ...fields });
@@ -301,6 +352,31 @@ describe("adding a shop package to an Item from /items/new", () => {
     expect(await addToExisting(packageSize)).toMatchObject({ data: { intent: "addToExisting", error }, init: { status } });
     expect(await stockOf(id)).toBe(999_999);
     expect(await movementsOf(id)).toEqual([]);
+  });
+
+  // The page has no form to check after this action, so the failure does not ask for that.
+  it.each([
+    ["en", "Couldn't add the package. Open the item in your stock and change the amount there."],
+    ["pl", "Nie udało się dodać opakowania. Otwórz ten produkt w magazynie i tam zmień stan."],
+  ])("says in %s what to do when the package cannot be added", async (lng, message) => {
+    await holding(5, { brand: "TOHO", manufacturerCode: "SHOP-1" });
+
+    const answer = (await addToExisting(2_000_000)) as unknown as { data: { message: "import.addFailed" } };
+
+    expect((await i18nFor(lng)).t(answer.data.message)).toBe(message);
+  });
+});
+
+describe("a Stock import preview row over the limit", () => {
+  it.each([
+    ["en", "Stock would pass 1,000,000"],
+    ["pl", "Stan przekroczyłby 1\u00a0000\u00a0000"],
+  ])("names the limit in %s", async (lng, words) => {
+    const row = { code: "A", brand: null, outcome: "unmatched" as const, reason: "over_limit" as const };
+
+    const html = renderToString(createElement(I18nextProvider, { i18n: await i18nFor(lng) }, createElement(ReasonBadge, { row })));
+
+    expect(html).toContain(words);
   });
 });
 

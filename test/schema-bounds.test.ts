@@ -36,40 +36,65 @@ const ALLOWED: Record<string, string> = {
  */
 const unbounded = (schema: z.ZodType, name: string) => unboundedJson(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }), name);
 
+/** Calls `see` with every node of a JSON Schema and its path. */
+function walk(root: z.core.JSONSchema.BaseSchema, name: string, see: (node: z.core.JSONSchema.BaseSchema, path: string) => void) {
+  // A child that is `false` allows nothing, so there is nothing to walk.
+  const visit = (node: unknown, path: string) => {
+    if (typeof node !== "object" || node === null) return;
+    const schema = node as z.core.JSONSchema.BaseSchema;
+    see(schema, path);
+    for (const branch of branchesOf(schema)) visit(branch, path);
+    for (const [key, child] of Object.entries(schema.properties ?? {})) visit(child, `${path}.${key}`);
+    visit(schema.additionalProperties, `${path}.*`);
+    visit(schema.propertyNames, `${path}.{key}`);
+    for (const [i, child] of (schema.prefixItems ?? []).entries()) visit(child, `${path}[${i}]`);
+    visit(schema.items, `${path}[]`);
+  };
+  visit(root, name);
+}
+
+const branchesOf = (node: z.core.JSONSchema.BaseSchema) => [...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
+
+// A nullable string renders as `type: ["string", "null"]`.
+const typesOf = (node: z.core.JSONSchema.BaseSchema) => [node.type].flat();
+
+const isListed = (node: z.core.JSONSchema.BaseSchema) => node.enum !== undefined || node.const !== undefined;
+
+/** A number that takes more than the listed values. */
+const isNumber = (node: z.core.JSONSchema.BaseSchema) =>
+  (typesOf(node).includes("number") || typesOf(node).includes("integer")) && !isListed(node);
+
+const maximumOf = (node: z.core.JSONSchema.BaseSchema) =>
+  Math.min(node.maximum ?? Infinity, (node.exclusiveMaximum as number | undefined) ?? Infinity);
+
+/** The path of every number in a JSON Schema, with the largest value it takes. */
+function numbersJson(root: z.core.JSONSchema.BaseSchema, name: string) {
+  const found: Record<string, number> = {};
+  walk(root, name, (node, path) => {
+    if (isNumber(node)) found[path] = Math.max(maximumOf(node), found[path] ?? -Infinity);
+  });
+  return found;
+}
+
 /** `unbounded` of a JSON Schema, which is what an MCP client is sent. */
 function unboundedJson(root: z.core.JSONSchema.BaseSchema, name: string): string[] {
   const found = new Set<string>();
-  const walk = (node: z.core.JSONSchema.BaseSchema, path: string) => {
-    // A nullable string renders as `type: ["string", "null"]`.
-    const types = [node.type].flat();
-    const branches = [...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
-    const listed = node.enum !== undefined || node.const !== undefined;
-    if (node.type === undefined && !listed && branches.length === 0) found.add(path);
+  walk(root, name, (node, path) => {
+    const types = typesOf(node);
+    const listed = isListed(node);
+    if (node.type === undefined && !listed && branchesOf(node).length === 0) found.add(path);
     // A `format` (uri, email) or a `pattern` is no limit.
     if (types.includes("string") && !listed && node.maxLength === undefined) found.add(path);
     // A fixed tuple renders with `maxItems`; one that takes a rest renders without it.
     if (types.includes("array") && node.maxItems === undefined) found.add(path);
     // `.int()` alone renders `maximum: Number.MAX_SAFE_INTEGER`, which stops nothing that matters.
-    const maximum = Math.min(node.maximum ?? Infinity, (node.exclusiveMaximum as number | undefined) ?? Infinity);
-    if ((types.includes("number") || types.includes("integer")) && !listed && maximum >= Number.MAX_SAFE_INTEGER) found.add(path);
+    if (isNumber(node) && maximumOf(node) >= Number.MAX_SAFE_INTEGER) found.add(path);
     // A record or a loose object takes any number of keys. A strict object renders `additionalProperties: false`, and a
     // record of an enum lists its keys.
     const keys = node.propertyNames as z.core.JSONSchema.BaseSchema | undefined;
     const open = Boolean(node.additionalProperties) || keys !== undefined;
     if (open && keys?.enum === undefined && node.maxProperties === undefined) found.add(path);
-
-    // A child that is `false` allows nothing, so there is nothing to walk.
-    const visit = (child: unknown, at: string) => {
-      if (typeof child === "object" && child !== null) walk(child as z.core.JSONSchema.BaseSchema, at);
-    };
-    for (const branch of branches) visit(branch, path);
-    for (const [key, child] of Object.entries(node.properties ?? {})) visit(child, `${path}.${key}`);
-    visit(node.additionalProperties, `${path}.*`);
-    visit(node.propertyNames, `${path}.{key}`);
-    for (const [i, child] of (node.prefixItems ?? []).entries()) visit(child, `${path}[${i}]`);
-    visit(node.items, `${path}[]`);
-  };
-  walk(root, name);
+  });
   return [...found];
 }
 
@@ -191,7 +216,7 @@ const URLS = {
   "import_to_catalog.url": 2000,
 };
 
-// The largest number each tool field takes; the stock amounts all take the same one.
+// Every number of the tool inputs, with the largest value it takes; the stock amounts all take the same one.
 const NUMBERS = {
   "search_items.limit": 200,
   "search_items.offset": 1_000_000,
@@ -247,15 +272,10 @@ describe("every string, array, record and number of the MCP tool inputs is bound
     expect(Object.fromEntries(Object.keys(expected).map((path) => [path, limit(path)]))).toEqual(expected);
   });
 
-  it("gives the tool numbers their maximums", async () => {
+  it("has these numbers and no other, each with its maximum", async () => {
     const tools = await listTools();
-    const maximum = (path: string) => {
-      const [tool, field] = path.split(".");
-      const node = tools.find((t) => t.name === tool)?.inputSchema.properties?.[field] as z.core.JSONSchema.BaseSchema | undefined;
-      // A nullable field keeps its maximum on the branch that is not null.
-      return node?.maximum ?? (node?.anyOf?.[0] as z.core.JSONSchema.BaseSchema | undefined)?.maximum;
-    };
-    expect(Object.fromEntries(Object.keys(NUMBERS).map((path) => [path, maximum(path)]))).toEqual(NUMBERS);
+    const numbers = Object.assign({}, ...tools.map((t) => numbersJson(t.inputSchema, t.name)));
+    expect(numbers).toStrictEqual(NUMBERS);
     const delta = tools.find((t) => t.name === "adjust_stock")?.inputSchema.properties?.delta as z.core.JSONSchema.BaseSchema;
     expect(delta.minimum).toBe(-1_000_000);
   });

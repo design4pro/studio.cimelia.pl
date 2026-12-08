@@ -347,14 +347,14 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     /** The item write and its movement, in the order they run in. */
     let writes: [BatchItem<"sqlite">, BatchItem<"sqlite">];
     if (target) {
-      const takes = and(or(isNull(item.beadId), eq(item.beadId, b.id)), rowStill, fitsAfterAdding(row.quantity))!;
+      const rowUnchangedAndItemCanHoldIt = and(or(isNull(item.beadId), eq(item.beadId, b.id)), rowStill, fitsAfterAdding(row.quantity))!;
       // The movement first: both statements then test the same stock, so there is no movement for a write that is refused.
       writes = [
-        movement(after, takes),
+        movement(after, rowUnchangedAndItemCanHoldIt),
         db
           .update(item)
           .set({ quantity: after, archivedAt: null, beadId: b.id })
-          .where(and(eq(item.userId, userId), eq(item.id, itemId), takes)),
+          .where(and(eq(item.userId, userId), eq(item.id, itemId), rowUnchangedAndItemCanHoldIt)),
       ];
     } else {
       const categoryId = await suggestCategoryId(
