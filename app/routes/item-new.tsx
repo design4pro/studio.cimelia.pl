@@ -43,6 +43,7 @@ type ActionResult =
       unit: string;
     }
   | { intent: "import"; ok: false }
+  | { intent: "addToExisting"; error: "limit" | "invalid" }
   | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -60,8 +61,17 @@ export async function action({ request, context }: Route.ActionArgs) {
       throw e;
     }
     if (intent === "addToExisting") {
-      const { item } = await saveImported(inv, user.id, product, { packages: 1 });
-      throw redirect(`/items/${item.id}?added=1`);
+      let addedTo: string;
+      try {
+        addedTo = (await saveImported(inv, user.id, product, { packages: 1 })).item.id;
+      } catch (e) {
+        // The package would take the Item past the stock limit, or is over it by itself.
+        if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid")) {
+          return data<ActionResult>({ intent: "addToExisting", error: e.code }, { status: INVENTORY_ERROR_STATUS[e.code] });
+        }
+        throw e;
+      }
+      throw redirect(`/items/${addedTo}?added=1`);
     }
     const existing = product.manufacturerCode ? await inv.items.findByCode(product.manufacturerCode, product.brand) : null;
     return data<ActionResult>({
@@ -111,6 +121,7 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
   const imported = actionData?.intent === "import" && actionData.ok ? actionData : null;
 
   useEffect(() => {
+    if (actionData?.intent === "addToExisting") toast.error(t(actionData.error === "limit" ? "item.errors.limit" : "errors.saveFailed"));
     if (actionData?.intent !== "import") return;
     if (actionData.ok) toast.success(t("import.success"));
     else toast.error(t("import.failed"));

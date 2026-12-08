@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { MovementReason, Unit } from "~/lib/domain";
 import { round3 } from "~/lib/round";
-import { stockImportSchema, type StockImportInput } from "~/lib/schemas";
+import { MAX_STOCK_AMOUNT, stockImportSchema, type StockImportInput } from "~/lib/schemas";
 import type { StockImportMode } from "~/lib/stock-import";
 import type { Db } from "../db/client";
 import { bead, item } from "../db/schema";
@@ -11,7 +11,8 @@ import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
 
-export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived";
+/** `over_limit`: the row would take its Item past the stock limit. */
+export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived" | "over_limit";
 
 type Outcome =
   | {
@@ -67,7 +68,8 @@ const WRITES: Record<StockImportMode, { reason: MovementReason; delta: (q: strin
 
 /**
  * One Stock movement for each `[itemId, amount, movementId]`, from the quantity the Item has before the update, and
- * none where nothing changes ("Set" to the quantity it has).
+ * none where nothing changes ("Set" to the quantity it has). An Item that has no room left for its row since the match
+ * (`over_limit`) is not joined, like one that is gone.
  */
 function movementsSql(mode: StockImportMode) {
   const { reason, delta, after } = WRITES[mode];
@@ -76,6 +78,7 @@ function movementsSql(mode: StockImportMode) {
   select j.value ->> 2, ?2, i.id, ${delta("i.quantity")}, ${after("i.quantity")}, '${reason}', null, ?3, ?3
   from json_each(?1) as j
   left join item as i on i.id = j.value ->> 0 and +i.user_id = ?2 and i.archived_at is null
+    and (${after("i.quantity")} <= ${MAX_STOCK_AMOUNT} or ${delta("i.quantity")} <= 0)
   where i.id is null or ${delta("i.quantity")} <> 0`;
 }
 
@@ -91,7 +94,7 @@ function updateSql(mode: StockImportMode) {
 /**
  * True when a write of the batch failed because the stock or the catalog changed after the rows were matched: a Bead
  * got an Item or the brand + code was taken (unique), the suggested Category was deleted (foreign key), or a matched
- * Bead or Item is gone or archived (the left joins of the inserts).
+ * Bead or Item is gone, archived or out of room (the left joins of the inserts).
  */
 function stockChanged(e: unknown) {
   return (
@@ -192,14 +195,20 @@ export function stockImportService(db: Db, userId: string) {
       const amount = asked === "pack" ? packOf(matched.packageSize) : asked;
       if (amount === null) return { ...unmatched("bad_quantity"), noPackage: true };
       if (taken.has(matched.id)) return unmatched("duplicate_row");
+
+      const before = "bead" in target ? 0 : target.item.quantity;
+      // D1 reads a stored Infinity back as null.
+      const stock = before ?? Infinity;
+      const after = input.mode === "add" ? round3(stock + amount) : amount;
+      // Only an addition is held to the limit: "Set" may lower a quantity that is already over it.
+      if (after > MAX_STOCK_AMOUNT && (input.mode === "add" || after > stock)) return unmatched("over_limit");
       taken.add(matched.id);
 
       if ("bead" in target) {
         const { id, name, unit } = target.bead;
-        return { ...row, outcome: "new_item", beadId: id, name, unit, amount, before: 0, after: amount };
+        return { ...row, outcome: "new_item", beadId: id, name, unit, amount, before: 0, after };
       }
-      const { id, name, unit, quantity: before } = target.item;
-      const after = input.mode === "add" ? round3(before + amount) : amount;
+      const { id, name, unit } = target.item;
       return { ...row, outcome: "item", itemId: id, name, unit, amount, before, after, noChange: after === before };
     });
     return { rows, beads };

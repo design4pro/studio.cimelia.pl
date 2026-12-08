@@ -1,9 +1,10 @@
 import type { z } from "zod";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   adjustStockSchema,
   itemCreateSchema,
   itemUpdateSchema,
+  MAX_STOCK_AMOUNT,
   type AdjustStockInput,
   type ItemFilter,
   type ItemInput,
@@ -17,6 +18,7 @@ import { categoryService } from "./categories";
 import { parseInput } from "./parse";
 import { escapeLike, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
+import { insertMovementFromItem } from "./stock-movement";
 
 export class InventoryError extends Error {
   constructor(
@@ -30,6 +32,16 @@ export class InventoryError extends Error {
     super(message);
   }
 }
+
+/**
+ * SQL over the Item row: adding `amount` leaves it with no more than an Item may hold. A write that adds stock takes it
+ * in its WHERE, so two writes at once cannot pass the limit together. A removal does not take it.
+ */
+export const fitsAfterAdding = (amount: number | SQLWrapper) => sql`round(${item.quantity} + ${amount}, 3) <= ${MAX_STOCK_AMOUNT}`;
+
+/** The refusal of an addition that would pass the limit. */
+export const stockLimitError = (unit: string) =>
+  new InventoryError("limit", `Too much stock: an item holds at most ${MAX_STOCK_AMOUNT} ${unit}`);
 
 type ParsedItemUpdate = z.output<typeof itemUpdateSchema>;
 type ParsedItemInput = z.output<typeof itemCreateSchema>;
@@ -316,9 +328,33 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     } else {
       row = current;
     }
-    if (quantity != null && quantity !== current.quantity) {
-      return (await adjustStock(id, { delta: quantity - current.quantity, reason: "adjustment", note: null })).item;
-    }
+    if (quantity != null && quantity !== current.quantity) return await setQuantity(id, round3(quantity));
+    return row;
+  }
+
+  /**
+   * Sets the stock to `quantity`, as counted: an `adjustment` movement and the write, in one batch. Not through
+   * `adjustStock`: from an Item over the limit the change may be more than one delta takes, and a delta worked out in
+   * JavaScript would round the new quantity away next to a huge one.
+   */
+  async function setQuantity(id: string, quantity: number) {
+    const [, [row]] = await db.batch([
+      insertMovementFromItem(db, {
+        userId,
+        itemId: id,
+        delta: sql`round(${quantity} - ${item.quantity}, 3)`,
+        quantityAfter: sql`${quantity}`,
+        reason: "adjustment",
+        note: null,
+        at: Date.now(),
+        when: ne(item.quantity, quantity),
+      }),
+      db
+        .update(item)
+        .set({ quantity })
+        .where(and(own, eq(item.id, id)))
+        .returning(),
+    ]);
     return row;
   }
 
@@ -375,29 +411,27 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         `Not enough stock: ${current.quantity} ${current.unit} available, tried to remove ${-input.delta}`,
       );
     }
-    // Both statements run in one D1 transaction; the movement records the quantity after the change.
-    await db.batch([
+    const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : undefined;
+    const after = sql`round(${item.quantity} + ${input.delta}, 3)`;
+    // One D1 transaction. The movement comes first, so both statements see the same stock and write only while it fits.
+    const [, written] = await db.batch([
+      insertMovementFromItem(db, {
+        userId,
+        itemId: id,
+        delta: input.delta,
+        quantityAfter: after,
+        reason: input.reason,
+        note: input.note ?? null,
+        at: Date.now(),
+        when: fits,
+      }),
       db
         .update(item)
-        .set({ quantity: sql`round(${item.quantity} + ${input.delta}, 3)` })
-        .where(and(own, eq(item.id, id))),
-      db.insert(stockMovement).select(
-        db
-          .select({
-            id: sql<string>`${crypto.randomUUID()}`.as("id"),
-            userId: item.userId,
-            itemId: item.id,
-            delta: sql<number>`${input.delta}`.as("delta"),
-            quantityAfter: item.quantity,
-            reason: sql<string>`${input.reason}`.as("reason"),
-            note: sql<string | null>`${input.note ?? null}`.as("note"),
-            occurredAt: sql<number>`${Date.now()}`.as("occurred_at"),
-            createdAt: sql<number>`${Date.now()}`.as("created_at"),
-          })
-          .from(item)
-          .where(and(own, eq(item.id, id))),
-      ),
+        .set({ quantity: after })
+        .where(and(own, eq(item.id, id), fits))
+        .returning({ id: item.id }),
     ]);
+    if (!written.length) throw stockLimitError(current.unit);
     const updated = (await get(id))!;
     return { item: updated, previousQuantity: current.quantity };
   }

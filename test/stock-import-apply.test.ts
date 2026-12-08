@@ -341,6 +341,12 @@ describe("all rows or none", () => {
     );
   });
 
+  it("conflict when a matched Item no longer has room for its row", async () => {
+    const { stock, rows } = await setUp();
+    // 10 + 999 986 leaves room for 4 of the row's 5.
+    await conflicts(rows, () => alice.inv.items.adjustStock(stock.id, { delta: 999_986, reason: "adjustment" }));
+  });
+
   it("a change that leaves the matched rows alone is not a conflict, and Add keeps it", async () => {
     const { stock, rows } = await setUp();
     const result = await racing(alice, () => alice.inv.items.adjustStock(stock.id, { delta: 1, reason: "adjustment" })).apply({

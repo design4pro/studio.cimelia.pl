@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { resolveGeometry } from "~/lib/beading/geometry";
 import { COLOR_FAMILIES, FINISHES, SHAPES } from "~/lib/domain";
-import { beadFilterSchema, MAX_BRAND, MAX_QUERY, MAX_SIZE_LABEL, MAX_URL, trimmedText } from "~/lib/schemas";
+import { beadFilterSchema, MAX_BRAND, MAX_OFFSET, MAX_QUERY, MAX_SIZE_LABEL, MAX_URL, trimmedText } from "~/lib/schemas";
 import type { Bead } from "../db/schema";
 import { importFromUrl } from "../import";
 import type { Inventory } from "../inventory";
@@ -18,7 +18,7 @@ export const searchCatalogArgs = {
   inStockOnly: z.boolean().optional().describe("Only beads whose linked stock item has quantity above 0"),
   includeArchived: z.boolean().optional().describe("Also list archived beads (default false)"),
   limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  offset: z.number().int().min(0).max(MAX_OFFSET).optional(),
 };
 export type SearchCatalogArgs = z.infer<z.ZodObject<typeof searchCatalogArgs>>;
 

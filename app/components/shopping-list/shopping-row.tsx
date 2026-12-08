@@ -14,7 +14,7 @@ import { cn } from "~/lib/utils";
 import type { ShoppingListItem } from "~/server/inventory/shopping";
 
 const ERRORS = ["not_found", "invalid", "conflict"] as const;
-const STOCK_ERRORS = ["not_found", "invalid", "duplicate", "conflict"] as const;
+const STOCK_ERRORS = ["not_found", "invalid", "duplicate", "conflict", "limit"] as const;
 
 /** What the page's action answers to a `stock` intent. */
 type StockAnswer =

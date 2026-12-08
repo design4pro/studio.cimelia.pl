@@ -28,6 +28,17 @@ export const MAX_QUERY = 100;
 export const MAX_COLLECTION = 80;
 export const MAX_URL = 2000;
 
+// The largest values of the numbers. The MCP tools bound their own fields with them too.
+/** The most of one stock amount (a quantity, a package size, one change), and the most an addition may leave an Item with. */
+export const MAX_STOCK_AMOUNT = 1_000_000;
+export const MAX_PRICE = 1_000_000;
+/** The size and the hole of an Item, in mm. */
+export const MAX_ITEM_MM = 1_000;
+/** Shop packages bought in one import. */
+export const MAX_PACKAGES = 1_000;
+/** How far a list is paged. */
+export const MAX_OFFSET = 1_000_000;
+
 // Two kinds of text, for these schemas and the MCP tools. Functions, so the bounds test does not walk them as schemas.
 /** Trimmed, then measured: padding does not count. A tool field that a schema here parses again takes this, as it trims. */
 export const trimmedText = (max: number) => z.string().trim().max(max);
@@ -59,7 +70,7 @@ const plainText = (max = 200) =>
     .nullable()
     .optional()
     .overwrite((v) => (v === "" ? null : v));
-const plainNumber = () => z.number().nonnegative().nullable().optional();
+const plainNumber = (max: number) => z.number().nonnegative().max(max).nullable().optional();
 /** A positive number up to `max` (geometry overrides: 0 would break the gram converters). */
 const plainPositive = (max: number) => z.number().positive().max(max).nullable().optional();
 // Only http(s) links: a stored "javascript:" or "data:" URL would end up in an <a href>.
@@ -99,18 +110,18 @@ export const itemCreateSchema = z.object({
   manufacturerCode: plainText(MAX_CODE).describe("Manufacturer/shop code, e.g. TR-08-8"),
   sku: plainText(64),
   sizeLabel: plainText(MAX_SIZE_LABEL).describe("Seed bead size, e.g. 8/0, 11/0"),
-  sizeMm: plainNumber(),
-  holeMm: plainNumber(),
+  sizeMm: plainNumber(MAX_ITEM_MM),
+  holeMm: plainNumber(MAX_ITEM_MM),
   shape: plainEnum(SHAPES),
   material: plainText(),
   colorName: plainText().describe("Manufacturer color name, e.g. 'Transparent Cobalt'"),
   colorFamily: plainEnum(COLOR_FAMILIES),
   finish: plainEnum(FINISHES),
   unit: z.enum(UNITS).describe("Stock unit").default("g"),
-  packageSize: plainNumber().describe("Amount in one shop package, in `unit`"),
-  quantity: plainNumber().describe("Stock in `unit`; on create it is the starting stock, recorded as a purchase"),
-  minQuantity: plainNumber().describe("Low stock alert threshold, in `unit`"),
-  price: plainNumber().describe("Price per package"),
+  packageSize: plainNumber(MAX_STOCK_AMOUNT).describe("Amount in one shop package, in `unit`"),
+  quantity: plainNumber(MAX_STOCK_AMOUNT).describe("Stock in `unit`; on create it is the starting stock, recorded as a purchase"),
+  minQuantity: plainNumber(MAX_STOCK_AMOUNT).describe("Low stock alert threshold, in `unit`"),
+  price: plainNumber(MAX_PRICE).describe("Price per package"),
   currency: plainEnum(CURRENCIES),
   supplier: plainText(),
   sourceUrl: plainUrl(),
@@ -130,6 +141,8 @@ export const MAX_STOCK_NOTE = 500;
 export const adjustStockSchema = z.object({
   delta: z
     .number()
+    .min(-MAX_STOCK_AMOUNT)
+    .max(MAX_STOCK_AMOUNT)
     .refine((n) => n !== 0, "Delta must not be zero")
     .describe("Amount to add (positive) or remove (negative), in the item's unit"),
   reason: z
@@ -195,7 +208,7 @@ export const itemFilterSchema = z.object({
   showArchived: flag(),
   sort: z.preprocess(emptyToNull, z.enum(SORTS).nullable().optional()),
   limit: z.coerce.number().int().min(1).max(MAX_LISTED_ITEMS).default(60),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).default(0),
 });
 export type ItemFilter = z.infer<typeof itemFilterSchema>;
 
@@ -222,8 +235,8 @@ export const beadCreateSchema = z.object({
   holeMm: plainPositive(10),
   beadsPerGram: plainPositive(5000),
   unit: z.enum(BEAD_UNITS).default("g"),
-  packageSize: plainNumber(),
-  price: plainNumber(),
+  packageSize: plainNumber(MAX_STOCK_AMOUNT),
+  price: plainNumber(MAX_PRICE),
   currency: plainEnum(CURRENCIES),
   supplier: plainText(),
   sourceUrl: plainUrl(),
@@ -248,7 +261,7 @@ export const beadFilterSchema = z.object({
   /** Swatch made: "yes" for Beads with the mark, "no" for those without it, left out for any. */
   swatchMade: optEnum(["yes", "no"]),
   limit: z.coerce.number().int().min(1).max(200).default(60),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).default(0),
 });
 export type BeadFilter = z.infer<typeof beadFilterSchema>;
 
@@ -538,8 +551,9 @@ export type DesignFile = z.infer<typeof designFileSchema>;
  */
 export const designTrackerSchema = z.object({
   corner: z.string().max(20).optional(),
-  line: z.number().finite().optional(),
-  bead: z.number().finite().optional(),
+  // No Line and no Bead step is past the cells of the largest design.
+  line: z.number().finite().max(MAX_CELLS).optional(),
+  bead: z.number().finite().max(MAX_CELLS).optional(),
   /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 2 000-Line rule. */
   done: z
     .string()
@@ -581,14 +595,14 @@ export const designFilterSchema = z.object({
   /** 2b: the collection filter. */
   collection: optText(MAX_COLLECTION),
   limit: z.coerce.number().int().min(1).max(100).default(24),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).default(0),
 });
 export type DesignFilter = z.infer<typeof designFilterSchema>;
 
 // Shopping list (spec #26, ticket #36, ADR 0002). Only what the user sets on a row: the bead, the unit and the source
 // design are the server's, so a caller cannot name them.
 /** The most one shopping list row may ask for; a bead count or a weight far beyond any real order is a typo. */
-export const MAX_SHOPPING_QUANTITY = 1_000_000;
+export const MAX_SHOPPING_QUANTITY = MAX_STOCK_AMOUNT;
 export const shoppingUpdateSchema = z.object({
   quantity: z.number().min(0.001).max(MAX_SHOPPING_QUANTITY).describe("How much to buy, in the row's own unit"),
 });
