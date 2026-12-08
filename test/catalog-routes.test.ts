@@ -295,6 +295,26 @@ describe("/catalog/:id action: every intent in the §3.8 table", () => {
     ).toBe(400);
   });
 
+  it("decision U2: swatch sets Swatch made with made=true and clears it with made=false, on the user's own bead only", async () => {
+    const b = await alice.inv.beads.create(bead());
+    const mark = async () => (await alice.inv.beads.get(b.id))?.swatchMadeAt;
+    expect((await beadAction(alice, b.id, { intent: "swatch", made: "true" })).status).toBe(200);
+    expect(await mark()).toBeInstanceOf(Date);
+    // Anything else is refused: reading it as "false" would lose the date.
+    for (const made of ["", "1", "on", "TRUE"]) expect((await beadAction(alice, b.id, { intent: "swatch", made })).status).toBe(400);
+    expect((await beadAction(alice, b.id, { intent: "swatch" })).status).toBe(400);
+    expect((await beadAction(bob, b.id, { intent: "swatch", made: "false" })).status).toBe(404);
+    expect(await mark()).toBeInstanceOf(Date);
+    expect((await beadAction(alice, b.id, { intent: "swatch", made: "false" })).status).toBe(200);
+    expect(await mark()).toBeNull();
+  });
+
+  it("decision U2: no other intent writes Swatch made", async () => {
+    const b = await alice.inv.beads.create(bead());
+    await beadAction(alice, b.id, { intent: "update", name: "Renamed", unit: "g", swatchMadeAt: "1700000000000" });
+    expect((await alice.inv.beads.get(b.id))?.swatchMadeAt).toBeNull();
+  });
+
   it("image and removeImage: store a photo under the user's prefix, then remove it from the bead and R2", async () => {
     const b = await alice.inv.beads.create(bead());
     const up = await beadAction(alice, b.id, { intent: "image", image: new File([PNG], "bead.png", { type: "image/png" }) });

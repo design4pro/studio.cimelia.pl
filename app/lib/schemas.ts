@@ -4,6 +4,7 @@ import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_CO
 import { isSymbol } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
+import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
   COLOR_FAMILIES,
@@ -27,6 +28,7 @@ const toNumber = (v: unknown) => {
   return typeof e === "string" ? Number(e.replace(",", ".")) : e;
 };
 const optEnum = <T extends readonly [string, ...string[]]>(values: T) => z.preprocess(emptyToNull, z.enum(values).nullable().optional());
+const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional();
 
 // ---------------------------------------------------------------------------------------------
 // Core schemas (plan service-input-parsing §3): the one schema per entity that an inventory module parses
@@ -117,6 +119,49 @@ export const adjustStockSchema = z.object({
 });
 export type AdjustStockInput = z.input<typeof adjustStockSchema>;
 
+// Stock import (spec #76, ADR 0007). Rows are tuples, so that 5 000 of them fit the route's 256 KiB: [code, quantity],
+// or [code, quantity, brand] when the CSV has a brand column. A quantity of null is one the browser could not read;
+// "pack" is one package of whatever the row matches.
+const stockImportQuantity = z.union([z.number(), z.literal("pack"), z.null()]);
+const stockImportCode = z.string().trim().max(STOCK_IMPORT_MAX_CODE);
+const stockImportBrand = z.string().trim().max(STOCK_IMPORT_MAX_BRAND);
+export const stockImportSchema = z.object({
+  mode: z.enum(STOCK_IMPORT_MODES),
+  /** The brand of every row that has no brand of its own. */
+  brand: stockImportBrand.optional(),
+  rows: z
+    .array(z.union([z.tuple([stockImportCode, stockImportQuantity]), z.tuple([stockImportCode, stockImportQuantity, stockImportBrand])]))
+    .max(STOCK_IMPORT_MAX_ROWS),
+});
+export type StockImportInput = z.infer<typeof stockImportSchema>;
+export type StockImportRow = StockImportInput["rows"][number];
+
+/**
+ * The Bead page's Swatch made checkbox: the form's `made` is "true" or "false". Nothing else is read as unticked, which
+ * would lose the date.
+ */
+export const swatchMadeSchema = z.object({ made: z.enum(["true", "false"]).transform((v) => v === "true") });
+
+/** The most Items one list shows, and so the most one Bulk action takes. */
+export const MAX_LISTED_ITEMS = 200;
+
+// Bulk actions (spec #76): one variant per action, with the fields that action needs.
+/** Where the Items go; null is "none" and has to be said, so a lost field is not read as it. */
+const bulkTargetSchema = z.string().min(1).max(64).nullable();
+export const bulkActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("archive") }),
+  z.object({ type: z.literal("unarchive") }),
+  z.object({ type: z.literal("moveToLocation"), locationId: bulkTargetSchema }),
+  z.object({ type: z.literal("setCategory"), categoryId: bulkTargetSchema }),
+  z.object({ type: z.literal("topUpOnePackage") }),
+  z.object({ type: z.literal("markSwatchMade") }),
+]);
+export type BulkAction = z.infer<typeof bulkActionSchema>;
+export const bulkSchema = z.object({
+  ids: z.array(z.string().min(1).max(64)).max(MAX_LISTED_ITEMS),
+  action: bulkActionSchema,
+});
+
 export const SORTS = ["name", "updated", "quantity", "code"] as const;
 export const itemFilterSchema = z.object({
   q: optText(100),
@@ -126,9 +171,10 @@ export const itemFilterSchema = z.object({
   finish: optEnum(FINISHES),
   shape: optEnum(SHAPES),
   sizeLabel: optText(32),
-  lowStock: z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional(),
+  lowStock: flag(),
+  showArchived: flag(),
   sort: z.preprocess(emptyToNull, z.enum(SORTS).nullable().optional()),
-  limit: z.coerce.number().int().min(1).max(200).default(60),
+  limit: z.coerce.number().int().min(1).max(MAX_LISTED_ITEMS).default(60),
   offset: z.coerce.number().int().min(0).default(0),
 });
 export type ItemFilter = z.infer<typeof itemFilterSchema>;
@@ -176,8 +222,6 @@ export const beadUpdateSchema = updateOf(beadCreateSchema);
 /** What `beads.update` and the edits of `beads.saveImported` take. */
 export type BeadUpdate = z.input<typeof beadUpdateSchema>;
 
-const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional();
-
 export const beadFilterSchema = z.object({
   q: optText(100),
   brand: optText(),
@@ -187,6 +231,8 @@ export const beadFilterSchema = z.object({
   shape: optEnum(SHAPES),
   inStock: flag(),
   showArchived: flag(),
+  /** Swatch made: "yes" for Beads with the mark, "no" for those without it, left out for any. */
+  swatchMade: optEnum(["yes", "no"]),
   limit: z.coerce.number().int().min(1).max(200).default(60),
   offset: z.coerce.number().int().min(0).default(0),
 });

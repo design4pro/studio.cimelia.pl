@@ -1,9 +1,9 @@
 /**
- * The two constraint helpers of `app/server/inventory/sql.ts`: Drizzle wraps the D1 error in `cause`, so each one
+ * The constraint helpers of `app/server/inventory/sql.ts`: Drizzle wraps the D1 error in `cause`, so each one
  * reads the whole chain. What they match is what the services map to `conflict`, `duplicate` and `not_found`.
  */
 import { describe, expect, it } from "vitest";
-import { isForeignKeyViolation, isUniqueViolation } from "~/server/inventory/sql";
+import { isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "~/server/inventory/sql";
 
 /** `Failed query: …` on the outside, the D1 message on the inside, as Drizzle throws it. */
 const wrapped = (inner: string) => new Error("Failed query: insert into …", { cause: new Error(inner) });
@@ -42,5 +42,20 @@ describe("isUniqueViolation", () => {
 
   it("does not match a foreign key violation (near miss)", () => {
     expect(isUniqueViolation(wrapped("FOREIGN KEY constraint failed"))).toBe(false);
+  });
+});
+
+describe("isNotNullViolation", () => {
+  it("matches a failure on the named column, wrapped by Drizzle or not", () => {
+    expect(isNotNullViolation(new Error("D1_ERROR: NOT NULL constraint failed: item.name: SQLITE_CONSTRAINT"), "item.name")).toBe(true);
+    expect(isNotNullViolation(wrapped("NOT NULL constraint failed: item.name"), "item.name")).toBe(true);
+  });
+
+  it("does not match another column, a longer name or another constraint (near misses)", () => {
+    expect(isNotNullViolation(new Error("NOT NULL constraint failed: item.quantity"), "item.name")).toBe(false);
+    expect(isNotNullViolation(new Error("NOT NULL constraint failed: item.name_pl"), "item.name")).toBe(false);
+    expect(isNotNullViolation(new Error("NOT NULL constraint failed: bead.name"), "item.name")).toBe(false);
+    expect(isNotNullViolation(new Error("UNIQUE constraint failed: item.name"), "item.name")).toBe(false);
+    expect(isNotNullViolation("NOT NULL constraint failed: item.name", "item.name")).toBe(false);
   });
 });

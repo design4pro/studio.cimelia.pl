@@ -20,16 +20,14 @@ export type MovementFromItem = {
   when?: SQL;
 };
 
-/**
- * One `stock_movement` row written by `insert … select` from the user's item, so its `delta` and `quantity_after` come
- * from the stock the batch finds and not from a JS read, and a `when` that no longer holds writes no row. Put it in a
- * batch before the item update (or after, when `quantityAfter` is the new quantity), as that order decides what it sees.
- */
-export function insertMovementFromItem(db: Db, m: MovementFromItem) {
+/** What every movement of one statement shares. */
+export type MovementValues = Omit<MovementFromItem, "id" | "itemId" | "when">;
+
+function insertMovements(db: Db, m: MovementValues, id: SQL<string>, where: SQL | undefined) {
   return db.insert(stockMovement).select(
     db
       .select({
-        id: sql<string>`${m.id ?? crypto.randomUUID()}`.as("id"),
+        id: id.as("id"),
         userId: item.userId,
         itemId: item.id,
         delta: sql<number>`${m.delta}`.as("delta"),
@@ -40,6 +38,20 @@ export function insertMovementFromItem(db: Db, m: MovementFromItem) {
         createdAt: sql<number>`${m.at}`.as("created_at"),
       })
       .from(item)
-      .where(and(eq(item.userId, m.userId), eq(item.id, m.itemId), m.when)),
+      .where(and(eq(item.userId, m.userId), where)),
   );
+}
+
+/**
+ * One `stock_movement` row written by `insert … select` from the user's item, so its `delta` and `quantity_after` come
+ * from the stock the batch finds and not from a JS read, and a `when` that no longer holds writes no row. Put it in a
+ * batch before the item update (or after, when `quantityAfter` is the new quantity), as that order decides what it sees.
+ */
+export function insertMovementFromItem(db: Db, m: MovementFromItem) {
+  return insertMovements(db, m, sql<string>`${m.id ?? crypto.randomUUID()}`, and(eq(item.id, m.itemId), m.when));
+}
+
+/** The same row for each of the user's items that `where` picks, in one statement; the database makes their ids. */
+export function insertMovementsFromItems(db: Db, m: MovementValues & { where: SQL }) {
+  return insertMovements(db, m, sql<string>`lower(hex(randomblob(16)))`, m.where);
 }

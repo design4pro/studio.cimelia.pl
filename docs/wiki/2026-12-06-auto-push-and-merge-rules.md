@@ -24,6 +24,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 - On 2026-12-07 another session warned Matt before the Phase 3b PR; Matt checked and left the merge of [PR #71](2026-12-07-phase-3b-build.md) to the user.
 - This qualifies the 2026-12-06 claim above that Matt merges on green without asking. Fix offered in the [Phase 3b retro](../retro/2026-12-07-phase-3b-photo-pattern.md), not applied when this was written.
 - On 2026-12-07 PR #71 was merged into `develop` (`design4pro/studio.cimelia.pl@8c1b897`).
+- On 2026-12-08 `design4pro/studio.cimelia.pl@910fcdd` wrote the exception into `CLAUDE.md` and `matt.md`, which supersedes the 2026-12-07 claim that they did not mention it. At `183e00a` the wrapper script was still absent, and PR #95 (a migration) was left for the user to merge.
 
 ## Open option
 

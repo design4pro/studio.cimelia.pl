@@ -27,3 +27,7 @@ On 2026-12-08 Phase 6a (spec #75, tickets #77-#83) was built on branch `feat/pha
 - Touch sizing was set per call site instead of in `ui/field`.
 - `removeColorIndex` in `app/lib/beading/grid.ts` had no caller in `app/`; only its tests used it.
 - Spec #76 (Phase 6b) was not started.
+
+## Later (2026-12-08)
+
+- The claim above that spec #76 was not started is superseded: see the [Phase 6b build](2026-12-08-phase-6b-build.md) (`design4pro/studio.cimelia.pl@183e00a`). Phase 6a had been merged into `develop` as `2117d5e` (PR #92).
