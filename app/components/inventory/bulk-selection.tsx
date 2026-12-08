@@ -1,6 +1,6 @@
 // Bulk actions on the stock list (spec #76): the selection, the checkbox of one Item and the bar above the list. The
 // bar posts to the /inventory action.
-import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, type LucideIcon, MapPinIcon, PackagePlusIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, type LucideIcon, MapPinIcon, PackagePlusIcon, SwatchBookIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetcher } from "react-router";
@@ -161,6 +161,10 @@ export function BulkBar({
           <Button variant="outline" size="sm" disabled={busy} onClick={() => run({ type: "topUpOnePackage" })}>
             <PackagePlusIcon data-icon="inline-start" />
             {t("inventory.bulk.topUp")}
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => run({ type: "markSwatchMade" })}>
+            <SwatchBookIcon data-icon="inline-start" />
+            {t("inventory.bulk.markSwatchMade")}
           </Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => run({ type: "archive" })}>
             <ArchiveIcon data-icon="inline-start" />

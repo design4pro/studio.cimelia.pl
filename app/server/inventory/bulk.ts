@@ -1,12 +1,19 @@
-import { and, eq, exists, isNotNull, isNull, not, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, not, sql, type SQL } from "drizzle-orm";
 import { bulkSchema, type BulkAction } from "~/lib/schemas";
 import type { Db } from "../db/client";
-import { category, item, location } from "../db/schema";
+import { bead, category, item, location } from "../db/schema";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { insertMovementsFromItems } from "./stock-movement";
 
-export type BulkSkipReason = "already_archived" | "not_archived" | "location_unchanged" | "category_unchanged" | "no_package_size";
+export type BulkSkipReason =
+  | "already_archived"
+  | "not_archived"
+  | "location_unchanged"
+  | "category_unchanged"
+  | "no_package_size"
+  | "no_bead"
+  | "swatch_already_made";
 /** What a Bulk action did: Items changed, and the user's selected Items it left alone, by reason. */
 export type BulkResult = { changed: number; skipped: { reason: BulkSkipReason; count: number }[] };
 
@@ -16,8 +23,9 @@ const REFERENCES = {
   categoryId: { table: category, label: "Category", unchanged: "category_unchanged" },
 } as const;
 
-function resultOf(changed: number, reason: BulkSkipReason, skipped: number): BulkResult {
-  return { changed, skipped: skipped > 0 ? [{ reason, count: skipped }] : [] };
+/** Reasons nothing was skipped for are left out. */
+function resultOf(changed: number, ...skipped: [BulkSkipReason, number][]): BulkResult {
+  return { changed, skipped: skipped.filter(([, count]) => count > 0).map(([reason, count]) => ({ reason, count })) };
 }
 
 /**
@@ -40,7 +48,7 @@ export function bulkActions(db: Db, userId: string) {
         .where(and(selected, archived ? isActive : isArchived))
         .returning({ id: item.id }),
     ]);
-    return resultOf(rows.length, archived ? "already_archived" : "not_archived", count);
+    return resultOf(rows.length, [archived ? "already_archived" : "not_archived", count]);
   }
 
   /**
@@ -65,7 +73,7 @@ export function bulkActions(db: Db, userId: string) {
         .returning({ id: item.id }),
     ]);
     if (targetId !== null && owned.length === 0) throw new InventoryError("invalid", `${label} not found`, field);
-    return resultOf(rows.length, unchanged, count);
+    return resultOf(rows.length, [unchanged, count]);
   }
 
   /** One package more of every selected Item that has a package size, each as a purchase. */
@@ -92,7 +100,33 @@ export function bulkActions(db: Db, userId: string) {
       }),
       db.update(item).set({ quantity: after }).where(packed).returning({ id: item.id }),
     ]);
-    return resultOf(rows.length, "no_package_size", count);
+    return resultOf(rows.length, ["no_package_size", count]);
+  }
+
+  /**
+   * Swatch made on the Beads of the selected Items; a mark already there keeps its date. A Bead has at most one of the
+   * user's Items (`item_user_bead_uq`), so the Beads changed or left alone count the Items too.
+   */
+  async function markSwatchMade(selected: SQL): Promise<BulkResult> {
+    const linked = db.select({ beadId: item.beadId }).from(item).where(selected);
+    const beads = and(eq(bead.userId, userId), inArray(bead.id, linked));
+    // The counts first: after the update `already` would take in the Beads just marked.
+    const [[unlinked], [already], rows] = await db.batch([
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(item)
+        .where(and(selected, isNull(item.beadId))),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(bead)
+        .where(and(beads, isNotNull(bead.swatchMadeAt))),
+      db
+        .update(bead)
+        .set({ swatchMadeAt: new Date() })
+        .where(and(beads, isNull(bead.swatchMadeAt)))
+        .returning({ id: bead.id }),
+    ]);
+    return resultOf(rows.length, ["no_bead", unlinked.count], ["swatch_already_made", already.count]);
   }
 
   return async function bulk(rawIds: string[], rawAction: BulkAction): Promise<BulkResult> {
@@ -110,6 +144,8 @@ export function bulkActions(db: Db, userId: string) {
         return setReference(selected, "categoryId", action.categoryId);
       case "topUpOnePackage":
         return topUp(selected);
+      case "markSwatchMade":
+        return markSwatchMade(selected);
     }
   };
 }

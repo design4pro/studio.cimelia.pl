@@ -6,7 +6,7 @@
 import { RouterContextProvider } from "react-router";
 import { beforeAll, describe, expect, it } from "vitest";
 import { sessionContext } from "~/server/session";
-import { makeUser, type U } from "./design-materials-fixtures";
+import { makeBead, makeUser, type U } from "./design-materials-fixtures";
 
 type Action = (args: unknown) => Promise<unknown>;
 const route = async () => (await import("~/routes/inventory")) as unknown as { action: Action };
@@ -71,6 +71,28 @@ describe("POST /inventory (Bulk action)", () => {
     expect(await run("moveToLocation", "locationId", "")).toEqual(answer("moveToLocation"));
     expect(await run("setCategory", "categoryId", "")).toEqual(answer("setCategory"));
     expect(await alice.inv.items.get(a.id)).toMatchObject({ locationId: null, categoryId: null });
+  });
+
+  it("decision 8: markSwatchMade posts no target and answers with both reasons it skipped for", async () => {
+    const alice = await makeUser("alice");
+    const { itemId } = await makeBead(alice, { code: "1", item: { quantity: 1 } });
+    const loose = await alice.inv.items.create({ name: "Loose" });
+    const run = () =>
+      post(alice, [
+        ["intent", "markSwatchMade"],
+        ["id", itemId!],
+        ["id", loose.id],
+      ]);
+    const skipped = (reason: string) => ({ reason, count: 1 });
+
+    expect(await run()).toEqual({
+      status: 200,
+      data: { ok: true, type: "markSwatchMade", changed: 1, skipped: [skipped("no_bead")] },
+    });
+    expect(await run()).toEqual({
+      status: 200,
+      data: { ok: true, type: "markSwatchMade", changed: 0, skipped: [skipped("no_bead"), skipped("swatch_already_made")] },
+    });
   });
 
   it.each(["moveToLocation", "setCategory"])("decision 8: answers 400 to %s with no target field and changes nothing", async (intent) => {

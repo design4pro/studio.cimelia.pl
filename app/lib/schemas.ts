@@ -146,6 +146,7 @@ export const bulkActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("moveToLocation"), locationId: bulkTargetSchema }),
   z.object({ type: z.literal("setCategory"), categoryId: bulkTargetSchema }),
   z.object({ type: z.literal("topUpOnePackage") }),
+  z.object({ type: z.literal("markSwatchMade") }),
 ]);
 export type BulkAction = z.infer<typeof bulkActionSchema>;
 export const bulkSchema = z.object({

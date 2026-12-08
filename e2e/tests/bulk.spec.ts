@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createdId, signUp, uid } from "./helpers";
+import { createdId, seedBeadWithStock, signUp, uid } from "./helpers";
 
 /** Two stock items of a new user, and the inventory page open on them. */
 async function twoItems(page: Page) {
@@ -127,6 +127,31 @@ test("decision 8: top up one package, move to a Location and set a Category", as
   await categorise.click();
   await page.getByRole("menuitem", { name: "No category" }).click();
   await expect(row(packed)).not.toContainText(seeds);
+});
+
+test("decision 8: mark Swatch made on the Beads of the selected Items", async ({ page }) => {
+  await signUp(page);
+  const id = uid();
+  const { beadId } = await seedBeadWithStock(page, id, { quantity: "2" });
+  await createdId(page, "/items/new", { intent: "create", name: `Thread ${id}`, unit: "g" });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const bar = page.getByRole("region", { name: "Bulk actions" });
+  const selectAll = bar.getByRole("checkbox", { name: "Select all shown" });
+  const mark = bar.getByRole("button", { name: "Mark swatch made" });
+
+  await selectAll.check();
+  await mark.click();
+  await expect(page.getByText("Swatch made marked on 1 bead")).toBeVisible();
+  await expect(page.getByText("Skipped, no catalog bead: 1")).toBeVisible();
+  await expect(bar.getByText("selected")).toHaveCount(0);
+
+  await selectAll.check();
+  await mark.click();
+  await expect(page.getByText("Skipped, no catalog bead: 1 · Skipped, swatch already made: 1")).toBeVisible();
+
+  await page.goto(`/catalog/${beadId}`, { waitUntil: "networkidle" });
+  await expect(page.getByRole("checkbox", { name: "Swatch made" })).toBeChecked();
 });
 
 test("decision 8: only shown Items stay selected when the filter narrows", async ({ page }) => {
