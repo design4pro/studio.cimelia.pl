@@ -4,12 +4,15 @@ import type { Bead } from "../db/schema";
 import type { ImportedProduct } from "../import";
 import type { Inventory } from "./index";
 
+type Suggestion = Pick<ImportedProduct, "brand" | "series" | "categoryPath">;
+
 /** Picks the user's category that best matches the shop breadcrumb or brand + series. */
-export async function suggestCategoryId(
-  inv: Pick<Inventory, "categories">,
-  product: Pick<ImportedProduct, "brand" | "series" | "categoryPath">,
-) {
-  const categories = await inv.categories.list();
+export async function suggestCategoryId(inv: Pick<Inventory, "categories">, product: Suggestion) {
+  return matchCategoryId(await inv.categories.list(), product);
+}
+
+/** `suggestCategoryId` over categories already read, for a caller that suggests many (`stockImport.apply`). */
+export function matchCategoryId(categories: { id: string; name: string }[], product: Suggestion) {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
   const candidates = [
     ...(product.brand && product.series ? [`${product.brand} ${product.series}`] : []),

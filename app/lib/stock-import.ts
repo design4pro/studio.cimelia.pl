@@ -127,7 +127,10 @@ export function parseStockList(text: string, options: StockListOptions): StockLi
   return { input, brandColumn };
 }
 
+/** What `POST /stock-import` is asked to do with the rows. */
+export type StockImportIntent = "preview" | "apply";
+
 /** The request body, as compact JSON. */
-export function stockImportBody(intent: "preview", input: StockImportInput) {
+export function stockImportBody(intent: StockImportIntent, input: StockImportInput) {
   return JSON.stringify({ intent, ...input });
 }

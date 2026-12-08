@@ -152,7 +152,18 @@ export default {
     preview: "Preview",
     back: "Back",
     results: "Preview of the import",
-    columns: { code: "Code", item: "Item", before: "Now", after: "After" },
+    apply: "Apply",
+    done: "Done",
+    summary: {
+      changed_one: "{{number}} item changed",
+      changed_other: "{{number}} items changed",
+      created_one: "{{number}} item created",
+      created_other: "{{number}} items created",
+      notApplied_one: "{{number}} row not applied",
+      notApplied_other: "{{number}} rows not applied",
+    },
+    notApplied: "Rows not applied",
+    columns: { code: "Code", item: "Item", before: "Now", after: "After", reason: "Reason" },
     newItem: "New item",
     noChange: "No change",
     counts: {
@@ -179,6 +190,8 @@ export default {
       too_large: "This list is too large. Split it into smaller parts.",
       invalid: "The server could not read this list.",
       failed: "Couldn't get the preview. Try again.",
+      conflict: "Your stock changed in the meantime, so nothing was applied. Preview again.",
+      apply_failed: "Couldn't confirm the import. Check your stock before you try again.",
     },
   },
   item: {
