@@ -51,6 +51,43 @@ describe("POST /inventory (Bulk action)", () => {
     expect((await alice.inv.items.search({ limit: 200, offset: 0 })).total).toBe(0);
   });
 
+  it("decision 8: passes the posted target on; an empty one is none", async () => {
+    const alice = await makeUser("alice");
+    const drawer = (await alice.inv.locations.create({ name: "Drawer" })).id;
+    const beads = (await alice.inv.categories.create({ name: "Beads" })).id;
+    const a = await alice.inv.items.create({ name: "A" });
+    const run = (intent: string, field: string, value: string) =>
+      post(alice, [
+        ["intent", intent],
+        [field, value],
+        ["id", a.id],
+      ]);
+    const answer = (type: string) => ({ status: 200, data: { ok: true, type, changed: 1, skipped: [] } });
+
+    expect(await run("moveToLocation", "locationId", drawer)).toEqual(answer("moveToLocation"));
+    expect(await run("setCategory", "categoryId", beads)).toEqual(answer("setCategory"));
+    expect(await alice.inv.items.get(a.id)).toMatchObject({ locationId: drawer, categoryId: beads });
+
+    expect(await run("moveToLocation", "locationId", "")).toEqual(answer("moveToLocation"));
+    expect(await run("setCategory", "categoryId", "")).toEqual(answer("setCategory"));
+    expect(await alice.inv.items.get(a.id)).toMatchObject({ locationId: null, categoryId: null });
+  });
+
+  it.each(["moveToLocation", "setCategory"])("decision 8: answers 400 to %s with no target field and changes nothing", async (intent) => {
+    const alice = await makeUser("alice");
+    const drawer = (await alice.inv.locations.create({ name: "Drawer" })).id;
+    const beads = (await alice.inv.categories.create({ name: "Beads" })).id;
+    const a = await alice.inv.items.create({ name: "A", locationId: drawer, categoryId: beads });
+
+    const res = await post(alice, [
+      ["intent", intent],
+      ["id", a.id],
+    ]);
+
+    expect(res).toMatchObject({ status: 400, data: { error: "invalid" } });
+    expect(await alice.inv.items.get(a.id)).toMatchObject({ locationId: drawer, categoryId: beads });
+  });
+
   it.each(["delete", "setAmount", ""])("decision 8: answers 400 to the intent %j and changes nothing", async (intent) => {
     const alice = await makeUser("alice");
     const a = await alice.inv.items.create({ name: "A" });

@@ -76,6 +76,59 @@ test("decision 8: one Item picked in the table by keyboard; the result says what
   await expect(page.getByText("Skipped, already archived: 1")).toBeVisible();
 });
 
+test("decision 8: top up one package, move to a Location and set a Category", async ({ page }) => {
+  await signUp(page);
+  const id = uid();
+  const [packed, loose, drawer, seeds] = [`Alpha ${id}`, `Beta ${id}`, `Drawer ${id}`, `Seeds ${id}`];
+  for (const [url, name] of [
+    ["/locations", drawer],
+    ["/categories", seeds],
+  ]) {
+    expect((await page.request.post(url, { form: { intent: "create", name } })).ok(), url).toBe(true);
+  }
+  await createdId(page, "/items/new", { intent: "create", name: packed, unit: "g", quantity: "2", packageSize: "5" });
+  await createdId(page, "/items/new", { intent: "create", name: loose, unit: "g" });
+  await page.goto("/?view=table", { waitUntil: "networkidle" });
+
+  const bar = page.getByRole("region", { name: "Bulk actions" });
+  const selectAll = bar.getByRole("checkbox", { name: "Select all shown" });
+  const move = bar.getByRole("button", { name: "Move to location" });
+  const categorise = bar.getByRole("button", { name: "Set category" });
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
+
+  await selectAll.check();
+  await bar.getByRole("button", { name: "Add one package" }).click();
+  await expect(page.getByText("1 item topped up by one package")).toBeVisible();
+  await expect(page.getByText("Skipped, no package size: 1")).toBeVisible();
+  await expect(row(packed)).toContainText("7 g");
+  await expect(bar.getByText("selected")).toHaveCount(0);
+
+  // This menu is worked by keyboard.
+  await selectAll.check();
+  await move.press("Enter");
+  await page.getByRole("menuitem", { name: drawer }).press("Enter");
+  await expect(page.getByText("2 items moved")).toBeVisible();
+  await expect(row(packed)).toContainText(drawer);
+  await expect(row(loose)).toContainText(drawer);
+
+  await selectAll.check();
+  await categorise.click();
+  await page.getByRole("menuitem", { name: seeds }).click();
+  await expect(page.getByText("Category changed for 2 items")).toBeVisible();
+  await expect(row(loose)).toContainText(seeds);
+
+  await selectAll.check();
+  await move.click();
+  await page.getByRole("menuitem", { name: "No location" }).click();
+  await expect(row(packed)).not.toContainText(drawer);
+  await expect(row(packed)).toContainText(seeds);
+
+  await selectAll.check();
+  await categorise.click();
+  await page.getByRole("menuitem", { name: "No category" }).click();
+  await expect(row(packed)).not.toContainText(seeds);
+});
+
 test("decision 8: only shown Items stay selected when the filter narrows", async ({ page }) => {
   const { first, second, bar, selectAll, item } = await twoItems(page);
   await selectAll.check();
