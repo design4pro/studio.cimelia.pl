@@ -1,0 +1,79 @@
+/**
+ * The Bulk action post of `/inventory` (spec #76, ticket #84): the route's own part, the action called directly with a
+ * signed-in context like test/design-import-route.test.ts. The rules are proved on the service in test/bulk.test.ts.
+ * The 64 KiB default body limit of this path is test/body-limit.test.ts's.
+ */
+import { RouterContextProvider } from "react-router";
+import { beforeAll, describe, expect, it } from "vitest";
+import { sessionContext } from "~/server/session";
+import { makeUser, type U } from "./design-materials-fixtures";
+
+type Action = (args: unknown) => Promise<unknown>;
+const route = async () => (await import("~/routes/inventory")) as unknown as { action: Action };
+beforeAll(async () => {
+  await import("~/routes/inventory").catch(() => undefined);
+}, 30_000);
+
+/** Posts the form as the bar does and answers with the status and the JSON the action gave (a thrown redirect included). */
+async function post(u: U | null, fields: [string, string][]) {
+  const context = new RouterContextProvider();
+  context.set(sessionContext, u ? ({ user: { id: u.id }, session: {} } as never) : null);
+  const { action } = await route();
+  let out: unknown;
+  try {
+    out = await action({
+      request: new Request("http://localhost/?index", { method: "POST", body: new URLSearchParams(fields) }),
+      params: {},
+      context,
+    });
+  } catch (e) {
+    out = e;
+  }
+  if (out instanceof Response) return { status: out.status, data: null };
+  // `data(body, init)` for a refusal, the plain object otherwise.
+  const answer = out as { data?: unknown; init?: { status?: number } };
+  return "init" in answer ? { status: answer.init?.status ?? 200, data: answer.data } : { status: 200, data: answer };
+}
+
+describe("POST /inventory (Bulk action)", () => {
+  it("decision 8: runs the intent on every posted id and answers with what changed", async () => {
+    const alice = await makeUser("alice");
+    const a = await alice.inv.items.create({ name: "A" });
+    const b = await alice.inv.items.create({ name: "B" });
+
+    const res = await post(alice, [
+      ["intent", "archive"],
+      ["id", a.id],
+      ["id", b.id],
+    ]);
+
+    expect(res).toEqual({ status: 200, data: { ok: true, type: "archive", changed: 2, skipped: [] } });
+    expect((await alice.inv.items.search({ limit: 200, offset: 0 })).total).toBe(0);
+  });
+
+  it.each(["delete", "setAmount", ""])("decision 8: answers 400 to the intent %j and changes nothing", async (intent) => {
+    const alice = await makeUser("alice");
+    const a = await alice.inv.items.create({ name: "A" });
+
+    const res = await post(alice, [
+      ["intent", intent],
+      ["id", a.id],
+    ]);
+
+    expect(res).toMatchObject({ status: 400, data: { error: "invalid" } });
+    expect((await alice.inv.items.get(a.id))?.archivedAt).toBeNull();
+  });
+
+  it("is refused when signed out", async () => {
+    const alice = await makeUser("alice");
+    const a = await alice.inv.items.create({ name: "A" });
+
+    const res = await post(null, [
+      ["intent", "archive"],
+      ["id", a.id],
+    ]);
+
+    expect(res.status).toBe(302);
+    expect((await alice.inv.items.get(a.id))?.archivedAt).toBeNull();
+  });
+});

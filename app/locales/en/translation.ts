@@ -97,9 +97,28 @@ export default {
     anyColor: "Any color",
     anyFinish: "Any finish",
     lowStockOnly: "Low stock only",
+    showArchived: "Show archived",
     view: { grid: "Grid", table: "Table" },
     sort: { label: "Sort", name: "Name", updated: "Recently updated", quantity: "Quantity", code: "Code" },
     loadMore: "Show more",
+    bulk: {
+      label: "Bulk actions",
+      selectAll: "Select all shown",
+      selectItem: "Select {{name}}",
+      selected_one: "{{count}} selected",
+      selected_other: "{{count}} selected",
+      done: {
+        archive_one: "{{count}} item archived",
+        archive_other: "{{count}} items archived",
+        unarchive_one: "{{count}} item restored",
+        unarchive_other: "{{count}} items restored",
+      },
+      skipped: {
+        already_archived: "Skipped, already archived: {{count}}",
+        not_archived: "Skipped, not archived: {{count}}",
+      },
+      error: "The action did not run. Try again.",
+    },
   },
   item: {
     new: "New item",

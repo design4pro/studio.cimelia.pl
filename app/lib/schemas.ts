@@ -27,6 +27,7 @@ const toNumber = (v: unknown) => {
   return typeof e === "string" ? Number(e.replace(",", ".")) : e;
 };
 const optEnum = <T extends readonly [string, ...string[]]>(values: T) => z.preprocess(emptyToNull, z.enum(values).nullable().optional());
+const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional();
 
 // ---------------------------------------------------------------------------------------------
 // Core schemas (plan service-input-parsing §3): the one schema per entity that an inventory module parses
@@ -117,6 +118,20 @@ export const adjustStockSchema = z.object({
 });
 export type AdjustStockInput = z.input<typeof adjustStockSchema>;
 
+/** The most Items one list shows, and so the most one Bulk action takes. */
+export const MAX_LISTED_ITEMS = 200;
+
+// Bulk actions (spec #76): one variant per action, with the fields that action needs.
+export const bulkActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("archive") }),
+  z.object({ type: z.literal("unarchive") }),
+]);
+export type BulkAction = z.infer<typeof bulkActionSchema>;
+export const bulkSchema = z.object({
+  ids: z.array(z.string().min(1).max(64)).max(MAX_LISTED_ITEMS),
+  action: bulkActionSchema,
+});
+
 export const SORTS = ["name", "updated", "quantity", "code"] as const;
 export const itemFilterSchema = z.object({
   q: optText(100),
@@ -126,9 +141,10 @@ export const itemFilterSchema = z.object({
   finish: optEnum(FINISHES),
   shape: optEnum(SHAPES),
   sizeLabel: optText(32),
-  lowStock: z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional(),
+  lowStock: flag(),
+  showArchived: flag(),
   sort: z.preprocess(emptyToNull, z.enum(SORTS).nullable().optional()),
-  limit: z.coerce.number().int().min(1).max(200).default(60),
+  limit: z.coerce.number().int().min(1).max(MAX_LISTED_ITEMS).default(60),
   offset: z.coerce.number().int().min(0).default(0),
 });
 export type ItemFilter = z.infer<typeof itemFilterSchema>;
@@ -175,8 +191,6 @@ export type BeadInput = z.input<typeof beadCreateSchema>;
 export const beadUpdateSchema = updateOf(beadCreateSchema);
 /** What `beads.update` and the edits of `beads.saveImported` take. */
 export type BeadUpdate = z.input<typeof beadUpdateSchema>;
-
-const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", z.boolean()).optional();
 
 export const beadFilterSchema = z.object({
   q: optText(100),
