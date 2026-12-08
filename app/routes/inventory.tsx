@@ -41,14 +41,25 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return { ...result, categories, locations, limit: filter.success ? filter.data.limit : 60 };
 }
 
-/** A Bulk action on the selected Items: `intent` names the action and `id` repeats, once per Item. */
+/**
+ * A Bulk action on the selected Items: `intent` names the action and `id` repeats, once per Item. A move posts
+ * `locationId` and a Category change `categoryId`, empty for none.
+ */
 export async function action({ request, context }: Route.ActionArgs) {
   const user = requireUser(context);
   const form = await request.formData();
   const type = form.get("intent") as BulkAction["type"];
+  // Empty is "none"; a field not posted at all stays missing.
+  const target = (name: string) => {
+    const value = form.get(name);
+    return value === null ? undefined : value || null;
+  };
   try {
-    // The service parses both, so an unknown intent or too many ids is its "invalid".
-    const result = await inventory(getDb(), user.id).bulk(form.getAll("id") as string[], { type });
+    // The service parses all of it, so an unknown intent, a missing target or too many ids is its "invalid".
+    const result = await inventory(getDb(), user.id).bulk(
+      form.getAll("id") as string[],
+      { type, locationId: target("locationId"), categoryId: target("categoryId") } as BulkAction,
+    );
     return { ok: true as const, type, ...result };
   } catch (e) {
     if (e instanceof InventoryError) {
@@ -70,6 +81,8 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
   const { items, total, categories, locations, limit } = loaderData;
   const showArchived = params.get("showArchived") === "1";
   const selection = useItemSelection(items);
+  const categoryChoices = categoryOptions(categories);
+  const locationChoices = locations.map((l) => ({ value: l.id, label: l.name }));
 
   const update = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -115,14 +128,14 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
           value={params.get("categoryId") ?? "__none"}
           onValueChange={(v) => update("categoryId", v)}
           noneLabel={t("inventory.allCategories")}
-          options={categoryOptions(categories)}
+          options={categoryChoices}
         />
         <OptionSelect
           className="w-40"
           value={params.get("locationId") ?? "__none"}
           onValueChange={(v) => update("locationId", v)}
           noneLabel={t("inventory.allLocations")}
-          options={locations.map((l) => ({ value: l.id, label: l.name }))}
+          options={locationChoices}
         />
         <OptionSelect
           className="w-36"
@@ -170,7 +183,7 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
         )}
       </div>
 
-      <BulkBar selection={selection} showArchived={showArchived} />
+      <BulkBar selection={selection} showArchived={showArchived} categories={categoryChoices} locations={locationChoices} />
 
       {items.length === 0 ? (
         <Empty className="border">
