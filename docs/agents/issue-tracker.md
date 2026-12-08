@@ -18,7 +18,7 @@ Creating issues and labels follows the approved breakdown (the to-tickets quiz o
 
 **Progress** (Matt, as the work goes, no yes needed):
 
-1. As each ticket lands green on the spec's integration branch (on its feature branch when there is no spec), tick every acceptance box the diff and checks prove, on the ticket and on the spec. Read the body (`gh issue view <n> --json body --jq .body`), turn those `- [ ]` into `- [x]`, and write the whole body back (`gh issue edit <n> --body-file <file>`). A box still unproven (a real-device pass) stays open, with a comment saying so.
+1. As each ticket lands green on the spec's integration branch (on its feature branch when there is no spec), tick every acceptance box the diff and checks prove, on the ticket and on the spec. Re-read the body just before writing it back (`gh issue view <n> --json body --jq .body`), turn only those `- [ ]` into `- [x]`, change nothing else, and write the whole body back (`gh issue edit <n> --body-file <file>`). A box still unproven (a real-device pass) stays open, with a comment saying so.
 2. Once the work is merged into `develop` (after the user's merge, where the merge is theirs), close each ticket whose boxes are all ticked, with a comment naming the PR. Close the spec issue when all its tickets are closed and its own boxes are ticked.
 
 Closing keywords (`Closes #n`) fire only for PRs into the default branch, so these closes are by hand. Leftover check after a release to `main`: close any issue the release PRs list (`gh pr view <pr> --json closingIssuesReferences,body`) that is still open with every box ticked.
