@@ -355,7 +355,8 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
             errors={actionData && "errors" in actionData ? actionData.errors : undefined}
             categories={categories}
             locations={locations}
-            showQuantity={false}
+            // Only for a stored quantity that is no number (read back as null): an adjustment cannot repair it.
+            showQuantity={!Number.isFinite(item.quantity)}
             cancelHref={`/items/${item.id}`}
             intent="update"
           />

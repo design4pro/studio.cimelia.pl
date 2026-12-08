@@ -9,7 +9,7 @@ import { categoryService } from "./categories";
 import { matchCategoryId } from "./import-item";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
+import { countedStock, isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
 
 /** `over_limit`: the row would take its Item past the stock limit. */
 export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived" | "over_limit";
@@ -69,17 +69,19 @@ const WRITES: Record<StockImportMode, { reason: MovementReason; delta: (q: strin
 /**
  * One Stock movement for each `[itemId, amount, movementId]`, from the quantity the Item has before the update, and
  * none where nothing changes ("Set" to the quantity it has). An Item that has no room left for its row since the match
- * (`over_limit`) is not joined, like one that is gone.
+ * (`over_limit`) is not joined, like one that is gone. A stored Infinity counts as 0 in the movement (`countedStock`)
+ * and always gets one, a "Set" to 0 included; the join still reads it as it is, so "Set" lowers it.
  */
 function movementsSql(mode: StockImportMode) {
   const { reason, delta, after } = WRITES[mode];
+  const counted = countedStock("i.quantity");
   return `
   insert into stock_movement (id, user_id, item_id, delta, quantity_after, reason, note, occurred_at, created_at)
-  select j.value ->> 2, ?2, i.id, ${delta("i.quantity")}, ${after("i.quantity")}, '${reason}', null, ?3, ?3
+  select j.value ->> 2, ?2, i.id, ${delta(counted)}, ${after("i.quantity")}, '${reason}', null, ?3, ?3
   from json_each(?1) as j
   left join item as i on i.id = j.value ->> 0 and +i.user_id = ?2 and i.archived_at is null
     and (${after("i.quantity")} <= ${MAX_STOCK_AMOUNT} or ${delta("i.quantity")} <= 0)
-  where i.id is null or ${delta("i.quantity")} <> 0`;
+  where i.id is null or ${delta(counted)} <> 0 or i.quantity <> ${counted}`;
 }
 
 /** The Items' new quantity, for the same rows; an Item that keeps its quantity keeps its updated-at too. */

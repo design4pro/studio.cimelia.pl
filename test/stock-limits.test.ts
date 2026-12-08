@@ -148,18 +148,19 @@ describe("items.update corrects a stored quantity", () => {
     expect(await movementsOf(id)).toEqual([[-4_999_990, 10]]);
   });
 
-  // At 1e20 `10 - quantity` rounds to `-quantity`, so a delta would leave 0. Infinity is what the old inputs could store,
-  // and D1 reads it, and the change from it, back as null.
+  // At 1e20 `10 - quantity` rounds to `-quantity`, so a delta would leave 0. Infinity is what the old inputs could store
+  // (D1 reads it back as null); the movement that repairs it counts from 0.
   it.each([
-    ["1e20", 1e20, -1e20],
-    ["Infinity", Infinity, null],
-  ])("sets a valid quantity on a row holding %s", async (_, stored, delta) => {
+    ["1e20", 1e20, 10, -1e20],
+    ["Infinity", Infinity, 10, 10],
+    ["Infinity (counted as empty)", Infinity, 0, 0],
+  ])("sets a valid quantity on a row holding %s", async (_, stored, quantity, delta) => {
     const id = await holding(stored);
 
-    await inv.items.update(id, { quantity: 10 });
+    await inv.items.update(id, { quantity });
 
-    expect(await stockOf(id)).toBe(10);
-    expect(await movementsOf(id)).toEqual([[delta, 10]]);
+    expect(await stockOf(id)).toBe(quantity);
+    expect(await movementsOf(id)).toEqual([[delta, quantity]]);
   });
 
   it("refuses a quantity over the limit", async () => {
@@ -323,6 +324,51 @@ describe("a Stock import", () => {
   });
 });
 
+describe("adjust_stock on an Item stored as Infinity", () => {
+  it.each([
+    ["an addition", 5],
+    ["a removal", -5],
+  ])("refuses %s and says to set the counted quantity in the app", async (_, delta) => {
+    const id = await holding(Infinity);
+
+    expect(await callTool(userId, "adjust_stock", { id, delta, reason: "adjustment" })).toEqual({
+      isError: true,
+      text: 'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".',
+    });
+    expect(await stockOf(id)).toBe(null);
+    expect(await movementsOf(id)).toEqual([]);
+  });
+
+  it("answers another user `not_found`", async () => {
+    const id = await holding(Infinity);
+    const other = await makeUser(`limits-b-${crypto.randomUUID()}`);
+
+    await expect(other.items.adjustStock(id, { delta: -5, reason: "used" })).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+
+describe('a Stock import "Set" on an Item stored as Infinity', () => {
+  it("counts the movement from 0, and writes one even when it sets 0", async () => {
+    const coded = (code: string, quantity: number) => holding(quantity, { brand: "TOHO", manufacturerCode: code });
+    const counted = await coded("A", Infinity);
+    const emptied = await coded("B", Infinity);
+    const empty = await coded("C", 0);
+
+    const result = await inv.stockImport.apply({
+      mode: "set",
+      rows: [
+        ["A", 10],
+        ["B", 0],
+        ["C", 0],
+      ],
+    });
+
+    expect(result).toMatchObject({ changed: 2, unmatched: [] });
+    expect([await stockOf(counted), await stockOf(emptied), await stockOf(empty)]).toEqual([10, 0, 0]);
+    expect([await movementsOf(counted), await movementsOf(emptied), await movementsOf(empty)]).toEqual([[[10, 10]], [[0, 0]], []]);
+  });
+});
+
 describe("adding a shop package to an Item from /items/new", () => {
   async function addToExisting(packageSize: number) {
     vi.mocked(importFromUrl).mockResolvedValue({
@@ -352,6 +398,24 @@ describe("adding a shop package to an Item from /items/new", () => {
     expect(await addToExisting(packageSize)).toMatchObject({ data: { intent: "addToExisting", error }, init: { status } });
     expect(await stockOf(id)).toBe(999_999);
     expect(await movementsOf(id)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "en",
+      "The stored quantity isn't a valid number, so nothing can be added or removed. Count what you have, then set the quantity on the “Edit item” tab or with “Import stock” in “Set stock” mode.",
+    ],
+    [
+      "pl",
+      "Zapisana ilość nie jest poprawną liczbą, więc nie da się nic dodać ani odjąć. Policz, ile masz, i wpisz ilość w zakładce „Edytuj produkt” albo użyj „Importuj stany” w trybie „Ustaw stan”.",
+    ],
+  ])("says in %s to set the quantity when the Item is stored as Infinity", async (lng, words) => {
+    await holding(Infinity, { brand: "TOHO", manufacturerCode: "SHOP-1" });
+
+    const answer = (await addToExisting(10)) as unknown as { data: { message: "item.errors.unreadable_stock" }; init: unknown };
+
+    expect(answer).toMatchObject({ data: { intent: "addToExisting", error: "unreadable_stock" }, init: { status: 409 } });
+    expect((await i18nFor(lng)).t(answer.data.message)).toBe(words);
   });
 
   // The page has no form to check after this action, so the failure does not ask for that.

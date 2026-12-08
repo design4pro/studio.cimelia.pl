@@ -16,13 +16,22 @@ import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { parseInput } from "./parse";
-import { escapeLike, isUniqueViolation } from "./sql";
+import { countedStock, escapeLike, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
 export class InventoryError extends Error {
   constructor(
-    public code: "not_found" | "duplicate" | "invalid" | "insufficient_stock" | "already_linked" | "in_use" | "conflict" | "limit",
+    public code:
+      | "not_found"
+      | "duplicate"
+      | "invalid"
+      | "insufficient_stock"
+      | "already_linked"
+      | "in_use"
+      | "conflict"
+      | "limit"
+      | "unreadable_stock",
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,
@@ -343,7 +352,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       insertMovementFromItem(db, {
         userId,
         itemId: id,
-        delta: sql`round(${quantity} - ${item.quantity}, 3)`,
+        delta: sql`round(${quantity} - ${sql.raw(countedStock("item.quantity"))}, 3)`,
         quantityAfter: sql`${quantity}`,
         reason: "adjustment",
         note: null,
@@ -405,6 +414,13 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const input = parseInput(adjustStockSchema, raw);
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
+    // A stored Infinity reads back as null: there is no true result of adding to it or removing from it.
+    if (!Number.isFinite(current.quantity)) {
+      throw new InventoryError(
+        "unreadable_stock",
+        'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".',
+      );
+    }
     const next = round3(current.quantity + input.delta);
     if (next < 0) {
       throw new InventoryError(
