@@ -22,18 +22,18 @@ const placeFor = (from: number, slot: number) => (slot > from ? slot - 1 : slot)
  * handle. `onMove` gets the entry's old and new place, once per move. Without `onMove`, or with one entry, there is
  * no handle. `listRef` goes on the element whose children are the rows, in Palette order.
  */
-export function usePaletteReorder(names: readonly string[], onMove?: (from: number, to: number) => void) {
+export function usePaletteReorder(entries: readonly { label: string; symbol: string }[], onMove?: (from: number, to: number) => void) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ from: number; slot: number } | null>(null);
   // `n` makes each announcement new, so the same words after an Undo are read again.
   const [said, setSaid] = useState({ n: 0, text: "" });
-  const total = names.length;
+  const total = entries.length;
 
   const move = (from: number, to: number) => {
     if (!onMove || to === from || to < 0 || to >= total) return;
     onMove(from, to);
-    const text = t("designs.palette.moved", { name: names[from], position: to + 1, total });
+    const text = t("designs.palette.moved", { name: entries[from].label, position: to + 1, total });
     setSaid((s) => ({ n: s.n + 1, text }));
   };
 
@@ -44,7 +44,7 @@ export function usePaletteReorder(names: readonly string[], onMove?: (from: numb
         size="icon-sm"
         // `touch-none`: a finger on the handle drags the row instead of scrolling the panel.
         className="shrink-0 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-        aria-label={t("designs.palette.dragHandle", { name: names[index] })}
+        aria-label={t("designs.palette.dragHandle", { name: entries[index].label, symbol: entries[index].symbol })}
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary) return;
           e.currentTarget.setPointerCapture(e.pointerId);

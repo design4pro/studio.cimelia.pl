@@ -778,7 +778,7 @@ const pl = {
       title: "Paleta",
       addBead: "Dodaj koralik",
       addCustom: "Własny kolor",
-      remove: "Usuń {{name}}",
+      remove: "Usuń {{name}}, symbol {{symbol}}",
       removeTitle: "Usunąć {{name}}?",
       removeConfirm_one: "{{number}} koralik w tym kolorze zniknie z siatki. Możesz to cofnąć.",
       removeConfirm_few: "{{number}} koraliki w tym kolorze znikną z siatki. Możesz to cofnąć.",
@@ -808,6 +808,7 @@ const pl = {
         title: "Zamień kolor: {{name}}",
         description:
           "Wybierz koralik. Symbol zostanie ten sam. Jeśli ten koralik jest już w palecie, oba kolory połączą się pod jego symbolem.",
+        descriptionColourways: "Wybierz koralik. Symbol zostanie ten sam. Zmieni się tylko bieżąca kolorystyka, a kolory się nie połączą.",
         current: "Obecny",
         inPalette: "W palecie",
       },
@@ -828,6 +829,8 @@ const pl = {
         title: "Dobierz koraliki",
         description:
           "Najbliższy koralik dla każdego własnego koloru. Zaznaczone kolory zamienisz naraz, z zachowaniem symboli. Kolory z tym samym koralikiem połączą się w jeden.",
+        descriptionColourways:
+          "Najbliższy koralik dla każdego własnego koloru. Zaznaczone kolory zamienisz naraz, z zachowaniem symboli. Zmieni się tylko bieżąca kolorystyka, a kolory się nie połączą.",
         tickAll: "Zaznacz wszystkie",
         tickHint: "Zaznacz kolory do zmiany.",
         apply: "Zastosuj ({{number}})",
@@ -867,9 +870,9 @@ const pl = {
       customAdd: "Dodaj kolor",
       custom: "Własny",
       noColor: "Bez koloru",
-      rowMenu: "Opcje koloru {{name}}",
+      rowMenu: "Opcje koloru {{name}}, symbol {{symbol}}",
       toolsMenu: "Narzędzia palety",
-      dragHandle: "Przesuń kolor {{name}}",
+      dragHandle: "Przesuń kolor {{name}}, symbol {{symbol}}",
       moved: "{{name}}: pozycja {{position}} z {{total}}",
       // Narzędzia palety (spec #75): etykiety pozycji menu i powody wyświetlane pod nimi.
       actions: {

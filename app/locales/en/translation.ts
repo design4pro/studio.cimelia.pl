@@ -722,7 +722,7 @@ export default {
       title: "Palette",
       addBead: "Add bead",
       addCustom: "Custom colour",
-      remove: "Remove {{name}}",
+      remove: "Remove {{name}}, symbol {{symbol}}",
       removeTitle: "Remove {{name}}?",
       removeConfirm_one: "{{number}} bead painted in this colour will become empty. You can undo this.",
       removeConfirm_other: "{{number}} beads painted in this colour will become empty. You can undo this.",
@@ -745,6 +745,7 @@ export default {
       replaceDialog: {
         title: "Replace {{name}}",
         description: "Pick a bead. The symbol stays. If that bead is already in the palette, the two colours join under its symbol.",
+        descriptionColourways: "Pick a bead. The symbol stays. Only the current colourway changes, and no colours join.",
         current: "Current",
         inPalette: "In palette",
       },
@@ -765,6 +766,8 @@ export default {
         title: "Match to beads",
         description:
           "The nearest bead for each custom colour. Ticked colours change together and keep their symbols. Colours that end up on the same bead join into one.",
+        descriptionColourways:
+          "The nearest bead for each custom colour. Ticked colours change together and keep their symbols. Only the current colourway changes, and no colours join.",
         tickAll: "Tick all",
         tickHint: "Tick the colours to change.",
         apply: "Apply ({{number}})",
@@ -804,9 +807,9 @@ export default {
       customAdd: "Add colour",
       custom: "Custom",
       noColor: "No colour",
-      rowMenu: "Options for {{name}}",
+      rowMenu: "Options for {{name}}, symbol {{symbol}}",
       toolsMenu: "Palette tools",
-      dragHandle: "Move {{name}}",
+      dragHandle: "Move {{name}}, symbol {{symbol}}",
       moved: "{{name}}: place {{position}} of {{total}}",
       // Palette tools (spec #75): menu item labels and the reasons shown under them.
       actions: {

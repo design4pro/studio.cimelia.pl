@@ -62,10 +62,7 @@ export function PalettePanel({
 }: PalettePanelProps) {
   const { t, i18n } = useTranslation();
   const [removing, setRemoving] = useState<number | null>(null);
-  const reorder = usePaletteReorder(
-    palette.map((p) => p.label),
-    onMove,
-  );
+  const reorder = usePaletteReorder(palette, onMove);
   const keys = rowKeys(palette);
   const full = palette.length >= MAX_COLORS;
   const removingEntry = removing == null ? null : palette[removing];
@@ -148,7 +145,7 @@ export function PalettePanel({
                       variant="ghost"
                       size="icon-sm"
                       className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground aria-expanded:opacity-100"
-                      aria-label={t("designs.palette.rowMenu", { name: entry.label })}
+                      aria-label={t("designs.palette.rowMenu", { name: entry.label, symbol: entry.symbol })}
                     >
                       <EllipsisVerticalIcon />
                     </Button>
@@ -298,7 +295,7 @@ function PaletteRow({
         variant="ghost"
         size="icon-sm"
         className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground"
-        aria-label={t("designs.palette.remove", { name: entry.label })}
+        aria-label={t("designs.palette.remove", { name: entry.label, symbol: entry.symbol })}
         onClick={onRemove}
       >
         <XIcon />

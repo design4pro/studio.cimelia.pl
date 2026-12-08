@@ -45,6 +45,18 @@ describe("locales", () => {
     }
   });
 
+  // Ticket #110: one Bead may sit in two Palette entries, so only the symbol tells their row controls apart.
+  it.each(["en", "pl"])("story 23: the Palette row labels of %s name the entry's symbol", async (lng) => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ resources, lng, fallbackLng: false });
+
+    for (const key of ["designs.palette.rowMenu", "designs.palette.remove", "designs.palette.dragHandle"]) {
+      const label = i18n.t(key as "designs.palette.rowMenu", { name: "Bead", symbol: "#" });
+      expect(label, key).toContain("Bead");
+      expect(label, key).toContain("#");
+    }
+  });
+
   // The wizard's caption stands alone, so it takes the nominative, not the locative of "koraliki w 2 kolorach".
   it.each([
     ["pl", 1, "1 kolor"],
