@@ -7,6 +7,7 @@ import { designService } from "./designs";
 import { itemService } from "./items";
 import { locationService } from "./locations";
 import { shoppingService } from "./shopping";
+import { stockImportService } from "./stock-import";
 
 export { InventoryError } from "./items";
 
@@ -24,6 +25,7 @@ export function inventory(db: Db, userId: string, opts: { images?: ImageStore } 
     beads: beadService(db, userId, store),
     designs,
     shopping: shoppingService(db, userId, designs, store),
+    stockImport: stockImportService(db, userId),
     connectedApps: connectedAppService(db, userId),
   };
 }

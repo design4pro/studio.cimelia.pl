@@ -5,6 +5,7 @@ import { ItemThumb } from "~/components/item-thumb";
 import { categoryOptions, OptionSelect } from "~/components/option-select";
 import { PageHeader } from "~/components/page-header";
 import { StockBadge } from "~/components/stock-badge";
+import { StockImportDialog } from "~/components/stock-import/stock-import-dialog";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -61,12 +62,15 @@ export default function Inventory({ loaderData }: Route.ComponentProps) {
         title={t("inventory.title")}
         description={t("inventory.count", { count: total })}
         actions={
-          <Button asChild>
-            <Link to="/items/new">
-              <PlusIcon data-icon="inline-start" />
-              {t("nav.addItem")}
-            </Link>
-          </Button>
+          <>
+            <StockImportDialog />
+            <Button asChild>
+              <Link to="/items/new">
+                <PlusIcon data-icon="inline-start" />
+                {t("nav.addItem")}
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="flex flex-wrap items-center gap-2">

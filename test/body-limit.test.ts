@@ -44,6 +44,7 @@ vi.mock("virtual:react-router/server-build", async () => {
   const designImport = await import("~/routes/design-import").catch(() => ({}));
   const designReferenceImage = await import("~/routes/design-reference-image");
   const designNew = await import("~/routes/design-new");
+  const stockImport = await import("~/routes/stock-import");
   // Read loosely and keep only the handlers a module really exports, so this mock still loads
   // while the catalog routes are being built.
   const handlers = (mod: object) =>
@@ -68,6 +69,12 @@ vi.mock("virtual:react-router/server-build", async () => {
     },
     "routes/catalog-new": { id: "routes/catalog-new", parentId: "routes/app-layout", path: "catalog/new", module: handlers(catalogNew) },
     "routes/catalog-bead": { id: "routes/catalog-bead", parentId: "routes/app-layout", path: "catalog/:id", module: handlers(catalogBead) },
+    "routes/stock-import": {
+      id: "routes/stock-import",
+      parentId: "routes/app-layout",
+      path: "stock-import",
+      module: handlers(stockImport),
+    },
     "routes/design-new": { id: "routes/design-new", parentId: "routes/app-layout", path: "designs/new", module: handlers(designNew) },
     "routes/design": { id: "routes/design", parentId: "routes/app-layout", path: "designs/:id", module: handlers(design) },
     "routes/design-save": {
@@ -517,6 +524,56 @@ describe("bodyLimitFor: POST /designs/import takes a Design file", () => {
     ["POST", "/my-designs/import"],
   ])("near miss: %s %s keeps 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(64 * 1024);
+  });
+});
+
+describe("bodyLimitFor: POST /stock-import takes a list of rows", () => {
+  it("decision U4: POST /stock-import gets 256 KiB", () => {
+    expect(bodyLimitFor("POST", "/stock-import")).toBe(256 * 1024);
+  });
+
+  it.each([
+    ["GET", "/stock-import"],
+    ["PUT", "/stock-import"],
+    ["POST", "/stock-import/"],
+    ["POST", "/stock-import/extra"],
+    ["POST", "/stock-import.data"],
+    ["POST", "/Stock-Import"],
+    ["POST", "/stock-imports"],
+    ["POST", "/designs/stock-import"],
+  ])("decision U4: near miss, %s %s keeps 64 KB", (method, path) => {
+    expect(bodyLimitFor(method, path)).toBe(64 * 1024);
+  });
+});
+
+/** As above: these Requests carry an explicit Content-Length, so how a browser frames its fetch is an after-deploy check. */
+describe("Worker: stock import body size", () => {
+  const LIMIT = 256 * 1024;
+  const PREVIEW = { intent: "preview", mode: "add", rows: [["DB-0010", 5]] };
+
+  it("decision U4: POST /stock-import at exactly 256 KiB: 200 and the whole body read", async () => {
+    const { cookie } = await signUp();
+    const body = paddedJson(PREVIEW, LIMIT);
+    const res = await callWorker(postWithLength("/stock-import", body, { cookie }));
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    expect(await res.json()).toMatchObject({ counts: { unmatched: 1 } });
+  });
+
+  it("decision U4: POST /stock-import at 256 KiB + 1: 413 and 0 bytes pulled", async () => {
+    const { cookie } = await signUp();
+    const body = paddedJson(PREVIEW, LIMIT + 1);
+    const res = await callWorker(postWithLength("/stock-import", body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+  });
+
+  it("a POST /stock-import from another origin is refused", async () => {
+    const { cookie } = await signUp();
+    const body = paddedJson(PREVIEW, 1 * KB);
+    const res = await callWorker(postWithLength("/stock-import", body, { cookie, origin: "https://evil.example" }));
+    expect(res.status).toBe(403);
+    expect(body.meter.pulled).toBe(0);
   });
 });
 

@@ -1,0 +1,75 @@
+import { useTranslation } from "react-i18next";
+import { Badge } from "~/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
+import type { Unit } from "~/lib/domain";
+import { countParams, formatNumber } from "~/lib/format";
+import type { StockImportPreview, StockImportPreviewRow } from "~/server/inventory/stock-import";
+
+const COUNTS = ["matched", "newItems", "noChange", "unmatched"] as const;
+
+/** What the import would do: the counts, then one row for each row sent, in the order sent. */
+export function PreviewStep({ preview, busy }: { preview: StockImportPreview; busy: boolean }) {
+  const { t, i18n } = useTranslation();
+  const rows = preview.rows.map((row, i) => ({ ...row, line: i + 1 }));
+
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      <p role="status" className="flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
+        {COUNTS.map((name) => (
+          <span key={name}>{t(`stockImport.counts.${name}`, countParams(preview.counts[name], i18n.language))}</span>
+        ))}
+      </p>
+      <section
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable from the keyboard
+        tabIndex={0}
+        aria-label={t("stockImport.results")}
+        className="min-h-0 overflow-y-auto rounded-md border focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-busy:opacity-50"
+        aria-busy={busy}
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("stockImport.columns.code")}</TableHead>
+              <TableHead>{t("stockImport.columns.item")}</TableHead>
+              <TableHead className="text-right">{t("stockImport.columns.before")}</TableHead>
+              <TableHead className="text-right">{t("stockImport.columns.after")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <Row key={row.line} row={row} />
+            ))}
+          </TableBody>
+        </Table>
+      </section>
+    </div>
+  );
+}
+
+function Row({ row }: { row: StockImportPreviewRow }) {
+  const { t, i18n } = useTranslation();
+  const quantity = (value: number, unit: Unit) => `${formatNumber(value, i18n.language, 3)} ${t(`enums.unit.${unit}`)}`;
+  const [before, after] = row.outcome === "unmatched" ? [] : [quantity(row.before, row.unit), quantity(row.after, row.unit)];
+
+  return (
+    <TableRow>
+      <TableCell className="align-top break-all whitespace-normal">
+        {row.code}
+        {row.brand && <span className="block text-xs text-muted-foreground">{row.brand}</span>}
+      </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        {row.outcome === "unmatched" ? (
+          <Badge variant="destructive">{t(`stockImport.reasons.${row.reason}`)}</Badge>
+        ) : (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {row.name}
+            {row.outcome === "new_item" && <Badge variant="secondary">{t("stockImport.newItem")}</Badge>}
+            {row.outcome === "item" && row.noChange && <Badge variant="outline">{t("stockImport.noChange")}</Badge>}
+          </span>
+        )}
+      </TableCell>
+      <TableCell className="text-right align-top tabular-nums">{before}</TableCell>
+      <TableCell className="text-right align-top font-medium tabular-nums">{after}</TableCell>
+    </TableRow>
+  );
+}
