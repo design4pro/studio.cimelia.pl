@@ -225,6 +225,15 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect(await pick("Toho", "Tr-08")).toBe("b-1");
   });
 
+  it("spec #105 story 49: control characters and lone surrogates are dropped from a colour's label before it is shortened", async () => {
+    const { id } = await alice.inv.designs.importDesign(
+      file({ palette: [custom("A", "#c0392b", "R\u0001e\ud800d\u009f"), custom("B", "#2980b9", `\u0000${"x".repeat(200)}\udfff`)] }),
+    );
+
+    expect((await alice.inv.designs.get(id))!.palette.map((p) => p.label)).toEqual(["Red", "x".repeat(80)]);
+    await expectCode(alice.inv.designs.importDesign(file({ palette: [custom("A", "#c0392b", "\u0001\u0002"), custom("B")] })), "invalid");
+  });
+
   it("near miss: a colour with no brand is custom, even when a Bead has that code", async () => {
     await makeBead(alice, { code: "TR-08" });
     const { id, unmatched } = await alice.inv.designs.importDesign(

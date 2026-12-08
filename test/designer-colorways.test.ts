@@ -36,6 +36,22 @@ const others = (s: EditorState) =>
   s.doc.colorways.map((c) => [c.name, ...c.palette.map((p) => p.hex)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 const symbols = (s: EditorState) => s.doc.palette.map((p) => p.symbol);
 
+describe("a name with control characters (as the save schema reads it)", () => {
+  it("spec #105 names: add and rename keep the name without them", () => {
+    const added = run(single(), { type: "addColorway", name: " Ea\u0001rth\u009f " });
+    expect(added.doc.colorwayName).toBe("Earth");
+    expect(run(added, { type: "renameColorway", name: "Sea\u0007 " }).doc.colorwayName).toBe("Sea");
+  });
+
+  it("spec #105 names: one that is then empty or taken is refused", () => {
+    expect(colourwayNameError("\u0001\u0002", [])).toEqual({ kind: "empty" });
+    expect(colourwayNameError("Bl\u0001ue", ["Blue"])).toEqual({ kind: "taken", name: "Blue" });
+    expect(colourwayNameError(`${"n".repeat(40)}\u0001`, [])).toBeNull();
+    const s = two();
+    expect(run(s, { type: "addColorway", name: "\u0001" })).toBe(s);
+  });
+});
+
 describe("switch", () => {
   const before = run(two(), { type: "setColor", index: 1 }, { type: "select", rows: { top: 0, bottom: 0 } }, { type: "copy" });
   const switched = run(before, { type: "switchColorway", name: "Blue" });

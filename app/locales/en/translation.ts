@@ -692,7 +692,7 @@ export default {
       label: "Colourway",
       /** The name shown for the one unnamed Colourway (never saved as a name). */
       original: "Original",
-      count: "{{number}} of 10 colourways",
+      count: "{{number}} of {{max}} colourways",
       add: "New colourway…",
       addHint: "Starts as a copy of {{name}}.",
       full: "A design can have up to {{number}} colourways. Delete one to add another.",

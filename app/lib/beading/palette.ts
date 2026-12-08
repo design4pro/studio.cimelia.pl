@@ -12,6 +12,14 @@ export type PaletteEntry =
  */
 export type Colorway = { name: string | null; palette: PaletteEntry[] };
 
+/**
+ * A label or name without control characters and lone surrogates. JSON writes each of those as six bytes, so a full
+ * Design carrying them would pass the save cap. Dropped, not refused, so that a stored one never blocks a save.
+ */
+export function stripControls(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cs}]/gu, "");
+}
+
 /** Two Colourway names with the same key are the same name: trimmed, case ignored (JavaScript folds Ł and Ż too). */
 export function colorwayNameKey(name: string): string {
   return name.trim().toLowerCase();

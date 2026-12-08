@@ -747,7 +747,7 @@ const pl = {
       label: "Kolorystyka",
       /** The name shown for the one unnamed Colourway (never saved as a name). */
       original: "Oryginalna",
-      count: "{{number}} z 10 kolorystyk",
+      count: "{{number}} z {{max}} kolorystyk",
       add: "Nowa kolorystyka…",
       addHint: "Powstanie jako kopia kolorystyki „{{name}}”.",
       full: "Projekt może mieć najwyżej {{number}} kolorystyk. Usuń jedną, żeby dodać nową.",

@@ -36,7 +36,7 @@ import {
 import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import { MAX_COLORWAYS } from "~/lib/schemas";
-import { colourwayNameError, orderColourways } from "./colorways";
+import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
 import type { ColorwayView, DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
 
@@ -484,7 +484,7 @@ function commitOrder(state: EditorState, order: readonly number[], reassignSymbo
 function replaceColors(state: EditorState, rows: Extract<EditorAction, { type: "matchToBeads" }>["rows"]): EditorState {
   if (state.stroke) return state;
   const original = state.doc.palette;
-  const join = state.doc.colorways.length === 0;
+  const join = replaceJoinsEntries(state.doc);
   const start = { grid: state.doc.grid, palette: original, color: state.color, color2: state.color2 };
   let next = start;
   for (const { index, entry } of rows) {
@@ -761,12 +761,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (colourwayNameError(action.name, colorwayNames(state.doc, true))) return state;
       return commitColorways(state, {
         palette,
-        colorwayName: action.name.trim(),
+        colorwayName: cleanColourwayName(action.name),
         colorways: [...colorways, { name: colorwayName, palette }],
       });
     }
     case "renameColorway": {
-      const name = action.name.trim();
+      const name = cleanColourwayName(action.name);
       const { palette, colorwayName, colorways } = state.doc;
       if (state.stroke || name === colorwayName || colourwayNameError(name, colorwayNames(state.doc, false))) return state;
       return commitColorways(state, { palette, colorwayName: name, colorways });

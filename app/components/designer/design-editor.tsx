@@ -66,6 +66,7 @@ import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
+import { replaceJoinsEntries } from "~/lib/designer/colorways";
 import {
   editorReducer,
   gradientColor2,
@@ -391,8 +392,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => paletteBeadIds(palette), [palette]);
-  // With two or more Colourways a Replace never joins entries (spec #105): the others may colour them differently.
-  const joins = state.doc.colorways.length === 0;
+  const joins = replaceJoinsEntries(state.doc);
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.

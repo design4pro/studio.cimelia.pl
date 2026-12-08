@@ -11,6 +11,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field
 import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { stripControls } from "~/lib/beading/palette";
 import { formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { returnFocusToPaletteMenu } from "./palette-menu";
@@ -216,7 +217,9 @@ export function CustomColorDialog({
   const [label, setLabel] = useState("");
   const [touched, setTouched] = useState(false);
   const hexOk = HEX.test(hex);
-  const labelOk = label.trim().length > 0 && label.trim().length <= 80;
+  // As the save schema reads it: without control characters, then trimmed.
+  const cleaned = stripControls(label).trim();
+  const labelOk = cleaned.length > 0 && cleaned.length <= 80;
 
   useEffect(() => {
     if (open) {
@@ -234,7 +237,7 @@ export function CustomColorDialog({
             e.preventDefault();
             setTouched(true);
             if (!hexOk || !labelOk) return;
-            onAdd({ hex: hex.toLowerCase(), label: label.trim() });
+            onAdd({ hex: hex.toLowerCase(), label: cleaned });
             onOpenChange(false);
           }}
         >
