@@ -1151,6 +1151,7 @@ export default {
     },
     done: {
       on: "Subtracted on {{date}}",
+      onColorway: "Subtracted on {{date}}, colourway: {{name}}",
       line: "{{label}}: −{{amount}}",
       lineShort: "{{label}}: −{{amount}}, {{short}} short",
       differs:
