@@ -1,11 +1,16 @@
-// Every string, array and record that a schema of ~/lib/schemas takes is bounded. An unbounded `brand` of the Stock
-// import was copied into each of 5 000 rows, and a build and two reviews passed it
-// (docs/retro/2026-12-08-phase-6b-stock-bulk.md, item 1).
-// The walk does not check: schemas outside app/lib/schemas.ts (the MCP tool schemas among them), the raw value before a
-// preprocess, how large a limit is, or number limits.
+// Every string, array and record that a schema of ~/lib/schemas or an MCP tool takes is bounded. An unbounded `brand` of
+// the Stock import was copied into each of 5 000 rows, and a build and two reviews passed it
+// (docs/retro/2026-12-08-phase-6b-stock-bulk.md, item 1). The MCP tool schemas are read from the `tools/list` of the built
+// server, so a new tool is walked without an edit here.
+// The walk does not check: other schemas outside app/lib/schemas.ts, the raw value before a preprocess or a trim, how
+// large a limit is, or number limits.
+import { env } from "cloudflare:workers";
+import { createMcpHandler, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as schemas from "~/lib/schemas";
+import { createDb } from "~/server/db/client";
+import { buildMcpServer } from "~/server/mcp/server";
 
 /** `schema.path` to a one-line reason why it needs no limit. */
 const ALLOWED: Record<string, string> = {};
@@ -15,7 +20,10 @@ const ALLOWED: Record<string, string> = {};
  * (`{}`: unknown, custom, a cycle). It renders what a caller sends (`io: "input"`): the output of a `.transform()` renders as
  * `{}`, which would hide the string behind it.
  */
-function unbounded(schema: z.ZodType, name: string): string[] {
+const unbounded = (schema: z.ZodType, name: string) => unboundedJson(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }), name);
+
+/** `unbounded` of a JSON Schema, which is what an MCP client is sent. */
+function unboundedJson(root: z.core.JSONSchema.BaseSchema, name: string): string[] {
   const found = new Set<string>();
   const walk = (node: z.core.JSONSchema.BaseSchema, path: string) => {
     // A nullable string renders as `type: ["string", "null"]`.
@@ -44,7 +52,7 @@ function unbounded(schema: z.ZodType, name: string): string[] {
     for (const [i, child] of (node.prefixItems ?? []).entries()) visit(child, `${path}[${i}]`);
     visit(node.items, `${path}[]`);
   };
-  walk(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }), name);
+  walk(root, name);
   return [...found];
 }
 
@@ -103,6 +111,110 @@ describe("every string, array and record of ~/lib/schemas is bounded", () => {
   it("has no exception that nothing needs", () => {
     const found = new Set(exported.flatMap(([name, schema]) => unbounded(schema, name)));
     expect(Object.keys(ALLOWED).filter((path) => !found.has(path))).toEqual([]);
+  });
+});
+
+type Tool = { name: string; inputSchema: z.core.JSONSchema.BaseSchema };
+
+async function rpc(method: string, params: Record<string, unknown>) {
+  const handler = createMcpHandler(() => buildMcpServer(createDb(env.DB), "schema-bounds", "http://localhost:5173"), {
+    legacy: "stateless",
+  });
+  const res = await handler.fetch(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    }),
+  );
+  const text = await res.text();
+  const dataLine = text.split("\n").find((l) => l.startsWith("data: "));
+  return JSON.parse(dataLine ? dataLine.slice(6) : text);
+}
+
+const listTools = async (): Promise<Tool[]> => (await rpc("tools/list", {})).result.tools;
+
+// The fields a tool declares itself, with the limit of each: that of the field of ~/lib/schemas that it feeds (`query`
+// feeds the filters' `q`). A trimmed field feeds a schema that trims before it measures, so padding does not count; an
+// exact one is matched as sent.
+const TRIMMED = {
+  "search_items.query": 100,
+  "search_items.categoryId": 64,
+  "search_items.locationId": 64,
+  "search_items.sizeLabel": 32,
+  "import_from_url.categoryId": 64,
+  "import_from_url.locationId": 64,
+  "search_catalog.query": 100,
+  "search_catalog.brand": 200,
+  "search_catalog.sizeLabel": 32,
+  "list_designs.query": 100,
+  "list_designs.collection": 80,
+};
+const EXACT = {
+  "get_item.id": 64,
+  "get_item.manufacturerCode": 64,
+  "get_item.brand": 200,
+  "update_item.id": 64,
+  "adjust_stock.id": 64,
+  "archive_item.id": 64,
+  "get_design_materials.id": 64,
+};
+const URLS = {
+  "import_from_url.url": 2000,
+  "import_to_catalog.url": 2000,
+};
+
+describe("every string, array and record of the MCP tool inputs is bounded", () => {
+  it("walks the input schema of every tool the server advertises", async () => {
+    const tools = await listTools();
+    // Fails when the server lists no tools, so the walk below cannot pass by seeing nothing.
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["search_items", "create_item", "search_catalog"]));
+    expect(tools.flatMap((t) => unboundedJson(t.inputSchema, t.name))).toEqual([]);
+  });
+
+  // A resource template and a prompt take input from a caller too, and nothing walks them: the first of either fails
+  // here until it is covered.
+  it("has no resource template and no prompt", async () => {
+    const offered = async (method: string, key: string) => {
+      const { result, error } = await rpc(method, {});
+      // The server has no capability of this kind. Any other error is the value, so that it fails the comparison.
+      if (error?.code === ProtocolErrorCode.MethodNotFound) return [];
+      return error ?? result[key];
+    };
+    expect(await offered("resources/templates/list", "resourceTemplates")).toEqual([]);
+    expect(await offered("prompts/list", "prompts")).toEqual([]);
+  });
+
+  // The walk takes any limit, so the numbers are written out.
+  it("gives the plain tool fields the limits of ~/lib/schemas", async () => {
+    const expected = { ...TRIMMED, ...EXACT, ...URLS };
+    const tools = await listTools();
+    const limit = (path: string) => {
+      const [tool, field] = path.split(".");
+      const node = tools.find((t) => t.name === tool)?.inputSchema.properties?.[field];
+      return (node as z.core.JSONSchema.BaseSchema | undefined)?.maxLength;
+    };
+    expect(Object.fromEntries(Object.keys(expected).map((path) => [path, limit(path)]))).toEqual(expected);
+  });
+});
+
+// The page of `import_from_url` is a private address: the import guard refuses it, past the input check and before any
+// fetch.
+describe("an MCP text that is padded keeps the answer of ~/lib/schemas", () => {
+  const padded = (length: number) => `  ${"x".repeat(length)}  `;
+  const refusal = async (name: string, args: Record<string, unknown>) => {
+    const { result, error } = await rpc("tools/call", { name, arguments: args });
+    if (error) return String(error.message);
+    return result.isError ? String(result.content[0].text) : null;
+  };
+
+  it.each(Object.entries(TRIMMED))("%s takes %i characters with padding and no more", async (path, max) => {
+    const [tool, field] = path.split(".");
+    const isImport = tool === "import_from_url";
+    const rest = isImport ? { url: "http://localhost/product" } : {};
+    const answer = isImport ? "Private addresses are not allowed" : null;
+    expect(await refusal(tool, { ...rest, [field]: padded(max) })).toBe(answer);
+    expect(await refusal(tool, { ...rest, [field]: padded(max + 1) })).toContain(field);
   });
 });
 

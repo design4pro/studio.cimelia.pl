@@ -13,3 +13,5 @@ The user approved a one-line CI fix in `CLAUDE.md`. Both builders declined to ed
 ## Open (2026-12-08, `0d0d3f3`)
 
 MCP tool schemas in `app/server/mcp/` had unbounded strings that the bounds test did not cover. A separate session was handling it.
+
+Superseded on 2026-12-08: PR #96 was merged by the user (`212d545`), and the MCP strings were bounded at `98fbc3e`, on a branch not pushed then. See [MCP tool input bounds](2026-12-08-mcp-schema-bounds.md).

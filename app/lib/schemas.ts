@@ -19,9 +19,24 @@ import {
   UNITS,
 } from "./domain";
 
+// The longest values of the texts that more than one input names. The MCP tools bound their own fields with them too.
+export const MAX_ID = 64;
+export const MAX_CODE = 64;
+export const MAX_BRAND = 200;
+export const MAX_SIZE_LABEL = 32;
+export const MAX_QUERY = 100;
+export const MAX_COLLECTION = 80;
+export const MAX_URL = 2000;
+
+// Two kinds of text, for these schemas and the MCP tools. Functions, so the bounds test does not walk them as schemas.
+/** Trimmed, then measured: padding does not count. A tool field that a schema here parses again takes this, as it trims. */
+export const trimmedText = (max: number) => z.string().trim().max(max);
+/** Measured and matched as sent: padding counts and is part of the value. */
+export const exactText = (max: number) => z.string().max(max);
+
 // Helpers of the filter and design schemas, which still read form strings themselves (an empty string means "not set").
 const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
-const optText = (max = 200) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
+const optText = (max = 200) => z.preprocess(emptyToNull, trimmedText(max).nullable().optional());
 // "2,5" and "2.5" both parse as 2.5 (Polish decimal comma).
 const toNumber = (v: unknown) => {
   const e = emptyToNull(v);
@@ -40,10 +55,7 @@ const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", 
 
 /** Text up to `max`; blank becomes null. */
 const plainText = (max = 200) =>
-  z
-    .string()
-    .trim()
-    .max(max)
+  trimmedText(max)
     .nullable()
     .optional()
     .overwrite((v) => (v === "" ? null : v));
@@ -54,7 +66,7 @@ const plainPositive = (max: number) => z.number().positive().max(max).nullable()
 const plainUrl = () =>
   z
     .url({ protocol: /^https?$/ })
-    .max(2000)
+    .max(MAX_URL)
     .nullable()
     .optional();
 const plainEnum = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).nullable().optional();
@@ -79,14 +91,14 @@ function updateOf<Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>) {
 
 export const itemCreateSchema = z.object({
   name: z.string().trim().min(1).max(200).describe("Display name, e.g. 'Toho Round 8/0 Transparent Cobalt'"),
-  beadId: plainText(64),
-  categoryId: plainText(64).describe("Category id from list_categories"),
-  locationId: plainText(64).describe("Location id from list_locations"),
-  brand: plainText().describe("Manufacturer, e.g. TOHO, Miyuki"),
+  beadId: plainText(MAX_ID),
+  categoryId: plainText(MAX_ID).describe("Category id from list_categories"),
+  locationId: plainText(MAX_ID).describe("Location id from list_locations"),
+  brand: plainText(MAX_BRAND).describe("Manufacturer, e.g. TOHO, Miyuki"),
   series: plainText().describe("Product line, e.g. Round, Treasure, Delica"),
-  manufacturerCode: plainText(64).describe("Manufacturer/shop code, e.g. TR-08-8"),
+  manufacturerCode: plainText(MAX_CODE).describe("Manufacturer/shop code, e.g. TR-08-8"),
   sku: plainText(64),
-  sizeLabel: plainText(32).describe("Seed bead size, e.g. 8/0, 11/0"),
+  sizeLabel: plainText(MAX_SIZE_LABEL).describe("Seed bead size, e.g. 8/0, 11/0"),
   sizeMm: plainNumber(),
   holeMm: plainNumber(),
   shape: plainEnum(SHAPES),
@@ -131,8 +143,8 @@ export type AdjustStockInput = z.input<typeof adjustStockSchema>;
 // or [code, quantity, brand] when the CSV has a brand column. A quantity of null is one the browser could not read;
 // "pack" is one package of whatever the row matches.
 const stockImportQuantity = z.union([z.number(), z.literal("pack"), z.null()]);
-const stockImportCode = z.string().trim().max(STOCK_IMPORT_MAX_CODE);
-const stockImportBrand = z.string().trim().max(STOCK_IMPORT_MAX_BRAND);
+const stockImportCode = trimmedText(STOCK_IMPORT_MAX_CODE);
+const stockImportBrand = trimmedText(STOCK_IMPORT_MAX_BRAND);
 export const stockImportSchema = z.object({
   mode: z.enum(STOCK_IMPORT_MODES),
   /** The brand of every row that has no brand of its own. */
@@ -172,13 +184,13 @@ export const bulkSchema = z.object({
 
 export const SORTS = ["name", "updated", "quantity", "code"] as const;
 export const itemFilterSchema = z.object({
-  q: optText(100),
-  categoryId: optText(64),
-  locationId: optText(64),
+  q: optText(MAX_QUERY),
+  categoryId: optText(MAX_ID),
+  locationId: optText(MAX_ID),
   colorFamily: optEnum(COLOR_FAMILIES),
   finish: optEnum(FINISHES),
   shape: optEnum(SHAPES),
-  sizeLabel: optText(32),
+  sizeLabel: optText(MAX_SIZE_LABEL),
   lowStock: flag(),
   showArchived: flag(),
   sort: z.preprocess(emptyToNull, z.enum(SORTS).nullable().optional()),
@@ -194,11 +206,11 @@ const optPositive = (max: number) => z.preprocess(toNumber, z.number().finite().
 // and inside the service (saveImported, addToStock), never from form or tool input.
 export const beadCreateSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  brand: plainText(),
+  brand: plainText(MAX_BRAND),
   series: plainText(),
-  manufacturerCode: plainText(64),
+  manufacturerCode: plainText(MAX_CODE),
   shape: plainEnum(SHAPES),
-  sizeLabel: plainText(32),
+  sizeLabel: plainText(MAX_SIZE_LABEL),
   finish: plainEnum(FINISHES),
   colorName: plainText(),
   colorFamily: plainEnum(COLOR_FAMILIES),
@@ -225,9 +237,9 @@ export const beadUpdateSchema = updateOf(beadCreateSchema);
 export type BeadUpdate = z.input<typeof beadUpdateSchema>;
 
 export const beadFilterSchema = z.object({
-  q: optText(100),
-  brand: optText(),
-  sizeLabel: optText(32),
+  q: optText(MAX_QUERY),
+  brand: optText(MAX_BRAND),
+  sizeLabel: optText(MAX_SIZE_LABEL),
   finish: optEnum(FINISHES),
   colorFamily: optEnum(COLOR_FAMILIES),
   shape: optEnum(SHAPES),
@@ -268,7 +280,7 @@ const designSettingsFields = {
   easeCm: optNumberMax(10),
   claspMm: optNumberMax(100),
   cord: optEnum(CORDS),
-  collection: optText(80),
+  collection: optText(MAX_COLLECTION),
 };
 
 /** A stringing design has one column, the other stitches at least `minCols`. */
@@ -454,11 +466,10 @@ export const designCreateSchema = z
   });
 export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 
-const fileText = (max: number) => z.string().trim().max(max);
 const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c");
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
-const fileLabel = () => fileText(FILE_LABEL_CAP).min(1, "Colour label is empty");
+const fileLabel = () => trimmedText(FILE_LABEL_CAP).min(1, "Colour label is empty");
 /** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",
@@ -469,10 +480,10 @@ const filePaletteEntrySchema = z.discriminatedUnion(
       hex: fileHex,
       label: fileLabel(),
       // The limits of a Bead's own brand and manufacturer code. An empty text is left out, like no brand at all.
-      brand: fileText(200)
+      brand: trimmedText(200)
         .transform((v) => v || undefined)
         .optional(),
-      code: fileText(64)
+      code: trimmedText(64)
         .transform((v) => v || undefined)
         .optional(),
     }),
@@ -509,7 +520,7 @@ export const designFileSchema = z
     ease: fileNumber("Ease", 10),
     clasp: fileNumber("Clasp", 100),
     cord: z.enum(CORDS, { error: `Cord must be one of ${CORDS.join(", ")}` }).nullable(),
-    collection: fileText(80)
+    collection: trimmedText(MAX_COLLECTION)
       .transform((v) => v || null)
       .nullable(),
   })
@@ -566,9 +577,9 @@ export const referenceSettingsSchema = z.object({
 });
 
 export const designFilterSchema = z.object({
-  q: optText(100),
+  q: optText(MAX_QUERY),
   /** 2b: the collection filter. */
-  collection: optText(80),
+  collection: optText(MAX_COLLECTION),
   limit: z.coerce.number().int().min(1).max(100).default(24),
   offset: z.coerce.number().int().min(0).default(0),
 });
