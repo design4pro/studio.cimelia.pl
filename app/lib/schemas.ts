@@ -133,13 +133,19 @@ export const stockImportSchema = z.object({
 });
 export type StockImportInput = z.infer<typeof stockImportSchema>;
 export type StockImportRow = StockImportInput["rows"][number];
+
 /** The most Items one list shows, and so the most one Bulk action takes. */
 export const MAX_LISTED_ITEMS = 200;
 
 // Bulk actions (spec #76): one variant per action, with the fields that action needs.
+/** Where the Items go; null is "none" and has to be said, so a lost field is not read as it. */
+const bulkTargetSchema = z.string().min(1).max(64).nullable();
 export const bulkActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("archive") }),
   z.object({ type: z.literal("unarchive") }),
+  z.object({ type: z.literal("moveToLocation"), locationId: bulkTargetSchema }),
+  z.object({ type: z.literal("setCategory"), categoryId: bulkTargetSchema }),
+  z.object({ type: z.literal("topUpOnePackage") }),
 ]);
 export type BulkAction = z.infer<typeof bulkActionSchema>;
 export const bulkSchema = z.object({
