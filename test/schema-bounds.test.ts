@@ -5,7 +5,7 @@
 // The walk does not check: other schemas outside app/lib/schemas.ts, the raw value before a preprocess or a trim, how
 // large a limit is, or number limits.
 import { env } from "cloudflare:workers";
-import { createMcpHandler } from "@modelcontextprotocol/server";
+import { createMcpHandler, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as schemas from "~/lib/schemas";
@@ -134,6 +134,36 @@ async function rpc(method: string, params: Record<string, unknown>) {
 
 const listTools = async (): Promise<Tool[]> => (await rpc("tools/list", {})).result.tools;
 
+// The fields a tool declares itself, with the limit of each: that of the field of ~/lib/schemas that it feeds (`query`
+// feeds the filters' `q`). A trimmed field feeds a schema that trims before it measures, so padding does not count; an
+// exact one is matched as sent.
+const TRIMMED = {
+  "search_items.query": 100,
+  "search_items.categoryId": 64,
+  "search_items.locationId": 64,
+  "search_items.sizeLabel": 32,
+  "import_from_url.categoryId": 64,
+  "import_from_url.locationId": 64,
+  "search_catalog.query": 100,
+  "search_catalog.brand": 200,
+  "search_catalog.sizeLabel": 32,
+  "list_designs.query": 100,
+  "list_designs.collection": 80,
+};
+const EXACT = {
+  "get_item.id": 64,
+  "get_item.manufacturerCode": 64,
+  "get_item.brand": 200,
+  "update_item.id": 64,
+  "adjust_stock.id": 64,
+  "archive_item.id": 64,
+  "get_design_materials.id": 64,
+};
+const URLS = {
+  "import_from_url.url": 2000,
+  "import_to_catalog.url": 2000,
+};
+
 describe("every string, array and record of the MCP tool inputs is bounded", () => {
   it("walks the input schema of every tool the server advertises", async () => {
     const tools = await listTools();
@@ -142,31 +172,22 @@ describe("every string, array and record of the MCP tool inputs is bounded", () 
     expect(tools.flatMap((t) => unboundedJson(t.inputSchema, t.name))).toEqual([]);
   });
 
-  // The walk takes any limit. These are the fields a tool declares itself: each has the limit of the field of
-  // ~/lib/schemas that it feeds (`query` feeds the filters' `q`).
-  it("gives the plain tool fields the limits of ~/lib/schemas", async () => {
-    const expected = {
-      "search_items.query": 100,
-      "search_items.categoryId": 64,
-      "search_items.locationId": 64,
-      "search_items.sizeLabel": 32,
-      "get_item.id": 64,
-      "get_item.manufacturerCode": 64,
-      "get_item.brand": 200,
-      "update_item.id": 64,
-      "adjust_stock.id": 64,
-      "archive_item.id": 64,
-      "import_from_url.url": 2000,
-      "import_from_url.categoryId": 64,
-      "import_from_url.locationId": 64,
-      "search_catalog.query": 100,
-      "search_catalog.brand": 200,
-      "search_catalog.sizeLabel": 32,
-      "import_to_catalog.url": 2000,
-      "list_designs.query": 100,
-      "list_designs.collection": 80,
-      "get_design_materials.id": 64,
+  // A resource template and a prompt take input from a caller too, and nothing walks them: the first of either fails
+  // here until it is covered.
+  it("has no resource template and no prompt", async () => {
+    const offered = async (method: string, key: string) => {
+      const { result, error } = await rpc(method, {});
+      // The server has no capability of this kind. Any other error is the value, so that it fails the comparison.
+      if (error?.code === ProtocolErrorCode.MethodNotFound) return [];
+      return error ?? result[key];
     };
+    expect(await offered("resources/templates/list", "resourceTemplates")).toEqual([]);
+    expect(await offered("prompts/list", "prompts")).toEqual([]);
+  });
+
+  // The walk takes any limit, so the numbers are written out.
+  it("gives the plain tool fields the limits of ~/lib/schemas", async () => {
+    const expected = { ...TRIMMED, ...EXACT, ...URLS };
     const tools = await listTools();
     const limit = (path: string) => {
       const [tool, field] = path.split(".");
@@ -177,8 +198,8 @@ describe("every string, array and record of the MCP tool inputs is bounded", () 
   });
 });
 
-// The filters and the item input that these fields feed trim before they measure, so padding does not count. The page of
-// `import_from_url` is a private address: the import guard refuses it, past the input check and before any fetch.
+// The page of `import_from_url` is a private address: the import guard refuses it, past the input check and before any
+// fetch.
 describe("an MCP text that is padded keeps the answer of ~/lib/schemas", () => {
   const padded = (length: number) => `  ${"x".repeat(length)}  `;
   const refusal = async (name: string, args: Record<string, unknown>) => {
@@ -186,21 +207,12 @@ describe("an MCP text that is padded keeps the answer of ~/lib/schemas", () => {
     if (error) return String(error.message);
     return result.isError ? String(result.content[0].text) : null;
   };
-  const page = { url: "http://localhost/product" };
 
-  it.each<[string, string, number, Record<string, unknown>, string | null]>([
-    ["search_items", "query", 100, {}, null],
-    ["search_items", "categoryId", 64, {}, null],
-    ["search_items", "locationId", 64, {}, null],
-    ["search_items", "sizeLabel", 32, {}, null],
-    ["search_catalog", "query", 100, {}, null],
-    ["search_catalog", "brand", 200, {}, null],
-    ["search_catalog", "sizeLabel", 32, {}, null],
-    ["list_designs", "query", 100, {}, null],
-    ["list_designs", "collection", 80, {}, null],
-    ["import_from_url", "categoryId", 64, page, "Private addresses are not allowed"],
-    ["import_from_url", "locationId", 64, page, "Private addresses are not allowed"],
-  ])("%s takes a padded %s of %i characters and no longer one", async (tool, field, max, rest, answer) => {
+  it.each(Object.entries(TRIMMED))("%s takes %i characters with padding and no more", async (path, max) => {
+    const [tool, field] = path.split(".");
+    const isImport = tool === "import_from_url";
+    const rest = isImport ? { url: "http://localhost/product" } : {};
+    const answer = isImport ? "Private addresses are not allowed" : null;
     expect(await refusal(tool, { ...rest, [field]: padded(max) })).toBe(answer);
     expect(await refusal(tool, { ...rest, [field]: padded(max + 1) })).toContain(field);
   });

@@ -5,6 +5,7 @@ import {
   adjustStockSchema,
   categoryInputSchema,
   designFilterSchema,
+  exactText,
   itemCreateSchema,
   itemFilterSchema,
   itemUpdateSchema,
@@ -17,6 +18,7 @@ import {
   MAX_SIZE_LABEL,
   MAX_URL,
   SORTS,
+  trimmedText,
 } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import type { Item } from "../db/schema";
@@ -109,14 +111,13 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       title: "Search inventory",
       description: "Find items by text (name, code, color, notes) and filters. Returns matching items with stock levels.",
       inputSchema: z.object({
-        // The texts below that a schema of ~/lib/schemas parses again are trimmed first, as it trims: padding does not count.
-        query: z.string().trim().max(MAX_QUERY).optional().describe("Free text, e.g. 'cobalt', 'TR-08', '11/0 silver-lined'"),
-        categoryId: z.string().trim().max(MAX_ID).optional().describe("Includes subcategories"),
-        locationId: z.string().trim().max(MAX_ID).optional(),
+        query: trimmedText(MAX_QUERY).optional().describe("Free text, e.g. 'cobalt', 'TR-08', '11/0 silver-lined'"),
+        categoryId: trimmedText(MAX_ID).optional().describe("Includes subcategories"),
+        locationId: trimmedText(MAX_ID).optional(),
         colorFamily: z.enum(COLOR_FAMILIES).optional(),
         finish: z.enum(FINISHES).optional(),
         shape: z.enum(SHAPES).optional(),
-        sizeLabel: z.string().trim().max(MAX_SIZE_LABEL).optional().describe("e.g. 8/0"),
+        sizeLabel: trimmedText(MAX_SIZE_LABEL).optional().describe("e.g. 8/0"),
         lowStockOnly: z.boolean().optional(),
         sort: z.enum(SORTS).optional(),
         limit: z.number().int().min(1).max(200).optional(),
@@ -138,9 +139,9 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       title: "Get item",
       description: "Get one item by id or manufacturer code, with its recent stock history.",
       inputSchema: z.object({
-        id: z.string().max(MAX_ID).optional(),
-        manufacturerCode: z.string().max(MAX_CODE).optional(),
-        brand: z.string().max(MAX_BRAND).optional().describe("Narrows a manufacturerCode lookup"),
+        id: exactText(MAX_ID).optional(),
+        manufacturerCode: exactText(MAX_CODE).optional(),
+        brand: exactText(MAX_BRAND).optional().describe("Narrows a manufacturerCode lookup"),
       }),
       annotations: { readOnlyHint: true },
     },
@@ -179,7 +180,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       title: "Update item",
       description: "Change item details. Only the given fields change. Quantity cannot be changed here; use adjust_stock.",
       inputSchema: z
-        .object({ id: z.string().max(MAX_ID) })
+        .object({ id: exactText(MAX_ID) })
         .extend(itemUpdateSchema.omit({ imageKey: true, beadId: true, quantity: true }).shape),
       annotations: { idempotentHint: true },
     },
@@ -193,7 +194,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       description:
         "Add (positive delta) or remove (negative delta) stock, in the item's unit, and record it in the history. " +
         "Use reason 'purchase' for buying, 'used' for consumption in a project, 'adjustment' for corrections after counting.",
-      inputSchema: z.object({ id: z.string().max(MAX_ID) }).extend(adjustStockSchema.shape),
+      inputSchema: z.object({ id: exactText(MAX_ID) }).extend(adjustStockSchema.shape),
     },
     ({ id, ...input }) =>
       guard(async () => {
@@ -207,7 +208,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
     {
       title: "Archive item",
       description: "Hide an item from the inventory (reversible with archived=false). Nothing is deleted.",
-      inputSchema: z.object({ id: z.string().max(MAX_ID), archived: z.boolean().default(true) }),
+      inputSchema: z.object({ id: exactText(MAX_ID), archived: z.boolean().default(true) }),
       annotations: { idempotentHint: true },
     },
     ({ id, archived }) => guard(async () => serializeItem(await inv.items.setArchived(id, archived), baseUrl)),
@@ -224,8 +225,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         url: z.url().max(MAX_URL),
         save: z.boolean().default(false),
         packages: z.number().positive().default(1).describe("Number of shop packages bought"),
-        categoryId: z.string().trim().max(MAX_ID).optional(),
-        locationId: z.string().trim().max(MAX_ID).optional(),
+        categoryId: trimmedText(MAX_ID).optional(),
+        locationId: trimmedText(MAX_ID).optional(),
       }),
     },
     ({ url, save, packages, categoryId, locationId }) =>
@@ -282,8 +283,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         "The user's bead designs (loom, peyote, brick, stringing), newest first, with text search on name and collection and paging. " +
         "Per design: id, name, stitch, size (columns, rows and bead size), collection and updatedAt. Read-only; the pattern grid is not returned.",
       inputSchema: z.object({
-        query: z.string().trim().max(MAX_QUERY).optional().describe("Free text matched against the design name and collection"),
-        collection: z.string().trim().max(MAX_COLLECTION).optional().describe("Exact collection name"),
+        query: trimmedText(MAX_QUERY).optional().describe("Free text matched against the design name and collection"),
+        collection: trimmedText(MAX_COLLECTION).optional().describe("Exact collection name"),
         limit: z.number().int().min(1).max(100).optional().describe("Default 24"),
         offset: z.number().int().min(0).optional(),
       }),
@@ -309,7 +310,7 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
         "shortfall is null when the need cannot be worked out) and skipReason (why this colour cannot be subtracted from stock: " +
         "no_item, archived_item, unsupported_unit or no_beads_per_gram; null when it can). " +
         "deducted says whether the design's beads were already subtracted from stock, and deductedAt when. Read-only; the pattern grid is not returned.",
-      inputSchema: z.object({ id: z.string().max(MAX_ID).describe("Design id from list_designs") }),
+      inputSchema: z.object({ id: exactText(MAX_ID).describe("Design id from list_designs") }),
       annotations: { readOnlyHint: true },
     },
     ({ id }) => guard(async () => serializeMaterials(await inv.designs.materials(id))),
