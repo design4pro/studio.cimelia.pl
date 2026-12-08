@@ -589,6 +589,22 @@ describe("the Deduction names the Current colourway (#105 story 32)", () => {
     expect(await refusedWith(() => bob.inv.designs.materials(d.id))).toBe("not_found");
   });
 
+  it("#105 story 31: takes the Current colourway's beads only, and a switch does not allow a second Deduction", async () => {
+    const sea = await makeBead(alice, { code: "C-06", bpg: 100, item: { quantity: 10 } });
+    const earth = await makeBead(alice, { code: "C-07", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: sea.bead.id }], [250]);
+    const inSea = { name: "Sea", beadId: sea.bead.id };
+    const inEarth = { name: "Earth", beadId: earth.bead.id };
+    await saveColourways(alice, d.id, inEarth, [inSea]);
+
+    await alice.inv.designs.deductStock(d.id);
+
+    expect([await quantityOf(alice, sea.itemId!), await quantityOf(alice, earth.itemId!)]).toEqual([10, 7.5]);
+    await saveColourways(alice, d.id, inSea, [inEarth]);
+    expect(await refusedWith(() => alice.inv.designs.deductStock(d.id))).toBe("conflict");
+    expect(await quantityOf(alice, sea.itemId!)).toBe(10);
+  });
+
   it("#105 A5: an unnamed Current colourway stores no name, whatever the other Colourways are called", async () => {
     const { bead } = await makeBead(alice, { code: "C-02", bpg: 100, item: { quantity: 10 } });
     const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
