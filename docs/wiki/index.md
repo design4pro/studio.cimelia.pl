@@ -23,6 +23,7 @@ On 2026-12-06 the wiki started.
 - [MCP tool input bounds](2026-12-08-mcp-schema-bounds.md): 2026-12-08, tool strings bounded and tested at `98fbc3e`; templates and prompts stay empty or get covered; number limits open; #96 merged by the user.
 - [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`; Undo may exceed the cap; four follow-ups open then; update: PR 99 merged (`6b4494d`), and a read-only production count found no rows over the limits (a snapshot; limits not in `main` then).
 - [Stock integrity gaps](2026-12-08-stock-integrity-gaps.md): 2026-12-08, the removal floor, repair of non-finite stock and a minimum package size at `aa676c2`, on PR 99's head; four follow-ups not done then; update: PR 100 merged into `develop` (`4b60ce8`).
+- [CI e2e shards](2026-12-08-ci-e2e-shards.md): 2026-12-08, four shards, `fail-fast: false`, 15 minutes per shard at `5e4a461`; PR 121 open for the user to merge then; shard times not measured and the matrix verdict behind `check` unverified; update: shards 5.7 to 6.9 minutes, the verdict proven, limit 12 (`3de1b6a`), green run not yet seen then.
 
 ## User preferences
 
@@ -36,8 +37,8 @@ On 2026-12-06 the wiki started.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), builders far over 150k tokens again (2026-12-08, `0cb26a5`).
-- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), builders far over 150k tokens again (2026-12-08, `0cb26a5`), no wake on CI success (2026-12-08, `5e4a461`).
+- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a canvas-size race that sharding exposed (2026-12-08, `abbf703`).
 
 ## Retros
 
@@ -51,6 +52,7 @@ On 2026-12-06 the wiki started.
 - [Number input bounds retro](../retro/2026-12-08-mcp-number-bounds.md): 2026-12-08, refused calls reissued and mostly unreported, no standard for limits on stored totals, limits typed into copy, 3 candidates.
 - [Stock integrity gaps retro](../retro/2026-12-08-stock-integrity-gaps.md): 2026-12-08, unreported refused calls, a new limit missing from some readers, stock write rule still unwritten, 4 candidates.
 - [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
+- [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 
 ## Subsystems
 
