@@ -57,6 +57,8 @@ export type PaletteView = PaletteEntry & {
   } | null;
 };
 export type DesignMaterials = {
+  /** The name of the Current colourway, the one these figures are for; null when it has none. */
+  colorwayName: string | null;
   rows: MaterialRow[];
   /** How many colours a Deduction would subtract (`subtractableCount`): the one rule the Subtract button follows. */
   subtractableCount: number;
@@ -753,7 +755,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
-    return { rows, subtractableCount: subtractableCount(rows), deduction };
+    return { colorwayName: row.colorwayName, rows, subtractableCount: subtractableCount(rows), deduction };
   }
 
   /**

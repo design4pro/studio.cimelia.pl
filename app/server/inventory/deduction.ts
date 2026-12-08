@@ -69,7 +69,8 @@ export async function deduct(
   materials: DesignMaterials,
 ): Promise<{ createdAt: Date; lines: DeductionLines }> {
   if (materials.deduction) throw new InventoryError("conflict", "This design is already subtracted from stock");
-  const lines = deductionLines(materials.rows);
+  const { colorwayName } = materials;
+  const lines: DeductionLines = { ...deductionLines(materials.rows), ...(colorwayName != null && { colorwayName }) };
   // Decision 33: a Deduction that takes nothing (every colour skipped, an empty grid, every item already at zero) would
   // block a real one and mean nothing, so it is refused.
   if (lines.items.every((l) => l.subtracted <= 0)) throw new InventoryError("invalid", "Nothing to subtract from stock");

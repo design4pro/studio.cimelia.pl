@@ -188,6 +188,7 @@ describe("MCP get_design_materials", () => {
 
     expect(res.isError).toBe(false);
     expect(res.structured).toEqual({
+      colorway: null,
       colors: [
         {
           code: "M-01",
@@ -233,6 +234,34 @@ describe("MCP get_design_materials", () => {
 
     expect(res.structured?.deducted).toBe(true);
     expect(res.structured?.deductedAt).toBe("2026-03-04T10:00:00.000Z");
+  });
+
+  it("#105 story 46: names the Current colourway, in its description too, and never another user's", async () => {
+    const a = asUser(aliceId, alice);
+    const { bead } = await makeBead(a, { code: "M-06", item: { quantity: 1 } });
+    const d = await makeDesign(a, [{ kind: "bead", beadId: bead.id }], [10]);
+    const doc = (await alice.designs.get(d.id))!;
+    await alice.designs.save(d.id, {
+      revision: doc.revision,
+      cols: doc.cols,
+      rows: doc.rows,
+      grid: doc.grid,
+      mask: doc.mask,
+      palette: [{ kind: "bead", beadId: bead.id, symbol: doc.palette[0].symbol }],
+      colorwayName: "Sea",
+      colorways: [{ name: "Earth", palette: [{ kind: "bead", beadId: bead.id }] }],
+    } as never);
+
+    const mine = await callTool(aliceId, "get_design_materials", { id: d.id });
+    const other = await callTool(bobId, "get_design_materials", { id: d.id });
+    const msg = await rpc(aliceId, "tools/list", {});
+    const tool = msg.result.tools.find((t: { name: string }) => t.name === "get_design_materials");
+
+    expect(mine.structured?.colorway).toBe("Sea");
+    expect(mine.text).not.toContain("Earth");
+    expect(other.isError).toBe(true);
+    expect(other.text).toBe("Design not found");
+    expect(tool.description).toContain("colorway");
   });
 
   it("answers not_found for another user's design id and for an unknown id", async () => {

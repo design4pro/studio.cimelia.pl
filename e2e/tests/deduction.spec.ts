@@ -15,6 +15,18 @@ async function seedDesign(page: Page): Promise<{ id: string; bead: string }> {
   return { id: await seedLoomDesign(page, `Deduct ${tag}`, beadId), bead };
 }
 
+/** Opens Bead Mode on a design with no Progress yet and confirms the Start corner. */
+async function startBeading(page: Page, id: string): Promise<void> {
+  const setup = page.getByRole("dialog");
+  // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
+  await expect(async () => {
+    await page.goto(`/designs/${id}/work`, { waitUntil: "networkidle" });
+    await expect(setup.getByText("Where do you start?")).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await setup.getByRole("button", { name: "Start beading" }).click();
+  await expect(setup).toBeHidden();
+}
+
 const viewports = [
   { name: "tablet landscape", width: 1024, height: 768, sheet: false },
   { name: "phone 375", width: 375, height: 700, sheet: true },
@@ -27,14 +39,7 @@ for (const vp of viewports) {
     test("Subtract → Undo → Subtract changes the stock by the design's need each time, each behind a confirm", async ({ page }) => {
       await signUp(page);
       const { id, bead } = await seedDesign(page);
-      const setup = page.getByRole("dialog");
-      // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
-      await expect(async () => {
-        await page.goto(`/designs/${id}/work`, { waitUntil: "networkidle" });
-        await expect(setup.getByText("Where do you start?")).toBeVisible({ timeout: 3_000 });
-      }).toPass({ timeout: 30_000 });
-      await setup.getByRole("button", { name: "Start beading" }).click();
-      await expect(setup).toBeHidden();
+      await startBeading(page, id);
 
       let list = page.getByRole("region", { name: "Bead list" });
       if (vp.sheet) {
@@ -62,6 +67,8 @@ for (const vp of viewports) {
       await subtract.click();
       await confirm.getByRole("button", { name: "Subtract", exact: true }).click();
       await expect(list.getByText(/^Subtracted on/)).toBeVisible();
+      // Near miss: this design's one Colourway has no name, so none is shown.
+      await expect(list.getByText(/colourway/i)).toHaveCount(0);
       await expect(blue).toContainText("In stock 2 g");
       await expect(list.getByText(`${bead}: −3 g`)).toBeVisible();
       await expect(subtract).toHaveCount(0);
@@ -87,3 +94,28 @@ for (const vp of viewports) {
     });
   });
 }
+
+test("#105 story 32: the subtracted Colourway's name shows next to the date, and stays after it is renamed", async ({ page }) => {
+  await signUp(page);
+  const tag = uid();
+  const { beadId } = await seedBeadWithStock(page, tag, { quantity: "5" });
+  const id = await seedLoomDesign(page, `Colourway ${tag}`, beadId);
+  /** Saves the design with its one Colourway under this name: 300 beads of the catalog bead, so there is something to take. */
+  const rename = async (colorwayName: string) => {
+    const { revision } = await (await page.request.get(`/designs/${id}/save`)).json();
+    const palette = [{ kind: "bead", beadId, symbol: "A" }];
+    const grid = "0".repeat(300) + ".".repeat(100);
+    const saved = await page.request.post(`/designs/${id}/save`, {
+      data: { revision, cols: 20, rows: 20, grid, mask: null, palette, colorwayName, colorways: null },
+    });
+    expect(saved.status(), "save colourway name").toBe(200);
+  };
+  await rename("Sea");
+  expect((await page.request.post(`/designs/${id}/deduction`, { data: {} })).status(), "subtract").toBe(200);
+  await rename("Earth");
+
+  await startBeading(page, id);
+
+  const list = page.getByRole("region", { name: "Bead list" });
+  await expect(list.getByText(/^Subtracted on .+, colourway: Sea$/)).toBeVisible();
+});
