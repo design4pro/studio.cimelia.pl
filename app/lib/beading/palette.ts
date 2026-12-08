@@ -7,6 +7,17 @@ export type PaletteEntry =
   | { kind: "custom"; symbol: string; hex: string; label: string };
 
 /**
+ * A Colourway that is not the Current one, as stored in design.colorways (ADR 0008). Its Palette has the same length as
+ * the current one, and the same symbol at the same place. A null name is the one unnamed Colourway.
+ */
+export type Colorway = { name: string | null; palette: PaletteEntry[] };
+
+/** Two Colourway names with the same key are the same name: trimmed, case ignored (JavaScript folds Ł and Ż too). */
+export function colorwayNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
  * 62 symbols that read clearly on paper: A–Z without I and O, a–z without l and o, 2–9, and + * # @ % &.
  * I, O, l and o are left out on purpose: on a printed chart they look like 1 and 0.
  */

@@ -43,6 +43,13 @@
       "when": 1796711673941,
       "tag": "0005_zippy_lifeguard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796749633874,
+      "tag": "0006_careful_ben_grimm",
+      "breakpoints": true
     }
   ]
 }
