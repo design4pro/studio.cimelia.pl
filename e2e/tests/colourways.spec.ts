@@ -84,7 +84,7 @@ test("spec #105 save cap: a save refused as too large shows the save error and i
   };
 
   await add("Blue");
-  await expect(page.getByTitle("Couldn't save – retrying")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTitle("Design is too large to save", { exact: true })).toBeVisible({ timeout: 20_000 });
   // Nothing to wait for: this is past both the debounce (1.5 s) and the first retry delay (5 s).
   await page.waitForTimeout(8_000);
   expect(sent).toBe(1);

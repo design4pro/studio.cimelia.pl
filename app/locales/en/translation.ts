@@ -866,6 +866,7 @@ export default {
       unsaved: "Unsaved changes",
       offline: "Offline – will save when back online",
       error: "Couldn't save – retrying",
+      tooLarge: "Design is too large to save",
       conflict: "Changed elsewhere",
       conflictTitle: "This design was changed somewhere else",
       conflictDescription: "Another tab or device saved a newer version. Autosave is paused until you choose.",

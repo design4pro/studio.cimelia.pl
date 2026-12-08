@@ -9,10 +9,10 @@ import { createLeaveGuard } from "./leave-guard";
 import { createSaveQueue, sendResultOf, type SendResult } from "./save-queue";
 import { MAX_SAVE_BYTES, toSavePayload, type SavePayload } from "./save-payload";
 
-export type AutosaveStatus = "saved" | "pending" | "saving" | "error" | "conflict" | "offline";
+export type AutosaveStatus = "saved" | "pending" | "saving" | "error" | "tooLarge" | "conflict" | "offline";
 export { RETRY_DELAYS_MS, SAVE_DEBOUNCE_MS, SAVE_MAX_WAIT_MS } from "./autosave-timing";
 
-type Net = "idle" | "saving" | "error" | "conflict" | "offline";
+type Net = "idle" | "saving" | "error" | "tooLarge" | "conflict" | "offline";
 
 const saveUrl = (designId: string) => `/designs/${encodeURIComponent(designId)}/save`;
 const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -83,8 +83,8 @@ export function useAutosave({ designId, state, dispatch }: { designId: string; s
           return;
         }
         if (!mounted.current) return;
-        // Too large is the error state with no retry: the queue will not send the same change again.
-        setNet(r.reason === "tooLarge" ? "error" : r.reason);
+        // Too large has no retry: the queue will not send the same change again.
+        setNet(r.reason);
         if (r.reason === "tooLarge") clearRetry();
         if (r.reason === "error") {
           clearRetry();
@@ -242,7 +242,7 @@ export function useAutosave({ designId, state, dispatch }: { designId: string; s
   }, []);
 
   let status: AutosaveStatus;
-  if (net === "conflict" || net === "saving" || net === "error" || net === "offline") status = net;
+  if (net !== "idle") status = net;
   else status = dirty ? "pending" : "saved";
 
   return { status, flush, overwrite, leave: { open: leaveOpen, confirm: confirmLeave, cancel: cancelLeave } };
