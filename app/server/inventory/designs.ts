@@ -41,7 +41,7 @@ import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { escapeLike } from "./sql";
+import { anyPaletteEntry, escapeLike } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
@@ -227,10 +227,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * whether it never was or was deleted since. Each argument is JSON text or its `design` column; `colorways` may be
    * null. One rule for `save`, `duplicate`, `create` and `importDesign`.
    */
-  const namesMissingBead = (palette: unknown, colorways: unknown) => sql`(
-    exists (select 1 from json_each(${palette}) p where ${missingEntry})
-    or exists (select 1 from json_each(${colorways}) c, json_each(c.value, '$.palette') p where ${missingEntry})
-  )`;
+  const namesMissingBead = (palette: unknown, colorways: unknown) => anyPaletteEntry(palette, colorways, missingEntry);
 
   /**
    * The user's own Beads a palette names, to copy colour, code and name from. `invalid` (field `palette`) when an entry
