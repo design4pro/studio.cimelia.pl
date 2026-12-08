@@ -770,6 +770,7 @@ const pl = {
           empty: "Wpisz nazwę.",
           tooLong: "Nazwa może mieć najwyżej {{max}} znaków, a ta ma {{number}}.",
           taken: "Inna kolorystyka ma już nazwę „{{name}}”. Wpisz inną.",
+          reserved: "„{{name}}” to nazwa domyślna. Wpisz inną.",
         },
       },
     },

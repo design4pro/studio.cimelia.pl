@@ -714,6 +714,7 @@ export default {
           empty: "Enter a name.",
           tooLong: "Use at most {{max}} characters. This name has {{number}}.",
           taken: "Another colourway is already called “{{name}}”. Use a different name.",
+          reserved: "“{{name}}” is the default name. Use a different name.",
         },
       },
     },
