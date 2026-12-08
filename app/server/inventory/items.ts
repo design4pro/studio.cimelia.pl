@@ -145,8 +145,9 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     return row?.id ?? null;
   }
 
-  /** Active items at or below their alert level. */
-  const lowStock = and(active, isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))!;
+  /** Items at or below their alert level; `lowStock` is the active ones. */
+  const atAlertLevel = and(isNotNull(item.minQuantity), lte(item.quantity, item.minQuantity))!;
+  const lowStock = and(active, atAlertLevel)!;
 
   /** Items joined with their category and location names. Callers add where, order and paging. */
   function selectWithNames() {
@@ -166,7 +167,9 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
   }
 
   async function search(filter: ItemFilter) {
-    const conds: SQL[] = [own, filter.lowStock ? lowStock : active];
+    const conds: SQL[] = [own];
+    if (!filter.showArchived) conds.push(active);
+    if (filter.lowStock) conds.push(atAlertLevel);
     if (filter.q) {
       const q = `%${escapeLike(filter.q)}%`;
       conds.push(

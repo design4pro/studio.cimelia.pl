@@ -497,6 +497,9 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["POST", "/designs/IMPORT"],
     ["POST", "/designs"],
     ["POST", "/designs.data"],
+    // The Bulk action post of the stock list (spec #76), as a document post and as a fetcher sends it.
+    ["POST", "/"],
+    ["POST", "/_root.data"],
     // Near misses: look like an upload route's /<prefix>/:id but are not one.
     ["POST", "/items/x/save"],
     ["POST", "/catalog/x/save"],
