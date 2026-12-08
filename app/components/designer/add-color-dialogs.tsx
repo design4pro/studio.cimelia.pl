@@ -46,8 +46,11 @@ export function BeadPickerDialog({
   addedIds: ReadonlySet<string>;
   onSearch: (query: PickerQuery) => void;
   onAdd: (bead: PickerBead) => void;
-  /** The Palette entry being replaced: its name, and its Bead (null for a Custom colour). */
-  replacing?: { label: string; beadId: string | null };
+  /**
+   * The Palette entry being replaced: its name, its Bead (null for a Custom colour), and whether a Bead that already
+   * has an entry takes this one in (only with one Colourway).
+   */
+  replacing?: { label: string; beadId: string | null; joins: boolean };
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState<PickerQuery>({ q: "", size: designSize, showArchived: false });
@@ -70,7 +73,9 @@ export function BeadPickerDialog({
             {replacing ? t("designs.palette.replaceDialog.title", { name: replacing.label }) : t("designs.palette.pickerTitle")}
           </DialogTitle>
           <DialogDescription>
-            {t(replacing ? "designs.palette.replaceDialog.description" : "designs.palette.pickerDescription")}
+            {replacing
+              ? t(replacing.joins ? "designs.palette.replaceDialog.description" : "designs.palette.replaceDialog.descriptionColourways")
+              : t("designs.palette.pickerDescription")}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -131,8 +136,8 @@ export function BeadPickerDialog({
                 const added = addedIds.has(b.id);
                 const current = replacing?.beadId === b.id;
                 const disabled = replacing ? current : added;
-                // A Bead already in the palette is only marked while replacing: picking it joins the two colours.
-                const merges = replacing !== undefined && added && !current;
+                // A Bead already in the palette is only marked while replacing (picking it may join the two colours).
+                const inPalette = replacing !== undefined && added && !current;
                 const stock = b.stock
                   ? formatQuantity(b.stock.quantity, b.stock.unit, t(`enums.unit.${b.stock.unit}`), i18n.language)
                   : t("designs.stats.noStock");
@@ -153,13 +158,13 @@ export function BeadPickerDialog({
                           imageKey={b.imageKey}
                           className={cn("aspect-[3/2] rounded-none", b.archived && "opacity-45 saturate-50")}
                         />
-                        {added && !merges && (
+                        {added && !inPalette && (
                           <Badge className="absolute top-1.5 right-1.5">
                             <CheckIcon data-icon="inline-start" />
                             {t(current ? "designs.palette.replaceDialog.current" : "designs.palette.alreadyAdded")}
                           </Badge>
                         )}
-                        {merges && (
+                        {inPalette && (
                           <Badge variant="outline" className="absolute top-1.5 right-1.5 bg-background/90">
                             {t("designs.palette.replaceDialog.inPalette")}
                           </Badge>

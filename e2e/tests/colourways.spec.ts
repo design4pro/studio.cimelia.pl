@@ -145,6 +145,42 @@ test("stories 4, 8, 9, 10 and 11: rename refuses a taken name; a delete asks not
   await expect(choices(page)).toHaveText(["Original"]);
 });
 
+test("stories 17, 22 and 23: an entry added in one Colourway is in the other, and a Replace changes one only", async ({ page }) => {
+  const { id, first } = await seed(page);
+  await seedColourways(page, id, first.beadId, "Sea", ["Earth"]);
+  await openEditor(page, id);
+
+  await page.getByRole("button", { name: "Custom colour" }).click();
+  const custom = page.getByRole("dialog", { name: "Custom colour" });
+  await custom.getByLabel("Name").fill("Plum");
+  await custom.getByRole("button", { name: "Add colour" }).click();
+  await expect(rows(page)).toContainText([first.bead, "Red", "Plum"]);
+
+  // Entry B takes the Bead of entry A: with two Colourways they stay two entries.
+  await page.getByRole("button", { name: "Options for Red, symbol B", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Replace…" }).click();
+  const replace = page.getByRole("dialog", { name: "Replace Red" });
+  await expect(replace).toContainText("Only the current colourway changes, and no colours join.");
+  await replace.getByRole("button", { name: first.bead }).click();
+  await expect(rows(page)).toContainText([first.bead, first.bead, "Plum"]);
+
+  // One Bead in two entries: the symbol tells their controls apart.
+  for (const control of [`Options for ${first.bead}`, `Remove ${first.bead}`, `Move ${first.bead}`]) {
+    for (const symbol of ["A", "B"]) {
+      await expect(page.getByRole("button", { name: `${control}, symbol ${symbol}`, exact: true })).toBeVisible();
+    }
+  }
+
+  await pick(page, "Earth", "menuitemradio");
+  await expect(rows(page)).toContainText([first.bead, "Red", "Plum"]);
+
+  await saved(page);
+  await openEditor(page, id);
+  await expect(rows(page)).toContainText([first.bead, "Red", "Plum"]);
+  await pick(page, "Sea", "menuitemradio");
+  await expect(rows(page)).toContainText([first.bead, first.bead, "Plum"]);
+});
+
 test.describe("Colourways on touch", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 

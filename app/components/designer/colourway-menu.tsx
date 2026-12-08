@@ -222,8 +222,7 @@ export function ColourwayNameDialog({
   }, [open, initialName]);
   useEffect(() => setOutside(error ?? null), [error]);
 
-  // The default label is reserved, also while no Colourway shows it.
-  const problem = colourwayNameError(name, taken, t("designs.colourways.original"));
+  const problem = colourwayNameError(name, taken);
   // "Enter a name" waits for a try; a name that is too long or taken shows while typing.
   const shown = problem && (tried || problem.kind !== "empty") ? problem : null;
   const message = shown ? nameErrorText(shown, t) : outside;

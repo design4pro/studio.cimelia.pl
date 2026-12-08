@@ -391,6 +391,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => paletteBeadIds(palette), [palette]);
+  // With two or more Colourways a Replace never joins entries (spec #105): the others may colour them differently.
+  const joins = state.doc.colorways.length === 0;
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
@@ -431,8 +433,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     },
     [palette, moveColor, similar.action, t],
   );
-  const matchToBeads = useMatchToBeads(design.id, palette, (rows) =>
-    dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+  const matchToBeads = useMatchToBeads(
+    design.id,
+    palette,
+    (rows) => dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+    joins,
   );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
   const [sortOpen, setSortOpen] = useState(false);
@@ -875,7 +880,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onSearch={picker.onSearch}
           onAdd={replaceWith}
           replacing={
-            replaceTarget ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null } : undefined
+            replaceTarget
+              ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null, joins }
+              : undefined
           }
         />
         <CustomColorDialog
@@ -943,6 +950,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       replaceOpen,
       replaceTarget,
       replaceWith,
+      joins,
       onSettings,
       remove,
       dispatch,
