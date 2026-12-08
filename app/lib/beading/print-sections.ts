@@ -1,9 +1,10 @@
 // Print page (spec #42, ticket #44): which sections print and on which paper, kept in the URL so a reopened link prints
 // the same page (Q8). Pure.
 //
-//   /designs/:id/print                        every section, A4
+//   /designs/:id/print                        every section, A4, the Current colourway
 //   /designs/:id/print?off=words,thread       the word chart and the thread estimate left out
 //   /designs/:id/print?paper=letter           Letter paper
+//   /designs/:id/print?colorway=Gold          that Colourway (the loader's, spec #105); `?colorway=` the unnamed one
 //
 // `off` lists the sections to drop, so an absent param is the default and nothing has to be written for it. Values
 // must match exactly (lower case); anything else is ignored.
@@ -32,11 +33,20 @@ export function printSections(params: URLSearchParams): PrintChoice {
 }
 
 /**
- * The search params after one change: a section switched on or off, or the paper picked. A copy; other params stay.
- * The default state writes nothing (no `off` for all-on, no `paper` for A4), so a default link stays short.
+ * The search params after one change: a section switched on or off, the paper or the Colourway picked. A copy; other
+ * params stay. The default sections and paper write nothing (no `off` for all-on, no `paper` for A4), so a default link
+ * stays short. A picked Colourway is always written, so a reopened link prints it whichever is current by then; the
+ * unnamed one is written empty.
  */
-export function printSearch(params: URLSearchParams, change: { section: PrintSection; on: boolean } | { paper: Paper }): URLSearchParams {
+export function printSearch(
+  params: URLSearchParams,
+  change: { section: PrintSection; on: boolean } | { paper: Paper } | { colorway: string | null },
+): URLSearchParams {
   const next = new URLSearchParams(params);
+  if ("colorway" in change) {
+    next.set("colorway", change.colorway ?? "");
+    return next;
+  }
   if ("paper" in change) {
     if (change.paper === "letter") next.set("paper", "letter");
     else next.delete("paper");

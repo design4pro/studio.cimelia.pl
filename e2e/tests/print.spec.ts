@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signUp, uid } from "./helpers";
 
 // The Print page (spec #42, ticket #44): /designs/:id/print outside the app layout, its sections and paper in the URL,
@@ -319,4 +319,101 @@ test("another user's design is a 404", async ({ page, browser }) => {
   expect(response?.status()).toBe(404);
   await expect(otherPage.getByText("Page not found")).toBeVisible();
   await other.close();
+});
+
+// ---- Colourways (spec #105, ticket #113) ----
+
+/**
+ * A second Colourway, "Gold", on a `seedDesign` design, saved through the editor's own save route. The first stays
+ * current and unnamed, so it shows as the default name.
+ */
+async function addGold(page: Page, id: string, cols: number, rows: number) {
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const palette = [
+    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" },
+    { kind: "custom", hex: "#2980b9", label: "Blue", symbol: "B" },
+  ];
+  const gold = [
+    { kind: "custom", hex: "#d4af37", label: "Gold" },
+    { kind: "custom", hex: "#000000", label: "Black" },
+  ];
+  const grid = Array.from({ length: cols * rows }, (_, i) => String(i % 2)).join("");
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols, rows, grid, mask: null, palette, colorwayName: null, colorways: [{ name: "Gold", palette: gold }] },
+  });
+  expect(saved.status(), "save Colourways").toBe(200);
+}
+
+test("a Colourway picked on the Print page is written to the URL, prints its Legend and name, and a reload keeps it", async ({ page }) => {
+  await signUp(page);
+  const { id, name } = await seedDesign(page, { cols: 6, rows: 4 });
+  await addGold(page, id, 6, 4);
+  await openPrint(page, id, "?paper=letter");
+
+  const choice = page.getByRole("combobox", { name: "Colourway" });
+  const cover = page.getByRole("region", { name });
+  const legend = page.getByRole("region", { name: "Legend" });
+  const swatch = legend.getByRole("row").nth(1).locator("[aria-hidden]").first();
+  await expect(choice).toHaveText("Original");
+  await expect(cover.getByText("Colourway: Original")).toBeVisible();
+  await expect(legend.getByRole("row", { name: /A\s+Red\s+12/ })).toBeVisible();
+
+  const printsGold = async () => {
+    await expect(choice).toHaveText("Gold");
+    await expect(cover.getByText("Colourway: Gold")).toBeVisible();
+    await expect(legend.getByRole("row", { name: /A\s+Gold\s+12/ })).toBeVisible();
+    await expect(legend.getByRole("row", { name: /B\s+Black\s+12/ })).toBeVisible();
+    await expect(swatch).toHaveCSS("background-color", "rgb(212, 175, 55)");
+  };
+  await choice.click();
+  await page.getByRole("option", { name: "Gold" }).click();
+  // The paper stays in the URL beside the Colourway.
+  await expect(page).toHaveURL(/\?paper=letter&colorway=Gold$/);
+  await printsGold();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await printsGold();
+
+  // Back to the unnamed one: an empty `colorway`, which holds even when another Colourway is current by then.
+  await choice.click();
+  await page.getByRole("option", { name: "Original" }).click();
+  await expect(page).toHaveURL(/\?paper=letter&colorway=$/);
+  await expect(legend.getByRole("row", { name: /A\s+Red\s+12/ })).toBeVisible();
+  await expect(cover.getByText("Colourway: Original")).toBeVisible();
+});
+
+test("with one Colourway there is no choice and the cover names none", async ({ page }) => {
+  await signUp(page);
+  const { id, name } = await seedDesign(page, { cols: 6, rows: 4 });
+  await openPrint(page, id);
+
+  const cover = page.getByRole("region", { name });
+  await expect(cover).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Colourway" })).toHaveCount(0);
+  await expect(cover.getByText(/Colourway/)).toHaveCount(0);
+});
+
+test.describe("on a phone, in Polish", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("the Colourway choice and its rows are at least 44 px high, and the choice and cover read in Polish", async ({ page }) => {
+    await signUp(page);
+    const { id, name } = await seedDesign(page, { cols: 6, rows: 4 });
+    await addGold(page, id, 6, 4);
+    expect((await page.request.post("/preferences", { form: { locale: "pl" } })).ok(), "switch to Polish").toBe(true);
+    await openPrint(page, id);
+
+    const tall = (target: Locator) =>
+      expect.poll(async () => (await target.boundingBox())?.height, { message: String(target) }).toBeGreaterThanOrEqual(44);
+    const choice = page.getByRole("combobox", { name: "Kolorystyka" });
+    await expect(choice).toHaveText("Oryginalna");
+    await expect(page.getByRole("region", { name }).getByText("Kolorystyka: Oryginalna")).toBeVisible();
+    await tall(choice);
+
+    await choice.tap();
+    const gold = page.getByRole("option", { name: "Gold" });
+    await tall(gold);
+    await gold.tap();
+    await expect(page.getByRole("region", { name }).getByText("Kolorystyka: Gold")).toBeVisible();
+  });
 });
