@@ -421,15 +421,9 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         'The stored stock of this item is not a number, so nothing can be added or removed. Count it and set the quantity in the app: edit the item, or use Stock import "Set stock".',
       );
     }
-    const next = round3(current.quantity + input.delta);
-    if (next < 0) {
-      throw new InventoryError(
-        "insufficient_stock",
-        `Not enough stock: ${current.quantity} ${current.unit} available, tried to remove ${-input.delta}`,
-      );
-    }
-    const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : undefined;
     const after = sql`round(${item.quantity} + ${input.delta}, 3)`;
+    // A removal stops at zero, an addition at the limit; an addition to a stock already below zero is taken.
+    const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : sql`${after} >= 0`;
     // One D1 transaction. The movement comes first, so both statements see the same stock and write only while it fits.
     const [, written] = await db.batch([
       insertMovementFromItem(db, {
@@ -449,9 +443,14 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
         .returning({ id: item.id }),
     ]);
     if (!written.length) {
-      // Nothing was written: the limit refused an addition, or the Item is gone since the read.
-      if (input.delta > 0 && (await get(id))) throw stockLimitError(current.unit);
-      throw new InventoryError("not_found", "Item not found");
+      // Nothing was written: the Item is gone since the read, or its stock as it is now does not take the change.
+      const now = await get(id);
+      if (!now) throw new InventoryError("not_found", "Item not found");
+      if (input.delta > 0) throw stockLimitError(now.unit);
+      throw new InventoryError(
+        "insufficient_stock",
+        `Not enough stock: ${now.quantity} ${now.unit} available, tried to remove ${-input.delta}`,
+      );
     }
     const updated = (await get(id))!;
     return { item: updated, previousQuantity: current.quantity };

@@ -116,6 +116,40 @@ describe("adjust_stock up to the limit of an Item", () => {
   });
 });
 
+describe("adjust_stock down to an empty Item", () => {
+  const remove = (id: string, amount: number) => callTool(userId, "adjust_stock", { id, delta: -amount, reason: "used" });
+
+  it("takes a removal that empties the Item and refuses one that passes zero", async () => {
+    const id = await holding(5);
+
+    expect(await remove(id, 5.001)).toEqual({ isError: true, text: "Not enough stock: 5 g available, tried to remove 5.001" });
+    expect(await movementsOf(id)).toEqual([]);
+
+    expect((await remove(id, 5)).isError).toBe(false);
+    expect(await stockOf(id)).toBe(0);
+    expect(await movementsOf(id)).toEqual([[-5, 0]]);
+  });
+
+  it("lets only one of two removals through when together they pass zero, and names what is left", async () => {
+    const id = await holding(5);
+
+    const answers = await Promise.all([remove(id, 4), remove(id, 4)]);
+
+    expect(answers.filter((a) => a.isError)).toEqual([{ isError: true, text: "Not enough stock: 1 g available, tried to remove 4" }]);
+    expect(await stockOf(id)).toBe(1);
+    expect(await movementsOf(id)).toEqual([[-4, 1]]);
+  });
+
+  it("takes an addition to an Item already stored negative, and no removal", async () => {
+    const id = await holding(-5);
+
+    expect((await remove(id, 1)).isError).toBe(true);
+    expect((await callTool(userId, "adjust_stock", { id, delta: 2, reason: "purchase" })).isError).toBe(false);
+    expect(await stockOf(id)).toBe(-3);
+    expect(await movementsOf(id)).toEqual([[2, -3]]);
+  });
+});
+
 describe("adjustStock whose write finds no Item", () => {
   /** The user's item service, with the Item deleted after its read and before its batch. */
   function deletingBeforeTheWrite(id: string) {
