@@ -19,6 +19,7 @@ import {
   PrinterIcon,
   Redo2Icon,
   ReplaceIcon,
+  RulerIcon,
   ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
@@ -94,6 +95,7 @@ import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
 import { useSimilarColors } from "./similar-colors";
 import { PHOTO_ACCEPT } from "./photo-pattern/photo-source";
 import { ReferenceBar } from "./reference-bar";
+import { FringeDialog } from "./fringe-dialog";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
@@ -102,6 +104,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
+import { sizeLabel } from "./size-label";
 import { stitchLabel } from "./stitch-label";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useColourways } from "./use-colourways";
@@ -241,6 +244,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resizeOpen, setResizeOpen] = useState(false);
+  const [fringeOpen, setFringeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -252,7 +256,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
   const { cols, rows } = state.doc.grid;
-  const { drop, fringeRows } = state;
+  const { drop } = state;
+  // The Fringe length is part of the document (one undo step with the grid it goes with, #148).
+  const { fringeRows } = state.doc;
   const layout = useMemo(
     () => stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW: geometry.beadW, beadH: geometry.beadH }),
     [stitch, cols, rows, drop, fringeRows, geometry.beadW, geometry.beadH],
@@ -300,13 +306,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,
         drop,
-        fringeRows,
+        fringeRows: deferred.fringeRows,
         claspMm: design.claspMm,
         grid: deferred.grid,
         design: geometry,
         palette: statsPalette(deferred.palette, geometry),
       }),
-    [deferred.grid, deferred.palette, stitch, drop, fringeRows, design.cord, design.claspMm, geometry],
+    [deferred.grid, deferred.palette, stitch, drop, deferred.fringeRows, design.cord, design.claspMm, geometry],
   );
 
   const onStroke = useCallback(
@@ -463,7 +469,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     setSheetOpen(true);
   }, []);
 
-  const canvasLabel = isGrid ? t("designs.editor.canvas", { cols, rows: chartRows }) : t("designs.editor.canvasStrand", { rows });
+  const canvasLabel = isGrid
+    ? t(rules.fringeStrands > 0 ? "designs.editor.canvasFringe" : "designs.editor.canvas", { cols, rows: chartRows })
+    : t("designs.editor.canvasStrand", { rows });
   // From the deferred stats, so the summary never delays a painted bead.
   const counted = (count: number) => countParams(count, i18n.language);
   const gridSummary = t("designs.editor.gridSummary", {
@@ -516,6 +524,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             palette={deferred.palette}
             stitch={stitch}
             drop={drop}
+            fringeRows={deferred.fringeRows}
             cols={deferred.grid.cols}
             rows={deferred.grid.rows}
           />
@@ -530,8 +539,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       deferred.palette,
       deferred.grid.cols,
       deferred.grid.rows,
+      deferred.fringeRows,
       design.beadSize,
       stitch,
+      drop,
       dispatch,
       t,
       moveColor,
@@ -565,7 +576,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
               <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
                 {stitchLabel(t, stitch, drop)} · {beadLabel}
-                {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
+                {isGrid && <> · {sizeLabel(t, i18n.language, rules)}</>}
               </span>
             </button>
             <SaveStatusIndicator status={status} className="shrink" />
@@ -659,6 +670,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ScalingIcon />
                   {t("designs.editor.resizeGrid")}
                 </DropdownMenuItem>
+                {/* Fringe is brick only (ADR 0010), and is set here, not in the settings. */}
+                {stitch === "brick" && (
+                  <DropdownMenuItem onSelect={() => setFringeOpen(true)}>
+                    <RulerIcon />
+                    {t("designs.editor.fringe.menu")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
@@ -750,9 +768,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       fitWidth,
       beadLabel,
       stitch,
+      drop,
       isGrid,
-      cols,
-      chartRows,
+      rules,
+      i18n.language,
       view,
       openShortcuts,
       duplicate,
@@ -911,8 +930,20 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           drop={drop}
           cols={cols}
           rows={rows}
+          fringeRows={fringeRows}
           onApply={(edges) => dispatch({ type: "resize", edges })}
         />
+        {stitch === "brick" && (
+          <FringeDialog
+            open={fringeOpen}
+            onOpenChange={setFringeOpen}
+            drop={drop}
+            cols={cols}
+            rows={rows}
+            fringeRows={fringeRows}
+            onApply={(length) => dispatch({ type: "setFringe", rows: length })}
+          />
+        )}
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <AlertDialogContent>

@@ -481,12 +481,24 @@ function checkColorways(
   });
 }
 
+/** The Fringe length of a save body and of a design file: whole rows, 0 for none (the stitch and body rows are checked apart). */
+const fringeRowsField = z
+  .number("Fringe rows must be a number")
+  .int("Fringe rows must be a whole number")
+  .min(0, "Fringe rows must be 0 or more")
+  .max(MAX_ROWS, `Fringe rows must be at most ${MAX_ROWS}`);
+
 /** JSON body of POST /designs/:id/save. */
 export const designSaveSchema = z
   .object({
     /** The revision the browser started from; only compared. */
     revision: z.string().min(1).max(64),
     ...patternFields,
+    /**
+     * The Fringe length of a brick design (ADR 0010), sent beside cols and rows; a change of it resets Progress. Left out
+     * it stays as stored. Whether the stored stitch may have one, and whether a body row is left, the service checks.
+     */
+    fringeRows: fringeRowsField.optional(),
     /** The Palette of the Current colourway. */
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
     /**
@@ -593,14 +605,19 @@ const fileNumber = (what: string, max: number, { positive = false } = {}) => {
     .nullable();
 };
 
-/** Fringe of a design file (ADR 0010): a brick design has it, and at least one body row stays above it. */
+/**
+ * What is wrong with a Fringe length (ADR 0010), or null: a brick design has it, and at least one body row stays above
+ * it. The service asks this of a save against the stored stitch, the schema of a design file against the file's.
+ */
+export function fringeProblem(stitch: DesignStitch, rows: number, fringeRows: number): string | null {
+  if (fringeRows === 0) return null;
+  if (stitch !== "brick") return "Only a brick design has Fringe";
+  return fringeRows >= rows ? "Fringe leaves no body row" : null;
+}
+
 function checkFringe(stitch: DesignStitch, rows: number, fringeRows: number, ctx: z.RefinementCtx) {
-  if (fringeRows === 0) return;
-  if (stitch !== "brick") {
-    ctx.addIssue({ code: "custom", path: ["fringeRows"], message: "Only a brick design has Fringe" });
-  } else if (fringeRows >= rows) {
-    ctx.addIssue({ code: "custom", path: ["fringeRows"], message: "Fringe leaves no body row" });
-  }
+  const message = fringeProblem(stitch, rows, fringeRows);
+  if (message) ctx.addIssue({ code: "custom", path: ["fringeRows"], message });
 }
 
 /**
@@ -624,11 +641,7 @@ export const designFileSchema = z
       .int("Drop count must be a whole number")
       .min(1, `Drop count must be 1 to ${MAX_DROP}`)
       .max(MAX_DROP, `Drop count must be 1 to ${MAX_DROP}`),
-    fringeRows: z
-      .number("Fringe rows must be a number")
-      .int("Fringe rows must be a whole number")
-      .min(0, "Fringe rows must be 0 or more")
-      .max(MAX_ROWS, `Fringe rows must be at most ${MAX_ROWS}`),
+    fringeRows: fringeRowsField,
     grid: patternFields.grid,
     mask: patternFields.mask,
     palette: z.array(filePaletteEntrySchema).max(MAX_COLORS, `At most ${MAX_COLORS} colours`),

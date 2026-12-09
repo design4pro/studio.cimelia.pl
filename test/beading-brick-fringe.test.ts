@@ -11,7 +11,15 @@
  * Bead used throughout: H (beadW) 1.3 mm, D (beadH) 1.6 mm. Cell i: column c = i % cols, row k = ⌊i / cols⌋.
  */
 import { describe, expect, it } from "vitest";
-import { mirrorHalfBeadOff, NEIGHBOUR_STRIDE, neighbourTable, stitchLayout, stitchRules, type ChartRow } from "~/lib/beading/stitches";
+import {
+  fringeAfterResize,
+  mirrorHalfBeadOff,
+  NEIGHBOUR_STRIDE,
+  neighbourTable,
+  stitchLayout,
+  stitchRules,
+  type ChartRow,
+} from "~/lib/beading/stitches";
 
 const H = 1.3;
 const D = 1.6;
@@ -481,5 +489,63 @@ describe("decision D14: the mirror hint follows the Fringe", () => {
     expect(mirrorHalfBeadOff({ stitch: "brick", cols: 4, rows: 5, drop: 1, fringeRows: 2, axis: "v" })).toBe(true);
     // near miss: without Fringe, 5 rows (odd) reflect exactly, as before
     expect(mirrorHalfBeadOff({ stitch: "brick", cols: 4, rows: 5, drop: 1, axis: "v" })).toBe(false);
+  });
+});
+
+// Ticket #148, ADR 0010 "How does resize work?": rows added or removed at the bottom edge of a brick design with Fringe change
+// the Fringe length, never below 0, so a body row never turns into Fringe and a Fringe row never into body.
+describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves the Fringe length", () => {
+  const none = { top: 0, bottom: 0, left: 0, right: 0 };
+  const after = (
+    rows: number,
+    fringeRows: number | undefined,
+    edges: Partial<typeof none>,
+    stitch: "brick" | "peyote" | "loom" = "brick",
+  ) => fringeAfterResize({ stitch, rows, fringeRows }, { ...none, ...edges });
+
+  it("rows added at the bottom lengthen the Fringe, rows removed there shorten it", () => {
+    expect(after(7, 2, { bottom: 3 })).toBe(5);
+    expect(after(7, 2, { bottom: -1 })).toBe(1);
+  });
+
+  it("never below 0: removing more than the Fringe cuts into the body and leaves no Fringe", () => {
+    expect(after(7, 2, { bottom: -2 })).toBe(0);
+    expect(after(7, 2, { bottom: -5 })).toBe(0);
+  });
+
+  it("the other edges leave the Fringe length alone", () => {
+    expect(after(7, 2, { top: 2 })).toBe(2);
+    expect(after(7, 2, { top: -2, left: 1, right: -1 })).toBe(2);
+  });
+
+  it("a brick design with no Fringe stays with none: its bottom rows are body rows (near miss)", () => {
+    expect(after(7, 0, { bottom: 3 })).toBe(0);
+    expect(after(7, undefined, { bottom: 3 })).toBe(0);
+  });
+
+  it("peyote and loom have no Fringe at any edge (near miss)", () => {
+    expect(after(7, 2, { bottom: 3 }, "peyote")).toBe(0);
+    expect(after(7, 2, { bottom: 3 }, "loom")).toBe(0);
+  });
+
+  it("a resize that would leave no body row is not allowed: the top edge may not eat into the body", () => {
+    // 6 rows, 4 of them Fringe: a body of 2. Taking the 2 top rows leaves a body of 0.
+    expect(rulesOf(4, 6, 1, 4).resizeAllowed({ ...none, top: -2 })).toBe(false);
+    // near miss: 3 Fringe rows leave a body of 3, and the same cut leaves a body of 1
+    expect(rulesOf(4, 6, 1, 3).resizeAllowed({ ...none, top: -2 })).toBe(true);
+  });
+
+  it("the bottom edge may remove every Fringe row and then body rows, but not the last body row", () => {
+    // 6 rows, 2 Fringe, body 4: removing 5 at the bottom leaves 1 row, no Fringe
+    expect(rulesOf(4, 6, 1, 2).resizeAllowed({ ...none, bottom: -5 })).toBe(true);
+    // the same with a top cut as well takes the whole body
+    expect(rulesOf(4, 6, 1, 2).resizeAllowed({ ...none, top: -4, bottom: -2 })).toBe(false);
+  });
+
+  it("the top edge still moves in pairs with Fringe, the left and right edges in steps of the Drop count", () => {
+    expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, top: 1 })).toBe(false);
+    expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, top: 2 })).toBe(true);
+    expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 2 })).toBe(false);
+    expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 3 })).toBe(true);
   });
 });

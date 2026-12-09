@@ -24,6 +24,8 @@ export type PatternTarget<Size extends GridSize = GridSize> = {
   stitch: PhotoStitch;
   /** The Drop count of the Design (peyote and brick), 1 when absent. */
   drop?: number;
+  /** The Design's Fringe length (brick), 0 when absent: the pattern is made for the drawing with its Fringe rows (ADR 0010). */
+  fringeRows?: number;
   beadSize: string;
   beadShape: BeadShapeForDesign;
   /** The grid to make for a framed picture of this width / height. A Design keeps its own size and ignores it. */
@@ -72,10 +74,10 @@ type Request = Omit<PatternTarget, "size"> & {
 };
 
 async function makePattern({ photo, framing, ...rest }: Request): Promise<PhotoPattern<PhotoBead>> {
-  const { cols, rows, stitch, drop, beadSize, beadShape } = rest;
+  const { cols, rows, stitch, drop, fringeRows, beadSize, beadShape } = rest;
   const bead = { beadSize, beadShape };
   const { beadW, beadH } = designBeadGeometry(bead);
-  const { width, height } = stitchLayout({ stitch, cols, rows, drop, beadW, beadH });
+  const { width, height } = stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW, beadH });
   const { runPhotoToPattern } = await import("~/lib/beading/photo-pattern.client");
   // The engine stretches the picture over the grid's drawing, so it is fitted to the drawing's shape first.
   return runPhotoToPattern({ ...rest, bead, image: fitPhoto(framePhoto(photo, framing), width / height), seed: SEED });
