@@ -89,7 +89,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
     { action: k("prevNextColor"), combos: [["["], ["]"]] },
     { action: k("zoom"), combos: [["+"], ["−"]] },
     { action: k("toggleRuler"), combos: [[RULER_KEY.toUpperCase()]] },
-    { action: k("toggleGrid"), combos: [[GRID_KEY]] },
+    { action: k("toggleGrid"), combos: [[GRID_KEY.toUpperCase()]] },
   ];
   const edit: Row[] = [
     { action: k("undo"), combos: [[MOD, "Z"]] },

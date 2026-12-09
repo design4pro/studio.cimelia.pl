@@ -1199,7 +1199,17 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 }
 
 /** One item of the colour/symbol view toggle in the top bar (lg and up). */
-function ViewItem({ value, label, keys, children }: { value: string; label: string; keys?: string; children: React.ReactNode }) {
+function ViewItem({
+  value,
+  label,
+  keys,
+  children,
+}: {
+  value: GridView | "ruler" | "grid";
+  label: string;
+  keys?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>

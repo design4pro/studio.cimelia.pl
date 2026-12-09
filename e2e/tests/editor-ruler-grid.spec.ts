@@ -71,6 +71,29 @@ async function overlay(page: Page) {
 
 const exported = async (page: Page, id: string) => (await page.request.get(`/designs/${id}/export`)).text();
 
+/**
+ * Pixels on the overlay that are the ordinary grid lines: a faint, see-through mark (the Centre casing and colour and the
+ * Ruler bands are far more opaque). Counted along one pixel row a quarter down the canvas, below the Ruler's top band; the
+ * overlay is transparent everywhere else, so a marked pixel there is a line drawn between two beads.
+ */
+async function faintLinePixels(page: Page) {
+  return page.locator("canvas[data-grid-overlay]").evaluate((el) => {
+    const canvas = el as unknown as {
+      width: number;
+      height: number;
+      getContext(kind: "2d"): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } | null;
+    };
+    const y = Math.floor(canvas.height / 4);
+    const row = canvas.getContext("2d")!.getImageData(0, y, canvas.width, 1).data;
+    let marked = 0;
+    for (let x = 0; x < canvas.width; x++) {
+      const alpha = row[x * 4 + 3];
+      if (alpha > 0 && alpha <= 120) marked++;
+    }
+    return marked;
+  });
+}
+
 test.describe("editor ruler and grid toggles", () => {
   test("both default to off, show on the overlay, survive a reload and leave the saved Design alone", async ({ page }) => {
     await signUp(page);
@@ -115,11 +138,12 @@ test.describe("editor ruler and grid toggles", () => {
     await expect.poll(async () => (await overlay(page)).centre).toBeGreaterThan(0);
     expect((await overlay(page)).top).toBeGreaterThan(0);
 
-    // The keys U and # flip them (listed in the shortcuts dialog), from the page, not from a field.
+    // The keys U and D flip them (listed in the shortcuts dialog), from the page, not from a field. Plain letters, so they
+    // also work on layouts where a symbol key needs AltGr (the listener ignores Alt).
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("u");
     await expect(ruler).toHaveAttribute("aria-pressed", "false");
-    await page.keyboard.press("#");
+    await page.keyboard.press("d");
     await expect(grid).toHaveAttribute("aria-pressed", "false");
     await expect.poll(async () => await overlay(page)).toEqual({ top: 0, left: 0, centre: 0 });
 
@@ -128,5 +152,70 @@ test.describe("editor ruler and grid toggles", () => {
     await page.waitForTimeout(2_500); // longer than the editor waits before it saves an edit
     expect(saves).toEqual([]);
     expect(await exported(page, id)).toBe(before);
+  });
+
+  test("desktop: the Ruler toggle is a full-size hit area, and Grid draws the ordinary lines between beads", async ({ page }) => {
+    await signUp(page);
+    const id = await seedDesign(page);
+    await openEditor(page, id);
+
+    // Each icon toggle is at least 32 px both ways, the size of the bar's other icon buttons.
+    const ruler = page.getByRole("button", { name: "Ruler", exact: true });
+    const grid = page.getByRole("button", { name: "Grid and centre lines", exact: true });
+    for (const toggle of [ruler, grid]) {
+      const box = await toggle.boundingBox();
+      expect(box, "the toggle is on screen").not.toBeNull();
+      expect(box!.width).toBeGreaterThanOrEqual(32);
+      expect(box!.height).toBeGreaterThanOrEqual(32);
+    }
+    // The hit area is real: the middle of the box reaches the toggle, not something laid over it.
+    const middle = (await ruler.boundingBox())!;
+    await page.mouse.click(middle.x + middle.width / 2, middle.y + middle.height / 2);
+    await expect(ruler).toHaveAttribute("aria-pressed", "true");
+    await ruler.click(); // off again: the sampled row below must not meet the Ruler
+    await expect(ruler).toHaveAttribute("aria-pressed", "false");
+
+    // Grid off: only the editor's own every-tenth guides are faint on this row of pixels (a column or two of a 20-column
+    // grid); that is the baseline. Grid on: a line between every two beads, 19 of them, so at least 15 more. The overlay
+    // redraws a frame after a toggle flips, so the baseline is read once it has settled.
+    await page.waitForTimeout(500);
+    const baseline = await faintLinePixels(page);
+    expect(baseline).toBeLessThan(5);
+    await grid.click();
+    await expect(grid).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => faintLinePixels(page)).toBeGreaterThanOrEqual(baseline + 15);
+    await grid.click();
+    await expect.poll(() => faintLinePixels(page)).toBe(baseline);
+  });
+
+  test.describe("phone width", () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("both toggles are in the More menu, work from there, and the bar has no toggle to tap", async ({ page }) => {
+      await signUp(page);
+      const id = await seedDesign(page);
+      const more = page.getByRole("button", { name: "More actions" });
+      await expect(async () => {
+        await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+        await expect(more).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 30_000 });
+      // Below the full bar the two icon toggles are hidden; the menu is the way to them.
+      await expect(page.getByRole("button", { name: "Ruler", exact: true })).toBeHidden();
+      expect((await overlay(page)).top).toBe(0);
+
+      await more.click();
+      const ruler = page.getByRole("menuitemcheckbox", { name: "Ruler", exact: true });
+      const grid = page.getByRole("menuitemcheckbox", { name: "Grid and centre lines", exact: true });
+      await expect(ruler).toBeVisible();
+      await expect(grid).toBeVisible();
+      await expect(ruler).toHaveAttribute("aria-checked", "false");
+      await ruler.click();
+      await expect.poll(async () => (await overlay(page)).top).toBeGreaterThan(0);
+
+      await more.click();
+      await expect(page.getByRole("menuitemcheckbox", { name: "Ruler", exact: true })).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("menuitemcheckbox", { name: "Grid and centre lines", exact: true }).click();
+      await expect.poll(async () => (await overlay(page)).centre).toBeGreaterThan(0);
+    });
   });
 });

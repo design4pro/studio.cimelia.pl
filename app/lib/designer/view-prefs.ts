@@ -5,9 +5,13 @@ export type ViewPrefs = { ruler: boolean; grid: boolean };
 
 export const DEFAULT_VIEW_PREFS: ViewPrefs = { ruler: false, grid: false };
 
-/** The shortcut keys of the two toggles, lower-cased as the editor's key listener sees them; the shortcuts dialog lists them. */
+/**
+ * The shortcut keys of the two toggles, lower-cased as the editor's key listener sees them; the shortcuts dialog lists them.
+ * Plain letters: a symbol such as `#` needs AltGr on many layouts, and the listener ignores events with Alt held. Neither
+ * letter may be a tool key (`TOOLS` in the tool bar).
+ */
 export const RULER_KEY = "u";
-export const GRID_KEY = "#";
+export const GRID_KEY = "d";
 
 /** The `localStorage` key. */
 export const VIEW_PREFS_KEY = "cimelia.editor.view";

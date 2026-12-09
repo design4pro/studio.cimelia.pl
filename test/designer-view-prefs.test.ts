@@ -4,7 +4,8 @@
  * `localStorage`.
  */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_VIEW_PREFS, parseViewPrefs, serialiseViewPrefs } from "~/lib/designer/view-prefs";
+import { TOOLS } from "~/components/designer/tool-bar";
+import { DEFAULT_VIEW_PREFS, GRID_KEY, parseViewPrefs, RULER_KEY, serialiseViewPrefs } from "~/lib/designer/view-prefs";
 
 describe("view preferences", () => {
   it("both default to off", () => {
@@ -32,5 +33,16 @@ describe("view preferences", () => {
     expect(parseViewPrefs('{"ruler":"true","grid":1}')).toEqual({ ruler: false, grid: false });
     expect(parseViewPrefs('{"ruler":true}')).toEqual({ ruler: true, grid: false });
     expect(parseViewPrefs('{"ruler":true,"other":9}')).toEqual({ ruler: true, grid: false });
+  });
+
+  it("the shortcut keys are plain lower-case letters (no AltGr), differ from each other and from every tool key", () => {
+    // The editor's key listener returns on Alt, which AltGr sets on many layouts, so a symbol key such as "#" never fires.
+    for (const key of [RULER_KEY, GRID_KEY]) expect(key, key).toMatch(/^[a-z]$/);
+    expect(RULER_KEY).not.toBe(GRID_KEY);
+    const toolKeys = TOOLS.flatMap((tool) => (tool.key ? [tool.key.toLowerCase()] : []));
+    expect(toolKeys).not.toContain(RULER_KEY);
+    expect(toolKeys).not.toContain(GRID_KEY);
+    // Near miss: the check does see a real tool key.
+    expect(toolKeys).toContain("g");
   });
 });

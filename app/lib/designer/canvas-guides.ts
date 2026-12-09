@@ -44,6 +44,31 @@ function visibleRange(pitchMm: number, loMm: number, hiMm: number, first: number
   return [Math.max(first, Math.floor(loMm / pitchMm) - 1), Math.min(last, Math.ceil(hiMm / pitchMm) + 1)];
 }
 
+/** What the Ruler and the Grid lines both start from at one view; null for a strand or a grid with no beads. */
+function gridFrame(layout: StitchLayout, view: View) {
+  if (layout.kind !== "grid" || layout.cols < 1 || layout.rows < 1) return null;
+  const { cols, rows } = layout;
+  const first = layout.box(0);
+  return {
+    cols,
+    rows,
+    size: backingSize(view),
+    visible: visibleRectMm(view),
+    first,
+    /** Distance between two grid rows in mm (peyote: one grid row is two chart rows, so this is the pair's pitch). */
+    rowPitch: rows > 1 ? layout.box(cols).y - first.y : first.h,
+  };
+}
+
+/**
+ * True when a point on the page is under one of the Ruler's bands, so the bead there is hidden. `origin` is the page
+ * position of the frame's top-left corner inside its border. The bands are the first `RULER_LEFT_PX` px from the left
+ * and the first `RULER_TOP_PX` px from the top; the pixel just past either is on the beads.
+ */
+export function underRulerBand(clientX: number, clientY: number, origin: { left: number; top: number }): boolean {
+  return clientX - origin.left < RULER_LEFT_PX || clientY - origin.top < RULER_TOP_PX;
+}
+
 /** A Ruler number: `label` counts from 1; `at` is the bead's centre along the axis, in device px. */
 export type RulerMark = { label: number; at: number };
 export type RulerMarks = { columns: RulerMark[]; rows: RulerMark[] };
@@ -55,12 +80,10 @@ export type RulerMarks = { columns: RulerMark[]; rows: RulerMark[] };
  * and only on beads whose centre is on the canvas.
  */
 export function rulerMarks(layout: StitchLayout, view: View): RulerMarks | null {
-  if (layout.kind !== "grid" || layout.cols < 1 || layout.rows < 1) return null;
-  const { cols, rows } = layout;
-  const size = backingSize(view);
-  const { x0, y0, x1, y1 } = visibleRectMm(view);
-  const first = layout.box(0);
-  const rowPitch = rows > 1 ? layout.box(cols).y - first.y : first.h;
+  const g = gridFrame(layout, view);
+  if (!g) return null;
+  const { cols, rows, size, first, rowPitch } = g;
+  const { x0, y0, x1, y1 } = g.visible;
 
   const columns: RulerMark[] = [];
   const colStep = stepFor(first.w * view.pxPerMm, COLUMN_LABEL_PX);
@@ -90,12 +113,11 @@ export function rulerMarks(layout: StitchLayout, view: View): RulerMarks | null 
  * is the edge between the two middle beads.
  */
 export function gridLines(layout: StitchLayout, view: View): GridLines | null {
-  if (layout.kind !== "grid" || layout.cols < 1 || layout.rows < 1) return null;
-  const { cols, rows } = layout;
+  const g = gridFrame(layout, view);
+  if (!g) return null;
+  const { cols, rows, size, first, rowPitch } = g;
+  const { x0, y0, x1, y1 } = g.visible;
   const ways = GUIDE_WAYS[layout.stitch];
-  const size = backingSize(view);
-  const { x0, y0, x1, y1 } = visibleRectMm(view);
-  const first = layout.box(0);
   const lines = Math.min(first.w, first.h) * view.pxPerMm >= GRID_LINES_MIN_PX;
 
   const columns: number[] = [];
@@ -108,8 +130,7 @@ export function gridLines(layout: StitchLayout, view: View): GridLines | null {
   }
   const rowLines: number[] = [];
   if (ways.rows && lines) {
-    const pitch = rows > 1 ? layout.box(cols).y - first.y : first.h;
-    const [from, to] = visibleRange(pitch, y0, y1, 1, rows - 1);
+    const [from, to] = visibleRange(rowPitch, y0, y1, 1, rows - 1);
     for (let r = from; r <= to; r++) {
       const y = cellRect(layout, view, r * cols).y;
       if (y >= 0 && y < size.height) rowLines.push(y);

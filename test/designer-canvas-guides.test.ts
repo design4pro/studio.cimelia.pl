@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { stitchLayout } from "~/lib/beading/stitches";
 import type { View } from "~/lib/designer/canvas-view";
 import { printChart } from "~/lib/beading/print-chart";
-import { centreLine, gridLines, rulerMarks } from "~/lib/designer/canvas-guides";
+import { centreLine, gridLines, rulerMarks, underRulerBand } from "~/lib/designer/canvas-guides";
 
 const H = 1.3;
 const D = 1.6;
@@ -174,5 +174,25 @@ describe("rulerMarks", () => {
 
   it("a strand has no ruler", () => {
     expect(rulerMarks(layout("stringing", 1, 40), view())).toBeNull();
+  });
+});
+
+describe("underRulerBand", () => {
+  // The frame's corner is at (100, 50) on the page; the bands are 24 px wide (left) and 16 px tall (top).
+  const origin = { left: 100, top: 50 };
+
+  it("a point in the top band or the left band is under the Ruler, wherever a stroke began", () => {
+    expect(underRulerBand(300, 55, origin)).toBe(true); // top band
+    expect(underRulerBand(110, 300, origin)).toBe(true); // left band
+    expect(underRulerBand(110, 55, origin)).toBe(true); // the corner where they cross
+    expect(underRulerBand(100, 50, origin)).toBe(true); // the frame's own corner
+  });
+
+  it("near miss: a point on the first pixel past a band is on the beads", () => {
+    expect(underRulerBand(124, 300, origin)).toBe(false); // x is exactly 24 px in
+    expect(underRulerBand(300, 66, origin)).toBe(false); // y is exactly 16 px in
+    expect(underRulerBand(124, 66, origin)).toBe(false);
+    expect(underRulerBand(123, 300, origin)).toBe(true); // one pixel short of the left band's edge
+    expect(underRulerBand(300, 65, origin)).toBe(true); // one pixel short of the top band's edge
   });
 });

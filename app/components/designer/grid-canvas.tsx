@@ -15,7 +15,7 @@ import {
   visibleCells,
   type View,
 } from "~/lib/designer/canvas-view";
-import { gridLines, RULER_LEFT_PX, RULER_TOP_PX, rulerMarks } from "~/lib/designer/canvas-guides";
+import { gridLines, RULER_LEFT_PX, RULER_TOP_PX, rulerMarks, underRulerBand } from "~/lib/designer/canvas-guides";
 import { cn } from "~/lib/utils";
 import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
 import { probe } from "./perf-probe";
@@ -236,7 +236,15 @@ type Settle = {
   ms: number;
 };
 
-type Stroke = { pointerId: number; left: number; top: number; last: number; stale: boolean };
+type Stroke = {
+  pointerId: number;
+  left: number;
+  top: number;
+  last: number;
+  stale: boolean;
+  /** Page position of the frame's corner while the Ruler is on, read once at the press; null when it is off. */
+  ruler: { left: number; top: number } | null;
+};
 /** Hand tool drag: where the pointer and the frame's scroll were when it went down. */
 type Pan = { pointerId: number; x: number; y: number; left: number; top: number };
 /** A drag of the Reference image: where the pointer and the image were when it went down. */
@@ -1440,17 +1448,20 @@ export const GridCanvas = memo(function GridCanvas({
       return;
     }
     if (disabled || paint.stroke) return;
-    // Under a Ruler band the bead is hidden, so a press there paints nothing.
+    // Under a Ruler band the bead is hidden, so a press there paints nothing (and neither does a move over one, below).
+    // The frame's corner is read once here, with the rest, so a move costs no forced layout.
+    let rulerOrigin: Stroke["ruler"] = null;
     if (ruler && frameRef.current) {
       const f = frameRef.current;
       const box = f.getBoundingClientRect();
-      if (e.clientX - box.left - f.clientLeft < RULER_LEFT_PX || e.clientY - box.top - f.clientTop < RULER_TOP_PX) return;
+      rulerOrigin = { left: box.left + f.clientLeft, top: box.top + f.clientTop };
+      if (underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
     }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
     const rect = e.currentTarget.getBoundingClientRect();
-    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false };
+    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false, ruler: rulerOrigin };
     paint.stroke = s;
     probe.stroke(true);
     const cell = cellAt(s, e);
@@ -1475,6 +1486,7 @@ export const GridCanvas = memo(function GridCanvas({
     const events = typeof e.nativeEvent.getCoalescedEvents === "function" ? e.nativeEvent.getCoalescedEvents() : [];
     const points = events.length ? events : [e.nativeEvent];
     for (const p of points) {
+      if (s.ruler && underRulerBand(p.clientX, p.clientY, s.ruler)) continue; // the bead there is hidden by the Ruler
       const cell = cellAt(s, p);
       if (cell !== s.last && cell >= 0) {
         s.last = cell;

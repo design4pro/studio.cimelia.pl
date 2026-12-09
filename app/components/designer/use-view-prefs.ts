@@ -44,13 +44,12 @@ function subscribe(listener: () => void) {
 export function useViewPrefs() {
   const raw = useSyncExternalStore(subscribe, read, () => null);
   const prefs = useMemo(() => parseViewPrefs(raw), [raw]);
-  const toggleRuler = useCallback(() => {
+  // Flips one toggle from what is stored now (not from this render), so two quick presses both count.
+  const toggle = useCallback((key: keyof ViewPrefs) => {
     const now = parseViewPrefs(read());
-    write({ ...now, ruler: !now.ruler });
+    write({ ...now, [key]: !now[key] });
   }, []);
-  const toggleGrid = useCallback(() => {
-    const now = parseViewPrefs(read());
-    write({ ...now, grid: !now.grid });
-  }, []);
+  const toggleRuler = useCallback(() => toggle("ruler"), [toggle]);
+  const toggleGrid = useCallback(() => toggle("grid"), [toggle]);
   return { ruler: prefs.ruler, grid: prefs.grid, toggleRuler, toggleGrid };
 }
