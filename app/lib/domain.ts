@@ -97,6 +97,10 @@ export type BeadShapeForDesign = (typeof BEAD_SHAPES_FOR_DESIGN)[number];
 export const CORDS = ["wire", "elastic"] as const;
 export type Cord = (typeof CORDS)[number];
 
+/** How a loom band ends in its Design thumbnail (GLOSSARY: Ending): a Square end, or a Cone of bare Warps beyond the last row. */
+export const LOOM_ENDINGS = ["square", "cone"] as const;
+export type LoomEnding = (typeof LOOM_ENDINGS)[number];
+
 export const LOCALES = ["en", "pl"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";

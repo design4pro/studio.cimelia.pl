@@ -26,6 +26,13 @@ const GAP = 2;
 const RADIUS = { round: 7, cylinder: 2 } as const;
 /** Outline around each bead in `--swatch-edge`, so white beads show on a light tile and black ones on a dark tile. */
 const EDGE = 1.5;
+/** A loom's inner Warp: a thin line between two bead columns. It fits the 2 × GAP between beads. */
+const INNER_WARP = 2;
+/** An Edge warp is this many times thicker than an inner Warp (spec #153: a fixed ratio). */
+const EDGE_WARP_RATIO = 2;
+const EDGE_WARP = INNER_WARP * EDGE_WARP_RATIO;
+/** The Warp colour while the Design has none: black. */
+const DEFAULT_WARP_HEX = "#000000";
 
 /**
  * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).
@@ -35,6 +42,10 @@ const EDGE = 1.5;
  * odd peyote columns sit half a bead further along the band, odd brick rows half a bead further across it.
  * Their empty beads are drawn one by one in `--bead-empty` (no outline), so the zig-zag edge shows instead of
  * a filled background rectangle.
+ *
+ * A loom with `warpShown` gets its Warps behind the beads: one `<line data-warp="edge|inner">` per Warp, the two Edge warps
+ * thicker. At step 1 (`designCols` equals the preview's columns) every column boundary has one; a downsampled preview
+ * keeps only the two Edge warps, as an inner one would no longer line up with a real column (ADR 0012).
  *
  * Plan §3.13: one `<path>` per colour (at most 62 plus the background), never one element per cell.
  * Each bead is a small rectangle with a same-colour stroke and round joins. The stroke grows it to its full
@@ -46,6 +57,9 @@ export function DesignPreview({
   preview,
   stitch,
   round = true,
+  warpShown = false,
+  warpHex = null,
+  designCols = preview.cols,
   className,
 }: {
   preview: Preview;
@@ -53,21 +67,45 @@ export function DesignPreview({
   stitch: Stitch;
   /** Round beads get round corners; cylinders stay squarer. */
   round?: boolean;
+  /** Loom only: draw the Warps behind the beads. Other stitches ignore it. */
+  warpShown?: boolean;
+  /** Loom only: the Warp colour as #rrggbb; null is black. */
+  warpHex?: string | null;
+  /**
+   * The design's real column count. A preview with as many columns is at step 1, so each Warp lines up with a bead
+   * column and all of them are drawn; a downsampled one draws only the two Edge warps. Defaults to the preview's own.
+   */
+  designCols?: number;
   className?: string;
 }) {
   const r = round ? RADIUS.round : RADIUS.cylinder;
   const { width, height, paths, empty } = useMemo(() => buildPaths(preview, stitch, r), [preview, stitch, r]);
+  const warps = stitch === "loom" && warpShown ? warpLines(preview.cols, preview.cols === designCols) : [];
+  // The Edge warps sit on the band's long edges, half outside the grid: the viewBox grows to show them whole.
+  const pad = warps.length > 0 ? EDGE_WARP / 2 : 0;
   const beadsId = `design-preview-${useId().replace(/[^\w-]/g, "")}`;
   const edge = { "--bead-fill": "none", "--bead-stroke": "var(--swatch-edge)", "--bead-stroke-width": r * 2 + EDGE * 2 } as CSSProperties;
 
   return (
     <svg
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 ${-pad} ${width} ${height + 2 * pad}`}
       preserveAspectRatio="xMidYMid meet"
       aria-hidden
       className={cn("block max-h-full max-w-full", className)}
     >
       {stitch === "loom" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
+      {warps.map((w) => (
+        <line
+          key={w.at}
+          data-warp={w.kind}
+          x1={0}
+          x2={width}
+          y1={w.at * ACROSS}
+          y2={w.at * ACROSS}
+          stroke={warpHex ?? DEFAULT_WARP_HEX}
+          strokeWidth={w.kind === "edge" ? EDGE_WARP : INNER_WARP}
+        />
+      ))}
       {empty && (
         <path d={empty} strokeLinejoin="round" style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: r * 2 }} />
       )}
@@ -87,6 +125,19 @@ export function DesignPreview({
       </g>
     </svg>
   );
+}
+
+/**
+ * The Warps of a loom band, as the bead column boundary each one lies on (0 to `cols`): the two Edge warps on the long
+ * edges, and at step 1 an inner Warp between every two columns, so `cols + 1` in all.
+ */
+function warpLines(cols: number, step1: boolean): { at: number; kind: "edge" | "inner" }[] {
+  if (!step1)
+    return [
+      { at: 0, kind: "edge" },
+      { at: cols, kind: "edge" },
+    ];
+  return Array.from({ length: cols + 1 }, (_, at) => ({ at, kind: at === 0 || at === cols ? "edge" : "inner" }));
 }
 
 function buildPaths(preview: Preview, stitch: Stitch, r: number) {

@@ -20,7 +20,7 @@ import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/siz
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { colsProblems, type Corner, fringeProblem, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
-import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
+import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type LoomEnding, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
@@ -98,6 +98,10 @@ export type PrintDesign = {
   beadSize: string;
   beadShape: BeadShapeForDesign;
   cord: Cord | null;
+  /** A loom's Ending, Warps shown and Warp colour (ADR 0012); the defaults on another stitch. */
+  loomEnding: LoomEnding;
+  warpShown: boolean;
+  warpHex: string | null;
   claspMm: number | null;
   /** Palette order is the cell value: entry v is the colour of cells holding v. */
   palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
@@ -126,7 +130,20 @@ export type DesignDoc = Omit<Design, "palette" | "colorways" | "preview" | "refe
 };
 export type DesignSummary = Pick<
   Design,
-  "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "drop" | "fringeRows" | "collection" | "updatedAt"
+  | "id"
+  | "name"
+  | "stitch"
+  | "beadSize"
+  | "beadShape"
+  | "cols"
+  | "rows"
+  | "drop"
+  | "fringeRows"
+  | "loomEnding"
+  | "warpShown"
+  | "warpHex"
+  | "collection"
+  | "updatedAt"
 > & {
   preview: Preview;
   /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
@@ -386,6 +403,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           rows: design.rows,
           drop: design.drop,
           fringeRows: design.fringeRows,
+          loomEnding: design.loomEnding,
+          warpShown: design.warpShown,
+          warpHex: design.warpHex,
           collection: design.collection,
           updatedAt: design.updatedAt,
           preview: design.preview,
@@ -714,18 +734,28 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return row?.revision ?? null;
   }
 
-  /** name, collection, wristCm, easeCm, claspMm, cord. Does not change `revision` or the grid. */
+  /**
+   * name, collection, wristCm, easeCm, claspMm, cord, and a loom's loomEnding, warpShown and warpHex (dropped on another
+   * stitch, like `cord` off stringing). Does not change `revision` or the grid.
+   */
   async function updateSettings(id: string, input: DesignSettingsInput): Promise<Design> {
     const v = parseInput(designSettingsSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord">> = {};
+    const values: Partial<
+      Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "loomEnding" | "warpShown" | "warpHex">
+    > = {};
     if (v.name !== undefined) values.name = v.name;
     if (v.collection !== undefined) values.collection = v.collection;
     if (v.wristCm !== undefined) values.wristCm = v.wristCm;
     if (v.easeCm !== undefined) values.easeCm = v.easeCm;
     if (v.claspMm !== undefined) values.claspMm = v.claspMm;
     if (v.cord !== undefined) values.cord = toDesignStitch(current.stitch) === "stringing" ? v.cord : null;
+    if (current.stitch === "loom") {
+      if (v.loomEnding !== undefined) values.loomEnding = v.loomEnding;
+      if (v.warpShown !== undefined) values.warpShown = v.warpShown;
+      if (v.warpHex !== undefined) values.warpHex = v.warpHex;
+    }
     if (Object.keys(values).length === 0) return current;
     const [row] = await db
       .update(design)
@@ -921,6 +951,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadSize: row.beadSize,
       beadShape: row.beadShape,
       cord: row.cord,
+      loomEnding: row.loomEnding,
+      warpShown: row.warpShown,
+      warpHex: row.warpHex,
       claspMm: row.claspMm,
       palette: viewPalette(row.palette, beads).map((p) => ({
         symbol: p.symbol,
