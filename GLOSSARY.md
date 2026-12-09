@@ -233,4 +233,5 @@ _Avoid_: end style, taper, finish
 
 **Cone ending**:
 An **Ending** where the bare **Warps** gather from the band's width to the cord, drawn beyond the last row; it covers no grid rows, so it changes no bead count, thread length or **Deduction** (ADR 0012). A beaded taper is empty cells the user draws in the grid.
+_Polish_: stożek z nici osnowy (the UI option reads "Stożkowe", an adjective that agrees with "Proste" under "Wykończenie osnowy")
 _Avoid_: taper, cone rows, pointed end

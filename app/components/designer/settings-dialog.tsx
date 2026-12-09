@@ -118,8 +118,8 @@ export function SettingsDialog({
 
 /**
  * The loom-only part of the dialog: the Ending (a Select, so it always posts a value), Warps shown, and the Warp colour
- * (always visible, as a Cone ending uses it too). Unchecked checkboxes post nothing, so the state goes out in a hidden `warpShown` field ("true" or "false"). An empty
- * Warp colour posts "" and clears it back to black.
+ * (always visible, as a Cone ending uses it too). Unchecked checkboxes post nothing, so the state goes out in a hidden
+ * `warpShown` field ("true" or "false"). An empty Warp colour posts "" and clears it back to black.
  */
 function LoomSection({ loomEnding, warpShown, warpHex }: LoomLook) {
   const { t } = useTranslation();

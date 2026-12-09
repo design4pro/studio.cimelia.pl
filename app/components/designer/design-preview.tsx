@@ -1,6 +1,6 @@
 import { type CSSProperties, useId, useMemo } from "react";
 import { GRID_ALPHABET } from "~/lib/beading/grid";
-import { DEFAULT_WARP_HEX, type LoomEnding, type Stitch } from "~/lib/domain";
+import { DEFAULT_WARP_HEX, type LoomLook, type Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 import type { Preview } from "./types";
 
@@ -31,6 +31,15 @@ const INNER_WARP = 2;
 /** An Edge warp is this many times thicker than an inner Warp (spec #153: a fixed ratio). */
 const EDGE_WARP_RATIO = 2;
 const EDGE_WARP = INNER_WARP * EDGE_WARP_RATIO;
+/** The look of a thumbnail that is told nothing of it (the print cover): a Square end and no Warps. */
+const SQUARE_LOOK: LoomLook = { loomEnding: "square", warpShown: false, warpHex: null };
+
+type Warp = { at: number; kind: "edge" | "inner" };
+
+/** The stroke of one Warp line: the Warp colour, thicker for an Edge warp. */
+function warpStroke(w: Warp, warpHex: string | null) {
+  return { stroke: warpHex ?? DEFAULT_WARP_HEX, strokeWidth: w.kind === "edge" ? EDGE_WARP : INNER_WARP };
+}
 
 /**
  * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).
@@ -42,9 +51,9 @@ const EDGE_WARP = INNER_WARP * EDGE_WARP_RATIO;
  * Their empty beads are drawn one by one in `--bead-empty` (no outline), so the zig-zag edge shows instead of
  * a filled background rectangle.
  *
- * A loom with `warpShown` gets its Warps behind the beads: one `<line data-warp="edge|inner">` per Warp, the two Edge warps
- * thicker. At step 1 (`designCols` equals the preview's columns) every column boundary has one; a downsampled preview
- * keeps only the two Edge warps, as an inner one would no longer line up with a real column (ADR 0012).
+ * A loom whose `look` has `warpShown` gets its Warps behind the beads: one `<line data-warp="edge|inner">` per Warp, the two
+ * Edge warps thicker. At step 1 (`designCols` equals the preview's columns) every column boundary has one; a downsampled
+ * preview keeps only the two Edge warps, as an inner one would no longer line up with a real column (ADR 0012).
  * A loom with the Cone `loomEnding` also gets, whether Warps are shown or not, a `<g data-ending="cone">` at each end: the
  * same lines (in the Warp colour) running beyond the first and last rows to one point on the centre line, a band width out.
  *
@@ -59,9 +68,7 @@ export function DesignPreview({
   stitch,
   groupCells = 1,
   round = true,
-  warpShown = false,
-  warpHex = null,
-  loomEnding = "square",
+  look = SQUARE_LOOK,
   designCols = preview.cols,
   className,
 }: {
@@ -75,15 +82,12 @@ export function DesignPreview({
   groupCells?: number;
   /** Round beads get round corners; cylinders stay squarer. */
   round?: boolean;
-  /** Loom only: draw the Warps behind the beads. Other stitches ignore it. */
-  warpShown?: boolean;
-  /** Loom only: the Warp colour as #rrggbb; null is black. */
-  warpHex?: string | null;
   /**
-   * Loom only: how the band ends. Cone draws bare Warps in the Warp colour, beyond the first and last rows, gathering to
-   * one point a band width out; Warps shown or not (ADR 0012). It covers no grid rows. Other stitches ignore it.
+   * Loom only: the Ending, whether the Warps are shown and their colour (null is black). A Cone draws bare Warps in the Warp
+   * colour, beyond the first and last rows, gathering to one point a band width out; Warps shown or not (ADR 0012). It
+   * covers no grid rows. Other stitches ignore it. Defaults to a Square end with no Warps.
    */
-  loomEnding?: LoomEnding;
+  look?: LoomLook;
   /**
    * The design's real column count. A preview with as many columns is at step 1, so each Warp lines up with a bead
    * column and all of them are drawn; a downsampled one draws only the two Edge warps. Defaults to the preview's own.
@@ -94,11 +98,14 @@ export function DesignPreview({
   const r = round ? RADIUS.round : RADIUS.cylinder;
   const { width, height, paths, empty } = useMemo(() => buildPaths(preview, stitch, r, groupCells), [preview, stitch, r, groupCells]);
   const step1 = preview.cols === designCols;
-  const warps = stitch === "loom" && warpShown ? warpLines(preview.cols, step1) : [];
-  const cone = stitch === "loom" && loomEnding === "cone";
+  const loom = stitch === "loom";
+  const lines = loom ? warpLines(preview.cols, step1) : [];
+  const warps = look.warpShown ? lines : [];
+  const cone = loom && look.loomEnding === "cone";
   // The Cone's apex lies one band width (`height`) beyond each end, on the centre line.
   const reach = cone ? height : 0;
-  // The Edge warps sit on the band's long edges, half outside the grid: the viewBox grows to show them whole.
+  // The Edge warps sit on the band's long edges, half outside the grid: the viewBox grows to show them whole, for the
+  // Warps and for the Cone's Edge lines alike.
   const pad = warps.length > 0 || cone ? EDGE_WARP / 2 : 0;
   const beadsId = `design-preview-${useId().replace(/[^\w-]/g, "")}`;
   const edge = { "--bead-fill": "none", "--bead-stroke": "var(--swatch-edge)", "--bead-stroke-width": r * 2 + EDGE * 2 } as CSSProperties;
@@ -116,31 +123,14 @@ export function DesignPreview({
           { from: width, apex: width + reach },
         ].map(({ from, apex }) => (
           <g key={from} data-ending="cone">
-            {warpLines(preview.cols, step1).map((w) => (
-              <line
-                key={w.at}
-                x1={from}
-                y1={w.at * ACROSS}
-                x2={apex}
-                y2={height / 2}
-                stroke={warpHex ?? DEFAULT_WARP_HEX}
-                strokeWidth={w.kind === "edge" ? EDGE_WARP : INNER_WARP}
-              />
+            {lines.map((w) => (
+              <line key={w.at} x1={from} y1={w.at * ACROSS} x2={apex} y2={height / 2} {...warpStroke(w, look.warpHex)} />
             ))}
           </g>
         ))}
-      {stitch === "loom" && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
+      {loom && <rect width={width} height={height} rx={r} fill="var(--bead-empty)" />}
       {warps.map((w) => (
-        <line
-          key={w.at}
-          data-warp={w.kind}
-          x1={0}
-          x2={width}
-          y1={w.at * ACROSS}
-          y2={w.at * ACROSS}
-          stroke={warpHex ?? DEFAULT_WARP_HEX}
-          strokeWidth={w.kind === "edge" ? EDGE_WARP : INNER_WARP}
-        />
+        <line key={w.at} data-warp={w.kind} x1={0} x2={width} y1={w.at * ACROSS} y2={w.at * ACROSS} {...warpStroke(w, look.warpHex)} />
       ))}
       {empty && (
         <path d={empty} strokeLinejoin="round" style={{ fill: "var(--bead-empty)", stroke: "var(--bead-empty)", strokeWidth: r * 2 }} />
@@ -167,7 +157,7 @@ export function DesignPreview({
  * The Warps of a loom band, as the bead column boundary each one lies on (0 to `cols`): the two Edge warps on the long
  * edges, and at step 1 an inner Warp between every two columns, so `cols + 1` in all.
  */
-function warpLines(cols: number, step1: boolean): { at: number; kind: "edge" | "inner" }[] {
+function warpLines(cols: number, step1: boolean): Warp[] {
   if (!step1)
     return [
       { at: 0, kind: "edge" },

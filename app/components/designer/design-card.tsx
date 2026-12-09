@@ -26,7 +26,7 @@ import { formatNumber } from "~/lib/format";
 import { previewDrop } from "~/lib/beading/preview";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
-import { toDesignStitch } from "~/lib/domain";
+import { loomLookOf, toDesignStitch } from "~/lib/domain";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { DesignPreview } from "./design-preview";
 import { sizeLabel } from "./size-label";
@@ -68,9 +68,7 @@ export function DesignCard({
           stitch={stitch}
           groupCells={previewDrop(design.drop, design.cols, design.rows)}
           round={design.beadShape === "round"}
-          warpShown={design.warpShown}
-          warpHex={design.warpHex}
-          loomEnding={design.loomEnding}
+          look={loomLookOf(design)}
           designCols={design.cols}
         />
       </div>

@@ -117,7 +117,7 @@ test.describe("on a phone", () => {
   const box = (target: Locator, side: "width" | "height") =>
     expect.poll(async () => (await target.boundingBox())?.[side], { message: `${side} of ${target}` }).toBeGreaterThanOrEqual(44);
 
-  test("the three Warp controls have a 44 px hit area on touch, and the label's edge toggles Show warps", async ({ page }) => {
+  test("the four Warp controls have a 44 px hit area on touch, and the label's edge toggles Show warps", async ({ page }) => {
     await signUp(page);
     const name = `Warps touch ${uid()}`;
     const id = await createdId(page, "/designs/new", { intent: "create", name, stitch: "loom", bead: "round-11", cols: "4", rows: "6" });

@@ -1002,7 +1002,7 @@ const pl = {
       warpsAndEnding: "Osnowa i wykończenie",
       ending: "Wykończenie osnowy",
       endingSquare: "Proste",
-      endingCone: "Stożek",
+      endingCone: "Stożkowe",
       warpShown: "Pokaż osnowę",
       warpHex: "Kolor osnowy",
       warpHexHint: "Puste pole oznacza kolor czarny.",
