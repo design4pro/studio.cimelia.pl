@@ -356,9 +356,9 @@ const symbolSchema = z.string().refine(isSymbol, "Unknown symbol").max(1);
 
 /** The longest label of a custom colour (and of a colour in a design file once it is imported). */
 export const MAX_LABEL = 80;
-/** The `format` and `version` of a design file this Studio writes (ADR 0011); it also reads version 1 (`readDesignFile`). */
+/** The `format` and `version` of a design file this Studio writes (ADR 0011); it also reads versions 1 and 2 (`readDesignFile`). */
 export const DESIGN_FILE_FORMAT = "cimelia-design";
-export const DESIGN_FILE_VERSION = 2;
+export const DESIGN_FILE_VERSION = 3;
 
 // A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
 const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
@@ -623,7 +623,7 @@ function checkFringe(stitch: DesignStitch, rows: number, fringeRows: number, ctx
 }
 
 /**
- * A design file, version 2 (ADR 0011; `readDesignFile` brings a version 1 file forward first). The keys are in the
+ * A design file, version 3 (ADR 0011; `readDesignFile` brings a version 1 or 2 file forward first). The keys are in the
  * order a file is written in. The pattern rules are the save body's (`checkPattern`), the size rules are the create
  * form's (`checkStitchCols`, with the file's Drop count), and the symbols are all different. Nothing here names a row
  * of the database: no ids, no revision, no preview, no Progress, no Deduction. Keys that are not listed are dropped, so
@@ -651,6 +651,13 @@ export const designFileSchema = z
     ease: fileNumber("Ease", 10),
     clasp: fileNumber("Clasp", 100),
     cord: z.enum(CORDS, { error: `Cord must be one of ${CORDS.join(", ")}` }).nullable(),
+    // The loom look (ADR 0012). Every Design has the three; a Design that is not a loom is written with the defaults.
+    ending: z.enum(LOOM_ENDINGS, { error: `Ending must be ${LOOM_ENDINGS.join(" or ")}` }),
+    warpShown: z.boolean("Warps shown must be true or false"),
+    warpHex: hexColor(
+      z.string("Warp colour must be a hex colour like #1a2b3c").trim(),
+      "Warp colour must be a hex colour like #1a2b3c",
+    ).nullable(),
     collection: trimmedText(MAX_COLLECTION)
       .transform((v) => v || null)
       .nullable(),

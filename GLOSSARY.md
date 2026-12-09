@@ -111,7 +111,7 @@ A PNG of a **Design**'s grid made in the browser, with symbols on or off, for do
 _Avoid_: export, screenshot
 
 **Design file**:
-A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 2`; a version 1 file is read as **Drop count** 1 with no **Fringe**, ADR 0010), saved as `<slug>.cimelia.json`; it carries the grid, mask, **Drop count**, **Fringe** rows, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
+A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 3`; a version 1 file is read as **Drop count** 1 with no **Fringe**, and a version 1 or 2 file as Square with **Warps** off, ADR 0010 and 0011), saved as `<slug>.cimelia.json`; it carries the grid, mask, **Drop count**, **Fringe** rows, a loom's **Ending**, **Warps** shown and **Warp** colour, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
 _Avoid_: backup, JSON export
 
 **Design file import**:
@@ -233,6 +233,7 @@ _Avoid_: end style, taper, finish
 
 **Cone ending**:
 An **Ending** where the bare **Warps** gather from the band's width to the cord, drawn beyond the last row; it covers no grid rows, so it changes no bead count, thread length or **Deduction** (ADR 0012). A beaded taper is empty cells the user draws in the grid.
+_Polish_: stożek z nici osnowy (the UI option reads "Stożkowe", an adjective that agrees with "Proste" under "Wykończenie osnowy")
 _Avoid_: taper, cone rows, pointed end
 
 ## Bead preview and 3D view

@@ -33,6 +33,9 @@ function source(over: Partial<Source> = {}): Source {
     easeCm: 1.5,
     claspMm: 10,
     cord: null,
+    loomEnding: "square",
+    warpShown: false,
+    warpHex: null,
     collection: "Winter",
     ...over,
   };
@@ -60,11 +63,14 @@ describe("toDesignFile", () => {
       "ease",
       "clasp",
       "cord",
+      "ending",
+      "warpShown",
+      "warpHex",
       "collection",
     ]);
     expect(file).toMatchObject({
       format: "cimelia-design",
-      version: 2,
+      version: 3,
       name: "Loom cuff",
       stitch: "loom",
       bead: "round-11",
@@ -78,8 +84,38 @@ describe("toDesignFile", () => {
       ease: 1.5,
       clasp: 10,
       cord: null,
+      ending: "square",
+      warpShown: false,
+      warpHex: null,
       collection: "Winter",
     });
+  });
+
+  it("spec #153 story 17: a loom Design's Ending, Warps shown and Warp colour are written under ending, warpShown and warpHex", () => {
+    const file = toDesignFile(source({ loomEnding: "cone", warpShown: true, warpHex: "#c0392b" }), beads());
+    expect(file).toMatchObject({ ending: "cone", warpShown: true, warpHex: "#c0392b" });
+  });
+
+  it("spec #153 story 17: a Design that is not a loom is written with the defaults, whatever its row holds", () => {
+    const row = { loomEnding: "cone", warpShown: true, warpHex: "#c0392b" } as const;
+    const rows: Partial<Source>[] = [
+      { ...row, stitch: "peyote", beadSize: "8/0", beadShape: "round" },
+      { ...row, stitch: "brick", beadSize: "11/0", beadShape: "cylinder" },
+      {
+        ...row,
+        stitch: "stringing",
+        beadSize: "6/0",
+        beadShape: "round",
+        cols: 1,
+        rows: 12,
+        grid: ".".repeat(12),
+        mask: null,
+        palette: [],
+      },
+    ];
+    for (const over of rows) {
+      expect(toDesignFile(source(over), beads())).toMatchObject({ ending: "square", warpShown: false, warpHex: null });
+    }
   });
 
   it("decision Q1: leaves out ids, revision, preview, Progress and Deduction even when the row carries them", () => {
@@ -205,7 +241,7 @@ describe("readDesignFile: a good file", () => {
   it("writes compact JSON, with the keys in the order of the file", () => {
     const text = JSON.stringify(toDesignFile(source(), beads()));
     expect(text).toMatch(
-      /^\{"format":"cimelia-design","version":2,"name":"Loom cuff","stitch":"loom","bead":"round-11","cols":4,"rows":3,"drop":1,"fringeRows":0,"grid":/,
+      /^\{"format":"cimelia-design","version":3,"name":"Loom cuff","stitch":"loom","bead":"round-11","cols":4,"rows":3,"drop":1,"fringeRows":0,"grid":/,
     );
     expect(text).not.toContain("\n");
   });
@@ -229,24 +265,99 @@ describe("readDesignFile: a good file", () => {
     ];
     for (const [row, drop, fringeRows] of rows) {
       const written = toDesignFile(source(row), beads());
-      expect(written).toMatchObject({ version: 2, drop, fringeRows });
+      expect(written).toMatchObject({ version: 3, drop, fringeRows });
       expect(readOk(viaText(written))).toEqual(written);
     }
+  });
+
+  it("spec #153 story 17: a Cone Design with Warps and a Warp colour comes back with all three, and so does one with no colour", () => {
+    for (const over of [
+      { loomEnding: "cone", warpShown: true, warpHex: "#c0392b" },
+      { loomEnding: "cone", warpShown: false, warpHex: null },
+      { loomEnding: "square", warpShown: true, warpHex: null },
+    ] as const) {
+      const written = toDesignFile(source(over), beads());
+      expect(readOk(viaText(written))).toEqual(written);
+      expect(readOk(viaText(written))).toMatchObject({ ending: over.loomEnding, warpShown: over.warpShown, warpHex: over.warpHex });
+    }
+  });
+
+  it("spec #153 story 17: a Warp colour in capitals is read in lower case, as the settings form does", () => {
+    expect(readOk({ ...good({ loomEnding: "cone", warpShown: true, warpHex: "#C0392B" }) })).toMatchObject({ warpHex: "#c0392b" });
+  });
+
+  it("spec #153 story 17: a Warp colour with a space around it is trimmed, as the settings form does", () => {
+    for (const spaced of [" #c0392b", "#c0392b ", " #C0392B\n"]) {
+      expect(readOk({ ...good({ loomEnding: "cone", warpShown: true }), warpHex: spaced })).toMatchObject({ warpHex: "#c0392b" });
+    }
+    // Near miss: the trim does not make a colour of five digits one.
+    expect(refusal({ ...good(), warpHex: " #c0392 " })).toMatch(/^warpHex: Warp colour must be a hex colour/);
+    expect(refusal({ ...good(), warpHex: "#c0392" })).toMatch(/^warpHex: Warp colour must be a hex colour/);
+  });
+});
+
+describe("readDesignFile: a version 2 file", () => {
+  /** A file as Studio wrote it before the Ending and Warps: version 2, with drop and fringeRows and none of the three. */
+  const v2 = (over: Json = {}): Json => {
+    const { ending: _ending, warpShown: _warpShown, warpHex: _warpHex, ...rest } = good();
+    return { ...rest, version: 2, ...over };
+  };
+
+  it("spec #153 story 18: is read as version 3 with a Square ending, Warps off and no Warp colour", () => {
+    const file = readOk(v2());
+    expect(file).toMatchObject({ version: 3, ending: "square", warpShown: false, warpHex: null, name: "Loom cuff", grid: "01.20120...." });
+    expect(file).toEqual(readOk(good()));
+  });
+
+  it("spec #153 story 18: keeps the Drop count and Fringe a version 2 file carries (a 2-drop brick design)", () => {
+    const brick = v2({ stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1, grid: ".".repeat(16), mask: null });
+    expect(readOk(brick)).toMatchObject({ version: 3, stitch: "brick", drop: 2, fringeRows: 1, ending: "square", warpShown: false });
+  });
+
+  it("spec #153 story 18: an ending, warpShown or warpHex key in a version 2 file is not read (version 2 never had one)", () => {
+    expect(readOk(v2({ ending: "cone", warpShown: true, warpHex: "#c0392b" }))).toMatchObject({
+      ending: "square",
+      warpShown: false,
+      warpHex: null,
+    });
+  });
+
+  it("spec #153 story 18: a version 2 file is held to the rules of its pattern (a grid of the wrong length is refused)", () => {
+    expect(refusal(v2({ grid: "01.20120..." }))).toMatch(/^grid: Grid length must be cols × rows/);
   });
 });
 
 describe("readDesignFile: a version 1 file", () => {
-  /** A file as Studio wrote it before version 2: no drop, no fringeRows. */
+  /** A file as Studio wrote it before version 2: no drop, no fringeRows, and none of the Ending and Warps. */
   const v1 = (over: Json = {}): Json => {
-    const { drop: _drop, fringeRows: _fringeRows, ...rest } = good();
+    const { drop: _drop, fringeRows: _fringeRows, ending: _ending, warpShown: _warpShown, warpHex: _warpHex, ...rest } = good();
     return { ...rest, version: 1, ...over };
   };
 
-  it("decision 46: is read as version 2 with Drop count 1 and no Fringe", () => {
+  it("decision 46: is read as version 3 with Drop count 1, no Fringe, a Square ending and Warps off", () => {
     const file = readOk(v1());
-    expect(file).toMatchObject({ version: 2, drop: 1, fringeRows: 0, name: "Loom cuff", cols: 4, rows: 3, grid: "01.20120...." });
-    // The same design the version 2 file of the same pattern gives.
+    expect(file).toMatchObject({
+      version: 3,
+      drop: 1,
+      fringeRows: 0,
+      ending: "square",
+      warpShown: false,
+      warpHex: null,
+      name: "Loom cuff",
+      cols: 4,
+      rows: 3,
+      grid: "01.20120....",
+    });
+    // The same design the current file of the same pattern gives.
     expect(file).toEqual(readOk(good()));
+  });
+
+  it("spec #153 story 18: a version 1 file never has the Ending and Warps (an ending key in it is not read)", () => {
+    expect(readOk(v1({ ending: "cone", warpShown: true, warpHex: "#c0392b" }))).toMatchObject({
+      ending: "square",
+      warpShown: false,
+      warpHex: null,
+    });
   });
 
   it("decision 46: a peyote or brick file of version 1 is read as 1-drop", () => {
@@ -263,8 +374,8 @@ describe("readDesignFile: a version 1 file", () => {
     expect(refusal(v1({ grid: "01.20120..." }))).toMatch(/^grid: Grid length must be cols × rows/);
   });
 
-  it("decision 48: a version 1 file does not make the version number lenient (1 and 2 only)", () => {
-    expect(refusal(v1({ version: 3 }))).toMatch(/^version: /);
+  it("decision 48: a version 1 file does not make the version number lenient (1 to 3 only)", () => {
+    expect(refusal(v1({ version: 4 }))).toMatch(/^version: /);
     expect(refusal(v1({ version: "1" }))).toMatch(/^version: /);
   });
 });
@@ -323,10 +434,46 @@ describe("readDesignFile: a file that is not good is refused with a message that
     ],
     ["another format", { ...good(), format: "beadtool" }, /format.*"cimelia-design"/i],
     ["no format", Object.fromEntries(Object.entries(good()).filter(([k]) => k !== "format")), /format.*"cimelia-design"/i],
-    ["version 3", { ...good(), version: 3 }, /^version: .*version 3.*versions 1 and 2/i],
+    ["spec #153 story 18: version 4", { ...good(), version: 4 }, /^version: .*version 4.*versions 1 to 3/i],
     ["version 0", { ...good(), version: 0 }, /^version: .*version 0/i],
     ["version 1.5", { ...good(), version: 1.5 }, /^version: /i],
-    ["a version that is text", { ...good(), version: "2" }, /^version: /i],
+    ["a version that is text", { ...good(), version: "3" }, /^version: /i],
+    [
+      "spec #153 story 17: a version 3 file with no ending",
+      Object.fromEntries(Object.entries(good()).filter(([k]) => k !== "ending")),
+      /^ending: Ending must be square or cone/,
+    ],
+    [
+      "spec #153 story 17: a version 3 file with no warpShown",
+      Object.fromEntries(Object.entries(good()).filter(([k]) => k !== "warpShown")),
+      /^warpShown: Warps shown must be true or false/,
+    ],
+    [
+      "spec #153 story 17: a version 3 file with no warpHex",
+      Object.fromEntries(Object.entries(good()).filter(([k]) => k !== "warpHex")),
+      /^warpHex: Warp colour must be a hex colour/,
+    ],
+    ["spec #153 story 17: an ending that is not square or cone", { ...good(), ending: "round" }, /^ending: Ending must be square or cone/],
+    ["spec #153 story 17: an ending in capitals", { ...good(), ending: "Cone" }, /^ending: Ending must be square or cone/],
+    ["spec #153 story 17: warpShown given as text", { ...good(), warpShown: "true" }, /^warpShown: Warps shown must be true or false/],
+    ["spec #153 story 17: warpShown given as 1", { ...good(), warpShown: 1 }, /^warpShown: Warps shown must be true or false/],
+    ["spec #153 story 17: a Warp colour that is not a hex", { ...good(), warpHex: "red" }, /^warpHex: Warp colour must be a hex colour/],
+    ["spec #153 story 17: a Warp colour of 3 digits", { ...good(), warpHex: "#abc" }, /^warpHex: Warp colour must be a hex colour/],
+    [
+      "spec #153 story 17: a Warp colour with a digit too many",
+      { ...good(), warpHex: "#1a2b3c0" },
+      /^warpHex: Warp colour must be a hex colour/,
+    ],
+    [
+      "spec #153 story 17: a Warp colour with a character that is not hex",
+      { ...good(), warpHex: "#12345g" },
+      /^warpHex: Warp colour must be a hex colour/,
+    ],
+    [
+      "spec #153 story 17: an empty Warp colour (null is how a file says none)",
+      { ...good(), warpHex: "" },
+      /^warpHex: Warp colour must be a hex colour/,
+    ],
     ["no version", Object.fromEntries(Object.entries(good()).filter(([k]) => k !== "version")), /^version: /i],
     [
       "decision 45: a version 2 file with no drop",
@@ -404,7 +551,7 @@ describe("readDesignFile: a file that is not good is refused with a message that
   });
 
   it("decision Q3: another format or version is refused whatever else the file holds", () => {
-    expect(readDesignFile({ ...good(), version: 3 }).ok).toBe(false);
+    expect(readDesignFile({ ...good(), version: 4 }).ok).toBe(false);
     expect(readDesignFile({ ...good(), format: "cimelia-design-2" }).ok).toBe(false);
     expect(readDesignFile({ format: "cimelia-design", version: 1 }).ok).toBe(false);
   });
@@ -439,10 +586,11 @@ describe("readDesignFile: a file that is not good is refused with a message that
       for (const value of values) {
         if (numeric.includes(key) && typeof value === "number") continue;
         if (key === "fringeRows" && value === 0) continue; // the value the good file has
+        if (key === "warpShown" && value === true) continue; // a boolean is the right type there
         const result = readDesignFile({ ...base, [key]: value });
         if (result.ok) {
           // Only a field that allows null and the value null (or an empty text for the collection) is read.
-          expect(["mask", "wrist", "ease", "clasp", "cord", "collection"]).toContain(key);
+          expect(["mask", "wrist", "ease", "clasp", "cord", "warpHex", "collection"]).toContain(key);
           expect(value === null || (key === "collection" && value === "")).toBe(true);
         } else {
           expect(result.message.length).toBeGreaterThan(5);

@@ -4,7 +4,7 @@ import { createdId, signUp, uid } from "./helpers";
 // Loom Warps on the Design thumbnail (spec #153, ticket #154): in the settings dialog of a loom Design, turn Warps on and
 // pick a Warp colour; after a reload the design card's SVG has the `data-warp` markers. The count, the colour and the
 // drawing order are proved in test/design-warps.test.ts; this checks what only a browser shows: the dialog's controls
-// and their field names, and the saved settings coming back. The Cone ending (ticket #155) extends this test.
+// and their field names, and the saved settings coming back. The Cone ending (ticket #155) has its own test below.
 
 /** The design card on /designs that holds the named design's link. */
 const cardOf = (page: Page, name: string) =>
@@ -60,6 +60,56 @@ test("turn Warps on in a loom Design's settings, save, reload: the card draws co
   await expect(again.locator("#settings-warp-hex")).toHaveValue("#c0392b");
 });
 
+test("choose Cone in a loom Design's settings, save, reload: the card draws a cone at both ends, with Warps on and off", async ({
+  page,
+}) => {
+  await signUp(page);
+  const name = `Cone ${uid()}`;
+  const id = await createdId(page, "/designs/new", { intent: "create", name, stitch: "loom", bead: "round-11", cols: "4", rows: "6" });
+
+  await openList(page, name);
+  await expect(cardOf(page, name).locator("[data-ending]"), "Square by default").toHaveCount(0);
+
+  const openSettings = async () => {
+    await expect(async () => {
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await expect(page.getByRole("button", { name: new RegExp(name) })).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByRole("button", { name: new RegExp(name) }).click();
+    return page.getByRole("dialog", { name: "Design settings" });
+  };
+  const save = async (dialog: Locator) => {
+    const saved = page.waitForResponse((r) => r.url().includes(`/designs/${id}`) && r.request().method() === "POST");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    expect((await saved).status()).toBe(200);
+  };
+
+  // Cone, Warps off: the Ending select posts a value even when nothing else changes.
+  const dialog = await openSettings();
+  const ending = dialog.getByRole("combobox", { name: "Ending" });
+  await expect(ending).toHaveText("Square");
+  await ending.click();
+  await page.getByRole("option", { name: "Cone" }).click();
+  await dialog.locator("#settings-warp-hex").fill("#c0392b");
+  await save(dialog);
+
+  await openList(page, name);
+  const card = cardOf(page, name);
+  await expect(card.locator("svg [data-ending=cone]")).toHaveCount(2);
+  await expect(card.locator("svg [data-warp]"), "Warps stay off").toHaveCount(0);
+  await expect(card.locator("svg [data-ending=cone] line").first()).toHaveAttribute("stroke", "#c0392b");
+
+  // The dialog opens with Cone; Warps on keeps the cone and draws the Warps across the band.
+  const again = await openSettings();
+  await expect(again.getByRole("combobox", { name: "Ending" })).toHaveText("Cone");
+  await again.getByRole("checkbox", { name: "Show warps" }).click();
+  await save(again);
+
+  await openList(page, name);
+  await expect(cardOf(page, name).locator("svg [data-ending=cone]")).toHaveCount(2);
+  await expect(cardOf(page, name).locator("svg [data-warp]")).toHaveCount(5);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
@@ -67,7 +117,7 @@ test.describe("on a phone", () => {
   const box = (target: Locator, side: "width" | "height") =>
     expect.poll(async () => (await target.boundingBox())?.[side], { message: `${side} of ${target}` }).toBeGreaterThanOrEqual(44);
 
-  test("the three Warp controls have a 44 px hit area on touch, and the label's edge toggles Show warps", async ({ page }) => {
+  test("the four Warp controls have a 44 px hit area on touch, and the label's edge toggles Show warps", async ({ page }) => {
     await signUp(page);
     const name = `Warps touch ${uid()}`;
     const id = await createdId(page, "/designs/new", { intent: "create", name, stitch: "loom", bead: "round-11", cols: "4", rows: "6" });
@@ -88,6 +138,8 @@ test.describe("on a phone", () => {
     await box(swatch, "width");
     await box(swatch, "height");
     await box(dialog.locator("#settings-warp-hex"), "height");
+    // The Ending select (ticket #155).
+    await box(dialog.getByRole("combobox", { name: "Ending" }), "height");
 
     // The bottom right corner of the 44 px label, far from the 16 px box, still toggles it.
     await expect(show).not.toBeChecked();
@@ -129,6 +181,7 @@ test("story 14: the settings dialog of a peyote Design has no loom section, and 
     await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
     await expect(dialog.getByRole("checkbox", { name: "Show warps" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
     await expect(dialog.locator("#settings-warp-hex"), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
-    await expect(dialog.getByRole("group", { name: "Warps" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
+    await expect(dialog.getByRole("group", { name: "Warps and ending" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
+    await expect(dialog.getByRole("combobox", { name: "Ending" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
   }
 });
