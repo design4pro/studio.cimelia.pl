@@ -21,6 +21,7 @@ import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { colsProblems, type Corner, fringeProblem, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import {
+  loomLookFor,
   loomLookOf,
   toDesignStitch,
   type BeadShapeForDesign,
@@ -723,8 +724,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       easeCm: file.ease,
       claspMm: file.clasp,
       cord,
-      // The loom look (ADR 0012) is a loom's, like `cord` is stringing's: a file of another stitch keeps the column defaults.
-      ...(file.stitch === "loom" ? { loomEnding: file.ending, warpShown: file.warpShown, warpHex: file.warpHex } : {}),
+      // The loom look (ADR 0012) is a loom's, like `cord` is stringing's: a file of another stitch gets the defaults.
+      ...loomLookFor(file.stitch, { loomEnding: file.ending, warpShown: file.warpShown, warpHex: file.warpHex }),
       collection: file.collection,
     });
     return { id, unmatched };
@@ -754,11 +755,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (v.easeCm !== undefined) values.easeCm = v.easeCm;
     if (v.claspMm !== undefined) values.claspMm = v.claspMm;
     if (v.cord !== undefined) values.cord = toDesignStitch(current.stitch) === "stringing" ? v.cord : null;
-    if (toDesignStitch(current.stitch) === "loom") {
-      if (v.loomEnding !== undefined) values.loomEnding = v.loomEnding;
-      if (v.warpShown !== undefined) values.warpShown = v.warpShown;
-      if (v.warpHex !== undefined) values.warpHex = v.warpHex;
-    }
+    Object.assign(values, loomLookFor(current.stitch, { loomEnding: v.loomEnding, warpShown: v.warpShown, warpHex: v.warpHex }));
     if (Object.keys(values).length === 0) return current;
     const [row] = await db
       .update(design)

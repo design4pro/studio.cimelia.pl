@@ -237,7 +237,9 @@ test("a version 1 file imports as Square with Warps off (spec #153, ticket #156)
   await page
     .locator('input[type="file"]')
     .setInputFiles(
-      asUpload(designFile(`Old ${uid()}`, [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { grid: "0".repeat(12) })),
+      asUpload(
+        designFile(`Old ${uid()}`, [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { version: 1, grid: "0".repeat(12) }),
+      ),
     );
   await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
   const id = page.url().split("/").pop()!;

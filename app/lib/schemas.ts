@@ -655,7 +655,7 @@ export const designFileSchema = z
     ending: z.enum(LOOM_ENDINGS, { error: `Ending must be ${LOOM_ENDINGS.join(" or ")}` }),
     warpShown: z.boolean("Warps shown must be true or false"),
     warpHex: hexColor(
-      z.string("Warp colour must be a hex colour like #1a2b3c"),
+      z.string("Warp colour must be a hex colour like #1a2b3c").trim(),
       "Warp colour must be a hex colour like #1a2b3c",
     ).nullable(),
     collection: trimmedText(MAX_COLLECTION)

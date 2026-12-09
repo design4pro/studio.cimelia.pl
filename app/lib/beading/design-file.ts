@@ -1,7 +1,7 @@
 // The Design file (spec #42, ADR 0011): a design as a compact JSON file that holds the pattern and nothing of one user's
 // database. Pure. `toDesignFile` writes it, `readDesignFile` checks any parsed JSON; the service layer and the routes
 // call these two and know nothing of the format, the version, the bead key or the palette mapping.
-import type { Cord, LoomEnding, Stitch } from "~/lib/domain";
+import { type Cord, LOOM_LOOK_DEFAULTS, type LoomLook, loomLookFor, loomLookOf, type Stitch } from "~/lib/domain";
 import { DESIGN_FILE_FORMAT as FORMAT, DESIGN_FILE_VERSION as VERSION, designFileSchema, MAX_LABEL, type DesignFile } from "~/lib/schemas";
 import type { PaletteEntry } from "./palette";
 import { designBeadKey } from "./sizing";
@@ -27,12 +27,8 @@ export type DesignFileSource = {
   easeCm: number | null;
   claspMm: number | null;
   cord: Cord | null;
-  /** The loom look (ADR 0012): the Ending, whether the Warps are shown and their colour (null for black). Only a loom's are written. */
-  loomEnding: LoomEnding;
-  warpShown: boolean;
-  warpHex: string | null;
   collection: string | null;
-};
+} & LoomLook; // the Ending, whether the Warps are shown and their colour (ADR 0012); only a loom's are written
 
 /** What a file says about a Bead: the user's own current row, found by the bead id of a palette entry. */
 export type DesignFileBead = { brand: string | null; manufacturerCode: string | null };
@@ -54,7 +50,7 @@ export function shortLabel(label: string): string {
 export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<string, DesignFileBead>): DesignFile {
   const bead = designBeadKey(design.beadSize, design.beadShape);
   if (!bead) throw new RangeError(`Bead ${design.beadSize} ${design.beadShape} is not a design bead`);
-  const loom = design.stitch === "loom";
+  const look = loomLookFor(design.stitch, loomLookOf(design));
   return {
     format: FORMAT,
     version: VERSION,
@@ -84,9 +80,9 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
     ease: design.easeCm,
     clasp: design.claspMm,
     cord: design.cord,
-    ending: loom ? design.loomEnding : "square",
-    warpShown: loom ? design.warpShown : false,
-    warpHex: loom ? design.warpHex : null,
+    ending: look.loomEnding,
+    warpShown: look.warpShown,
+    warpHex: look.warpHex,
     collection: design.collection,
   };
 }
@@ -111,7 +107,10 @@ function migrateForward(file: Record<string, unknown>): Record<string, unknown> 
   }
   let migrated = file;
   if (version === 1) migrated = { ...migrated, version: 2, drop: 1, fringeRows: 0 };
-  if (version === 1 || version === 2) migrated = { ...migrated, version: 3, ending: "square", warpShown: false, warpHex: null };
+  if (version === 1 || version === 2) {
+    const { loomEnding, warpShown, warpHex } = LOOM_LOOK_DEFAULTS;
+    migrated = { ...migrated, version: 3, ending: loomEnding, warpShown, warpHex };
+  }
   if (migrated.version !== VERSION) return `version: This design file is version ${version}; this Studio reads ${READS}`;
   return migrated;
 }

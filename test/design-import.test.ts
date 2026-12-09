@@ -722,7 +722,7 @@ describe("importDesign: the Ending and Warps (spec #153, ticket #156, ADR 0011 a
     expect(await message({ warpHex: "#12345" })).toMatch(/^warpHex: Warp colour must be a hex colour/);
     expect(await message({ warpShown: "yes" })).toMatch(/^warpShown: Warps shown must be true or false/);
     expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
-    // Near miss: the last valid values of each field are read.
+    // Near miss: a Cone ending and a Warp colour in capitals (the last valid values of those two fields) are read.
     await alice.inv.designs.importDesign(file({ ending: "cone", warpHex: "#FFFFFF" }));
     expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(1);
   });

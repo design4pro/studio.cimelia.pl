@@ -285,6 +285,15 @@ describe("readDesignFile: a good file", () => {
   it("spec #153 story 17: a Warp colour in capitals is read in lower case, as the settings form does", () => {
     expect(readOk({ ...good({ loomEnding: "cone", warpShown: true, warpHex: "#C0392B" }) })).toMatchObject({ warpHex: "#c0392b" });
   });
+
+  it("spec #153 story 17: a Warp colour with a space around it is trimmed, as the settings form does", () => {
+    for (const spaced of [" #c0392b", "#c0392b ", " #C0392B\n"]) {
+      expect(readOk({ ...good({ loomEnding: "cone", warpShown: true }), warpHex: spaced })).toMatchObject({ warpHex: "#c0392b" });
+    }
+    // Near miss: the trim does not make a colour of five digits one.
+    expect(refusal({ ...good(), warpHex: " #c0392 " })).toMatch(/^warpHex: Warp colour must be a hex colour/);
+    expect(refusal({ ...good(), warpHex: "#c0392" })).toMatch(/^warpHex: Warp colour must be a hex colour/);
+  });
 });
 
 describe("readDesignFile: a version 2 file", () => {
