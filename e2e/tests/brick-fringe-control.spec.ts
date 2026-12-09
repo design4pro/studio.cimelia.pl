@@ -59,6 +59,9 @@ test("a Fringe length is set on a brick design, strands are painted, the word ch
   await openMoreItem(page, "Fringe length");
   const dialog = page.getByRole("dialog", { name: "Fringe length" });
   await expect(dialog).toBeVisible();
+  // Measured once the dialog has stopped zooming in (zoom-in-95): mid-animation a 44 px field reads about 42 px.
+  type Running = { finished: Promise<unknown> };
+  await dialog.evaluate((el) => Promise.allSettled(el.getAnimations().map((a: Running) => a.finished)));
   const field = dialog.getByLabel(/^Length in beads per strand/);
   expect((await field.boundingBox())!.height, "the Fringe length field is at least 44 px high").toBeGreaterThanOrEqual(44);
   for (const name of ["Make the Fringe shorter", "Make the Fringe longer"]) {
