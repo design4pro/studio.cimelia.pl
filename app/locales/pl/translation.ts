@@ -1002,7 +1002,7 @@ const pl = {
       loom: "Osnowa",
       warpShown: "Pokaż osnowę",
       warpHex: "Kolor osnowy",
-      warpHexHint: "Puste pole oznacza czarny.",
+      warpHexHint: "Puste pole oznacza kolor czarny.",
       save: "Zapisz",
       cancel: "Anuluj",
     },

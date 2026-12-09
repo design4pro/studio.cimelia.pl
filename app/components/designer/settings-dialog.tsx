@@ -8,7 +8,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "~/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
-import { HEX, HexInput } from "./add-color-dialogs";
+import { DEFAULT_WARP_HEX, type LoomLook, toDesignStitch } from "~/lib/domain";
+import { HEX, HexInput } from "./hex-input";
 import type { DesignDoc } from "./types";
 
 /**
@@ -24,11 +25,13 @@ export function SettingsDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  design: Pick<DesignDoc, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "stitch" | "warpShown" | "warpHex">;
+  design: Pick<DesignDoc, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "stitch" | keyof LoomLook>;
   onSubmit: (form: FormData) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  // An unknown stored stitch counts as loom, as in the service.
+  const stitch = toDesignStitch(design.stitch);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -83,8 +86,8 @@ export function SettingsDialog({
                 value={formatDecimalInput(design.claspMm, lang)}
               />
             </div>
-            {design.stitch === "loom" && <LoomSection warpShown={design.warpShown} warpHex={design.warpHex} />}
-            {design.stitch === "stringing" && (
+            {stitch === "loom" && <LoomSection warpShown={design.warpShown} warpHex={design.warpHex} />}
+            {stitch === "stringing" && (
               <Field>
                 <FieldLabel htmlFor="settings-cord">{t("designs.settings.cord")}</FieldLabel>
                 <Select name="cord" defaultValue={design.cord ?? "wire"}>
@@ -142,7 +145,7 @@ function LoomSection({ warpShown, warpHex }: { warpShown: boolean; warpHex: stri
           value={hex}
           onChange={setHex}
           valid={hexOk}
-          emptyIs="#000000"
+          emptyIs={DEFAULT_WARP_HEX}
         />
         {hexOk ? <FieldDescription>{t("designs.settings.warpHexHint")}</FieldDescription> : <FieldError>{t("errors.invalid")}</FieldError>}
       </Field>

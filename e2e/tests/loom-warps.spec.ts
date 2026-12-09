@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createdId, signUp, uid } from "./helpers";
 
 // Loom Warps on the Design thumbnail (spec #153, ticket #154): in the settings dialog of a loom Design, turn Warps on and
@@ -58,4 +58,77 @@ test("turn Warps on in a loom Design's settings, save, reload: the card draws co
   const again = page.getByRole("dialog", { name: "Design settings" });
   await expect(again.getByRole("checkbox", { name: "Show warps" })).toBeChecked();
   await expect(again.locator("#settings-warp-hex")).toHaveValue("#c0392b");
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  // Polled: a dialog is measured smaller while it still zooms in.
+  const box = (target: Locator, side: "width" | "height") =>
+    expect.poll(async () => (await target.boundingBox())?.[side], { message: `${side} of ${target}` }).toBeGreaterThanOrEqual(44);
+
+  test("the three Warp controls have a 44 px hit area on touch, and the label's edge toggles Show warps", async ({ page }) => {
+    await signUp(page);
+    const name = `Warps touch ${uid()}`;
+    const id = await createdId(page, "/designs/new", { intent: "create", name, stitch: "loom", bead: "round-11", cols: "4", rows: "6" });
+    await expect(async () => {
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await expect(page.getByRole("button", { name: new RegExp(name) })).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByRole("button", { name: new RegExp(name) }).click();
+    const dialog = page.getByRole("dialog", { name: "Design settings" });
+
+    // The checkbox row, and the label that toggles the checkbox (the box itself stays 16 px; its hit area is a pseudo-element).
+    const show = dialog.getByRole("checkbox", { name: "Show warps" });
+    const label = dialog.locator("label[for=settings-warp-shown]");
+    await box(label, "height");
+    await box(dialog.locator("[data-slot=field]:has(#settings-warp-shown)"), "height");
+    // The swatch (a label around the colour picker) and the hex field.
+    const swatch = dialog.locator("label:has(input[type=color])");
+    await box(swatch, "width");
+    await box(swatch, "height");
+    await box(dialog.locator("#settings-warp-hex"), "height");
+
+    // The bottom right corner of the 44 px label, far from the 16 px box, still toggles it.
+    await expect(show).not.toBeChecked();
+    const l = (await label.boundingBox())!;
+    await label.tap({ position: { x: l.width - 4, y: l.height - 4 } });
+    await expect(show).toBeChecked();
+  });
+});
+
+test("story 14: the settings dialog of a peyote Design has no loom section, and a loom's has it", async ({ page }) => {
+  await signUp(page);
+  const tag = uid();
+  const ids = {
+    peyote: await createdId(page, "/designs/new", {
+      intent: "create",
+      name: `Peyote ${tag}`,
+      stitch: "peyote",
+      bead: "round-11",
+      cols: "4",
+      rows: "6",
+    }),
+    loom: await createdId(page, "/designs/new", {
+      intent: "create",
+      name: `Loom ${tag}`,
+      stitch: "loom",
+      bead: "round-11",
+      cols: "4",
+      rows: "6",
+    }),
+  };
+  for (const [stitch, id] of Object.entries(ids)) {
+    const name = `${stitch === "loom" ? "Loom" : "Peyote"} ${tag}`;
+    await expect(async () => {
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await expect(page.getByRole("button", { name: new RegExp(name) })).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+    await page.getByRole("button", { name: new RegExp(name) }).click();
+    const dialog = page.getByRole("dialog", { name: "Design settings" });
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "Show warps" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
+    await expect(dialog.locator("#settings-warp-hex"), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
+    await expect(dialog.getByRole("group", { name: "Warps" }), stitch).toHaveCount(stitch === "loom" ? 1 : 0);
+  }
 });

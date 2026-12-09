@@ -101,6 +101,17 @@ export type Cord = (typeof CORDS)[number];
 export const LOOM_ENDINGS = ["square", "cone"] as const;
 export type LoomEnding = (typeof LOOM_ENDINGS)[number];
 
+/** The Warp colour while a Design has none (`warpHex` null): black. The one place that says so. */
+export const DEFAULT_WARP_HEX = "#000000";
+
+/** What only a loom Design has of how its thumbnail looks: its Ending, whether its Warps are shown, and their colour (#rrggbb, null for the default). */
+export type LoomLook = { loomEnding: LoomEnding; warpShown: boolean; warpHex: string | null };
+
+/** The loom look of anything that has it (a `design` row, a summary), and nothing else of it. */
+export function loomLookOf({ loomEnding, warpShown, warpHex }: LoomLook): LoomLook {
+  return { loomEnding, warpShown, warpHex };
+}
+
 export const LOCALES = ["en", "pl"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";

@@ -1,6 +1,6 @@
 import { type CSSProperties, useId, useMemo } from "react";
 import { GRID_ALPHABET } from "~/lib/beading/grid";
-import type { Stitch } from "~/lib/domain";
+import { DEFAULT_WARP_HEX, type Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 import type { Preview } from "./types";
 
@@ -31,8 +31,6 @@ const INNER_WARP = 2;
 /** An Edge warp is this many times thicker than an inner Warp (spec #153: a fixed ratio). */
 const EDGE_WARP_RATIO = 2;
 const EDGE_WARP = INNER_WARP * EDGE_WARP_RATIO;
-/** The Warp colour while the Design has none: black. */
-const DEFAULT_WARP_HEX = "#000000";
 
 /**
  * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).

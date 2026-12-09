@@ -20,7 +20,15 @@ import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/siz
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { colsProblems, type Corner, fringeProblem, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
-import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type LoomEnding, type Stitch } from "~/lib/domain";
+import {
+  loomLookOf,
+  toDesignStitch,
+  type BeadShapeForDesign,
+  type Cord,
+  type DesignStitch,
+  type LoomLook,
+  type Stitch,
+} from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
@@ -98,14 +106,10 @@ export type PrintDesign = {
   beadSize: string;
   beadShape: BeadShapeForDesign;
   cord: Cord | null;
-  /** A loom's Ending, Warps shown and Warp colour (ADR 0012); the defaults on another stitch. */
-  loomEnding: LoomEnding;
-  warpShown: boolean;
-  warpHex: string | null;
   claspMm: number | null;
   /** Palette order is the cell value: entry v is the colour of cells holding v. */
   palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
-};
+} & LoomLook; // a loom's Ending, Warps shown and Warp colour (ADR 0012); the defaults on another stitch
 /**
  * The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from,
  * all for one Colourway (`colorwayName`, null for the unnamed one). `colorways` names every Colourway of the design, the
@@ -139,9 +143,7 @@ export type DesignSummary = Pick<
   | "rows"
   | "drop"
   | "fringeRows"
-  | "loomEnding"
-  | "warpShown"
-  | "warpHex"
+  | keyof LoomLook
   | "collection"
   | "updatedAt"
 > & {
@@ -742,16 +744,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const v = parseInput(designSettingsSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    const values: Partial<
-      Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "loomEnding" | "warpShown" | "warpHex">
-    > = {};
+    const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | keyof LoomLook>> = {};
     if (v.name !== undefined) values.name = v.name;
     if (v.collection !== undefined) values.collection = v.collection;
     if (v.wristCm !== undefined) values.wristCm = v.wristCm;
     if (v.easeCm !== undefined) values.easeCm = v.easeCm;
     if (v.claspMm !== undefined) values.claspMm = v.claspMm;
     if (v.cord !== undefined) values.cord = toDesignStitch(current.stitch) === "stringing" ? v.cord : null;
-    if (current.stitch === "loom") {
+    if (toDesignStitch(current.stitch) === "loom") {
       if (v.loomEnding !== undefined) values.loomEnding = v.loomEnding;
       if (v.warpShown !== undefined) values.warpShown = v.warpShown;
       if (v.warpHex !== undefined) values.warpHex = v.warpHex;
@@ -951,9 +951,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadSize: row.beadSize,
       beadShape: row.beadShape,
       cord: row.cord,
-      loomEnding: row.loomEnding,
-      warpShown: row.warpShown,
-      warpHex: row.warpHex,
+      ...loomLookOf(row),
       claspMm: row.claspMm,
       palette: viewPalette(row.palette, beads).map((p) => ({
         symbol: p.symbol,

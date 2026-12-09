@@ -13,12 +13,13 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, RouterContextProvider } from "react-router";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DesignCard } from "~/components/designer/design-card";
 import { designCreateSchema, designFilterSchema } from "~/lib/schemas";
 import resources from "~/locales";
 import { createDb } from "~/server/db/client";
-import { user } from "~/server/db/schema";
+import { design, user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
 import { sessionContext } from "~/server/session";
 
@@ -147,6 +148,16 @@ describe("story 13: the three fields are dropped on peyote, brick and stringing,
       expect(await summaryOf(alice, d.id)).toMatchObject({ name: "Kept", loomEnding: "square", warpShown: false, warpHex: null });
     });
   }
+});
+
+describe("an unknown stored stitch counts as loom, as everywhere else (toDesignStitch)", () => {
+  it("the settings intent saves the Warp fields on it, and its card draws the Warps", async () => {
+    const d = await make(alice, "loom");
+    await db.update(design).set({ stitch: "ribbon" }).where(eq(design.id, d.id));
+    expect(await postSettings(alice, d.id, { warpShown: "true", warpHex: "#ff0000" })).toBe(200);
+    expect(await summaryOf(alice, d.id)).toMatchObject({ warpShown: true, warpHex: "#ff0000" });
+    expect(warpsIn(await cardHtml(alice, d.id)).length).toBe(5);
+  });
 });
 
 describe("stories 1 to 5: the card draws Warps behind the beads of a loom Design", () => {
