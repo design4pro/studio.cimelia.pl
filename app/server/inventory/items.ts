@@ -11,6 +11,7 @@ import {
   type ItemInput,
   type ItemUpdate,
 } from "~/lib/schemas";
+import { stripControls } from "~/lib/beading/palette";
 import { round3 } from "~/lib/round";
 import { isUnreadableStock } from "~/lib/stock";
 import type { Db } from "../db/client";
@@ -33,7 +34,8 @@ export class InventoryError extends Error {
       | "in_use"
       | "conflict"
       | "limit"
-      | "unreadable_stock",
+      | "unreadable_stock"
+      | "too_large",
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,
@@ -160,7 +162,10 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
    * The user's catalog bead with the same brand + code (compared like findByCode), if it has no
    * stock item yet. New items link to it automatically.
    */
-  async function unlinkedBeadFor(manufacturerCode: string | null | undefined, brand: string | null | undefined) {
+  async function unlinkedBeadFor(rawCode: string | null | undefined, rawBrand: string | null | undefined) {
+    // A Bead's brand and code are stored without control characters (ADR 0009), so they are compared like that.
+    const manufacturerCode = rawCode && stripControls(rawCode);
+    const brand = rawBrand && stripControls(rawBrand);
     if (!manufacturerCode) return null;
     const conds = [eq(bead.userId, userId), eq(sql`lower(${bead.manufacturerCode})`, manufacturerCode.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));

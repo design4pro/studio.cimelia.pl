@@ -72,6 +72,15 @@ const plainText = (max = 200) =>
     .nullable()
     .optional()
     .overwrite((v) => (v === "" ? null : v));
+/** A label or name: control characters and lone surrogates are dropped (`stripControls`), then trimmed. */
+const cleanText = () => z.string().overwrite(stripControls).trim();
+/** `plainText` with control characters and lone surrogates dropped first, so a text that is only those becomes null. */
+const cleanPlainText = (max = 200) =>
+  cleanText()
+    .max(max)
+    .nullable()
+    .optional()
+    .overwrite((v) => (v === "" ? null : v));
 const plainNumber = (max: number) => z.number().nonnegative().max(max).nullable().optional();
 /** A tiny size would divide a quantity into more packages than a number holds. */
 const plainPackageSize = () =>
@@ -228,11 +237,13 @@ const optPositive = (max: number) => z.preprocess(toNumber, z.number().finite().
 
 // No imageKey: a bead's photo is set only through beads.replaceImage / removeImage (the image / removeImage intents)
 // and inside the service (saveImported, addToStock), never from form or tool input.
+// The name, brand and code are copied into every Palette entry of a Design, so control characters and lone surrogates
+// (six bytes each in JSON) are dropped from them, not refused (ADR 0009): brand + code are compared as stripped.
 export const beadCreateSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  brand: plainText(MAX_BRAND),
+  name: cleanText().min(1).max(200),
+  brand: cleanPlainText(MAX_BRAND),
   series: plainText(),
-  manufacturerCode: plainText(MAX_CODE),
+  manufacturerCode: cleanPlainText(MAX_CODE),
   shape: plainEnum(SHAPES),
   sizeLabel: plainText(MAX_SIZE_LABEL),
   finish: plainEnum(FINISHES),
@@ -335,9 +346,6 @@ export const MAX_LABEL = 80;
 /** The `format` and `version` of a design file this Studio writes and reads. */
 export const DESIGN_FILE_FORMAT = "cimelia-design";
 export const DESIGN_FILE_VERSION = 1;
-
-/** A label or name of a Design: control characters and lone surrogates are dropped (`stripControls`), then trimmed. */
-const cleanText = () => z.string().overwrite(stripControls).trim();
 
 // A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
 const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
@@ -557,11 +565,14 @@ const filePaletteEntrySchema = z.discriminatedUnion(
       symbol: symbolSchema,
       hex: fileHex,
       label: fileLabel(),
-      // The limits of a Bead's own brand and manufacturer code. An empty text is left out, like no brand at all.
-      brand: trimmedText(200)
+      // The limits of a Bead's own brand and manufacturer code, stripped like a Bead's, so that a file written from a Bead
+      // that still has control characters finds the stripped one (ADR 0009). An empty text is left out, like no brand.
+      brand: cleanText()
+        .max(200)
         .transform((v) => v || undefined)
         .optional(),
-      code: trimmedText(64)
+      code: cleanText()
+        .max(64)
         .transform((v) => v || undefined)
         .optional(),
     }),

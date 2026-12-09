@@ -64,7 +64,15 @@ export default function Designs({ loaderData }: Route.ComponentProps) {
     if (fetcher.state !== "idle" || !fetcher.data || !("error" in fetcher.data)) return;
     const { error } = fetcher.data;
     toast.error(
-      t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"),
+      t(
+        error === "not_found"
+          ? "designs.errors.not_found"
+          : error === "limit"
+            ? "designs.errors.limit"
+            : error === "too_large"
+              ? "designs.errors.too_large"
+              : "designs.errors.generic",
+      ),
     );
   }, [fetcher.state, fetcher.data, t]);
 

@@ -87,6 +87,18 @@ describe("importDesignFile", () => {
     expect(await importDesignFile(text("{}"), send)).toEqual({ ok: false, reason: "too_large" });
   });
 
+  it('ADR 0009 cap: a 413 for the Design size (field "design") is `design_too_large`, not a file over the limit', async () => {
+    const { send } = sender(413, { error: "too_large", field: "design" });
+    expect(await importDesignFile(text("{}"), send)).toEqual({ ok: false, reason: "design_too_large" });
+    // Near misses: any other field, and an answer that is not JSON, stay `too_large`.
+    expect(await importDesignFile(text("{}"), sender(413, { error: "too_large", field: "file" }).send)).toEqual({
+      ok: false,
+      reason: "too_large",
+    });
+    const html = (async () => new Response("<html>", { status: 413 })) as unknown as typeof fetch;
+    expect(await importDesignFile(text("{}"), html)).toEqual({ ok: false, reason: "too_large" });
+  });
+
   it("any other status, an answer that is not what was promised, or a network failure is `failed`", async () => {
     expect(await importDesignFile(text("{}"), sender(500).send)).toEqual({ ok: false, reason: "failed" });
     expect(await importDesignFile(text("{}"), sender(200, { nothing: true }).send)).toEqual({ ok: false, reason: "failed" });

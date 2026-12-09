@@ -14,8 +14,11 @@ export type ImportResult =
   | { ok: true; id: string; unmatched: UnmatchedColour[] }
   | {
       ok: false;
-      /** `invalid`: the server's `message` says what is wrong with the file. `limit`: 500 designs. */
-      reason: "not_json" | "too_large" | "invalid" | "limit" | "failed";
+      /**
+       * `invalid`: the server's `message` says what is wrong with the file. `limit`: 500 designs. `too_large`: the file is
+       * over the size limit of a Design file. `design_too_large`: the Design it makes would be over the Design size cap.
+       */
+      reason: "not_json" | "too_large" | "design_too_large" | "invalid" | "limit" | "failed";
       message?: string;
     };
 
@@ -44,7 +47,11 @@ export async function importDesignFile(file: Pick<File, "size" | "text">, send: 
   if (new TextEncoder().encode(body).byteLength > DESIGN_FILE_MAX_BYTES) return failed("too_large");
   try {
     const res = await send("/designs/import", { method: "POST", headers: { "content-type": "application/json" }, body });
-    if (res.status === 413) return failed("too_large");
+    if (res.status === 413) {
+      // The file under the limit can still make a Design over the cap (ADR 0009): the service says so with field "design".
+      const refusal = (await res.json().catch(() => null)) as { field?: unknown } | null;
+      return failed(refusal?.field === "design" ? "design_too_large" : "too_large");
+    }
     if (res.status === 409) return failed("limit");
     const answer = (await res.json()) as { id?: unknown; unmatched?: unknown; message?: unknown };
     if (res.status === 400) return failed("invalid", typeof answer.message === "string" ? answer.message : undefined);

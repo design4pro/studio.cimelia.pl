@@ -2,6 +2,7 @@ import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } f
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
+import { stripControls } from "~/lib/beading/palette";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
@@ -132,7 +133,10 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     return { count: Number(counted[0]?.count ?? 0), names: named.map((r) => r.name) };
   }
 
-  async function findByCode(code: string, brand?: string | null) {
+  /** The bead with this brand + code, both compared without control characters, as the Bead schemas store them (ADR 0009). */
+  async function findByCode(rawCode: string, rawBrand?: string | null) {
+    const code = stripControls(rawCode);
+    const brand = rawBrand ? stripControls(rawBrand) : rawBrand;
     const conds = [own, eq(sql`lower(${bead.manufacturerCode})`, code.toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
     const [row] = await db

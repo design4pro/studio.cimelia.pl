@@ -131,7 +131,15 @@ function useFetcherError(fetcher: { state: string; data?: unknown }) {
     const error = errorOf(fetcher.data);
     if (!error) return;
     toast.error(
-      t(error === "not_found" ? "designs.errors.not_found" : error === "limit" ? "designs.errors.limit" : "designs.errors.generic"),
+      t(
+        error === "not_found"
+          ? "designs.errors.not_found"
+          : error === "limit"
+            ? "designs.errors.limit"
+            : error === "too_large"
+              ? "designs.errors.too_large"
+              : "designs.errors.generic",
+      ),
     );
   }, [fetcher.state, fetcher.data, t]);
 }
