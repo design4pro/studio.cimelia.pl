@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { dropOf, NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
+import { dropOf, fringeRowsOf, NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import { MAX_COLORWAYS } from "~/lib/schemas";
 import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
@@ -106,6 +106,8 @@ export type EditorState = {
   stitch: DesignStitch;
   /** From the design; never changes (ADR 0010). Beads picked up together in peyote (1 to 3); 1 for every other stitch. */
   drop: number;
+  /** From the design (ADR 0010, #147): the last this many rows of a brick design are Fringe strands; 0 for every other stitch. */
+  fringeRows: number;
   tool: EditorTool;
   /** The painting tool the eyedropper goes back to (pencil until another one is picked). */
   lastPaintTool: EditorTool;
@@ -205,6 +207,7 @@ export function initEditor(design: DesignDoc): EditorState {
     },
     stitch: toDesignStitch(design.stitch),
     drop: dropOf(toDesignStitch(design.stitch), design.drop),
+    fringeRows: fringeRowsOf({ stitch: toDesignStitch(design.stitch), rows: design.rows, fringeRows: design.fringeRows }),
     tool: "pencil",
     lastPaintTool: "pencil",
     color: palette.length ? 0 : -1,
@@ -238,29 +241,37 @@ export function isDirty(state: EditorState): boolean {
 }
 
 /** The last rules built, reused while stitch, Drop count, cols and rows stay the same (the reducer asks on every fill). */
-let rulesMemo: { drop: number; rules: StitchRules } | null = null;
+let rulesMemo: { drop: number; fringeRows: number | undefined; rules: StitchRules } | null = null;
 
-/** The stitch's grid rules for the current grid size and Drop count (plan beadbrush-parity-phase-3a §3.5; spec #137). */
-export function rulesFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): StitchRules {
-  const { stitch, drop } = state;
+/** The stitch's grid rules for the current grid size, Drop count and Fringe (plan beadbrush-parity-phase-3a §3.5; spec #137). */
+export function rulesFor(state: Pick<EditorState, "stitch" | "drop" | "doc"> & { fringeRows?: number }): StitchRules {
+  const { stitch, drop, fringeRows } = state;
   const { cols, rows } = state.doc.grid;
   const m = rulesMemo;
-  if (m && m.drop === drop && m.rules.stitch === stitch && m.rules.cols === cols && m.rules.rows === rows) return m.rules;
-  const rules = stitchRules({ stitch, cols, rows, drop });
-  rulesMemo = { drop, rules };
+  if (m && m.drop === drop && m.fringeRows === fringeRows && m.rules.stitch === stitch && m.rules.cols === cols && m.rules.rows === rows)
+    return m.rules;
+  const rules = stitchRules({ stitch, cols, rows, drop, fringeRows });
+  rulesMemo = { drop, fringeRows, rules };
   return rules;
 }
 
 /** Fill's neighbour table for the last (stitch, drop, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
-let tableMemo: { stitch: EditorState["stitch"]; drop: number; cols: number; rows: number; table: Int32Array | null } | null = null;
+let tableMemo: {
+  stitch: EditorState["stitch"];
+  drop: number;
+  fringeRows: number | undefined;
+  cols: number;
+  rows: number;
+  table: Int32Array | null;
+} | null = null;
 
 /** Peyote and brick: the cached neighbour table for the current grid size; null for loom and stringing. */
-function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): Int32Array | null {
-  const { stitch, drop } = state;
+function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc"> & { fringeRows?: number }): Int32Array | null {
+  const { stitch, drop, fringeRows } = state;
   const { cols, rows } = state.doc.grid;
   const m = tableMemo;
-  if (m && m.stitch === stitch && m.drop === drop && m.cols === cols && m.rows === rows) return m.table;
-  tableMemo = { stitch, drop, cols, rows, table: neighbourTable({ stitch, cols, rows, drop }) };
+  if (m && m.stitch === stitch && m.drop === drop && m.fringeRows === fringeRows && m.cols === cols && m.rows === rows) return m.table;
+  tableMemo = { stitch, drop, fringeRows, cols, rows, table: neighbourTable({ stitch, cols, rows, drop, fringeRows }) };
   return tableMemo.table;
 }
 

@@ -89,6 +89,8 @@ export type PrintDesign = {
   rows: number;
   /** The Drop count (ADR 0010): the chart groups this many beads of a row. */
   drop: number;
+  /** The Fringe rows of a brick design (ADR 0010): the last this many rows are read and drawn as Fringe strands; 0 for none. */
+  fringeRows: number;
   grid: string;
   beadSize: string;
   beadShape: BeadShapeForDesign;
@@ -189,11 +191,20 @@ function beadworkLength(
 }
 
 /** Bead Mode for a stored design: its stitch's reading order over its grid (a grid that does not decode counts as empty). */
-type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "drop" | "grid" | "trackerState"> & { palette: readonly unknown[] };
+type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "drop" | "fringeRows" | "grid" | "trackerState"> & {
+  palette: readonly unknown[];
+};
 
 function beadModeOf(row: TrackedRow): BeadMode {
   const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
-  return beadMode(stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows, drop: row.drop }), grid);
+  const rules = stitchRules({
+    stitch: toDesignStitch(row.stitch),
+    cols: row.cols,
+    rows: row.rows,
+    drop: row.drop,
+    fringeRows: row.fringeRows,
+  });
+  return beadMode(rules, grid);
 }
 
 /**
@@ -883,6 +894,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       cols: row.cols,
       rows: row.rows,
       drop: row.drop,
+      fringeRows: row.fringeRows,
     });
     const saved = storedProgress(row);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
@@ -893,6 +905,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       cols: row.cols,
       rows: row.rows,
       drop: row.drop,
+      fringeRows: row.fringeRows,
       grid: row.grid,
       beadSize: row.beadSize,
       beadShape: row.beadShape,

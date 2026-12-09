@@ -10,6 +10,7 @@
 import type { DesignStitch } from "~/lib/domain";
 import type { Edges } from "../grid";
 import { brickLayout, brickNeighbourTable, brickRules } from "./brick";
+import { fringeRowsOf } from "./fringe";
 import { loomLayout, loomRules } from "./loom";
 import { peyoteLayout, peyoteNeighbourTable, peyoteRules } from "./peyote";
 import { stringingLayout, stringingRules } from "./stringing";
@@ -27,11 +28,19 @@ export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
  */
 export type StartMethod = "rows-1-2" | "starter-strip" | "ladder" | "two-row";
 
+/** The way a row is read along the canvas as drawn: across it, left to right or right to left. */
+export type RowDir = "ltr" | "rtl";
+
 export type ChartRow = {
   /** Row numbers this line covers, counted from the start corner: [3], or [1, 2] for peyote's first line; [] for a strand. */
   rows: readonly number[];
-  /** Reading direction on the canvas as drawn (no rotation). */
-  dir: "ltr" | "rtl";
+  /** Reading direction on the canvas as drawn (no rotation). A Fringe strand runs "down". */
+  dir: RowDir | "down";
+  /**
+   * Set on a Fringe strand (brick, ADR 0010, D14): its 1-based number, the strands counted from the Start corner's side.
+   * The word chart labels it "Strand n" and Bead Mode leaves it out of auto-turn. Absent on every other Line.
+   */
+  strand?: number;
   /** Cells in pick-up order. Empty cells are included. */
   cells: Int32Array;
 };
@@ -65,6 +74,8 @@ export type StitchRules = {
   rows: number;
   /** Rows as a beader counts them: peyote 2 × rows; loom and brick rows; stringing 1. */
   chartRowCount: number;
+  /** Brick with Fringe: the number of Fringe strands (one per column); 0 for no Fringe and for every other stitch. `chartRowCount` counts the body's rows only. */
+  fringeStrands: number;
   /** True when Lines alternate direction (peyote, brick), so auto-turn has something to turn; loom and stringing read every Line the same way. */
   canAutoTurn: boolean;
   /** Valid start corners; [0] is the default. */
@@ -173,12 +184,19 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
       const drop = input.drop ?? 1;
       return cols >= 2 * drop && (axis === "v" || (cols / drop) % 2 === 0);
     }
-    case "brick":
-      return rows >= 2 && (axis === "h" || rows % 2 === 0);
+    case "brick": {
+      // A Fringe hangs straight under the body's bottom row (D14): `h` is off when the body has an offset row (two rows or
+      // more, as for the body alone), and `v` always, because the copy of a body bead lands in a strand.
+      const fringe = fringeRowsOf(input);
+      const body = rows - fringe;
+      if (fringe > 0 && axis === "v") return true;
+      return body >= 2 && (axis === "h" || rows % 2 === 0);
+    }
     default:
       return false;
   }
 }
 
 export { colsProblems, dropOf, MAX_DROP, minCols } from "./columns";
+export { fringeRowsOf, readCells } from "./fringe";
 export { stitchGroup } from "./group";

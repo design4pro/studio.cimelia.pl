@@ -251,10 +251,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
   const { cols, rows } = state.doc.grid;
-  const { drop } = state;
+  const { drop, fringeRows } = state;
   const layout = useMemo(
-    () => stitchLayout({ stitch, cols, rows, drop, beadW: geometry.beadW, beadH: geometry.beadH }),
-    [stitch, cols, rows, drop, geometry.beadW, geometry.beadH],
+    () => stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW: geometry.beadW, beadH: geometry.beadH }),
+    [stitch, cols, rows, drop, fringeRows, geometry.beadW, geometry.beadH],
   );
   // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
   const rules = rulesFor(state);
@@ -277,8 +277,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
   const mirrorOffset =
-    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, axis: "h" })) ||
-    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, axis: "v" }));
+    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "h" })) ||
+    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "v" }));
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -299,12 +299,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,
         drop,
+        fringeRows,
         claspMm: design.claspMm,
         grid: deferred.grid,
         design: geometry,
         palette: statsPalette(deferred.palette, geometry),
       }),
-    [deferred.grid, deferred.palette, stitch, drop, design.cord, design.claspMm, geometry],
+    [deferred.grid, deferred.palette, stitch, drop, fringeRows, design.cord, design.claspMm, geometry],
   );
 
   const onStroke = useCallback(
@@ -973,6 +974,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         name={meta.name}
         stitch={stitch}
         drop={drop}
+        fringeRows={fringeRows}
         cols={cols}
         rows={rows}
         cells={chartCells}
@@ -982,7 +984,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         returnFocusRef={wordChartOpenerRef}
       />
     ),
-    [wordChartOpen, meta.name, stitch, drop, cols, rows, chartCells, palette, corner],
+    [wordChartOpen, meta.name, stitch, drop, fringeRows, cols, rows, chartCells, palette, corner],
   );
 
   // Share image (#48): opens only from the More menu, so focus goes back to its trigger.

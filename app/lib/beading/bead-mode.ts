@@ -10,8 +10,8 @@
 // bottom, in chart space), then rotate clockwise by `rotate` degrees. Auto-turn adds a 180° turn on every Line whose
 // reading direction differs from the first Line's, so the chart is always read the way Line 1 is read.
 import { EMPTY, type Grid, isMaskText, MASK_ALPHABET, maskLength } from "./grid";
-import type { ChartRow, Corner, StartMethod, StitchRules } from "./stitches";
-import { isTop } from "./stitches/shared";
+import { type ChartRow, type Corner, readCells, type StartMethod, type StitchRules } from "./stitches";
+import { firstDir, isTop } from "./stitches/shared";
 
 /**
  * Done lines over this many Lines are refused. Peyote on 1 000 rows has 1 999 with "Rows 1–2" and 2 000 with a starter
@@ -80,6 +80,8 @@ export type Where = {
   /** The chart's numbers for this Line ([3], [1, 2] for peyote's first Line, [] for a strand). */
   rows: readonly number[];
   dir: ChartRow["dir"];
+  /** 1-based number of the Fringe strand when the Line is one (ADR 0010); absent on a body Line. */
+  strand?: number;
   /** 1-based; 0 when the grid holds no bead. */
   beadNumber: number;
   /** Beads in this Line. */
@@ -165,7 +167,8 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
     let c = courses.get(key);
     if (!c) {
       const lines = rules.chart(corner, method);
-      const beads = lines.map((line) => line.cells.filter((cell) => grid.cells[cell] !== EMPTY));
+      // A Fringe strand ends at its first empty cell, so the beads below a gap are not part of its Line (D14).
+      const beads = lines.map((line) => readCells(line, grid.cells).filter((cell) => grid.cells[cell] !== EMPTY));
       const filled: number[] = [];
       beads.forEach((b, i) => {
         if (b.length > 0) filled.push(i);
@@ -245,7 +248,13 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
     if (strand) return { rotate: 0, flip: "none" };
     const c = courseOf(p);
     const line = snap(c, p.line, p.bead).line;
-    const turned = rules.canAutoTurn && p.autoTurn && c.lines[line] !== undefined && c.lines[line].dir !== c.lines[0].dir;
+    // A Fringe strand runs down whichever way the body was read, so auto-turn leaves it alone (D14).
+    const turned =
+      rules.canAutoTurn &&
+      p.autoTurn &&
+      c.lines[line] !== undefined &&
+      c.lines[line].strand === undefined &&
+      c.lines[line].dir !== c.lines[0].dir;
     return { rotate: turned ? (((p.rotate + 180) % 360) as Rotate) : p.rotate, flip: p.flip };
   }
 
@@ -255,6 +264,13 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
     if (!line) return p;
     const view = effectiveView(p);
     const chartDir = chartDirection(dir, view.rotate, view.flip);
+    if (line.strand !== undefined) {
+      // A Fringe strand runs down the chart: the vertical keys step its beads. The strands lie side by side, left to right
+      // from a left corner and right to left from a right one, so the sideways keys step to the next or previous strand.
+      if (chartDir === "down") return nextBead(p);
+      if (chartDir === "up") return prevBead(p);
+      return (chartDir === "right") === (firstDir(p.corner) === "ltr") ? nextLine(p) : prevLine(p);
+    }
     if (chartDir === "left" || chartDir === "right") return (chartDir === "right") === (line.dir === "ltr") ? nextBead(p) : prevBead(p);
     if (strand) return p; // one Line: vertical keys have nowhere to go
     // Lines advance down the grid from a top corner and up from a bottom one.
@@ -344,6 +360,7 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
         cell: beads.length > 0 ? beads[at.bead] : -1,
         rows: line.rows,
         dir: line.dir,
+        ...(line.strand !== undefined ? { strand: line.strand } : {}),
         beadNumber: beads.length > 0 ? at.bead + 1 : 0,
         beadCount: beads.length,
         lineDone: lineBit(p.done, at.line),

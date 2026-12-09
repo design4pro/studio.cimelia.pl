@@ -943,6 +943,9 @@ export default {
       row: "Row {{n}}",
       rows: "Rows {{from}}–{{to}}",
       strand: "Strand",
+      /** One Fringe strand of a brick Design, and a run of strands with identical beads. */
+      strandN: "Strand {{n}}",
+      strands: "Strands {{from}}–{{to}}",
       empty: "_ = empty cell",
       legend: "Legend",
       copy: "Copy",
@@ -1081,6 +1084,8 @@ export default {
       row: "Row {{n}}",
       rows: "Rows {{from}}–{{to}}",
       strand: "Whole strand",
+      /** A Fringe strand of a brick Design: one Line each, read top to bottom. */
+      strandN: "Strand {{n}}",
       prev: "Previous line",
       next: "Next line",
     },

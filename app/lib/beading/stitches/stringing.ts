@@ -55,6 +55,7 @@ export function stringingRules({ cols, rows }: StitchInput): StitchRules {
     cols,
     rows,
     chartRowCount: 1,
+    fringeStrands: 0,
     canAutoTurn: false,
     startCorners: corners,
     startMethods: [],

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignPreview } from "~/components/designer/design-preview";
@@ -10,7 +10,7 @@ import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { type Corner, type StartMethod, stitchLayout, stitchRules } from "~/lib/beading/stitches";
-import { wordChart } from "~/lib/beading/word-chart";
+import { mergeStrands, wordChart } from "~/lib/beading/word-chart";
 import { countParams, formatNumber } from "~/lib/format";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { ChartSection } from "./print-chart";
@@ -53,6 +53,8 @@ export function PrintSheet({ design, legend, corner, method, sections, paper, co
       cord: design.cord,
       cols: design.cols,
       rows: design.rows,
+      drop: design.drop,
+      fringeRows: design.fringeRows,
       claspMm: design.claspMm,
       grid,
       design: geometry,
@@ -68,10 +70,18 @@ export function PrintSheet({ design, legend, corner, method, sections, paper, co
     if (!charts) return null;
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
     return printChart({
-      layout: stitchLayout({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop, beadW, beadH }),
+      layout: stitchLayout({
+        stitch: design.stitch,
+        cols: design.cols,
+        rows: design.rows,
+        drop: design.drop,
+        fringeRows: design.fringeRows,
+        beadW,
+        beadH,
+      }),
       paper,
     });
-  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, design.drop, paper]);
+  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, design.drop, design.fringeRows, paper]);
 
   return (
     <article className="flex flex-col gap-8 text-sm">
@@ -177,7 +187,8 @@ function Legend({ rows }: { rows: readonly LegendRow[] }) {
   );
 }
 
-const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon } as const;
+const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon, down: ArrowDownIcon } as const;
+const DIR_NAME = { ltr: "right", rtl: "left", down: "down" } as const;
 
 /**
  * The word chart read from the saved Start corner and Start method (a corner or method this stitch does not have reads
@@ -197,26 +208,33 @@ function Words({
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language, 0);
   const rules = useMemo(
-    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop }),
-    [design.stitch, design.cols, design.rows, design.drop],
+    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop, fringeRows: design.fringeRows }),
+    [design.stitch, design.cols, design.rows, design.drop, design.fringeRows],
   );
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
   const read = method !== null && rules.startMethods.includes(method) ? method : rules.startMethods[0];
   const lines = useMemo(
     () =>
-      wordChart(
-        rules.chart(start, read),
-        grid.cells,
-        design.palette.map((p) => p.symbol),
+      // Strands with identical beads print as one line ("Strands 2–10"); the words are text only (D14).
+      mergeStrands(
+        wordChart(
+          rules.chart(start, read),
+          grid.cells,
+          design.palette.map((p) => p.symbol),
+        ),
       ),
     [rules, start, read, grid, design.palette],
   );
-  const label = (rows: readonly number[]) =>
-    rows.length === 0
-      ? t("designs.wordChart.strand")
-      : rows.length === 1
-        ? t("designs.wordChart.row", { n: n(rows[0]) })
-        : t("designs.wordChart.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
+  const label = (rows: readonly number[], strands?: readonly [number, number]) =>
+    strands
+      ? strands[0] === strands[1]
+        ? t("designs.wordChart.strandN", { n: n(strands[0]) })
+        : t("designs.wordChart.strands", { from: n(strands[0]), to: n(strands[1]) })
+      : rows.length === 0
+        ? t("designs.wordChart.strand")
+        : rows.length === 1
+          ? t("designs.wordChart.row", { n: n(rows[0]) })
+          : t("designs.wordChart.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
   const hasEmpty = lines.some((line) => line.runs.some((r) => r.symbol === null));
   return (
     <section aria-labelledby="print-words" className="flex flex-col gap-2">
@@ -237,12 +255,8 @@ function Words({
               key={i}
               className="flex items-start gap-3 break-inside-avoid border-b py-1 last:border-b-0"
             >
-              <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{label(line.rows)}</span>
-              <span
-                role="img"
-                aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}
-                className="flex h-5 shrink-0 items-center"
-              >
+              <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{label(line.rows, line.strands)}</span>
+              <span role="img" aria-label={t(`beadMode.direction.${DIR_NAME[line.dir]}`)} className="flex h-5 shrink-0 items-center">
                 <Arrow aria-hidden className="size-3.5" />
               </span>
               <span className="min-w-0 flex-1 font-mono break-words">
