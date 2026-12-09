@@ -183,6 +183,11 @@ export const design = sqliteTable(
     beadShape: text("bead_shape").$type<BeadShapeForDesign>().notNull(),
     cols: integer("cols").notNull(),
     rows: integer("rows").notNull(),
+    // The Drop count (ADR 0010): how many beads one Stitch group holds, 1 to 3, fixed when the design is created. Only a
+    // peyote or brick design has more than 1. Existing rows read as 1.
+    drop: integer("drop").notNull().default(1),
+    // The Fringe of a brick design (ADR 0010): the last this many of its `rows` grid rows, 0 for none. Existing rows read as 0.
+    fringeRows: integer("fringe_rows").notNull().default(0),
     grid: text("grid").notNull(),
     mask: text("mask"),
     // The Palette of the Current colourway (ADR 0008): every reader of the design's colours reads this one.

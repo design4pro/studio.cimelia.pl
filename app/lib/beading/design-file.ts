@@ -1,4 +1,4 @@
-// The Design file (spec #42, ADR 0004): a design as a compact JSON file that holds the pattern and nothing of one user's
+// The Design file (spec #42, ADR 0011): a design as a compact JSON file that holds the pattern and nothing of one user's
 // database. Pure. `toDesignFile` writes it, `readDesignFile` checks any parsed JSON; the service layer and the routes
 // call these two and know nothing of the format, the version, the bead key or the palette mapping.
 import type { Cord, Stitch } from "~/lib/domain";
@@ -16,6 +16,10 @@ export type DesignFileSource = {
   beadShape: string;
   cols: number;
   rows: number;
+  /** The Drop count (ADR 0010), 1 to 3. */
+  drop: number;
+  /** The Fringe rows of a brick design, 0 for none. */
+  fringeRows: number;
   grid: string;
   mask: string | null;
   palette: PaletteEntry[];
@@ -54,6 +58,8 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
     bead,
     cols: design.cols,
     rows: design.rows,
+    drop: design.drop,
+    fringeRows: design.fringeRows,
     grid: design.grid,
     mask: design.mask,
     palette: design.palette.map((entry): DesignFile["palette"][number] => {
@@ -81,16 +87,21 @@ export type ReadDesignFileResult = { ok: true; file: DesignFile } | { ok: false;
 
 const refuse = (message: string): ReadDesignFileResult => ({ ok: false, message });
 
+const READS = "versions 1 and 2";
+
 /**
- * The place a later version is brought forward to the current one: a file of version n becomes a file of version n + 1
- * here, step by step, before the schema reads it. There is no later version yet, so a version other than 1 is refused.
+ * The place an older version is brought forward to the current one: a file of version n becomes a file of version n + 1
+ * here, step by step, before the schema reads it. Version 1 had no Drop count and no Fringe, so it becomes version 2
+ * with Drop count 1 and no Fringe, whatever `drop` or `fringeRows` it carried (version 1 never had them). Any other
+ * version is refused, with the `version` field named.
  */
 function migrateForward(file: Record<string, unknown>): Record<string, unknown> | string {
   const version = file.version;
   if (typeof version !== "number" || !Number.isInteger(version)) {
-    return `The design file has no version number (this Studio reads version ${VERSION})`;
+    return `version: The design file has no version number (this Studio reads ${READS})`;
   }
-  if (version !== VERSION) return `This design file is version ${version}; this Studio reads version ${VERSION} only`;
+  if (version === 1) return { ...file, version: 2, drop: 1, fringeRows: 0 };
+  if (version !== VERSION) return `version: This design file is version ${version}; this Studio reads ${READS}`;
   return file;
 }
 

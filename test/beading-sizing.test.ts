@@ -209,3 +209,133 @@ describe("planSize: peyote and brick (3a)", () => {
     expect(planSize({ mode: "count", stitch: "loom", bead: "cyl-11", cols: 1, rows: 10 }).problem).toBeNull();
   });
 });
+
+// Spec #137, ticket #141 (story 4, 5; D10): the width comes out as a whole number of Stitch groups. Cylinder 11/0:
+// H 1.3 mm, D 1.6 mm; wrist 16, ease 1.5, clasp 10 (target beadwork 165 mm).
+describe("planSize: the width is a multiple of the Drop count (peyote)", () => {
+  const wrist = { mode: "wrist" as const, bead: "cyl-11" as const, wristCm: 16, easeCm: 1.5, claspMm: 10, stitch: "peyote" as const };
+
+  it("typed columns round to the nearest multiple of the Drop count, a tie going up", () => {
+    // 2-drop: 9 → 10 (nearer than 8? 9 is one from 8 and one from 10: the tie goes up), 11 → 12, 10 stays.
+    for (const [typed, want] of [
+      [10, 10],
+      [11, 12],
+      [9, 10],
+      [12, 12],
+    ] as const) {
+      expect(planSize({ ...wrist, cols: typed, drop: 2 }).cols, `2-drop ${typed}`).toBe(want);
+    }
+    // 3-drop: 10 → 9 (nearer than 12), 11 → 12, 13 → 12, 14 → 15.
+    for (const [typed, want] of [
+      [10, 9],
+      [11, 12],
+      [13, 12],
+      [14, 15],
+      [12, 12],
+    ] as const) {
+      expect(planSize({ ...wrist, cols: typed, drop: 3 }).cols, `3-drop ${typed}`).toBe(want);
+    }
+  });
+
+  it("a width in mm rounds the same way: 13 mm is 10 columns, so 2-drop keeps 10 and 3-drop gives 9", () => {
+    expect(planSize({ ...wrist, widthMm: 13, drop: 1 }).cols).toBe(10);
+    expect(planSize({ ...wrist, widthMm: 13, drop: 2 }).cols).toBe(10);
+    expect(planSize({ ...wrist, widthMm: 13, drop: 3 }).cols).toBe(9);
+  });
+
+  it("count mode rounds too, and the width in mm follows the rounded columns", () => {
+    const p = planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 11, rows: 10, drop: 3 });
+    expect(p).toMatchObject({ cols: 12, rows: 10, problem: null });
+    expect(p.widthMm).toBeCloseTo(15.6, 9);
+  });
+
+  it("an absent drop is 1: no rounding, as before", () => {
+    expect(planSize({ ...wrist, cols: 7 }).cols).toBe(7);
+    expect(planSize({ ...wrist, cols: 7, drop: 1 }).cols).toBe(7);
+  });
+
+  it("a width that rounds up to two whole Stitch groups is not too small: 3 columns of a 2-drop make 4", () => {
+    expect(planSize({ ...wrist, cols: 3, drop: 2 })).toMatchObject({ cols: 4, problem: null });
+  });
+
+  it("2-drop needs 4 columns and 3-drop needs 6: a width that rounds to one group (2 or 3 columns) is too_small", () => {
+    expect(planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 2, rows: 10, drop: 2 })).toMatchObject({
+      cols: 2,
+      problem: "too_small",
+    });
+    expect(planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 4, rows: 10, drop: 2 })).toMatchObject({
+      cols: 4,
+      problem: null,
+    });
+    expect(planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 3, rows: 10, drop: 3 })).toMatchObject({
+      cols: 3,
+      problem: "too_small",
+    });
+    expect(planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 6, rows: 10, drop: 3 })).toMatchObject({
+      cols: 6,
+      problem: null,
+    });
+    expect(planSize({ mode: "count", stitch: "peyote", bead: "cyl-11", cols: 4, rows: 10, drop: 3 })).toMatchObject({
+      cols: 3,
+      problem: "too_small",
+    });
+  });
+
+  it("loom and stringing ignore the Drop count", () => {
+    expect(planSize({ mode: "count", stitch: "loom", bead: "cyl-11", cols: 7, rows: 10, drop: 3 }).cols).toBe(7);
+    expect(planSize({ mode: "count", stitch: "stringing", bead: "cyl-11", cols: 1, rows: 10, drop: 3 }).cols).toBe(1);
+  });
+});
+
+// Spec #137, ticket #142 (story 4, 5; D10, D12): brick comes out in whole Stitch groups too, and its width holds the
+// row stagger drop·D/2 (not D/2). Cylinder 11/0: H 1.3 mm, D 1.6 mm.
+describe("planSize: the width of a brick design is a multiple of the Drop count", () => {
+  const wrist = { mode: "wrist" as const, bead: "cyl-11" as const, wristCm: 16, easeCm: 1.5, claspMm: 10, stitch: "brick" as const };
+
+  it("typed columns round to the nearest multiple of the Drop count, a tie going up", () => {
+    for (const [typed, want] of [
+      [10, 10],
+      [11, 12],
+      [9, 10],
+    ] as const) {
+      expect(planSize({ ...wrist, cols: typed, drop: 2 }).cols, `2-drop ${typed}`).toBe(want);
+    }
+    for (const [typed, want] of [
+      [10, 9],
+      [11, 12],
+      [14, 15],
+    ] as const) {
+      expect(planSize({ ...wrist, cols: typed, drop: 3 }).cols, `3-drop ${typed}`).toBe(want);
+    }
+    expect(planSize({ ...wrist, cols: 7 }).cols, "absent drop").toBe(7);
+  });
+
+  it("a width in mm takes the stagger drop·D/2 off before counting columns: 18 mm is 11, 10 and 9 columns", () => {
+    // 1-drop (18 − 0.8) ÷ 1.6 = 10.75 → 11; 2-drop (18 − 1.6) ÷ 1.6 = 10.25 → 10; 3-drop (18 − 2.4) ÷ 1.6 = 9.75 → 10 → 9 whole groups.
+    expect(planSize({ ...wrist, widthMm: 18, drop: 1 }).cols).toBe(11);
+    expect(planSize({ ...wrist, widthMm: 18, drop: 2 }).cols).toBe(10);
+    expect(planSize({ ...wrist, widthMm: 18, drop: 3 }).cols).toBe(9);
+  });
+
+  it("the width in mm follows the whole rows: cols·D + drop·D/2", () => {
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 10, rows: 10, drop: 2 }).widthMm).toBeCloseTo(17.6, 9);
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 9, rows: 10, drop: 3 }).widthMm).toBeCloseTo(16.8, 9);
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 10, rows: 10 }).widthMm).toBeCloseTo(16.8, 9);
+    // near miss: a brick of one row has no stagger
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 9, rows: 1, drop: 3 }).widthMm).toBeCloseTo(14.4, 9);
+  });
+
+  it("the length does not depend on the Drop count: a brick row is one bead (H) tall", () => {
+    const one = planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 6, rows: 10, drop: 1 });
+    const three = planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 6, rows: 10, drop: 3 });
+    expect(three.beadworkLengthMm).toBeCloseTo(one.beadworkLengthMm, 9);
+    expect(three.beadworkLengthMm).toBeCloseTo(13, 9);
+  });
+
+  it("2-drop needs 4 columns and 3-drop 6: one Stitch group is too_small, two are fine", () => {
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 2, rows: 10, drop: 2 }).problem).toBe("too_small");
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 4, rows: 10, drop: 2 }).problem).toBeNull();
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 3, rows: 10, drop: 3 }).problem).toBe("too_small");
+    expect(planSize({ mode: "count", stitch: "brick", bead: "cyl-11", cols: 6, rows: 10, drop: 3 }).problem).toBeNull();
+  });
+});

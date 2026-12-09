@@ -15,7 +15,8 @@ All paths are relative to the repo root.
 | Index | this file | – | live |
 | Research copy (feature inventory, 64-row gap table, phase order, open questions) | `docs/plans/beadbrush-parity-research.md`, cited as "research-BB §n" | 280 | reference |
 | Phase 3a plan | `docs/plans/beadbrush-parity-phase-3a.md` | 319 | planned |
-| Runtime and domain claims | `docs/plans/beadbrush-parity-probes.md` (P1–P7, D1–D4 for 3a; later phases append) | 30 | live |
+| Runtime and domain claims | `docs/plans/beadbrush-parity-probes.md` (P1–P7, D1–D4 for 3a; D10–D14 for 3c; later phases append) | 44 | live |
+| Phase 3c (2- and 3-drop peyote and brick, Start methods, brick Fringe): decisions | `docs/adr/0010-drop-count-and-fringe-in-the-grid.md`; plan `docs/plans/beadbrush-parity-phase-3c.md` | – | decided 2026-12-09; plan to write |
 | 3a smoke checklist and run log | `e2e/designer-3a.smoke.md` (written by the tester in step 3a.2) | – | to write |
 
 Earlier plans this builds on: `docs/plans/bead-designer-phase-1-catalog.md` (P1), `docs/plans/bead-designer-phase-2-designer.md` (index), `docs/plans/archive/bead-designer-phase-2a.md`, `docs/plans/bead-designer-phase-2b.md`, `docs/plans/bead-designer-research.md`.
@@ -85,7 +86,7 @@ Full plan: `docs/plans/beadbrush-parity-phase-3a.md`. The grid stays a dense rec
 
 | Item | Gap rows | Why not now | Promote when |
 |---|---|---|---|
-| 3c: 2- and 3-drop peyote and brick, brick fringe, starter-strip and two-row starts in the word chart | 5, 6 | Decision 2 | the user wants earrings or multi-drop (Q5); needs a `drop` column and fringe data (migration) |
+| 3c: 2- and 3-drop peyote and brick, brick fringe, starter-strip and two-row starts in the word chart | 5, 6 | Decision 2 | **promoted 2026-12-09** (Q5 answered in part; decisions in ADR 0010) |
 | Advanced select (lasso, by colour, by area, move, flip, cross-design paste), stamps | 20, 21 | M each, editing works without them | after 6 |
 | Multi-stop gradients, saved gradients, "mirror existing work", 2D repeat with flip, insert rows at a spot | 13, 15, 16, 23 | nice to have | after 6 |
 | History panel, lock design, rotate view, rulers in cm, hold-to-paint touch mode, symbol schemes beyond 62 | 25, 26, 28, 29, 30, 33 | small, low value now | any time as S items |
@@ -121,5 +122,5 @@ Paid plans and limits, multi-user features (sharing, collections across users, c
 - **Q2 (Phase 4)**: which device is Bead Mode for: a tablet beside the beading mat (default), a phone, or a desktop? Sets the layout and whether keyboard stepping matters.
 - **Q3 (Phase 6, answered 2026-12-07: colourways deferred, the recommended option)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway. Now planned: spec #105, tickets #106-#114, ADR 0008; not built.
 - **Q4**: confirm that public sharing and 3D preview stay out.
-- **Q5**: are earrings (brick fringe) or multi-drop peyote wanted soon? If yes, 3c moves up.
+- **Q5 (answered in part 2026-12-09)**: are earrings (brick fringe) or multi-drop peyote wanted soon? If yes, 3c moves up. Multi-drop: yes, the user asked for Plan 3c, which also covers brick Fringe as its last slice (ADR 0010). Earrings as a project type: not yet, it stays a Later item.
 - **Q6 (Phase 4)**: may a stock deduction be undone (default yes: reverse movements and allow a new deduction)?

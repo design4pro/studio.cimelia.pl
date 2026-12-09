@@ -1,7 +1,8 @@
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignPreview } from "~/components/designer/design-preview";
+import { stitchLabel } from "~/components/designer/stitch-label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { createGrid, decodeGrid } from "~/lib/beading/grid";
 import { makePreview } from "~/lib/beading/preview";
@@ -9,8 +10,8 @@ import { printChart } from "~/lib/beading/print-chart";
 import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { stitchLayout, stitchRules, type Corner } from "~/lib/beading/stitches";
-import { wordChart } from "~/lib/beading/word-chart";
+import { type Corner, type StartMethod, stitchLayout, stitchRules } from "~/lib/beading/stitches";
+import { mergeStrands, wordChart } from "~/lib/beading/word-chart";
 import { countParams, formatNumber } from "~/lib/format";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { ChartSection } from "./print-chart";
@@ -22,6 +23,8 @@ type SheetProps = {
   design: PrintDesign;
   legend: readonly LegendRow[];
   corner: Corner;
+  /** The Start method the word chart is read as; null for a stitch with none. */
+  method: StartMethod | null;
   /** Which sections are on, from the URL. */
   sections: Record<PrintSection, boolean>;
   /** The paper from the URL: it sets how many rows a chart block holds. */
@@ -35,7 +38,7 @@ type SheetProps = {
  * estimate, each when its toggle is on. The sheet keeps the light palette in both themes (`.print-sheet` in app.css). Every size is the same estimate the
  * editor's Materials panel shows.
  */
-export function PrintSheet({ design, legend, corner, sections, paper, colourway }: SheetProps) {
+export function PrintSheet({ design, legend, corner, method, sections, paper, colourway }: SheetProps) {
   const { i18n } = useTranslation();
   const n = (v: number, d = 1) => formatNumber(v, i18n.language, d);
 
@@ -48,9 +51,11 @@ export function PrintSheet({ design, legend, corner, sections, paper, colourway 
     const palette: StatsPaletteEntry[] = design.palette.map((p) => ({ beadsPerGram: p.beadsPerGram, lengthMm: p.lengthMm, stock: null }));
     return designStats({
       stitch: design.stitch,
+      drop: design.drop,
       cord: design.cord,
       cols: design.cols,
       rows: design.rows,
+      fringeRows: design.fringeRows,
       claspMm: design.claspMm,
       grid,
       design: geometry,
@@ -65,8 +70,19 @@ export function PrintSheet({ design, legend, corner, sections, paper, colourway 
   const chart = useMemo(() => {
     if (!charts) return null;
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
-    return printChart({ layout: stitchLayout({ stitch: design.stitch, cols: design.cols, rows: design.rows, beadW, beadH }), paper });
-  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, paper]);
+    return printChart({
+      layout: stitchLayout({
+        stitch: design.stitch,
+        cols: design.cols,
+        rows: design.rows,
+        drop: design.drop,
+        fringeRows: design.fringeRows,
+        beadW,
+        beadH,
+      }),
+      paper,
+    });
+  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, design.drop, design.fringeRows, paper]);
 
   return (
     <article className="flex flex-col gap-8 text-sm">
@@ -79,7 +95,7 @@ export function PrintSheet({ design, legend, corner, sections, paper, colourway 
           <Legend rows={legend} />
         </div>
       )}
-      {sections.words && <Words design={design} grid={grid} corner={corner} />}
+      {sections.words && <Words design={design} grid={grid} corner={corner} method={method} />}
       {sections.thread && <Thread stats={stats} size={size} />}
     </article>
   );
@@ -112,7 +128,7 @@ function Cover({
       </div>
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
         <dt className="text-muted-foreground">{t("designs.print.cover.stitch")}</dt>
-        <dd>{t(`designs.stitch.${design.stitch}`)}</dd>
+        <dd>{stitchLabel(t, design.stitch, design.drop)}</dd>
         <dt className="text-muted-foreground">{t("designs.print.cover.bead")}</dt>
         <dd>{key ? t(`designs.bead.${key}`) : design.beadSize}</dd>
         <dt className="text-muted-foreground">{t("designs.print.cover.size")}</dt>
@@ -172,29 +188,54 @@ function Legend({ rows }: { rows: readonly LegendRow[] }) {
   );
 }
 
-const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon } as const;
+const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon, down: ArrowDownIcon } as const;
+const DIR_NAME = { ltr: "right", rtl: "left", down: "down" } as const;
 
-/** The word chart read from the saved Start corner (a corner this stitch does not have reads from its first one). */
-function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType<typeof createGrid>; corner: Corner }) {
+/**
+ * The word chart read from the saved Start corner and Start method (a corner or method this stitch does not have reads
+ * from its first one).
+ */
+function Words({
+  design,
+  grid,
+  corner,
+  method,
+}: {
+  design: PrintDesign;
+  grid: ReturnType<typeof createGrid>;
+  corner: Corner;
+  method: StartMethod | null;
+}) {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language, 0);
-  const rules = useMemo(() => stitchRules(design.stitch, design.cols, design.rows), [design.stitch, design.cols, design.rows]);
+  const rules = useMemo(
+    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop, fringeRows: design.fringeRows }),
+    [design.stitch, design.cols, design.rows, design.drop, design.fringeRows],
+  );
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
+  const read = method !== null && rules.startMethods.includes(method) ? method : rules.startMethods[0];
   const lines = useMemo(
     () =>
-      wordChart(
-        rules.chart(start),
-        grid.cells,
-        design.palette.map((p) => p.symbol),
+      // Strands with identical beads print as one line ("Strands 2–10"); the words are text only (D14).
+      mergeStrands(
+        wordChart(
+          rules.chart(start, read),
+          grid.cells,
+          design.palette.map((p) => p.symbol),
+        ),
       ),
-    [rules, start, grid, design.palette],
+    [rules, start, read, grid, design.palette],
   );
-  const label = (rows: readonly number[]) =>
-    rows.length === 0
-      ? t("designs.wordChart.strand")
-      : rows.length === 1
-        ? t("designs.wordChart.row", { n: n(rows[0]) })
-        : t("designs.wordChart.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
+  const label = (rows: readonly number[], strands?: readonly [number, number]) =>
+    strands
+      ? strands[0] === strands[1]
+        ? t("designs.wordChart.strandN", { n: n(strands[0]) })
+        : t("designs.wordChart.strands", { from: n(strands[0]), to: n(strands[1]) })
+      : rows.length === 0
+        ? t("designs.wordChart.strand")
+        : rows.length === 1
+          ? t("designs.wordChart.row", { n: n(rows[0]) })
+          : t("designs.wordChart.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
   const hasEmpty = lines.some((line) => line.runs.some((r) => r.symbol === null));
   return (
     <section aria-labelledby="print-words" className="flex flex-col gap-2">
@@ -215,12 +256,8 @@ function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType
               key={i}
               className="flex items-start gap-3 break-inside-avoid border-b py-1 last:border-b-0"
             >
-              <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{label(line.rows)}</span>
-              <span
-                role="img"
-                aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}
-                className="flex h-5 shrink-0 items-center"
-              >
+              <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{label(line.rows, line.strands)}</span>
+              <span role="img" aria-label={t(`beadMode.direction.${DIR_NAME[line.dir]}`)} className="flex h-5 shrink-0 items-center">
                 <Arrow aria-hidden className="size-3.5" />
               </span>
               <span className="min-w-0 flex-1 font-mono break-words">

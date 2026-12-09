@@ -30,6 +30,7 @@ On 2026-12-06 the wiki started.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
 - [Palette row preview popover](2026-12-09-palette-row-preview-popover.md): 2026-12-09, #149 built and merged into develop (PR #161, `e02ea93`); Radix Popover not hover-card, info button for touch, `PickerBead` widened; touch, screen reader and phone not verified; #150 and four follow-ups open.
+- [Plan 3c multi-drop](2026-12-09-plan-3c-multi-drop.md): 2026-12-09, spec #137, tickets #138-#148, ADRs 0010 and 0011 (design file v2), PR #162 open at `25c907e`; brick keeps four Start corners, Stitch-group zip, Polish terms; load, lint and merge problems.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
 
 ## User preferences
@@ -62,6 +63,7 @@ On 2026-12-06 the wiki started.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
 - [Palette preview popover retro](../retro/2026-12-09-palette-row-preview-popover.md): 2026-12-09, shard limit headroom, builder size, no browser, data clumps, detached check chain, 5 candidates.
+- [Plan 3c retro](../retro/2026-12-09-plan-3c-multi-drop.md): 2026-12-09, hook deps only a warning, full suites skipped under load, duplicate keys after merge, stale optimistic-lock guard, 8 candidates.
 - [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
 
 ## Subsystems

@@ -46,7 +46,7 @@ test("the editor menu downloads <slug>.cimelia.json", async ({ page }) => {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
   const file = JSON.parse(Buffer.concat(chunks).toString("utf8")) as ExportedFile;
-  expect(file).toMatchObject({ format: "cimelia-design", version: 1, cols: 8, rows: 6, grid: ".".repeat(48) });
+  expect(file).toMatchObject({ format: "cimelia-design", version: 2, cols: 8, rows: 6, drop: 1, fringeRows: 0, grid: ".".repeat(48) });
   expect(file.name).toContain("Żółta gęś");
 });
 

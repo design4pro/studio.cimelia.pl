@@ -7,7 +7,7 @@
 - Target device: a tablet first, still usable at 375 px. Keyboard stepping is secondary. Why: the user beads beside a mat.
 - Empty cells are skipped by bead steps, so counters count beads only. Why: an empty cell has no bead to pick.
 - Stringing opens in Bead Mode with bead steps only, and the strand is one line. Why: the reading order has a single strand line.
-- Progress fields: start corner, line, bead step, done lines (encoded like the mask), rotate, flip, auto-turn, view. Done lines over 2 000 lines are refused. Why: peyote has at most 2 × 1 000 lines.
+- Progress fields: start corner, line, bead step, done lines (encoded like the mask), rotate, flip, auto-turn, view. Done lines over 4 000 lines are refused (2 000 until ADR 0010). Why: a peyote starter strip on 1 000 rows has 2 000 lines, and the Fringe strands of a brick design come on top.
 - Two tabs: last write wins. Why: see above.
 - Wake Lock and Fullscreen: feature-detected; Bead Mode works without them; `unverified` until probed on iPad Safari.
 - Rotate and flip change only the view; arrow keys and swipes follow the view, and stored progress stays in chart terms.

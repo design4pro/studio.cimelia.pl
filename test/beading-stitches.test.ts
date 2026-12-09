@@ -9,7 +9,17 @@
  * Cell i: column c = i % cols, grid row k = floor(i / cols), k = 0 at the top.
  */
 import { describe, expect, it } from "vitest";
-import { minCols, mirrorHalfBeadOff, stitchLayout, stitchRules, type ChartRow, type Corner } from "~/lib/beading/stitches";
+import {
+  colsProblems,
+  minCols,
+  mirrorHalfBeadOff,
+  neighbourTable,
+  stitchLayout,
+  stitchRules,
+  type ChartRow,
+  type Corner,
+  type StartMethod,
+} from "~/lib/beading/stitches";
 
 const H = 1.3;
 const D = 1.6;
@@ -222,7 +232,7 @@ describe("stitchLayout: cellsIn equals a brute-force overlap scan", () => {
 
 function neighbours(stitch: Stitch, cols: number, rows: number, i: number): number[] {
   const out: number[] = [];
-  stitchRules(stitch, cols, rows).forEachNeighbour(i, (j) => out.push(j));
+  stitchRules({ stitch, cols, rows }).forEachNeighbour(i, (j) => out.push(j));
   return out;
 }
 
@@ -285,26 +295,36 @@ describe("stitchRules: forEachNeighbour (G7)", () => {
 
 describe("stitchRules: kind, chartRowCount, startCorners (G11)", () => {
   it("kind and chartRowCount per stitch", () => {
-    expect(stitchRules("loom", 3, 2)).toMatchObject({ kind: "grid", chartRowCount: 2, cols: 3, rows: 2 });
-    expect(stitchRules("peyote", 6, 4)).toMatchObject({ kind: "grid", chartRowCount: 8 });
-    expect(stitchRules("brick", 5, 3)).toMatchObject({ kind: "grid", chartRowCount: 3 });
-    expect(stitchRules("stringing", 1, 10)).toMatchObject({ kind: "strand", chartRowCount: 1 });
+    expect(stitchRules({ stitch: "loom", cols: 3, rows: 2 })).toMatchObject({ kind: "grid", chartRowCount: 2, cols: 3, rows: 2 });
+    expect(stitchRules({ stitch: "peyote", cols: 6, rows: 4 })).toMatchObject({ kind: "grid", chartRowCount: 8 });
+    expect(stitchRules({ stitch: "brick", cols: 5, rows: 3 })).toMatchObject({ kind: "grid", chartRowCount: 3 });
+    expect(stitchRules({ stitch: "stringing", cols: 1, rows: 10 })).toMatchObject({ kind: "strand", chartRowCount: 1 });
   });
 
   it("canAutoTurn: only the stitches whose Lines alternate direction (peyote, brick), never loom or stringing", () => {
-    expect(stitchRules("peyote", 6, 4).canAutoTurn).toBe(true);
-    expect(stitchRules("brick", 5, 3).canAutoTurn).toBe(true);
-    expect(stitchRules("loom", 3, 2).canAutoTurn).toBe(false);
-    expect(stitchRules("stringing", 1, 10).canAutoTurn).toBe(false);
+    expect(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).canAutoTurn).toBe(true);
+    expect(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).canAutoTurn).toBe(true);
+    expect(stitchRules({ stitch: "loom", cols: 3, rows: 2 }).canAutoTurn).toBe(false);
+    expect(stitchRules({ stitch: "stringing", cols: 1, rows: 10 }).canAutoTurn).toBe(false);
   });
 
   it("startCorners, default first: loom all 4; peyote even BL, TR; peyote odd TL, TR; brick all 4 from BL; stringing TL", () => {
-    expect(stitchRules("loom", 3, 2).startCorners).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
-    expect(stitchRules("peyote", 6, 4).startCorners).toEqual(["bottom-left", "top-right"]);
-    expect(stitchRules("peyote", 2, 4).startCorners).toEqual(["bottom-left", "top-right"]);
-    expect(stitchRules("peyote", 7, 4).startCorners).toEqual(["top-left", "top-right"]);
-    expect(stitchRules("brick", 5, 3).startCorners).toEqual(["bottom-left", "bottom-right", "top-left", "top-right"]);
-    expect(stitchRules("stringing", 1, 10).startCorners).toEqual(["top-left"]);
+    expect(stitchRules({ stitch: "loom", cols: 3, rows: 2 }).startCorners).toEqual([
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+    ]);
+    expect(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).startCorners).toEqual(["bottom-left", "top-right"]);
+    expect(stitchRules({ stitch: "peyote", cols: 2, rows: 4 }).startCorners).toEqual(["bottom-left", "top-right"]);
+    expect(stitchRules({ stitch: "peyote", cols: 7, rows: 4 }).startCorners).toEqual(["top-left", "top-right"]);
+    expect(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).startCorners).toEqual([
+      "bottom-left",
+      "bottom-right",
+      "top-left",
+      "top-right",
+    ]);
+    expect(stitchRules({ stitch: "stringing", cols: 1, rows: 10 }).startCorners).toEqual(["top-left"]);
   });
 });
 
@@ -420,12 +440,12 @@ describe("stitchRules.chart: the §3.3 worked examples (D1–D4)", () => {
   ];
   for (const [stitch, cols, rows, corner, want] of fixtures) {
     it(`${stitch} ${cols} × ${rows}, ${corner}`, () => {
-      expect(plain(stitchRules(stitch, cols, rows).chart(corner))).toEqual(want);
+      expect(plain(stitchRules({ stitch, cols, rows }).chart(corner))).toEqual(want);
     });
   }
 
   it("stringing: one line, rows [], ltr, every bead in order", () => {
-    expect(plain(stitchRules("stringing", 1, 5).chart("top-left"))).toEqual([[[], "ltr", [0, 1, 2, 3, 4]]]);
+    expect(plain(stitchRules({ stitch: "stringing", cols: 1, rows: 5 }).chart("top-left"))).toEqual([[[], "ltr", [0, 1, 2, 3, 4]]]);
   });
 
   const nearMisses: [Stitch, number, number, Corner][] = [
@@ -437,7 +457,7 @@ describe("stitchRules.chart: the §3.3 worked examples (D1–D4)", () => {
   ];
   for (const [stitch, cols, rows, corner] of nearMisses) {
     it(`near miss: ${stitch} ${cols} × ${rows} from ${corner} is a RangeError`, () => {
-      expect(() => stitchRules(stitch, cols, rows).chart(corner)).toThrow(RangeError);
+      expect(() => stitchRules({ stitch, cols, rows }).chart(corner)).toThrow(RangeError);
     });
   }
 });
@@ -447,7 +467,7 @@ describe("stitchRules.chart: property over sizes and corners", () => {
     for (const stitch of ["loom", "peyote", "brick"] as const) {
       for (let cols = 2; cols <= 7; cols++) {
         for (let rows = 1; rows <= 5; rows++) {
-          const rules = stitchRules(stitch, cols, rows);
+          const rules = stitchRules({ stitch, cols, rows });
           for (const corner of rules.startCorners) {
             const label = `${stitch} ${cols} × ${rows} ${corner}`;
             const chart = rules.chart(corner);
@@ -470,7 +490,7 @@ describe("stitchRules.chart: property over sizes and corners", () => {
 
   it("stringing, 1…5 beads: one line with every bead once", () => {
     for (let n = 1; n <= 5; n++) {
-      const chart = stitchRules("stringing", 1, n).chart("top-left");
+      const chart = stitchRules({ stitch: "stringing", cols: 1, rows: n }).chart("top-left");
       expect(chart.length).toBe(1);
       expect([...chart[0].cells]).toEqual(range(0, n - 1));
     }
@@ -483,47 +503,47 @@ describe("stitchRules: resizeAllowed (G8)", () => {
   const e = (p: Partial<{ top: number; bottom: number; left: number; right: number }>) => ({ top: 0, bottom: 0, left: 0, right: 0, ...p });
 
   it("peyote: left −2 and +2 allowed; near miss: left −1 and +1 refused (they would flip the stagger)", () => {
-    const r = stitchRules("peyote", 6, 4);
+    const r = stitchRules({ stitch: "peyote", cols: 6, rows: 4 });
     expect(r.resizeAllowed(e({ left: -2 }))).toBe(true);
     expect(r.resizeAllowed(e({ left: 2 }))).toBe(true);
     expect(r.resizeAllowed(e({ left: -1 }))).toBe(false);
     expect(r.resizeAllowed(e({ left: 1 }))).toBe(false);
   });
   it("peyote: any change on the right, top and bottom is allowed", () => {
-    const r = stitchRules("peyote", 6, 4);
+    const r = stitchRules({ stitch: "peyote", cols: 6, rows: 4 });
     for (const p of [{ right: 1 }, { right: -1 }, { top: 1 }, { top: -1 }, { bottom: 3 }, { bottom: -1 }, { left: 2, right: 1, top: 1 }])
       expect(r.resizeAllowed(e(p)), JSON.stringify(p)).toBe(true);
   });
   it("peyote: refused when cols after would be below 2, even with an even left change", () => {
-    expect(stitchRules("peyote", 3, 4).resizeAllowed(e({ right: -2 }))).toBe(false);
-    expect(stitchRules("peyote", 2, 4).resizeAllowed(e({ left: -2 }))).toBe(false);
-    expect(stitchRules("peyote", 3, 4).resizeAllowed(e({ right: -1 }))).toBe(true); // near miss: exactly 2 left
+    expect(stitchRules({ stitch: "peyote", cols: 3, rows: 4 }).resizeAllowed(e({ right: -2 }))).toBe(false);
+    expect(stitchRules({ stitch: "peyote", cols: 2, rows: 4 }).resizeAllowed(e({ left: -2 }))).toBe(false);
+    expect(stitchRules({ stitch: "peyote", cols: 3, rows: 4 }).resizeAllowed(e({ right: -1 }))).toBe(true); // near miss: exactly 2 left
   });
 
   it("brick: top −2 and +2 allowed; near miss: top −1 and +1 refused", () => {
-    const r = stitchRules("brick", 6, 4);
+    const r = stitchRules({ stitch: "brick", cols: 6, rows: 4 });
     expect(r.resizeAllowed(e({ top: -2 }))).toBe(true);
     expect(r.resizeAllowed(e({ top: 2 }))).toBe(true);
     expect(r.resizeAllowed(e({ top: -1 }))).toBe(false);
     expect(r.resizeAllowed(e({ top: 1 }))).toBe(false);
   });
   it("brick: any change on the bottom, left and right is allowed", () => {
-    const r = stitchRules("brick", 6, 4);
+    const r = stitchRules({ stitch: "brick", cols: 6, rows: 4 });
     for (const p of [{ bottom: 1 }, { bottom: -1 }, { left: 1 }, { left: -1 }, { right: 1 }, { right: -3 }])
       expect(r.resizeAllowed(e(p)), JSON.stringify(p)).toBe(true);
   });
   it("brick: refused when cols after would be below 2", () => {
-    expect(stitchRules("brick", 3, 4).resizeAllowed(e({ right: -2 }))).toBe(false);
-    expect(stitchRules("brick", 3, 4).resizeAllowed(e({ left: -1 }))).toBe(true);
+    expect(stitchRules({ stitch: "brick", cols: 3, rows: 4 }).resizeAllowed(e({ right: -2 }))).toBe(false);
+    expect(stitchRules({ stitch: "brick", cols: 3, rows: 4 }).resizeAllowed(e({ left: -1 }))).toBe(true);
   });
 
   it("loom: every edge allowed, odd or even", () => {
-    const r = stitchRules("loom", 6, 4);
+    const r = stitchRules({ stitch: "loom", cols: 6, rows: 4 });
     for (const p of [{ left: 1 }, { left: -1 }, { top: 1 }, { top: -1 }, { right: 3 }, { bottom: -3 }])
       expect(r.resizeAllowed(e(p)), JSON.stringify(p)).toBe(true);
   });
   it("stringing: only top and bottom (left = right = 0)", () => {
-    const r = stitchRules("stringing", 1, 10);
+    const r = stitchRules({ stitch: "stringing", cols: 1, rows: 10 });
     expect(r.resizeAllowed(e({ top: 3 }))).toBe(true);
     expect(r.resizeAllowed(e({ bottom: -2 }))).toBe(true);
     expect(r.resizeAllowed(e({ left: 1 }))).toBe(false);
@@ -533,7 +553,7 @@ describe("stitchRules: resizeAllowed (G8)", () => {
 
 describe("stitchRules: rowShiftAllowed (G9)", () => {
   it("brick: even shifts only (near miss: ±1, 3)", () => {
-    const r = stitchRules("brick", 6, 10);
+    const r = stitchRules({ stitch: "brick", cols: 6, rows: 10 });
     for (const s of [0, 2, -2, 4]) expect(r.rowShiftAllowed(s), `shift ${s}`).toBe(true);
     for (const s of [1, -1, 3, -3]) expect(r.rowShiftAllowed(s), `shift ${s}`).toBe(false);
   });
@@ -543,7 +563,7 @@ describe("stitchRules: rowShiftAllowed (G9)", () => {
       ["peyote", 6],
       ["stringing", 1],
     ] as const) {
-      const r = stitchRules(stitch, cols, 10);
+      const r = stitchRules({ stitch, cols, rows: 10 });
       for (const s of [1, -1, 2, 3]) expect(r.rowShiftAllowed(s), `${stitch} shift ${s}`).toBe(true);
     }
   });
@@ -551,20 +571,98 @@ describe("stitchRules: rowShiftAllowed (G9)", () => {
 
 describe("minCols", () => {
   it("stringing 1, loom 1, peyote 2, brick 2", () => {
-    expect(minCols("stringing")).toBe(1);
-    expect(minCols("loom")).toBe(1);
-    expect(minCols("peyote")).toBe(2);
-    expect(minCols("brick")).toBe(2);
+    expect(minCols({ stitch: "stringing" })).toBe(1);
+    expect(minCols({ stitch: "loom" })).toBe(1);
+    expect(minCols({ stitch: "peyote" })).toBe(2);
+    expect(minCols({ stitch: "brick" })).toBe(2);
   });
+
+  it("takes the same input object as the rules; an explicit drop of 1 changes nothing", () => {
+    expect(minCols({ stitch: "peyote", cols: 8, rows: 4, drop: 1, fringeRows: 0 })).toBe(2);
+    expect(minCols({ stitch: "loom", cols: 8, rows: 4, drop: 1, fringeRows: 0 })).toBe(1);
+  });
+
+  it("peyote and brick need two Stitch groups: 2 × Drop count; loom and stringing ignore the Drop count", () => {
+    expect(minCols({ stitch: "peyote", drop: 2 })).toBe(4);
+    expect(minCols({ stitch: "brick", drop: 3 })).toBe(6);
+    expect(minCols({ stitch: "loom", drop: 3 })).toBe(1);
+    expect(minCols({ stitch: "stringing", drop: 2 })).toBe(1);
+  });
+});
+
+describe("colsProblems: the column rule the geometry and the schemas share", () => {
+  const problems = (stitch: Stitch, cols: number, drop?: number) => colsProblems({ stitch, cols, drop });
+
+  it("Drop count 1 gives today's limits: peyote and brick at least 2, loom at least 1, stringing exactly 1", () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      expect(problems(stitch, 1), `${stitch} 1`).toEqual(["At least 2 columns"]);
+      expect(problems(stitch, 2), `${stitch} 2`).toEqual([]); // near miss: the smallest valid width
+      expect(problems(stitch, 3), `${stitch} 3`).toEqual([]);
+    }
+    expect(problems("loom", 1)).toEqual([]);
+    expect(problems("loom", 0)).toEqual(["At least 1 columns"]);
+    expect(problems("stringing", 1)).toEqual([]);
+    expect(problems("stringing", 2)).toEqual(["A stringing design has one column"]); // near miss: one too many
+    expect(problems("stringing", 0)).toEqual(["A stringing design has one column", "At least 1 columns"]);
+  });
+
+  it("an absent drop is 1, the same as an explicit 1", () => {
+    for (const cols of [1, 2, 3, 7]) expect(problems("peyote", cols, 1)).toEqual(problems("peyote", cols));
+  });
+
+  it("peyote and brick: the column count is a multiple of the Drop count and at least two Stitch groups", () => {
+    expect(problems("peyote", 4, 2)).toEqual([]);
+    expect(problems("peyote", 6, 2)).toEqual([]);
+    expect(problems("peyote", 2, 2)).toEqual(["At least 4 columns"]); // one group only
+    expect(problems("peyote", 5, 2)).toEqual(["Columns must be a multiple of 2"]); // near miss: one over a multiple
+    expect(problems("peyote", 3, 2)).toEqual(["At least 4 columns", "Columns must be a multiple of 2"]);
+    expect(problems("brick", 6, 3)).toEqual([]);
+    expect(problems("brick", 7, 3)).toEqual(["Columns must be a multiple of 3"]);
+    expect(problems("brick", 3, 3)).toEqual(["At least 6 columns"]);
+  });
+
+  it("loom and stringing never read the Drop count", () => {
+    expect(problems("loom", 5, 3)).toEqual([]);
+    expect(problems("stringing", 1, 2)).toEqual([]);
+  });
+});
+
+describe("stitch input object: absent drop is 1 and absent fringeRows is 0", () => {
+  const cases: [Stitch, number, number][] = [
+    ["loom", 3, 2],
+    ["peyote", 6, 4],
+    ["peyote", 7, 3],
+    ["brick", 5, 3],
+    ["stringing", 1, 10],
+  ];
+  for (const [stitch, cols, rows] of cases) {
+    it(`${stitch} ${cols} × ${rows}: rules, layout, neighbour table and chart match the explicit drop 1, fringeRows 0`, () => {
+      const bare = { stitch, cols, rows };
+      const full = { stitch, cols, rows, drop: 1, fringeRows: 0 };
+      const a = stitchRules(bare);
+      const b = stitchRules(full);
+      expect(a.chartRowCount).toBe(b.chartRowCount);
+      expect(a.startCorners).toEqual(b.startCorners);
+      for (const corner of a.startCorners) expect(plain(a.chart(corner))).toEqual(plain(b.chart(corner)));
+      const la = stitchLayout({ ...bare, beadW: H, beadH: D });
+      const lb = stitchLayout({ ...full, beadW: H, beadH: D });
+      expect([la.width, la.height, la.lengthMm, la.widthMm]).toEqual([lb.width, lb.height, lb.lengthMm, lb.widthMm]);
+      for (let i = 0; i < cols * rows; i++) expect(la.box(i)).toEqual(lb.box(i));
+      expect(neighbourTable(bare)).toEqual(neighbourTable(full));
+      for (const axis of ["h", "v"] as const) {
+        expect(mirrorHalfBeadOff({ ...bare, axis })).toBe(mirrorHalfBeadOff({ ...full, axis }));
+      }
+    });
+  }
 });
 
 describe("mirrorHalfBeadOff (G10)", () => {
   // Literals from the §3.2 drawing: peyote odd columns sit D/2 lower, brick odd rows D/2 right.
   it("peyote left ↔ right: off on an even column count, exact on an odd one", () => {
-    expect(mirrorHalfBeadOff("peyote", 6, 4, "h")).toBe(true);
-    expect(mirrorHalfBeadOff("peyote", 2, 3, "h")).toBe(true);
-    expect(mirrorHalfBeadOff("peyote", 7, 4, "h")).toBe(false);
-    expect(mirrorHalfBeadOff("peyote", 3, 3, "h")).toBe(false);
+    expect(mirrorHalfBeadOff({ stitch: "peyote", cols: 6, rows: 4, axis: "h" })).toBe(true);
+    expect(mirrorHalfBeadOff({ stitch: "peyote", cols: 2, rows: 3, axis: "h" })).toBe(true);
+    expect(mirrorHalfBeadOff({ stitch: "peyote", cols: 7, rows: 4, axis: "h" })).toBe(false);
+    expect(mirrorHalfBeadOff({ stitch: "peyote", cols: 3, rows: 3, axis: "h" })).toBe(false);
   });
 
   it("peyote top ↔ bottom: always off (the row keeps its column, but the drawing is D/2 taller on one side)", () => {
@@ -575,15 +673,15 @@ describe("mirrorHalfBeadOff (G10)", () => {
       [7, 5],
       [2, 1],
     ] as const) {
-      expect(mirrorHalfBeadOff("peyote", cols, rows, "v"), `${cols} × ${rows}`).toBe(true);
+      expect(mirrorHalfBeadOff({ stitch: "peyote", cols, rows, axis: "v" }), `${cols} × ${rows}`).toBe(true);
     }
   });
 
   it("brick top ↔ bottom: off on an even row count, exact on an odd one", () => {
-    expect(mirrorHalfBeadOff("brick", 5, 4, "v")).toBe(true);
-    expect(mirrorHalfBeadOff("brick", 5, 2, "v")).toBe(true);
-    expect(mirrorHalfBeadOff("brick", 5, 3, "v")).toBe(false);
-    expect(mirrorHalfBeadOff("brick", 5, 1, "v")).toBe(false);
+    expect(mirrorHalfBeadOff({ stitch: "brick", cols: 5, rows: 4, axis: "v" })).toBe(true);
+    expect(mirrorHalfBeadOff({ stitch: "brick", cols: 5, rows: 2, axis: "v" })).toBe(true);
+    expect(mirrorHalfBeadOff({ stitch: "brick", cols: 5, rows: 3, axis: "v" })).toBe(false);
+    expect(mirrorHalfBeadOff({ stitch: "brick", cols: 5, rows: 1, axis: "v" })).toBe(false);
   });
 
   it("brick left ↔ right: off from two rows up, exact on one row (no stagger)", () => {
@@ -593,9 +691,9 @@ describe("mirrorHalfBeadOff (G10)", () => {
       [6, 4],
       [6, 5],
     ] as const) {
-      expect(mirrorHalfBeadOff("brick", cols, rows, "h"), `${cols} × ${rows}`).toBe(true);
+      expect(mirrorHalfBeadOff({ stitch: "brick", cols, rows, axis: "h" }), `${cols} × ${rows}`).toBe(true);
     }
-    expect(mirrorHalfBeadOff("brick", 5, 1, "h")).toBe(false);
+    expect(mirrorHalfBeadOff({ stitch: "brick", cols: 5, rows: 1, axis: "h" })).toBe(false);
   });
 
   it("loom and stringing: never, on either axis", () => {
@@ -605,10 +703,10 @@ describe("mirrorHalfBeadOff (G10)", () => {
         [7, 5],
         [1, 1],
       ] as const) {
-        expect(mirrorHalfBeadOff("loom", cols, rows, axis), `loom ${cols} × ${rows} ${axis}`).toBe(false);
+        expect(mirrorHalfBeadOff({ stitch: "loom", cols, rows, axis }), `loom ${cols} × ${rows} ${axis}`).toBe(false);
       }
-      expect(mirrorHalfBeadOff("stringing", 1, 40, axis), `stringing ${axis}`).toBe(false);
-      expect(mirrorHalfBeadOff("stringing", 1, 41, axis), `stringing odd ${axis}`).toBe(false);
+      expect(mirrorHalfBeadOff({ stitch: "stringing", cols: 1, rows: 40, axis }), `stringing ${axis}`).toBe(false);
+      expect(mirrorHalfBeadOff({ stitch: "stringing", cols: 1, rows: 41, axis }), `stringing odd ${axis}`).toBe(false);
     }
   });
 
@@ -631,10 +729,207 @@ describe("mirrorHalfBeadOff (G10)", () => {
               const ry = axis === "v" ? l.height - a.y - a.h : a.y;
               if (Math.abs(b.x - rx) > 1e-9 || Math.abs(b.y - ry) > 1e-9) off = true;
             }
-            expect(mirrorHalfBeadOff(stitch, cols, rows, axis), `${stitch} ${cols} × ${rows} ${axis}`).toBe(off);
+            expect(mirrorHalfBeadOff({ stitch, cols, rows, axis }), `${stitch} ${cols} × ${rows} ${axis}`).toBe(off);
           }
         }
       }
     }
+  });
+});
+
+// ─── Start methods (ticket #145, spec #137, claim D13 confirmed 2026-12-09) ────────────────────────────
+
+describe("stitchRules.chart: Start method (D13)", () => {
+  // Hand-worked from the §3.2 stagger: peyote height level ℓ = 2k + (c odd ? 1 : 0). The starter strip reads Row 1 on
+  // its own, then Row 2 on its own the other way, then every row turns: the thread leaves each row where the next
+  // one begins. Cell i: column i % cols, grid row ⌊i / cols⌋.
+  const strips: [string, number, number, Corner, Line[]][] = [
+    [
+      "peyote 6 × 4, bottom-left",
+      6,
+      4,
+      "bottom-left",
+      [
+        [[1], "ltr", [19, 21, 23]],
+        [[2], "rtl", [22, 20, 18]],
+        [[3], "ltr", [13, 15, 17]],
+        [[4], "rtl", [16, 14, 12]],
+        [[5], "ltr", [7, 9, 11]],
+        [[6], "rtl", [10, 8, 6]],
+        [[7], "ltr", [1, 3, 5]],
+        [[8], "rtl", [4, 2, 0]],
+      ],
+    ],
+    [
+      "peyote 6 × 4, top-right",
+      6,
+      4,
+      "top-right",
+      [
+        [[1], "rtl", [4, 2, 0]],
+        [[2], "ltr", [1, 3, 5]],
+        [[3], "rtl", [10, 8, 6]],
+        [[4], "ltr", [7, 9, 11]],
+        [[5], "rtl", [16, 14, 12]],
+        [[6], "ltr", [13, 15, 17]],
+        [[7], "rtl", [22, 20, 18]],
+        [[8], "ltr", [19, 21, 23]],
+      ],
+    ],
+    [
+      "peyote 7 × 4, top-left",
+      7,
+      4,
+      "top-left",
+      [
+        [[1], "ltr", [0, 2, 4, 6]],
+        [[2], "rtl", [5, 3, 1]],
+        [[3], "ltr", [7, 9, 11, 13]],
+        [[4], "rtl", [12, 10, 8]],
+        [[5], "ltr", [14, 16, 18, 20]],
+        [[6], "rtl", [19, 17, 15]],
+        [[7], "ltr", [21, 23, 25, 27]],
+        [[8], "rtl", [26, 24, 22]],
+      ],
+    ],
+  ];
+  for (const [name, cols, rows, corner, want] of strips) {
+    it(`D13: the starter strip reads ${name}: Row 1, then Row 2 the other way, each its own Line`, () => {
+      expect(plain(stitchRules({ stitch: "peyote", cols, rows }).chart(corner, "starter-strip"))).toEqual(want);
+    });
+  }
+
+  // Brick 5 × 3: grid rows 0 (cells 0–4), 1 (5–9, drawn half a bead right), 2 (10–14). Row 1 is the grid row at the
+  // start corner's side, row 2 the next one. The two-row start picks both up as one Line, column by column: the
+  // corner bead first, then the bead of row 2 beside it, so the Line ends on a row 2 bead, which row 3 attaches to.
+  // Row 3 then turns back, as peyote's does after "Rows 1–2".
+  const twoRows: [Corner, Line[]][] = [
+    [
+      "bottom-left",
+      [
+        [[1, 2], "ltr", [10, 5, 11, 6, 12, 7, 13, 8, 14, 9]],
+        [[3], "rtl", [4, 3, 2, 1, 0]],
+      ],
+    ],
+    [
+      "bottom-right",
+      [
+        [[1, 2], "rtl", [14, 9, 13, 8, 12, 7, 11, 6, 10, 5]],
+        [[3], "ltr", [0, 1, 2, 3, 4]],
+      ],
+    ],
+    [
+      "top-left",
+      [
+        [[1, 2], "ltr", [0, 5, 1, 6, 2, 7, 3, 8, 4, 9]],
+        [[3], "rtl", [14, 13, 12, 11, 10]],
+      ],
+    ],
+    [
+      "top-right",
+      [
+        [[1, 2], "rtl", [4, 9, 3, 8, 2, 7, 1, 6, 0, 5]],
+        [[3], "ltr", [10, 11, 12, 13, 14]],
+      ],
+    ],
+  ];
+  for (const [corner, want] of twoRows) {
+    it(`D13: the two-row start reads brick 5 × 3, ${corner}: rows 1 and 2 as one Line, then row 3 turned back`, () => {
+      expect(plain(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart(corner, "two-row"))).toEqual(want);
+    });
+  }
+
+  it("D13: a brick of one row has nothing to pair: the two-row start is Row 1 alone", () => {
+    expect(plain(stitchRules({ stitch: "brick", cols: 3, rows: 1 }).chart("bottom-left", "two-row"))).toEqual([[[1], "ltr", [0, 1, 2]]]);
+  });
+
+  it("D13: a brick of two rows is the pair and nothing else", () => {
+    expect(plain(stitchRules({ stitch: "brick", cols: 2, rows: 2 }).chart("top-left", "two-row"))).toEqual([[[1, 2], "ltr", [0, 2, 1, 3]]]);
+  });
+
+  it("each stitch lists its Start methods, today's start first; loom and stringing have none", () => {
+    expect(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).startMethods).toEqual(["rows-1-2", "starter-strip"]);
+    expect(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).startMethods).toEqual(["ladder", "two-row"]);
+    expect(stitchRules({ stitch: "loom", cols: 3, rows: 2 }).startMethods).toEqual([]);
+    expect(stitchRules({ stitch: "stringing", cols: 1, rows: 5 }).startMethods).toEqual([]);
+  });
+
+  it("existing callers with no method read exactly as before: absent equals the first listed method", () => {
+    for (const stitch of ["loom", "peyote", "brick", "stringing"] as const) {
+      for (const [cols, rows] of [
+        [2, 1],
+        [6, 4],
+        [7, 5],
+      ] as const) {
+        const rules = stitchRules({ stitch, cols: stitch === "stringing" ? 1 : cols, rows });
+        for (const corner of rules.startCorners) {
+          const label = `${stitch} ${cols} × ${rows} ${corner}`;
+          const bare = plain(rules.chart(corner));
+          expect(plain(rules.chart(corner, undefined)), label).toEqual(bare);
+          if (rules.startMethods.length > 0) expect(plain(rules.chart(corner, rules.startMethods[0])), label).toEqual(bare);
+        }
+      }
+    }
+  });
+
+  const refused: [Stitch, number, number, Corner, StartMethod][] = [
+    ["peyote", 6, 4, "bottom-left", "ladder"],
+    ["peyote", 6, 4, "bottom-left", "two-row"],
+    ["brick", 5, 3, "bottom-left", "starter-strip"],
+    ["brick", 5, 3, "bottom-left", "rows-1-2"],
+    ["loom", 3, 2, "top-left", "starter-strip"],
+    ["loom", 3, 2, "top-left", "two-row"],
+    ["stringing", 1, 5, "top-left", "ladder"],
+  ];
+  for (const [stitch, cols, rows, corner, method] of refused) {
+    it(`near miss: ${stitch} has no ${method} start, so it is a RangeError`, () => {
+      expect(() => stitchRules({ stitch, cols, rows }).chart(corner, method)).toThrow(RangeError);
+    });
+  }
+
+  it("near miss: an unknown method, as a stored value could be, is a RangeError, not a quiet default", () => {
+    const rules = stitchRules({ stitch: "peyote", cols: 6, rows: 4 });
+    expect(() => rules.chart("bottom-left", "strip" as StartMethod)).toThrow(RangeError);
+    expect(() => rules.chart("bottom-left", "" as StartMethod)).toThrow(RangeError);
+  });
+
+  it("D13 and D1: the starter strip has the corners of 'Rows 1–2', and a corner that is not one still throws", () => {
+    expect(() => stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("top-left", "starter-strip")).toThrow(RangeError);
+    expect(() => stitchRules({ stitch: "peyote", cols: 7, rows: 4 }).chart("bottom-left", "starter-strip")).toThrow(RangeError);
+  });
+
+  it("every cell exactly once per Start corner × Start method, peyote and brick, cols 2…7, rows 1…5", () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      for (let cols = 2; cols <= 7; cols++) {
+        for (let rows = 1; rows <= 5; rows++) {
+          const rules = stitchRules({ stitch, cols, rows });
+          for (const corner of rules.startCorners) {
+            for (const method of rules.startMethods) {
+              const label = `${stitch} ${cols} × ${rows} ${corner} ${method}`;
+              const chart = rules.chart(corner, method);
+              expect(
+                chart.flatMap((r) => [...r.cells]).sort((a, b) => a - b),
+                label,
+              ).toEqual(range(0, cols * rows - 1));
+              for (const r of chart) expect(["ltr", "rtl"], label).toContain(r.dir);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("D13: the Lines are numbered as the beader counts them: Row 1, Row 2, Row 3… for the strip; Rows 1–2, Row 3… for the two-row start", () => {
+    const strip = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left", "starter-strip");
+    expect(strip.map((r) => [...r.rows])).toEqual([[1], [2], [3], [4], [5], [6], [7], [8]]);
+    const pair = stitchRules({ stitch: "brick", cols: 5, rows: 4 }).chart("bottom-left", "two-row");
+    expect(pair.map((r) => [...r.rows])).toEqual([[1, 2], [3], [4]]);
+  });
+
+  it("D13: every Line after the first two alternates direction, so auto-turn has something to turn, for both new methods", () => {
+    const strip = stitchRules({ stitch: "peyote", cols: 7, rows: 4 }).chart("top-right", "starter-strip");
+    expect(strip.map((r) => r.dir)).toEqual(["rtl", "ltr", "rtl", "ltr", "rtl", "ltr", "rtl", "ltr"]);
+    const pair = stitchRules({ stitch: "brick", cols: 4, rows: 5 }).chart("bottom-left", "two-row");
+    expect(pair.map((r) => r.dir)).toEqual(["ltr", "rtl", "ltr", "rtl"]);
   });
 });

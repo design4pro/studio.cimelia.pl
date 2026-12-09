@@ -15,7 +15,7 @@ import { initialSync, isDirty, syncReducer } from "~/lib/beading/tracker-sync";
 function loomMode() {
   const grid = createGrid(3, 4);
   grid.cells.fill(0);
-  return beadMode(stitchRules("loom", 3, 4), grid);
+  return beadMode(stitchRules({ stitch: "loom", cols: 3, rows: 4 }), grid);
 }
 
 describe("tracker-sync: what the server has and what is still to send", () => {

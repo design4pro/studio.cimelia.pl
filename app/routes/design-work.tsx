@@ -15,7 +15,7 @@ import { beadMode, type Progress } from "~/lib/beading/bead-mode";
 import { screenDirection } from "~/lib/beading/bead-view";
 import { countColors, createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
 import { designBeadGeometry } from "~/lib/beading/sizing";
-import { stitchLayout, stitchRules } from "~/lib/beading/stitches";
+import { readCells, stitchGroup, stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { strandWrap } from "~/lib/beading/strand-wrap";
 import { wordChart } from "~/lib/beading/word-chart";
 import { toDesignStitch } from "~/lib/domain";
@@ -47,6 +47,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       stitch: toDesignStitch(doc.stitch),
       cols: doc.cols,
       rows: doc.rows,
+      drop: doc.drop,
+      fringeRows: doc.fringeRows,
       grid: doc.grid,
       /** Palette order is the cell value: entry v is the colour of cells holding v. */
       palette: doc.palette.map((p) => ({ symbol: p.symbol, hex: p.hex, label: p.label, code: p.kind === "bead" ? p.code : null })),
@@ -90,14 +92,14 @@ function BeadModeScreen({
   deduction: DeductionView | null;
 }) {
   const { t } = useTranslation();
-  const { stitch, cols, rows } = design;
+  const { stitch, cols, rows, drop, fringeRows } = design;
 
   const colors = useMemo(() => design.palette.map((p) => p.hex), [design.palette]);
   const grid = useMemo(
     () => decodeGrid(design.grid, cols, rows, design.palette.length) ?? createGrid(cols, rows),
     [design.grid, cols, rows, design.palette.length],
   );
-  const rules = useMemo(() => stitchRules(stitch, cols, rows), [stitch, cols, rows]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop, fringeRows }), [stitch, cols, rows, drop, fringeRows]);
   const mode = useMemo(() => beadMode(rules, grid), [rules, grid]);
 
   // A strand is drawn like text; its line length follows the width of the frame it is drawn in (the chart reports it).
@@ -105,16 +107,26 @@ function BeadModeScreen({
   const layout = useMemo(() => {
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
     const wrap = stitch === "stringing" ? strandWrap(frameWidth, beadW, beadH) : undefined;
-    return stitchLayout({ stitch, cols, rows, beadW, beadH, wrap });
-  }, [stitch, cols, rows, design.beadSize, design.beadShape, frameWidth]);
+    return stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW, beadH, wrap });
+  }, [stitch, cols, rows, drop, fringeRows, design.beadSize, design.beadShape, frameWidth]);
 
   const { progress, dispatch, status } = useBeadProgress({ designId: design.id, mode, saved });
 
-  const lines = useMemo(() => rules.chart(progress.corner), [rules, progress.corner]);
-  const filled = useMemo(() => lines.flatMap((line, i) => (line.cells.some((c) => grid.cells[c] !== EMPTY) ? [i] : [])), [lines, grid]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the corner change.
+  const lines = useMemo(() => rules.chart(progress.corner, progress.method), [rules, progress.corner, progress.method]);
+  // A Fringe strand ends at its first empty cell: the chart draws and counts only the beads it reads (D14).
+  const readLines = useMemo(() => lines.map((line) => ({ ...line, cells: readCells(line, grid.cells) })), [lines, grid]);
+  const filled = useMemo(
+    () => readLines.flatMap((line, i) => (line.cells.some((c) => grid.cells[c] !== EMPTY) ? [i] : [])),
+    [readLines, grid],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the Lines change.
   const doneLines = useMemo(() => lines.map((_, i) => mode.isDone(progress, i)), [lines, mode, progress.done]);
   const where = mode.where(progress);
+  // The beads picked up together with the current one, marked in the chart. Display only: a Bead step stays one bead.
+  const group = useMemo(
+    () => Array.from(stitchGroup({ stitch, cols, rows, drop, fringeRows }, where.cell)).filter((cell) => grid.cells[cell] !== EMPTY),
+    [stitch, cols, rows, drop, fringeRows, where.cell, grid],
+  );
 
   // The view as shown on this Line (auto-turn adds a half turn on reversed Lines): the chart is drawn with it, and the
   // direction label is the Line's reading direction after it. Progress itself stays in chart terms.
@@ -134,7 +146,7 @@ function BeadModeScreen({
   }, [design.palette, grid]);
   const fullscreen = useFullscreen();
   useKeepAwake();
-  // Progress to confirm before a corner change throws it away: anything but the start of this corner.
+  // Progress to confirm before a corner or method change throws it away: anything but the start of this corner and method.
   const start = mode.reduce(progress, { type: "reset" });
 
   const place =
@@ -144,9 +156,12 @@ function BeadModeScreen({
           lineNumber: progress.line + 1,
           lineCount: lines.length,
           rows: where.rows,
+          strandNumber: where.strand,
           beadNumber: where.beadNumber,
           beadCount: where.beadCount,
-          direction: screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
+          // A Fringe strand runs down the page whichever way it is turned (a strand ignores rotate and flip).
+          direction:
+            where.dir === "down" ? ("down" as const) : screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
           showDirection: rules.canAutoTurn,
           lineDone: where.lineDone,
           firstLine: progress.line === filled[0],
@@ -164,10 +179,11 @@ function BeadModeScreen({
         shape: design.beadShape,
         cells: grid.cells,
         colors,
-        lines,
+        lines: readLines,
         doneLines,
         currentLine: progress.line,
         currentCell: where.cell,
+        group,
         rotate: shown.rotate,
         flip: shown.flip,
         onFrameWidth: setFrameWidth,
@@ -189,6 +205,8 @@ function BeadModeScreen({
       place={place}
       corner={progress.corner}
       corners={mode.corners}
+      method={progress.method ?? mode.methods[0]}
+      methods={mode.methods}
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
@@ -209,9 +227,10 @@ function BeadModeScreen({
       onNextLine={() => dispatch({ type: "nextLine" })}
       onDoneChange={(done) => dispatch({ type: "setDone", done })}
       onMove={(dir) => dispatch({ type: "move", dir })}
-      onCornerChange={(corner) => {
+      onStartChange={(corner, method) => {
         dispatch({ type: "setCorner", corner });
-        // The first open confirms the corner even when it is the default one: that is a Progress worth saving.
+        if (method !== undefined) dispatch({ type: "setMethod", method });
+        // The first open confirms the start even when it is the default one: that is a Progress worth saving.
         if (saved === null) dispatch({ type: "touch" });
       }}
       onReset={() => dispatch({ type: "reset" })}

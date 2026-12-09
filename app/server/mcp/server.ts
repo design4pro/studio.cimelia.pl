@@ -50,6 +50,8 @@ function serializeDesign(d: DesignSummary) {
     name: d.name,
     stitch: d.stitch,
     size: { cols: d.cols, rows: d.rows, beadSize: d.beadSize },
+    drop: d.drop,
+    fringeRows: d.fringeRows,
     collection: d.collection,
     updatedAt: d.updatedAt.toISOString(),
   };
@@ -284,7 +286,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       title: "List bead designs",
       description:
         "The user's bead designs (loom, peyote, brick, stringing), newest first, with text search on name and collection and paging. " +
-        "Per design: id, name, stitch, size (columns, rows and bead size), collection and updatedAt. Read-only; the pattern grid is not returned.",
+        "Per design: id, name, stitch, size (columns, rows and bead size), drop (how many beads one stitch group holds, 1 to 3; 1 for loom and stringing), " +
+        "fringeRows (how many of its rows are the fringe under a brick design, 0 for none), collection and updatedAt. Read-only; the pattern grid is not returned.",
       inputSchema: z.object({
         query: trimmedText(MAX_QUERY).optional().describe("Free text matched against the design name and collection"),
         collection: trimmedText(MAX_COLLECTION).optional().describe("Exact collection name"),

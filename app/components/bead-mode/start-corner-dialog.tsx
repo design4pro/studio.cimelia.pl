@@ -6,7 +6,7 @@ import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { FieldDescription, FieldLegend, FieldSet } from "~/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import type { Corner } from "~/lib/beading/stitches";
+import type { Corner, StartMethod } from "~/lib/beading/stitches";
 import { cn } from "~/lib/utils";
 import { CornerGlyph } from "./corner-glyph";
 
@@ -25,43 +25,54 @@ export type StartCornerDialogProps = {
   corners: readonly Corner[];
   /** The current Start corner; the picker opens on it. */
   corner: Corner;
+  /** The stitch's Start methods (`beadMode(...).methods`); the choice is shown when there is more than one. */
+  methods: readonly StartMethod[];
+  /** The Start method Progress reads as (the saved one, else the stitch's default); undefined when the stitch has none. */
+  method: StartMethod | undefined;
   /**
-   * Progress exists (a step taken or a Done line). Picking another corner then shows a warning and the confirm
-   * button reads "Change and reset", because the place and the Done lines go back to the start.
+   * Progress exists (a step taken or a Done line). Picking another corner or method then shows a warning and the
+   * confirm button reads "Change and reset", because the place and the Done lines go back to the start.
    */
   hasProgress: boolean;
   /** First open of Bead Mode for this design: the confirm button reads "Start beading". */
   firstOpen: boolean;
-  /** Peyote: show the hint that Rows 1 and 2 are one Line. */
-  peyote: boolean;
-  /** Called with the picked corner when it differs from `corner` (or on first open, always); the dialog then closes. */
-  onConfirm: (corner: Corner) => void;
+  /**
+   * Called with the picked corner and method when either differs from the current one (or on first open, always); the
+   * dialog then closes. The method is undefined for a stitch that has none.
+   */
+  onConfirm: (corner: Corner, method: StartMethod | undefined) => void;
 };
 
 /**
- * Start-corner setup. The valid corners sit where they are on the chart, in a 2 × 2 grid (an invalid corner leaves
- * its place empty), each with a glyph of the chart and a dot in that corner.
+ * Start setup: the Start corner and, for peyote and brick, the Start method (ADR 0010). The valid corners sit where
+ * they are on the chart, in a 2 × 2 grid (an invalid corner leaves its place empty), each with a glyph of the chart and
+ * a dot in that corner. The method choice follows them, with a line on what the picked method does to the first Lines.
  */
 export function StartCornerDialog({
   open,
   onOpenChange,
   corners,
   corner,
+  methods,
+  method,
   hasProgress,
   firstOpen,
-  peyote,
   onConfirm,
 }: StartCornerDialogProps) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState<Corner>(corner);
+  const [pickedMethod, setPickedMethod] = useState<StartMethod | undefined>(method);
   useEffect(() => {
-    if (open) setPicked(corner);
-  }, [open, corner]);
+    if (open) {
+      setPicked(corner);
+      setPickedMethod(method);
+    }
+  }, [open, corner, method]);
 
-  const changed = picked !== corner;
+  const changed = picked !== corner || pickedMethod !== method;
   const resets = changed && hasProgress && !firstOpen;
   const confirm = () => {
-    if (changed || firstOpen) onConfirm(picked);
+    if (changed || firstOpen) onConfirm(picked, pickedMethod);
     onOpenChange(false);
   };
 
@@ -101,8 +112,33 @@ export function StartCornerDialog({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          {peyote && <FieldDescription className="text-xs">{t("beadMode.setup.peyoteHint")}</FieldDescription>}
         </FieldSet>
+
+        {pickedMethod && methods.length > 1 && (
+          <FieldSet className="min-w-0 gap-2">
+            <FieldLegend variant="label">{t("beadMode.setup.methodLegend")}</FieldLegend>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={2}
+              value={pickedMethod}
+              onValueChange={(v) => v && setPickedMethod(v as StartMethod)}
+              aria-label={t("beadMode.setup.methodLegend")}
+              className="grid w-full grid-cols-2"
+            >
+              {methods.map((m) => (
+                <ToggleGroupItem
+                  key={m}
+                  value={m}
+                  className="h-auto min-h-11 w-full min-w-0 px-2 py-2 leading-tight whitespace-normal data-[state=on]:border-foreground data-[state=on]:bg-muted"
+                >
+                  {t(`designs.startMethod.${m}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <FieldDescription className="text-xs">{t(`designs.wordChart.methodHint.${pickedMethod}`)}</FieldDescription>
+          </FieldSet>
+        )}
 
         {resets && (
           <Alert variant="warning">

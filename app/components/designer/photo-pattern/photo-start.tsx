@@ -24,7 +24,18 @@ const PRESETS = Object.keys(SIZE_PRESETS) as SizePreset[];
  * the grid takes the framed photo's shape at a preset or a typed width. `active` is false while the page makes an empty
  * grid; the photo and the settings are kept.
  */
-export function usePhotoStart({ stitch, bead, active }: { stitch: PhotoStitch; bead: DesignBeadKey; active: boolean }) {
+export function usePhotoStart({
+  stitch,
+  bead,
+  drop = 1,
+  active,
+}: {
+  stitch: PhotoStitch;
+  bead: DesignBeadKey;
+  /** The Drop count of a peyote Design; the width is a multiple of it. */
+  drop?: number;
+  active: boolean;
+}) {
   const [choice, setChoice] = useState<PatternSizeChoice>("balanced");
   /** Names this page's photo to the editor. Sent only with a pattern, which is made in the browser. */
   const [offer] = useState(Date.now);
@@ -36,8 +47,9 @@ export function usePhotoStart({ stitch, bead, active }: { stitch: PhotoStitch; b
   );
   const target = {
     stitch,
+    drop,
     ...DESIGN_BEADS[bead],
-    size: (aspect: number) => planPatternSize({ aspect, stitch, bead, choice }),
+    size: (aspect: number) => planPatternSize({ aspect, stitch, bead, drop, choice }),
   };
   const wizard = usePhotoPattern({ target, loadCandidates });
   const widthInvalid = typed !== null && !isWholeNumber(typed);
@@ -130,7 +142,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
           <FieldDescription role="status">
             {t(`designs.photoPattern.clamped.${size.clamped}`, {
               cols: size.cols,
-              rows: stitchRules(target.stitch, size.cols, size.rows).chartRowCount,
+              rows: stitchRules({ stitch: target.stitch, cols: size.cols, rows: size.rows, drop: target.drop }).chartRowCount,
             })}
           </FieldDescription>
         )}
