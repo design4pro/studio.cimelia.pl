@@ -228,7 +228,7 @@ _Avoid_: border thread, side thread
 
 **Ending**:
 How the **Warps** of a loom **Design** finish beyond its last row: Square (cut straight at the band) or Cone (`design.loom_ending`, Square by default). Loom only.
-_Polish_: zakończenie
+_Polish_: wykończenie osnowy ("zakończenia" in Polish shops are end caps, so avoid the bare word)
 _Avoid_: end style, taper, finish
 
 **Cone ending**:
