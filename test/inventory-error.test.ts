@@ -15,6 +15,8 @@ const EXPECTED: Record<Code, number> = {
   conflict: 409,
   limit: 409,
   unreadable_stock: 409,
+  // ADR 0009: the editor's save queue reads 413 as "Design is too large to save", not as the 409 conflict dialog.
+  too_large: 413,
 };
 const CODES = Object.keys(EXPECTED) as Code[];
 

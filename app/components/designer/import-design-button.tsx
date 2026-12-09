@@ -34,6 +34,8 @@ export function ImportDesignButton() {
         return toast.error(t("designs.import.errors.not_json"));
       case "too_large":
         return toast.error(t("designs.import.errors.too_large", { kb: DESIGN_FILE_MAX_KB }));
+      case "design_too_large":
+        return toast.error(t("designs.import.errors.design_too_large"));
       case "invalid":
         return toast.error(t("designs.import.errors.invalid"), { description: result.message });
       case "limit":

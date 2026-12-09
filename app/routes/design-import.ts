@@ -16,6 +16,8 @@ import type { Route } from "./+types/design-import";
  *   and the Worker entry refuses it first; this bound holds even if that check moves).
  * - 400 for broken JSON, and for a file the service refuses as `invalid` (`{ error, field, message }`: the message
  *   says what is wrong with the file). `limit` 409 like New design.
+ * - 413 `{ error: "too_large", field: DESIGN_SIZE_FIELD }`: the Design the file makes would be over the Design size cap
+ *   (ADR 0009). The body-size 413 above has no `field`, which is how the browser tells the two apart.
  */
 
 const tooLarge = () => Response.json({ error: "too_large" }, { status: 413 });

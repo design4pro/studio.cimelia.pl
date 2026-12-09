@@ -11,6 +11,7 @@ import {
   type ItemInput,
   type ItemUpdate,
 } from "~/lib/schemas";
+import { stripControls } from "~/lib/beading/palette";
 import { round3 } from "~/lib/round";
 import { isUnreadableStock } from "~/lib/stock";
 import type { Db } from "../db/client";
@@ -18,7 +19,7 @@ import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { parseInput } from "./parse";
-import { countedStock, escapeLike, isUniqueViolation } from "./sql";
+import { brandAndCode, countedStock, escapeLike, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
@@ -33,7 +34,8 @@ export class InventoryError extends Error {
       | "in_use"
       | "conflict"
       | "limit"
-      | "unreadable_stock",
+      | "unreadable_stock"
+      | "too_large",
     message: string,
     /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
     public field?: string,
@@ -160,15 +162,15 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
    * The user's catalog bead with the same brand + code (compared like findByCode), if it has no
    * stock item yet. New items link to it automatically.
    */
-  async function unlinkedBeadFor(manufacturerCode: string | null | undefined, brand: string | null | undefined) {
-    if (!manufacturerCode) return null;
-    const conds = [eq(bead.userId, userId), eq(sql`lower(${bead.manufacturerCode})`, manufacturerCode.toLowerCase())];
-    if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
+  async function unlinkedBeadFor(rawCode: string | null | undefined, rawBrand: string | null | undefined) {
+    // A Bead's brand and code are stored without control characters, or as they were before (ADR 0009): either is matched.
+    if (!rawCode || !stripControls(rawCode)) return null;
+    const conds = brandAndCode({ brand: bead.brand, code: bead.manufacturerCode }, rawCode, rawBrand);
     const [row] = await db
       .select({ id: bead.id })
       .from(bead)
       .leftJoin(item, and(eq(item.userId, userId), eq(item.beadId, bead.id)))
-      .where(and(...conds, isNull(item.id)))
+      .where(and(eq(bead.userId, userId), ...conds, isNull(item.id)))
       .limit(1);
     return row?.id ?? null;
   }

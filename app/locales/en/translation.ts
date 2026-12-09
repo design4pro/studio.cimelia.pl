@@ -893,6 +893,8 @@ export default {
       not_found: "This design no longer exists. Go back to your designs.",
       generic: "Couldn't do that. Reload the page and try again.",
       limit: "You've reached the limit of 500 designs. Delete one to make room.",
+      /** ADR 0009: a copy of a design is refused when the copy would be over the Design size cap. */
+      too_large: "This design is too large to copy. Remove some colourways or shorten the bead names, then try again.",
     },
     /** Phase 5: Design file import (spec #42). */
     import: {
@@ -911,6 +913,9 @@ export default {
         not_json: "This file is not valid JSON, so it is not a Cimelia design file.",
         too_large: "This file is too large to be a design file. The limit is {{kb}} KB.",
         invalid: "This design file was not imported.",
+        /** ADR 0009: the file is small enough, but the design it makes would be over the Design size cap. */
+        design_too_large:
+          "The design from this file would be too large to save. Shorten the names of the beads it matches in your catalog, then import the file again.",
       },
     },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */

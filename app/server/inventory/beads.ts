@@ -1,6 +1,7 @@
-import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
+import { stripControls } from "~/lib/beading/palette";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
@@ -12,7 +13,7 @@ import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, escapeLike, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -132,13 +133,21 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     return { count: Number(counted[0]?.count ?? 0), names: named.map((r) => r.name) };
   }
 
-  async function findByCode(code: string, brand?: string | null) {
-    const conds = [own, eq(sql`lower(${bead.manufacturerCode})`, code.toLowerCase())];
-    if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
+  /**
+   * The bead with this brand + code, compared without the control characters the Bead schemas drop, on both sides (a row
+   * from before still holds them; ADR 0009). `exceptId`: not this bead, which a bead being updated is not a twin of.
+   */
+  async function findByCode(rawCode: string, rawBrand?: string | null, exceptId?: string) {
     const [row] = await db
       .select()
       .from(bead)
-      .where(and(...conds))
+      .where(
+        and(
+          own,
+          ...brandAndCode({ brand: bead.brand, code: bead.manufacturerCode }, rawCode, rawBrand),
+          exceptId ? ne(bead.id, exceptId) : undefined,
+        ),
+      )
       .limit(1);
     return row ?? null;
   }
@@ -278,11 +287,19 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
+    // Brand and code as they are stay what they are: the edit form posts both every time, already stripped, so a Bead
+    // stored with control characters gets them back equal once stripped. That is no move: the column is left out of the
+    // write (no backfill) and the Bead is not a duplicate of a stripped twin made since.
+    const unchanged = (posted: string | null | undefined, stored: string | null) =>
+      posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
+    if (unchanged(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
+    if (unchanged(values.brand, current.brand)) delete values.brand;
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
-    if (code) {
-      const clash = await findByCode(code, brand);
-      if (clash && clash.id !== id) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
+    const moves = values.manufacturerCode !== undefined || values.brand !== undefined;
+    if (code && moves) {
+      const clash = await findByCode(code, brand, id);
+      if (clash) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
     }
     if (Object.keys(values).length === 0) return current;
     const [row] = await db
