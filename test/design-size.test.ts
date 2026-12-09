@@ -662,8 +662,25 @@ describe("Beads stored with control characters (no backfill)", () => {
     const renamed = await alice.inv.beads.update(id, { name: "Old, renamed" });
 
     expect(renamed).toMatchObject({ id, name: "Old, renamed", manufacturerCode: OLD_CODE });
-    // Near miss: moving the old Bead onto the code of its twin still is a duplicate.
-    await expect(alice.inv.beads.update(id, { manufacturerCode: "11" })).rejects.toMatchObject({ code: "duplicate" });
+    // Near miss: moving the old Bead onto the code of another Bead still is a duplicate. (Its own code once stripped is
+    // no move: the edit form posts exactly that, see the test below.)
+    await oldBead(alice, { name: "Other", manufacturerCode: "12" });
+    await expect(alice.inv.beads.update(id, { manufacturerCode: "12" })).rejects.toMatchObject({ code: "duplicate" });
+  });
+
+  it("ADR 0009 Bead text: an edit form that posts the stripped brand and code back with a new name is no move, whatever twin exists", async () => {
+    const id = await oldBead(alice, { brand: "TO\u0002HO" });
+    await oldBead(alice, { name: "Twin", brand: "TOHO", manufacturerCode: "11" });
+    await oldBead(alice, { name: "Other", brand: "TOHO", manufacturerCode: "12" });
+
+    // The form posts brand and code every time, and the schema strips them; the stored text stays as stored.
+    const renamed = await alice.inv.beads.update(id, { name: "Old, renamed", brand: "TO\u0002HO", manufacturerCode: OLD_CODE });
+    expect(renamed).toMatchObject({ id, name: "Old, renamed", brand: "TO\u0002HO", manufacturerCode: OLD_CODE });
+
+    // Near misses: a code or a brand that really differs is a move onto the twin or onto the other Bead.
+    await expect(alice.inv.beads.update(id, { brand: "TOHO", manufacturerCode: "12" })).rejects.toMatchObject({ code: "duplicate" });
+    const [stored] = await db.select().from(beadTable).where(eq(beadTable.id, id));
+    expect([stored.brand, stored.manufacturerCode]).toEqual(["TO\u0002HO", OLD_CODE]);
   });
 
   it("ADR 0009 Bead text: a new Item with the old code, as stored, links the old Bead", async () => {

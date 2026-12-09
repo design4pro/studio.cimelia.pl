@@ -1,6 +1,7 @@
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
+import { stripControls } from "~/lib/beading/palette";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
@@ -286,13 +287,16 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
+    // Brand and code as they are stay what they are: the edit form posts both every time, already stripped, so a Bead
+    // stored with control characters gets them back equal once stripped. That is no move: the column is left out of the
+    // write (no backfill) and the Bead is not a duplicate of a stripped twin made since.
+    const unchanged = (posted: string | null | undefined, stored: string | null) =>
+      posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
+    if (unchanged(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
+    if (unchanged(values.brand, current.brand)) delete values.brand;
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
-    // Brand and code as they are stay what they are: a Bead stored with control characters, whose stripped twin was made
-    // since, is not a duplicate of it when only its name changes.
-    const moves =
-      (values.manufacturerCode !== undefined && code !== current.manufacturerCode) ||
-      (values.brand !== undefined && brand !== current.brand);
+    const moves = values.manufacturerCode !== undefined || values.brand !== undefined;
     if (code && moves) {
       const clash = await findByCode(code, brand, id);
       if (clash) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
