@@ -13,7 +13,10 @@
 #   watch-release: result=<deployed|failed|closed|timeout|error> pr=<n> [phase=<merge|run>] [merge=<sha>] [run=<id>]
 #     [status=<run status>] [conclusion=<run conclusion>] [deploy=<deploy-production conclusion>] [failed=<job,job>]
 #     [version=<Worker version id>] [url=<run url>] [reason=<text with _ for spaces>]
-# Progress lines go to stderr.
+# Progress lines go to stderr. Values from GitHub are data: each is cut to [A-Za-z0-9._(),/-] and 200 characters
+# (job names to 60), so the line never grows a second line or a forged key=value. The run id must be digits (else
+# exit 5), the url must be https://github.com/design4pro/... (else dropped), and version is set only from the log
+# line "production deployed <merge sha> as version <id>".
 #
 # Exit codes:
 #   0 deployed: the run ended with conclusion success and deploy-production succeeded
@@ -22,7 +25,7 @@
 #   3 closed:   the PR was closed without a merge
 #   4 timeout:  WATCH_MAX_SECONDS ran out (phase=merge: never merged; phase=run: no run for the merge commit yet,
 #               or the run was still going)
-#   5 error:    `gh` failed 5 times in a row (login, network)
+#   5 error:    `gh` failed 5 times in a row (login, network), or GitHub sent an unusable run id or merge commit
 #
 # Environment (all optional): WATCH_REPO (default design4pro/studio.cimelia.pl), WATCH_MAX_SECONDS (default 2700,
 # 45 minutes for the whole watch), WATCH_POLL_SECONDS (default 30).
@@ -45,17 +48,27 @@ RUN_URL=""
 
 log() { echo "watch-release: $*" >&2; }
 
-# finish <exit-code> <result> [key=value ...]: print the one result line, exit.
+# clean <text>: everything GitHub sends is data, not output. Replace each character outside [A-Za-z0-9._(),/-]
+# (spaces, newlines, "=", ":" and so on) with "_" and cut to 200 characters, so a value can neither start a new
+# line nor look like a key=value pair.
+clean() {
+  local v
+  v="$(printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._(),/-' '_')"
+  printf '%s' "${v:0:200}"
+}
+
+# finish <exit-code> <result> [key=value ...]: print the one result line, exit. Every value goes through clean.
 finish() {
   local code="$1" result="$2"
   shift 2
-  local line="watch-release: result=$result pr=$PR"
-  [ -n "$MERGE" ] && line="$line merge=$MERGE"
-  [ -n "$RUN" ] && line="$line run=$RUN"
-  [ -n "$RUN_URL" ] && line="$line url=$RUN_URL"
-  local kv
+  local line="watch-release: result=$result pr=$(clean "$PR")"
+  [ -n "$MERGE" ] && line="$line merge=$(clean "$MERGE")"
+  [ -n "$RUN" ] && line="$line run=$(clean "$RUN")"
+  [ -n "$RUN_URL" ] && line="$line url=$RUN_URL" # only ever set by wait_for_run, after its strict pattern check ("clean" would turn ":" into "_")
+  local kv value
   for kv in "$@"; do
-    case "$kv" in *=) ;; *) line="$line $kv" ;; esac
+    value="${kv#*=}"
+    [ -n "$value" ] && line="$line ${kv%%=*}=$(clean "$value")"
   done
   echo "$line"
   exit "$code"
@@ -133,15 +146,28 @@ wait_for_merge() {
 # ---- 2. find the production Deploy run for the merge commit ------------------------------------------------------
 # $MERGE is 40 hex digits (checked above), so it is safe inside the jq program.
 wait_for_run() {
-  local json found
+  local json run url
+  local url_re='^https://github\.com/design4pro/[A-Za-z0-9._/-]+$'
   while true; do
     if gh_json run list --repo "$REPO" --workflow deploy.yml --branch main --event push --limit 30 \
       --json databaseId,headSha,url; then
       json="$GH_OUT"
-      found="$(jq -r "[.[] | select(.headSha == \"$MERGE\")] | first // empty | \"\(.databaseId) \(.url)\"" <<< "$json")"
-      if [ -n "$found" ]; then
-        RUN="${found%% *}"
-        RUN_URL="${found#* }"
+      run="$(jq -r "[.[] | select(.headSha == \"$MERGE\")] | first | .databaseId // empty | tostring" <<< "$json")"
+      if [ -n "$run" ]; then
+        # The run id goes into later gh calls and the result line: digits only.
+        case "$run" in
+          *[!0-9]*) finish 5 error "reason=bad_run_id" ;;
+        esac
+        RUN="$run"
+        url="$(jq -r "[.[] | select(.headSha == \"$MERGE\")] | first | .url // \"\"" <<< "$json")"
+        case "$url" in
+          *$'\n'*) url="" ;;
+        esac
+        if [[ "$url" =~ $url_re ]]; then
+          RUN_URL="$url"
+        else
+          log "run url dropped: not a github.com/design4pro url"
+        fi
         log "Deploy run $RUN found after $(elapsed)s"
         return 0
       fi
@@ -171,16 +197,19 @@ summarize() {
   local conclusion deploy failed deploy_id version log_text
   conclusion="$(jq -r '.conclusion // ""' <<< "$RUN_JSON")"
   deploy="$(jq -r --arg n "$DEPLOY_JOB" '[.jobs[]? | select(.name == $n)] | first | .conclusion // ""' <<< "$RUN_JSON")"
-  failed="$(jq -r '[.jobs[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name | gsub(" "; "_")] | join(",")' <<< "$RUN_JSON")"
-  deploy_id="$(jq -r --arg n "$DEPLOY_JOB" '[.jobs[]? | select(.name == $n)] | first | .databaseId // ""' <<< "$RUN_JSON")"
+  # Job names come from GitHub: each is cut to the safe alphabet and 60 characters here, then joined with ",".
+  failed="$(jq -r '[.jobs[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name | tostring | gsub("[^A-Za-z0-9._(),/-]"; "_") | .[0:60]] | join(",")' <<< "$RUN_JSON")"
+  deploy_id="$(jq -r --arg n "$DEPLOY_JOB" '[.jobs[]? | select(.name == $n)] | first | .databaseId // "" | tostring' <<< "$RUN_JSON")"
+  case "$deploy_id" in
+    *[!0-9]*) deploy_id="" ;;
+  esac
 
-  # The deploy job prints "production deployed <sha> as version <id>" and, from wrangler, "Deployed <worker>
-  # version <id> at 100%". Read both from the job log, only for the job that ran.
+  # Only the deploy job's own line ties a version to this release: "production deployed <merge sha> as version
+  # <id>". A log line for another commit, or wrangler's "Deployed ... version" line alone, gives no version.
   version=""
   if [ -n "$deploy_id" ] && [ -n "$deploy" ] && [ "$deploy" != "skipped" ]; then
     log_text="$(gh run view "$RUN" --repo "$REPO" --log --job "$deploy_id" 2> /dev/null)" || log_text=""
     version="$(grep -Eo "production deployed $MERGE as version [0-9a-f-]{36}" <<< "$log_text" | head -n 1 | awk '{print $NF}')"
-    [ -n "$version" ] || version="$(grep -Eo 'Deployed [A-Za-z0-9_-]+ version [0-9a-f-]{36}' <<< "$log_text" | head -n 1 | awk '{print $NF}')"
   fi
 
   if [ "$conclusion" = "success" ] && [ "$deploy" = "success" ]; then
