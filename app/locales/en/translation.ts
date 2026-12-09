@@ -464,6 +464,9 @@ export default {
         "“{{name}}” will be deleted for good. Your beads and stock stay as they are. The design's reference image is deleted too.",
       updated: "Edited {{date}}",
       size: "{{cols}} × {{rows}}",
+      /** A brick Design with Fringe: its body's rows, then one strand per column ("5 × 4 + 5 strands"). */
+      sizeFringe_one: "{{cols}} × {{rows}} + {{number}} strand",
+      sizeFringe_other: "{{cols}} × {{rows}} + {{number}} strands",
       length: "≈ {{length}} cm",
       collection: "Collection",
       allCollections: "All collections",
@@ -579,6 +582,8 @@ export default {
       stats: "Materials",
       panels: "Palette and materials",
       canvas: "Bead grid, {{cols}} columns by {{rows}} rows",
+      /** A brick design with Fringe: the rows are the body's, the Fringe hangs below them. */
+      canvasFringe: "Bead grid, {{cols}} columns by {{rows}} rows, with Fringe",
       canvasStrand: "Bead strand, {{rows}} beads",
       gridRegion: "Bead grid",
       gridSummary: "{{beads}} in {{colors}}, {{empty}}",
@@ -669,6 +674,20 @@ export default {
         tooBigStrand: "Too long. A strand can have at most 1,000 beads.",
         tooSmall: "Too small. At least one row and one column must stay.",
         tooSmallStrand: "Too short. At least one bead must stay.",
+      },
+      /** The Fringe length of a brick design (ADR 0010, ticket #148): a dialog from the More menu. */
+      fringe: {
+        menu: "Fringe length",
+        title: "Fringe length",
+        description:
+          "The Fringe hangs below the body, one strand under each bead of its bottom row. Rows are added or removed at the bottom, so the body stays as it is. You can undo this.",
+        count: "Length in beads per strand (0 for none)",
+        decrease: "Make the Fringe shorter",
+        increase: "Make the Fringe longer",
+        countInvalid: "Enter a whole number, 0 or more.",
+        summary: "New size",
+        apply: "Set length",
+        tooBig: "Too long. A design can have at most 1,000 rows and 30,000 beads.",
       },
       shortcuts: {
         title: "Keyboard shortcuts",
@@ -1062,6 +1081,8 @@ export default {
         "At the left edge, add or remove columns in steps of {{count}} (two Stitch groups) so the pattern doesn't shift by half a group.",
       peyoteStepRight: "At the right edge, add or remove columns in steps of {{count}} so every Stitch group stays whole.",
       tooSmallGroups: "With a Drop count of {{count}}, the design needs at least two Stitch groups, {{count}} × 2 columns.",
+      fringeBottom: "At the bottom edge the rows are Fringe rows: this changes the Fringe length, and the body stays as it is.",
+      noBody: "At least one body row must stay above the Fringe.",
     },
     selection: {
       brickRowPairs:

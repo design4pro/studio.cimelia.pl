@@ -3,6 +3,7 @@
 // The last `fringeRows` grid rows of a brick design are its Fringe: one straight, unstaggered Fringe strand under each bead
 // of the body's bottom row (one per column, at every Drop count), read top to bottom, an empty cell ending it early. The
 // rows above are the body. Loom, peyote and stringing have no Fringe.
+import type { Edges } from "~/lib/beading/grid";
 import type { DesignStitch } from "~/lib/domain";
 import type { ChartRow } from "./index";
 
@@ -14,6 +15,16 @@ export function fringeRowsOf(input: { stitch: DesignStitch; rows: number; fringe
   if (input.stitch !== "brick") return 0;
   const fringe = Math.trunc(input.fringeRows ?? 0);
   return Number.isFinite(fringe) ? Math.max(0, Math.min(fringe, input.rows - 1)) : 0;
+}
+
+/**
+ * The Fringe length after a resize (ADR 0010 "How does resize work?"). Rows added or removed at the bottom edge of a brick
+ * design with Fringe change the Fringe length, never below 0, so a body row never turns into Fringe; the other edges leave it
+ * alone. A design with no Fringe stays with none (its bottom rows are body rows), and so does every other stitch.
+ */
+export function fringeAfterResize(input: { stitch: DesignStitch; rows: number; fringeRows?: number }, edges: Edges): number {
+  const fringe = fringeRowsOf(input);
+  return fringe === 0 ? 0 : Math.max(0, fringe + edges.bottom);
 }
 
 /**

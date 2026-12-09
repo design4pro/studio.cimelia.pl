@@ -3,7 +3,7 @@
 // right. A Stitch group is `drop` neighbouring beads of a row; a brick row is one bead tall at every Drop count, so
 // the Drop count changes the offset and the neighbours, never the height. Corners stay all four (D3) at every Drop count.
 import { minCols } from "./columns";
-import { fringeRowsOf } from "./fringe";
+import { fringeAfterResize, fringeRowsOf } from "./fringe";
 import type { ChartRow, Corner, RowDir, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
@@ -181,9 +181,15 @@ export function brickRules(input: StitchInput): StitchRules {
       }
     },
     // A row added or removed on top would move every bead to the other parity. A column added or removed on the left or
-    // right keeps the stagger and the count a multiple of the Drop count when it is a whole number of Stitch groups.
+    // right keeps the stagger and the count a multiple of the Drop count when it is a whole number of Stitch groups. A
+    // resize that would leave no body row is refused: the Fringe length follows the bottom edge (`fringeAfterResize`), so
+    // only a cut at the top can take the body, and the Fringe must never be read as body rows.
     resizeAllowed: (edges) =>
-      edges.top % 2 === 0 && edges.left % drop === 0 && edges.right % drop === 0 && cols + edges.left + edges.right >= minCols(input),
+      edges.top % 2 === 0 &&
+      edges.left % drop === 0 &&
+      edges.right % drop === 0 &&
+      cols + edges.left + edges.right >= minCols(input) &&
+      rows + edges.top + edges.bottom - fringeAfterResize(input, edges) >= 1,
     // Moving whole rows by an odd number of rows would flip their stagger.
     rowShiftAllowed: (shift) => shift % 2 === 0,
   };

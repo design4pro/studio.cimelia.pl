@@ -3,7 +3,7 @@
  * Pure module `app/lib/designer/resize.ts`: which step each edge moves in, and why a resize is refused.
  */
 import { describe, expect, it } from "vitest";
-import { checkResize, resizeEdges, resizeStep, snapCount } from "~/lib/designer/resize";
+import { checkFringeLength, checkResize, resizeEdges, resizeStep, snapCount } from "~/lib/designer/resize";
 
 describe("decision D11: the step of each edge", () => {
   it("peyote 1-drop: the left edge in pairs, every other edge one at a time (as before)", () => {
@@ -167,5 +167,78 @@ describe("decision D12: the step of each edge of a brick design", () => {
   it("the steppers snap to the Drop count: 4 → 6 up and 4 → 3 down for a 3-drop edge", () => {
     expect(snapCount(4, resizeStep("brick", 3, "left"), 1)).toBe(6);
     expect(snapCount(4, resizeStep("brick", 3, "left"), -1)).toBe(3);
+  });
+});
+
+// Ticket #148, ADR 0010: a brick design with Fringe. The bottom edge moves the Fringe length, and no resize may leave no
+// body row. The dialog shows the new size from what `next` says.
+describe("checkResize: a brick design with Fringe", () => {
+  // 6 columns, 8 rows of which 3 are Fringe: a body of 5.
+  const check = (count: string, edge: "left" | "right" | "top" | "bottom", change: "add" | "remove", fringeRows = 3, rows = 8) =>
+    checkResize({ stitch: "brick", drop: 1, cols: 6, rows, fringeRows, countText: count, edge, change });
+
+  it("rows added at the bottom lengthen the Fringe: the new size says so", () => {
+    expect(check("2", "bottom", "add")).toMatchObject({ problem: null, next: { cols: 6, rows: 10, fringeRows: 5 } });
+  });
+
+  it("rows removed at the bottom shorten it, never below 0", () => {
+    expect(check("2", "bottom", "remove")).toMatchObject({ problem: null, next: { rows: 6, fringeRows: 1 } });
+    expect(check("4", "bottom", "remove")).toMatchObject({ problem: null, next: { rows: 4, fringeRows: 0 } });
+  });
+
+  it("the top edge keeps the Fringe length, in pairs", () => {
+    expect(check("2", "top", "add")).toMatchObject({ problem: null, next: { rows: 10, fringeRows: 3 } });
+    expect(check("1", "top", "add").problem).toBe("pairs");
+  });
+
+  it("a cut that would leave no body row is `noBody`, not a step problem; one row of body left is fine (near miss)", () => {
+    // body of 5: the top edge may take 4 (two pairs), not 6
+    expect(check("4", "top", "remove")).toMatchObject({ problem: null, next: { rows: 4, fringeRows: 3 } });
+    expect(check("6", "top", "remove").problem).toBe("noBody");
+    // body of 1 and Fringe of 3: removing 2 at the top leaves no body row
+    expect(check("2", "top", "remove", 3, 4).problem).toBe("noBody");
+  });
+
+  it("a design with no Fringe answers as before, and its `next` carries no Fringe", () => {
+    expect(check("2", "bottom", "add", 0)).toMatchObject({ problem: null, next: { rows: 10, fringeRows: 0 } });
+    expect(check("8", "bottom", "remove", 0).problem).toBe("tooSmall");
+  });
+
+  it("peyote and loom carry no Fringe through a resize (near miss)", () => {
+    const peyote = checkResize({
+      stitch: "peyote",
+      drop: 1,
+      cols: 6,
+      rows: 8,
+      fringeRows: 3,
+      countText: "2",
+      edge: "bottom",
+      change: "add",
+    });
+
+    expect(peyote).toMatchObject({ problem: null, next: { rows: 10, fringeRows: 0 } });
+  });
+});
+
+describe("checkFringeLength: the Fringe length the control is given", () => {
+  // 6 columns, 8 rows of which 3 are Fringe
+  const check = (countText: string, over: Partial<Parameters<typeof checkFringeLength>[0]> = {}) =>
+    checkFringeLength({ cols: 6, rows: 8, fringeRows: 3, countText, ...over });
+
+  it("a whole number from 0: the new rows are the body plus the length", () => {
+    expect(check("5")).toEqual({ next: { rows: 10, fringeRows: 5 }, problem: null });
+    expect(check("0")).toEqual({ next: { rows: 5, fringeRows: 0 }, problem: null });
+    expect(check("3")).toEqual({ next: { rows: 8, fringeRows: 3 }, problem: null });
+  });
+
+  it("text that is not a whole number of 0 or more is `count`", () => {
+    for (const text of ["", "-1", "1.5", "abc", " ", "1e2"]) expect(check(text).problem, text).toBe("count");
+  });
+
+  it("the cell limit is `tooBig`; one row under it is fine (near miss)", () => {
+    // 150 columns, 100 body rows: 200 rows is the limit
+    const big = { cols: 150, rows: 100, fringeRows: 0 };
+    expect(check("101", big).problem).toBe("tooBig");
+    expect(check("100", big)).toMatchObject({ problem: null, next: { rows: 200 } });
   });
 });

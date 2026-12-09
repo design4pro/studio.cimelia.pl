@@ -25,6 +25,7 @@ import {
   designSaveSchema,
   designSettingsSchema,
   designTrackerSchema,
+  fringeProblem,
   referencePlacementSchema,
   referenceSettingsSchema,
   type DesignCreateInput,
@@ -519,6 +520,11 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const stitch = toDesignStitch(current.stitch);
     const [colsProblem] = colsProblems({ stitch, cols: v.cols, drop: current.drop });
     if (colsProblem) throw new InventoryError("invalid", colsProblem, "cols");
+    // The Fringe length is sent beside cols and rows; left out, the stored one stays. The stored stitch decides who may
+    // have one, and the new rows decide whether a body row is left (ADR 0010).
+    const fringeRows = v.fringeRows ?? current.fringeRows;
+    const fringeIssue = fringeProblem(stitch, v.rows, fringeRows);
+    if (fringeIssue) throw new InventoryError("invalid", fringeIssue, "fringeRows");
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
     // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
     // that the other Colourways are tied to by place, so it may not write over a design that has any. `conflict`, so
@@ -552,10 +558,10 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // A mask with nothing locked is stored as null (the schema already checked the format).
     const mask = encodeMask(decodeMask(v.mask, v.cols * v.rows));
 
-    // Progress follows the reading order, which depends on cols and rows only (ADR 0003): a size change resets it,
-    // a grid-only save keeps it. `undefined` leaves the column out of the update. The revision check below
-    // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
-    const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
+    // Progress follows the reading order, which depends on cols, rows and the Fringe length (ADR 0003, ADR 0010): a
+    // change of any of them resets it, a grid-only save keeps it. `undefined` leaves the column out of the update. The
+    // revision check below covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
+    const trackerState = v.cols !== current.cols || v.rows !== current.rows || fringeRows !== current.fringeRows ? null : undefined;
 
     // The Design size of the row this save leaves (ADR 0009): a column the update leaves out keeps its stored value.
     assertFits(
@@ -585,6 +591,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         preview,
         cols: v.cols,
         rows: v.rows,
+        fringeRows,
         beadworkLengthMm,
         trackerState,
         revision: next,

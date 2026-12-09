@@ -4,7 +4,7 @@ import type { PatternTarget, usePhotoPattern } from "./use-photo-pattern";
 
 type PhotoCompareProps = {
   wizard: ReturnType<typeof usePhotoPattern>;
-  target: Pick<PatternTarget, "stitch" | "drop" | "beadSize" | "beadShape">;
+  target: Pick<PatternTarget, "stitch" | "drop" | "fringeRows" | "beadSize" | "beadShape">;
 };
 
 /** The photo with its framing beside the pattern made from it; before there is a photo, only the pattern's state. */
@@ -28,6 +28,7 @@ export function PhotoCompare({ wizard, target }: PhotoCompareProps) {
         inStockOnly={wizard.settings.inStockOnly}
         stitch={target.stitch}
         drop={target.drop}
+        fringeRows={target.fringeRows}
         beadSize={target.beadSize}
         beadShape={target.beadShape}
       />

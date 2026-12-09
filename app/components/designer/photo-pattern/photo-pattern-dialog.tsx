@@ -65,7 +65,12 @@ export function PhotoPatternDialog({
   const [mode, setMode] = useState<PatternMode>("replace");
   const loadCandidates = useCallback((inStockOnly: boolean) => fetchCandidates({ designId }, inStockOnly), [designId]);
   const { cols, rows } = doc.grid;
-  const wizard = usePhotoPattern({ target: { stitch, drop, beadSize, beadShape, size: () => ({ cols, rows }) }, loadCandidates });
+  // The pattern fills the whole grid, Fringe rows included, and is made for the drawing as it is (ADR 0010).
+  const { fringeRows } = doc;
+  const wizard = usePhotoPattern({
+    target: { stitch, drop, fringeRows, beadSize, beadShape, size: () => ({ cols, rows }) },
+    loadCandidates,
+  });
 
   const result: PatternResult | null =
     wizard.status === "ready" && wizard.pattern
@@ -99,7 +104,7 @@ export function PhotoPatternDialog({
             )}
           </PhotoSource>
 
-          <PhotoCompare wizard={wizard} target={{ stitch, drop, beadSize, beadShape }} />
+          <PhotoCompare wizard={wizard} target={{ stitch, drop, fringeRows, beadSize, beadShape }} />
 
           <div className="grid gap-5 sm:grid-cols-2">
             <PatternSettings settings={wizard.settings} onChange={wizard.changeSettings} />

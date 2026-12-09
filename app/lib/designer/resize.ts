@@ -2,14 +2,17 @@
 // this says. Which step each edge moves in comes from the stitch and its Drop count and matches `resizeAllowed` of the
 // stitch rules, which the reducer asks again before it changes anything.
 import { MAX_CELLS, MAX_COLS, MAX_ROWS, type Edges } from "~/lib/beading/grid";
-import { dropOf, minCols, stitchRules } from "~/lib/beading/stitches";
+import { dropOf, fringeAfterResize, minCols, stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 
 export type Edge = keyof Edges;
 export type Change = "add" | "remove";
 
-/** Why a resize can't be applied, or null when it can. "pairs": a count that is not a multiple of the edge's step. */
-export type Problem = "count" | "pairs" | "tooBig" | "tooSmall" | null;
+/**
+ * Why a resize can't be applied, or null when it can. "pairs": a count that is not a multiple of the edge's step.
+ * "noBody": the resize of a brick design with Fringe would leave no body row (ADR 0010).
+ */
+export type Problem = "count" | "pairs" | "tooBig" | "tooSmall" | "noBody" | null;
 
 /**
  * The step the count of an edge moves in: peyote's left edge 2 × Drop count (a Stitch group shifted by one would flip
@@ -36,23 +39,52 @@ export function resizeEdges(edge: Edge, change: Change, count: number): Edges {
   return edges;
 }
 
+/**
+ * What one resize makes of the design. `fringeRows` is the brick design's Fringe length: the bottom edge moves it (rows added
+ * or removed there are Fringe rows, never below 0), the other edges leave it, and no resize may leave no body row, so a body
+ * row never turns into Fringe and the other way round (ADR 0010).
+ */
 export function checkResize(input: {
   stitch: Stitch;
   drop: number;
   cols: number;
   rows: number;
+  fringeRows?: number;
   countText: string;
   edge: Edge;
   change: Change;
-}): { next: { cols: number; rows: number } | null; problem: Problem } {
+}): { next: { cols: number; rows: number; fringeRows: number } | null; problem: Problem } {
   const { stitch, cols, rows, countText, edge, change } = input;
   const drop = dropOf(stitch, input.drop);
   const count = Number(countText);
   if (!/^\d+$/.test(countText.trim()) || !Number.isInteger(count) || count < 1) return { next: null, problem: "count" };
   const edges = resizeEdges(edge, change, count);
-  const next = { cols: cols + edges.left + edges.right, rows: rows + edges.top + edges.bottom };
+  const fringe = { stitch, rows, fringeRows: input.fringeRows };
+  const next = {
+    cols: cols + edges.left + edges.right,
+    rows: rows + edges.top + edges.bottom,
+    fringeRows: fringeAfterResize(fringe, edges),
+  };
   if (next.cols < minCols({ stitch, drop }) || next.rows < 1) return { next, problem: "tooSmall" };
-  if (!stitchRules({ stitch, cols, rows, drop }).resizeAllowed(edges)) return { next, problem: "pairs" };
+  if (next.fringeRows >= next.rows) return { next, problem: "noBody" };
+  if (!stitchRules({ stitch, cols, rows, drop, fringeRows: input.fringeRows }).resizeAllowed(edges)) return { next, problem: "pairs" };
   if (next.cols > MAX_COLS || next.rows > MAX_ROWS || next.cols * next.rows > MAX_CELLS) return { next, problem: "tooBig" };
+  return { next, problem: null };
+}
+
+/**
+ * The Fringe length control (ADR 0010, #148): `countText` is the length wanted, 0 for none. The Fringe is set by adding or
+ * removing rows at the bottom, so the new rows are the body's rows plus the length. `problem`: "count" for text that is not a
+ * whole number of 0 or more, "tooBig" for a grid over the row or cell limit.
+ */
+export function checkFringeLength(input: { cols: number; rows: number; fringeRows: number; countText: string }): {
+  next: { rows: number; fringeRows: number } | null;
+  problem: "count" | "tooBig" | null;
+} {
+  const { cols, rows, fringeRows, countText } = input;
+  const length = Number(countText);
+  if (!/^\d+$/.test(countText.trim()) || !Number.isInteger(length)) return { next: null, problem: "count" };
+  const next = { rows: rows - fringeRows + length, fringeRows: length };
+  if (next.rows > MAX_ROWS || cols * next.rows > MAX_CELLS) return { next, problem: "tooBig" };
   return { next, problem: null };
 }

@@ -511,6 +511,10 @@ const pl = {
         "„{{name}}” zostanie usunięty na zawsze. Koraliki i zapasy zostaną bez zmian. Zdjęcie referencyjne tego projektu też zostanie usunięte.",
       updated: "Zmieniono {{date}}",
       size: "{{cols}} × {{rows}}",
+      sizeFringe_one: "{{cols}} × {{rows}} + {{number}} nitka",
+      sizeFringe_few: "{{cols}} × {{rows}} + {{number}} nitki",
+      sizeFringe_many: "{{cols}} × {{rows}} + {{number}} nitek",
+      sizeFringe_other: "{{cols}} × {{rows}} + {{number}} nitki",
       length: "≈ {{length}} cm",
       collection: "Kolekcja",
       allCollections: "Wszystkie kolekcje",
@@ -626,6 +630,7 @@ const pl = {
       stats: "Materiały",
       panels: "Paleta i materiały",
       canvas: "Siatka koralików {{cols}} × {{rows}} (kolumny × rzędy)",
+      canvasFringe: "Siatka koralików {{cols}} × {{rows}} (kolumny × rzędy), z frędzlami",
       canvasStrand: "Sznur koralików, liczba koralików: {{rows}}",
       gridRegion: "Siatka koralików",
       gridSummary: "{{beads}} w {{colors}}, {{empty}}",
@@ -723,6 +728,19 @@ const pl = {
         tooBigStrand: "Za długi. Sznur może mieć najwyżej 1000 koralików.",
         tooSmall: "Za mały. Musi zostać co najmniej jeden rząd i jedna kolumna.",
         tooSmallStrand: "Za krótki. Musi zostać co najmniej jeden koralik.",
+      },
+      fringe: {
+        menu: "Długość frędzli",
+        title: "Długość frędzli",
+        description:
+          "Frędzle zwisają pod korpusem, po jednej nitce pod każdym koralikiem jego dolnego rzędu. Rzędy dodajesz lub usuwasz na dole, więc korpus zostaje taki, jaki jest. Możesz to cofnąć.",
+        count: "Długość w koralikach na nitkę (0 – bez frędzli)",
+        decrease: "Skróć frędzle",
+        increase: "Wydłuż frędzle",
+        countInvalid: "Wpisz liczbę całkowitą, od 0 wzwyż.",
+        summary: "Nowy rozmiar",
+        apply: "Ustaw długość",
+        tooBig: "Za długie. Projekt może mieć najwyżej 1000 rzędów i 30 000 koralików.",
       },
       shortcuts: {
         title: "Skróty klawiszowe",
@@ -1137,6 +1155,8 @@ const pl = {
         "Przy lewej krawędzi dodajesz i usuwasz kolumny po {{count}}, czyli po dwie grupy koralików, żeby wzór nie przesunął się o pół grupy.",
       peyoteStepRight: "Przy prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa koralików została cała.",
       tooSmallGroups: "Przy {{count}} koralikach w ściegu wzór musi mieć co najmniej dwie grupy koralików, czyli 2 × {{count}} kolumn.",
+      fringeBottom: "Rzędy przy dolnej krawędzi należą do frędzli: zmieniasz w ten sposób ich długość, a korpus zostaje taki, jaki jest.",
+      noBody: "Nad frędzlami musi zostać co najmniej jeden rząd korpusu.",
     },
     selection: {
       brickRowPairs:

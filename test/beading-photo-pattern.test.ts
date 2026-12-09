@@ -393,4 +393,21 @@ describe("decision 4: cells are sampled where the stitch draws them", () => {
       beadRows(photoToPattern(input({ image: picture, cols: 4, rows: 1, stitch: "peyote", candidates: [white, grey, black] }))),
     ).not.toEqual(["white white black black"]);
   });
+
+  // Spec #137, ticket #148: a brick design with Fringe draws its Fringe row straight under the body's bottom row (D14), so
+  // the picture is sampled where the Fringe is drawn. A 2 × 3 brick is 2.5 beads wide: the picture below is 10 pixels wide,
+  // so a bead is 4 pixels, the odd body row is 2 pixels to the right, white fills pixels 0-3 and black the rest.
+  // Row 0 (offset 0): pixels 0-3 white, 4-7 black. Row 1 (offset 2): 2-5 half white, half black = grey; 6-9 black.
+  const stripes = image(Array.from({ length: 3 }, () => [WHITE, WHITE, WHITE, WHITE, BLACK, BLACK, BLACK, BLACK, BLACK, BLACK]));
+  const brickRows = (fringeRows?: number) =>
+    beadRows(photoToPattern(input({ image: stripes, cols: 2, rows: 3, stitch: "brick", fringeRows, candidates: [white, grey, black] })));
+
+  it("decision D14: a Fringe row is sampled where it is drawn, under the body's bottom row, not at the stagger of a third row", () => {
+    expect(brickRows(1)).toEqual(["white black", "grey black", "grey black"]);
+  });
+
+  it("near miss: the same grid with no Fringe has its third row back at the left, as before", () => {
+    expect(brickRows()).toEqual(["white black", "grey black", "white black"]);
+    expect(brickRows(0)).toEqual(["white black", "grey black", "white black"]);
+  });
 });

@@ -10,7 +10,8 @@ import type { Edges } from "~/lib/beading/grid";
 import { checkResize, resizeEdges, resizeStep, snapCount, type Change, type Edge } from "~/lib/designer/resize";
 import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
-import { countParams, formatNumber } from "~/lib/format";
+import { countParams } from "~/lib/format";
+import { sizeLabel } from "./size-label";
 
 export type ResizeDialogProps = {
   open: boolean;
@@ -22,6 +23,8 @@ export type ResizeDialogProps = {
   /** The current size, from `state.doc.grid` (not the loader's design, which is stale after a resize). */
   cols: number;
   rows: number;
+  /** The brick design's Fringe length, from `state.doc` (default 0): the bottom edge changes it (ADR 0010). */
+  fringeRows?: number;
   /** One resize. The dialog closes itself after calling this; the reducer's `resize` action makes it one undo step. */
   onApply: (edges: Edges) => void;
 };
@@ -34,7 +37,7 @@ export type ResizeDialogProps = {
  * edge's step, a count that is not a multiple of it is shown as the reason, and the step is noted under the size.
  * The size reads "columns × rows" with rows as a beader counts them (peyote: 2 per grid row).
  */
-export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onApply }: ResizeDialogProps) {
+export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, fringeRows = 0, onApply }: ResizeDialogProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const strand = stitch === "stringing";
@@ -52,7 +55,9 @@ export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onA
     setCountText("1");
   }, [open]);
 
-  const { next, problem } = checkResize({ stitch, drop, cols, rows, countText, edge, change });
+  const { next, problem } = checkResize({ stitch, drop, cols, rows, fringeRows, countText, edge, change });
+  // The bottom edge of a brick design with Fringe: its rows are Fringe rows, so it changes the Fringe length (ADR 0010).
+  const bottomIsFringe = stitch === "brick" && fringeRows > 0 && edge === "bottom";
   const step = resizeStep(stitch, drop, edge);
   const stepped = step > 1;
   // What the edge's step is for: peyote's left edge keeps the stagger, its right edge keeps whole Stitch groups, and
@@ -87,13 +92,15 @@ export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onA
         ? t(strand ? "designs.editor.resize.tooBigStrand" : "designs.editor.resize.tooBig")
         : problem === "tooSmall"
           ? tooSmall
-          : problem === "pairs"
-            ? stepHint
-            : null;
-  const size = (c: number, r: number) =>
+          : problem === "noBody"
+            ? t("designs.resize.noBody")
+            : problem === "pairs"
+              ? stepHint
+              : null;
+  const size = (c: number, r: number, fringe: number) =>
     strand
       ? t("designs.palette.beads", countParams(r, lang))
-      : `${formatNumber(c, lang, 0)} × ${formatNumber(stitchRules({ stitch, cols: c, rows: r, drop }).chartRowCount, lang, 0)}`;
+      : sizeLabel(t, lang, stitchRules({ stitch, cols: c, rows: r, drop, fringeRows: fringe }));
   /** On a stepped edge the steppers move by the step and land on its multiples (3 → 4 up, 3 → 2 down for a step of 2). */
   const stepCount = (dir: 1 | -1) => {
     const raw = Number(countText);
@@ -220,13 +227,14 @@ export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onA
                   {t(strand ? "designs.editor.resize.summaryStrand" : "designs.editor.resize.summary")}
                 </span>
                 <span className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
-                  <span className="text-muted-foreground">{size(cols, rows)}</span>
+                  <span className="text-muted-foreground">{size(cols, rows, fringeRows)}</span>
                   <span aria-hidden className="text-muted-foreground">
                     →
                   </span>
-                  <span className="font-medium">{next && size(next.cols, next.rows)}</span>
+                  <span className="font-medium">{next && size(next.cols, next.rows, next.fringeRows)}</span>
                 </span>
                 {stepped && <span className="text-xs text-muted-foreground">{stepHint}</span>}
+                {bottomIsFringe && <span className="text-xs text-muted-foreground">{t("designs.resize.fringeBottom")}</span>}
               </>
             )}
           </div>

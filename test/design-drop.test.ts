@@ -157,10 +157,12 @@ describe("story 9: save and settings cannot change the Drop count", () => {
     expect((await alice.inv.designs.get(d.id))!.drop).toBe(2);
   });
 
-  it("a save body with a fringeRows field leaves the stored Fringe unchanged (the Fringe is a later ticket)", async () => {
+  // Was "leaves the stored Fringe unchanged (the Fringe is a later ticket)"; ticket #148 makes the save take it
+  // (test/design-fringe-save.test.ts). What stays true here: a save that names no Fringe changes none.
+  it("a save body without a fringeRows field leaves the stored Fringe unchanged", async () => {
     const d = await alice.inv.designs.create(input({ stitch: "brick" }));
 
-    await alice.inv.designs.save(d.id, saveBody(d, { fringeRows: 5 }));
+    await alice.inv.designs.save(d.id, saveBody(d));
 
     expect((await alice.inv.designs.get(d.id))!.fringeRows).toBe(0);
   });
