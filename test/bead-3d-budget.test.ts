@@ -166,7 +166,11 @@ describe("checkBudget", () => {
 
   it("near miss: the spec chunk with only the spec and its material table is clean", () => {
     const build = cleanBuild();
-    build.client["bead-3d-A.js"] = { gzip: 1200, imports: [], markers: markersIn(`const FINISH_MATERIAL={transparent:{roughness:.08}};function bead3dSpec(){}`) };
+    build.client["bead-3d-A.js"] = {
+      gzip: 1200,
+      imports: [],
+      markers: markersIn(`const FINISH_MATERIAL={transparent:{roughness:.08}};function bead3dSpec(){}`),
+    };
     expect(build.client["bead-3d-A.js"].markers).toEqual([]);
     expect(kinds(build)).toEqual([]);
   });

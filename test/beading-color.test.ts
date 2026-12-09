@@ -87,9 +87,12 @@ describe("hexToRgbOrGrey: what the Bead 3D renderer and its sprite both read a c
     expect(hexToRgbOrGrey("#2980b9")).toEqual([41, 128, 185]);
   });
 
-  it.each(["", "red", "#12", "#12345", "#gggggg", "2980b9", "#2980b9ff"])("near miss: %j is not a colour, so mid grey rather than NaN", (hex) => {
-    expect(hexToRgbOrGrey(hex)).toEqual([128, 128, 128]);
-  });
+  it.each(["", "red", "#12", "#12345", "#gggggg", "2980b9", "#2980b9ff"])(
+    "near miss: %j is not a colour, so mid grey rather than NaN",
+    (hex) => {
+      expect(hexToRgbOrGrey(hex)).toEqual([128, 128, 128]);
+    },
+  );
 });
 
 describe("rgbToLab (sRGB, D65)", () => {
