@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   DropletIcon,
   EllipsisVerticalIcon,
+  Grid3x3Icon,
   ImageDownIcon,
   ImageOffIcon,
   ImageUpIcon,
@@ -48,6 +49,7 @@ import {
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -80,6 +82,7 @@ import {
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
+import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
@@ -110,6 +113,7 @@ import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useColourways } from "./use-colourways";
 import { useReferenceImage } from "./use-reference-image";
 import { useReferencePlacement } from "./use-reference-placement";
+import { useViewPrefs } from "./use-view-prefs";
 import { WordChartDialog } from "./word-chart-dialog";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
@@ -165,6 +169,8 @@ type ShortcutContext = {
   /** The row ⌘V pastes at: the cursor's row, else the selection's top row; -1 for none. */
   pasteRow: number;
   openShortcuts: () => void;
+  /** Ruler and Grid keys (issue #151); null where the stitch has no grid to show them on. */
+  viewToggles: { ruler: () => void; grid: () => void } | null;
 };
 
 /**
@@ -179,7 +185,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(KEY_OWNERS)) return;
-      const { state, dispatch, colorCount, pasteRow, openShortcuts } = ref.current;
+      const { state, dispatch, colorCount, pasteRow, openShortcuts, viewToggles } = ref.current;
       const key = e.key.toLowerCase();
       const act = (action: EditorAction) => {
         e.preventDefault();
@@ -212,6 +218,12 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       }
       if (key === "+" || key === "=") return act({ type: "zoom", to: "in" });
       if (key === "-") return act({ type: "zoom", to: "out" });
+      // View helpers, not edits: no action reaches the reducer, so no undo entry and no save.
+      if (viewToggles && (key === RULER_KEY || key === GRID_KEY)) {
+        e.preventDefault();
+        (key === RULER_KEY ? viewToggles.ruler : viewToggles.grid)();
+        return;
+      }
       const tool = TOOL_KEYS.get(key);
       if (tool && !needsMoreColors(tool, colorCount)) act({ type: "setTool", tool });
     };
@@ -253,6 +265,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<GridView>("color");
+  // Ruler and Grid lines with Centre guides (issue #151): view helpers kept per browser, outside the document.
+  const { ruler, grid: gridOn, toggleRuler, toggleGrid } = useViewPrefs();
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
   const { cols, rows } = state.doc.grid;
@@ -389,7 +403,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const repeatBlocked = !!selection && !rules.rowShiftAllowed(repeatShift, selection);
   const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
-  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts });
+  const viewToggles = useMemo(() => (isGrid ? { ruler: toggleRuler, grid: toggleGrid } : null), [isGrid, toggleRuler, toggleGrid]);
+  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts, viewToggles });
 
   // --- Leaving: useAutosave saves before an in-app navigation and opens `leave` if that save failed ---
   useEffect(() => () => probe.r7("unmount", window.location.pathname), []);
@@ -633,6 +648,25 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 <TypeIcon />
               </ViewItem>
             </ToggleGroup>
+            {/* Ruler and Grid: each on its own, so the group takes several pressed items. A strand has no grid. */}
+            {isGrid && (
+              <ToggleGroup
+                type="multiple"
+                value={[...(ruler ? ["ruler"] : []), ...(gridOn ? ["grid"] : [])]}
+                onValueChange={(next) => {
+                  if (next.includes("ruler") !== ruler) toggleRuler();
+                  if (next.includes("grid") !== gridOn) toggleGrid();
+                }}
+                aria-label={t("designs.editor.helpers")}
+              >
+                <ViewItem value="ruler" label={t("designs.editor.ruler")} keys={RULER_KEY}>
+                  <RulerIcon />
+                </ViewItem>
+                <ViewItem value="grid" label={t("designs.editor.gridLines")} keys={GRID_KEY}>
+                  <Grid3x3Icon />
+                </ViewItem>
+              </ToggleGroup>
+            )}
             <IconButton
               label={t("designs.editor.wordChart")}
               onClick={(e) => {
@@ -746,6 +780,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.viewSymbol")}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
+              {isGrid && (
+                <DropdownMenuGroup className="full-bar:hidden">
+                  <DropdownMenuCheckboxItem checked={ruler} onCheckedChange={toggleRuler}>
+                    <RulerIcon />
+                    {t("designs.editor.ruler")}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem checked={gridOn} onCheckedChange={toggleGrid}>
+                    <Grid3x3Icon />
+                    {t("designs.editor.gridLines")}
+                  </DropdownMenuCheckboxItem>
+                </DropdownMenuGroup>
+              )}
               <DropdownMenuGroup className="full-bar:hidden">
                 <DropdownMenuItem
                   onSelect={() => {
@@ -788,6 +834,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       rules,
       i18n.language,
       view,
+      ruler,
+      gridOn,
+      toggleRuler,
+      toggleGrid,
       openShortcuts,
       duplicate,
       exportFile,
@@ -1103,6 +1153,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             colors={colors}
             pxPerMm={state.zoom}
             guideEvery={isGrid ? 10 : 0}
+            ruler={isGrid && ruler}
+            grid={isGrid && gridOn}
             disabled={needsMoreColors(state.tool, palette.length)}
             onStroke={onStroke}
             label={canvasLabel}
@@ -1219,11 +1271,21 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 }
 
 /** One item of the colour/symbol view toggle in the top bar (lg and up). */
-function ViewItem({ value, label, children }: { value: GridView; label: string; children: React.ReactNode }) {
+function ViewItem({
+  value,
+  label,
+  keys,
+  children,
+}: {
+  value: GridView | "ruler" | "grid";
+  label: string;
+  keys?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <ToggleGroupItem value={value} aria-label={label}>
+        <ToggleGroupItem value={value} aria-label={label} aria-keyshortcuts={keys}>
           {children}
         </ToggleGroupItem>
       </TooltipTrigger>

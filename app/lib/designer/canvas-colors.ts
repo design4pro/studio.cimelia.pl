@@ -2,13 +2,14 @@
 // `oklch(...)`; converting them here means the canvas does not depend on whether a browser's 2D context
 // accepts oklch strings. Pure.
 
-export type CanvasTokens = { beadEmpty: string; guide: string; edge: string };
+export type CanvasTokens = { beadEmpty: string; guide: string; edge: string; centre: string };
 
 /** Used when a token is missing or unreadable (the light-theme values). */
 export const CANVAS_TOKEN_FALLBACKS: CanvasTokens = {
   beadEmpty: "rgb(223, 223, 223)",
   guide: "rgba(0, 0, 0, 0.28)",
   edge: "rgba(0, 0, 0, 0.14)",
+  centre: "rgb(214, 28, 142)",
 };
 
 const NUM = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?`;
@@ -75,7 +76,7 @@ export function toCanvasColor(css: string, fallback: string): string {
   return alpha < 1 ? `rgba(${r}, ${g}, ${b}, ${formatAlpha(alpha)})` : `rgb(${r}, ${g}, ${b})`;
 }
 
-/** Reads --bead-empty, --canvas-guide and --swatch-edge from a computed style and converts them. */
+/** Reads --bead-empty, --canvas-guide, --swatch-edge and --canvas-centre from a computed style and converts them. */
 export function readCanvasTokens(style: Pick<CSSStyleDeclaration, "getPropertyValue">): CanvasTokens {
   const read = (name: string, fallback: string) => {
     try {
@@ -88,5 +89,6 @@ export function readCanvasTokens(style: Pick<CSSStyleDeclaration, "getPropertyVa
     beadEmpty: read("--bead-empty", CANVAS_TOKEN_FALLBACKS.beadEmpty),
     guide: read("--canvas-guide", CANVAS_TOKEN_FALLBACKS.guide),
     edge: read("--swatch-edge", CANVAS_TOKEN_FALLBACKS.edge),
+    centre: read("--canvas-centre", CANVAS_TOKEN_FALLBACKS.centre),
   };
 }
