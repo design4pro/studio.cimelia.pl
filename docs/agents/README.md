@@ -36,7 +36,7 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 - Matt Pocock's 40 skills are vendored and pinned in `.agents/skills/mattpocock/<skill>/` (source, commit and update steps: `SOURCE.md` there) and linked from `.claude/skills/<skill>`. Most of them are user-invoked (`disable-model-invocation: true`), so the model cannot call them with the Skill tool or preload them in agent frontmatter. Every agent reads the `SKILL.md` and its linked files **by path**, the first thing it does.
 - A personal skill at `~/.claude/skills/<name>` overrides a project skill of the same name, and you may have personal copies of `tdd`, `code-review`, `codebase-design`, `diagnosing-bugs`, `prototype`, `handoff`, `wizard` and `writing-for-agents`. Reading by path always gets the vendored copy.
-- Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`, `copywriting`, `copy-editing`.
+- Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`. The translator reads `copywriting` and `copy-editing` by path (`~/.claude/skills/<name>/SKILL.md`) for marketing or shop copy instead of preloading them.
 - Do not edit the vendored skill files; put repo rules in `CODING_STANDARDS.md`, here, and in the agent files.
 
 ## Docs the agents read

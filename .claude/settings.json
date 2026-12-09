@@ -1,6 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "agent": "matt",
+  "claudeMdExcludes": ["**/.claude/rules/argent.md"],
   "enabledMcpjsonServers": [
     "shadcn",
     "cloudflare",
