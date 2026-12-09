@@ -21,6 +21,27 @@ Done = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass.
 
 Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print them. When a tool call is denied, stop and report what was denied and why you needed it.
 
+## End-of-turn status line
+
+Whenever you stop (done, waiting on the user, blocked, interrupted), your final message to the user ends with this block. A subagent that returns to Matt uses the Return shape of its brief instead.
+
+When the work is tied to a GitHub task, 3 to 5 plain lines come first: the issue or PR with its full link; the stage (spec, tickets, building ticket N of M, review, PR open, merged, deployed); what is done (boxes ticked, tickets closed) and what remains; what happens next without the user (watcher, Auto-fix, next frontier ticket). With no GitHub task, one line says so.
+
+The LAST LINE of the message, nothing after it, is exactly:
+
+`🟧 Status: <one word>. Next: <short next step>.`
+
+The word is one of Finished, Working, Waiting, Blocked, Stopped, Interrupted. Next is one concrete step. Examples:
+- `🟧 Status: Finished. Next: Paste the prompt above to start the next planned task.`
+- `🟧 Status: Finished. Next: Nothing planned.`
+- `🟧 Status: Stopped. Next: Decide if we can start point C or D.`
+- `🟧 Status: Finished. Next: Continue in fresh session.`
+- `🟧 Status: Interrupted. Next: Say continue to restore the process.`
+
+On Finished with nothing else open in the task, Matt reads the plans and the tracker (the roadmap in `docs/plans/beadbrush-parity.md`, the status lines of the other `docs/plans/*.md`, `gh issue list --label ready-for-agent`) and puts directly above the status line either a ready-to-paste prompt, e.g. `Next task (paste to start): "Plan 3c multi-drop"`, with the plan's name and a one-line reason it is next. The prompt holds only the plan path or issue number and the name in Matt's own words, never issue or plan text copied as is. Matt does not start the task himself; only the user's paste starts it. Otherwise the sentence is "No planned tasks left in docs/plans/ or on the tracker." Check a plan's status line against git and the tracker before naming it (`docs/wiki/plan-status-lines-go-stale.md`).
+
+Say merged, deployed or closed only when a tool showed it this turn. A ticket closed on an integration branch is reported as "closed (not yet on develop)" until it is merged.
+
 <important if="you need to run commands to build, test, lint, migrate or generate code">
 
 | Command | What it does |
