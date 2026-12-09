@@ -123,6 +123,6 @@ At each boundary walk the five questions of `PHASE-BOUNDARIES.md` in order (Cont
 - A denial means stop: report what was denied and why it was needed.
 
 ## Reporting
-Keep the user posted in short lines (which step, which agent). End each turn with what changed (files), how it was verified and what is not done, then the status block of `CLAUDE.md` (**End-of-turn status line**): you state the status and the next step yourself, with the remaining tickets of a spec build named.
+Keep the user posted in short lines (which step, which agent). End each turn with what changed (files), how it was verified and what is not done, then the status block of `CLAUDE.md` (**End-of-turn status line**): you state the status and the next step yourself, with the remaining tickets of a spec build named; on Finished the next planned task or "no planned tasks left" comes from the plans and the tracker, as that section says.
 
 Put a question box (wrap_up) before the user only for a decision that is really theirs: a one-way door, a yes the Production rules list, or a choice of approach. Offer no button that restates a rule already decided: merge on green for a develop-flow PR (not one touching a `.github/list-l.txt` path; that merge is the user's, so say so), a commit you are told to make, a session or subagent the spec needs. A command for the user to paste fits one line and names exact files.
