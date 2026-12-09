@@ -6,45 +6,19 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { MAX_CELLS, MAX_COLS, MAX_ROWS, type Edges } from "~/lib/beading/grid";
-import { minCols, stitchRules } from "~/lib/beading/stitches";
+import type { Edges } from "~/lib/beading/grid";
+import { checkResize, resizeEdges, resizeStep, snapCount, type Change, type Edge } from "~/lib/designer/resize";
+import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
-
-type Edge = keyof Edges;
-type Change = "add" | "remove";
-
-/** Why a resize can't be applied, or null when it can. "pairs": an odd count on peyote's left or brick's top edge. */
-type Problem = "count" | "pairs" | "tooBig" | "tooSmall" | null;
-
-/** The edge where peyote (left) or brick (top) changes only in pairs, so the stagger stays put; else null. */
-function pairedEdge(stitch: Stitch): Edge | null {
-  return stitch === "peyote" ? "left" : stitch === "brick" ? "top" : null;
-}
-
-/** The edges for one resize: `count` rows or columns added (positive) or removed (negative) at one edge. */
-export function resizeEdges(edge: Edge, change: Change, count: number): Edges {
-  const edges: Edges = { top: 0, bottom: 0, left: 0, right: 0 };
-  edges[edge] = change === "add" ? count : -count;
-  return edges;
-}
-
-function check(stitch: Stitch, cols: number, rows: number, countText: string, edge: Edge, change: Change) {
-  const count = Number(countText);
-  if (!/^\d+$/.test(countText.trim()) || !Number.isInteger(count) || count < 1) return { next: null, problem: "count" as Problem };
-  const edges = resizeEdges(edge, change, count);
-  const next = { cols: cols + edges.left + edges.right, rows: rows + edges.top + edges.bottom };
-  if (next.cols < minCols({ stitch }) || next.rows < 1) return { next, problem: "tooSmall" as Problem };
-  if (!stitchRules({ stitch, cols, rows }).resizeAllowed(edges)) return { next, problem: "pairs" as Problem };
-  if (next.cols > MAX_COLS || next.rows > MAX_ROWS || next.cols * next.rows > MAX_CELLS) return { next, problem: "tooBig" as Problem };
-  return { next, problem: null as Problem };
-}
 
 export type ResizeDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
+  /** The design's Drop count (peyote and brick; 1 for the other stitches). Fixed for the life of the design. */
+  drop: number;
   /** The current size, from `state.doc.grid` (not the loader's design, which is stale after a resize). */
   cols: number;
   rows: number;
@@ -55,15 +29,15 @@ export type ResizeDialogProps = {
 /**
  * "Resize grid" (plan §3.15.7, B6): pick an edge (stringing: start or end), add or remove, and how many. The new
  * size shows live, with the limit message instead when it is out of range; "Resize" is disabled until it fits.
- * Peyote's left edge and brick's top edge change only in pairs (`stitchRules(…).resizeAllowed`, plan 3a §3.2):
- * there the steppers move by 2, an odd count is shown as the reason, and the pair rule is noted under the size.
+ * Peyote's left edge and brick's top edge change only in pairs, and a multi-drop peyote keeps whole Stitch groups
+ * (`resizeStep`, `stitchRules(…).resizeAllowed`, plan 3a §3.2, ADR 0010): on such an edge the steppers move by the
+ * edge's step, a count that is not a multiple of it is shown as the reason, and the step is noted under the size.
  * The size reads "columns × rows" with rows as a beader counts them (peyote: 2 per grid row).
  */
-export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }: ResizeDialogProps) {
+export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onApply }: ResizeDialogProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const strand = stitch === "stringing";
-  const paired = pairedEdge(stitch);
   const [edge, setEdge] = useState<Edge>("bottom");
   const [change, setChange] = useState<Change>("add");
   const [countText, setCountText] = useState("1");
@@ -78,9 +52,19 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
     setCountText("1");
   }, [open]);
 
-  const { next, problem } = check(stitch, cols, rows, countText, edge, change);
-  const pairs = edge === paired;
-  const pairHint = stitch === "peyote" ? t("designs.resize.peyotePairs") : t("designs.resize.brickPairs");
+  const { next, problem } = checkResize({ stitch, drop, cols, rows, countText, edge, change });
+  const step = resizeStep(stitch, drop, edge);
+  const stepped = step > 1;
+  // What the edge's step is for: peyote's left edge keeps the stagger, its right edge keeps whole Stitch groups, and
+  // brick's top edge keeps the row pairs.
+  const stepHint =
+    stitch === "brick"
+      ? t("designs.resize.brickPairs")
+      : drop === 1
+        ? t("designs.resize.peyotePairs")
+        : edge === "left"
+          ? t("designs.resize.peyoteStepLeft", { count: step })
+          : t("designs.resize.peyoteStepRight", { count: step });
   const rowsEdge = edge === "top" || edge === "bottom";
   const countLabel = strand
     ? t("designs.editor.resize.countBeads")
@@ -89,33 +73,36 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
         ? t("designs.resize.countRowPairs")
         : t("designs.editor.resize.countRows")
       : t("designs.editor.resize.countCols");
+  const tooSmall = strand
+    ? t("designs.editor.resize.tooSmallStrand")
+    : drop > 1
+      ? t("designs.resize.tooSmallGroups", { count: drop })
+      : t("designs.editor.resize.tooSmall");
   const message =
     problem === "count"
       ? t("designs.editor.resize.countInvalid")
       : problem === "tooBig"
         ? t(strand ? "designs.editor.resize.tooBigStrand" : "designs.editor.resize.tooBig")
         : problem === "tooSmall"
-          ? t(strand ? "designs.editor.resize.tooSmallStrand" : "designs.editor.resize.tooSmall")
+          ? tooSmall
           : problem === "pairs"
-            ? pairHint
+            ? stepHint
             : null;
   const size = (c: number, r: number) =>
     strand
       ? t("designs.palette.beads", countParams(r, lang))
-      : `${formatNumber(c, lang, 0)} × ${formatNumber(stitchRules({ stitch, cols: c, rows: r }).chartRowCount, lang, 0)}`;
-  const minCount = pairs ? 2 : 1;
-  /** On a paired edge the steppers move by 2 and land on even counts (3 → 4 up, 3 → 2 down). */
-  const step = (dir: 1 | -1) => {
+      : `${formatNumber(c, lang, 0)} × ${formatNumber(stitchRules({ stitch, cols: c, rows: r, drop }).chartRowCount, lang, 0)}`;
+  /** On a stepped edge the steppers move by the step and land on its multiples (3 → 4 up, 3 → 2 down for a step of 2). */
+  const stepCount = (dir: 1 | -1) => {
     const raw = Number(countText);
-    const n = Number.isInteger(raw) ? raw : minCount;
-    const next = pairs ? (n % 2 === 1 ? n + dir : n + 2 * dir) : n + dir;
-    setCountText(String(Math.max(minCount, next)));
+    setCountText(String(snapCount(Number.isInteger(raw) ? raw : step, step, dir)));
   };
   const pickEdge = (v: Edge) => {
     setEdge(v);
-    // A paired edge starts from an even count, so switching to it never lands on a refused resize.
+    // A stepped edge starts from a multiple of its step, so switching to it never lands on a refused resize.
     const n = Number(countText);
-    if (v === paired && Number.isInteger(n) && n % 2 === 1) setCountText(String(n + 1));
+    const to = resizeStep(stitch, drop, v);
+    if (Number.isInteger(n) && n % to !== 0) setCountText(String(Math.ceil(n / to) * to));
   };
 
   const edges: { id: Edge; label: string; icon: typeof ArrowUpToLineIcon }[] = strand
@@ -196,8 +183,8 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                   <InputGroupButton
                     size="icon-xs"
                     aria-label={t("designs.editor.resize.decrease")}
-                    onClick={() => step(-1)}
-                    disabled={Number(countText) <= minCount}
+                    onClick={() => stepCount(-1)}
+                    disabled={Number(countText) <= step}
                   >
                     <MinusIcon />
                   </InputGroupButton>
@@ -213,7 +200,7 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                   className="text-center tabular-nums"
                 />
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton size="icon-xs" aria-label={t("designs.editor.resize.increase")} onClick={() => step(1)}>
+                  <InputGroupButton size="icon-xs" aria-label={t("designs.editor.resize.increase")} onClick={() => stepCount(1)}>
                     <PlusIcon />
                   </InputGroupButton>
                 </InputGroupAddon>
@@ -237,7 +224,7 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
                   </span>
                   <span className="font-medium">{next && size(next.cols, next.rows)}</span>
                 </span>
-                {pairs && <span className="text-xs text-muted-foreground">{pairHint}</span>}
+                {stepped && <span className="text-xs text-muted-foreground">{stepHint}</span>}
               </>
             )}
           </div>

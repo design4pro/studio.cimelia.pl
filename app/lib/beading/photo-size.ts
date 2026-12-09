@@ -3,7 +3,7 @@
 import { MAX_CELLS, MAX_COLS, MAX_ROWS } from "./grid";
 import type { PhotoStitch } from "./photo-pattern";
 import { designBeadGeometry, planSize, type DesignBeadKey, type SizePlan, type SizeProblem } from "./sizing";
-import { minCols, stitchLayout } from "./stitches";
+import { dropOf, minCols, stitchLayout } from "./stitches";
 
 /** Cells each preset aims for. Maximum is the largest grid that fits the limits. */
 export const SIZE_PRESETS = { simple: 1350, balanced: 5000, detailed: 12_000, maximum: MAX_CELLS } as const;
@@ -33,26 +33,29 @@ export function planPatternSize(input: {
   bead: DesignBeadKey;
   choice: PatternSizeChoice;
   claspMm?: number;
+  /** Peyote and brick: beads picked up together (1 to 3, default 1). The columns are a multiple of it (D10). */
+  drop?: number;
 }): PatternSizePlan {
   const { aspect, stitch, bead, choice, claspMm } = input;
   if (!(aspect > 0 && Number.isFinite(aspect))) throw new RangeError(`Crop aspect ${aspect} is not a positive number`);
   const { beadW, beadH } = designBeadGeometry(bead);
-  // A 2 × 2 drawing gives the cell and what the stitch's stagger adds to it.
-  const probe = stitchLayout({ stitch, cols: 2, rows: 2, beadW, beadH });
+  const drop = dropOf(stitch, input.drop);
+  // A drawing of two Stitch groups and two rows gives the cell and what the stitch's stagger adds to it.
+  const probe = stitchLayout({ stitch, cols: 2 * drop, rows: 2, drop, beadW, beadH });
   const cell = probe.box(0);
-  const staggerW = probe.width - 2 * cell.w;
+  const staggerW = probe.width - 2 * drop * cell.w;
   const staggerH = probe.height - 2 * cell.h;
   /** The rows that give `cols` columns the photo's shape. */
   const rowsFor = (cols: number) => Math.round(((cols * cell.w + staggerW) / aspect - staggerH) / cell.h);
   /** The rows the photo's shape asks for are within the row and cell limits. */
   const fits = (cols: number) => rowsFor(cols) <= MAX_ROWS && cols * rowsFor(cols) <= MAX_CELLS;
 
-  const fewest = minCols({ stitch });
+  const fewest = minCols({ stitch, drop });
   /** The width whose cell count is nearest the target, among those that hold the photo's shape. */
   const presetCols = (target: number) => {
     let best: number | null = null;
     let bestOff = Infinity;
-    for (let cols = fewest; cols <= MAX_COLS; cols++) {
+    for (let cols = fewest; cols <= MAX_COLS; cols += drop) {
       const off = Math.abs(cols * rowsFor(cols) - target);
       if (rowsFor(cols) >= 1 && fits(cols) && off < bestOff) {
         best = cols;
@@ -62,7 +65,8 @@ export function planPatternSize(input: {
     // None does: the photo is too tall (fewest columns) or too flat (most columns) for any grid.
     return best ?? (rowsFor(fewest) > MAX_ROWS ? fewest : MAX_COLS);
   };
-  const wanted = typeof choice === "string" ? presetCols(SIZE_PRESETS[choice]) : Math.round(choice.cols);
+  // A typed width is rounded to whole Stitch groups (nearest, a tie going up) without a message: it is not a limit.
+  const wanted = typeof choice === "string" ? presetCols(SIZE_PRESETS[choice]) : Math.round(Math.round(choice.cols) / drop) * drop;
   let cols = fewest;
   let clamped: SizeProblem | null = "too_small"; // also for NaN: nothing typed yet
   if (wanted >= fewest) {
@@ -72,7 +76,7 @@ export function planPatternSize(input: {
   // Narrow the pattern rather than squash the photo.
   while (cols > fewest && !fits(cols)) {
     clamped ??= rowsFor(cols) > MAX_ROWS ? "too_long" : "too_big";
-    cols--;
+    cols -= drop;
   }
   let rows = rowsFor(cols);
   if (rows > MAX_ROWS) {
@@ -82,5 +86,5 @@ export function planPatternSize(input: {
     rows = 1;
     clamped ??= "too_small";
   }
-  return { ...planSize({ mode: "count", stitch, bead, cols, rows, claspMm }), clamped };
+  return { ...planSize({ mode: "count", stitch, bead, cols, rows, claspMm, drop }), clamped };
 }

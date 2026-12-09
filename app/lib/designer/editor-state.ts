@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
+import { dropOf, NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import { MAX_COLORWAYS } from "~/lib/schemas";
 import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
@@ -104,6 +104,8 @@ export type EditorState = {
   doc: DocSnapshot;
   /** From the design; never changes. Stringing designs keep one column; resize, paste and repeat follow its rules. */
   stitch: DesignStitch;
+  /** From the design; never changes (ADR 0010). Beads picked up together in peyote (1 to 3); 1 for every other stitch. */
+  drop: number;
   tool: EditorTool;
   /** The painting tool the eyedropper goes back to (pencil until another one is picked). */
   lastPaintTool: EditorTool;
@@ -202,6 +204,7 @@ export function initEditor(design: DesignDoc): EditorState {
       colorways: design.colorways ?? [],
     },
     stitch: toDesignStitch(design.stitch),
+    drop: dropOf(toDesignStitch(design.stitch), design.drop),
     tool: "pencil",
     lastPaintTool: "pencil",
     color: palette.length ? 0 : -1,
@@ -234,29 +237,30 @@ export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
 }
 
-/** The last rules built, reused while stitch, cols and rows stay the same (the reducer asks on every fill). */
-let rulesMemo: StitchRules | null = null;
+/** The last rules built, reused while stitch, Drop count, cols and rows stay the same (the reducer asks on every fill). */
+let rulesMemo: { drop: number; rules: StitchRules } | null = null;
 
-/** The stitch's grid rules for the current grid size (plan beadbrush-parity-phase-3a §3.5). */
-export function rulesFor(state: Pick<EditorState, "stitch" | "doc">): StitchRules {
-  const { stitch } = state;
+/** The stitch's grid rules for the current grid size and Drop count (plan beadbrush-parity-phase-3a §3.5; spec #137). */
+export function rulesFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): StitchRules {
+  const { stitch, drop } = state;
   const { cols, rows } = state.doc.grid;
   const m = rulesMemo;
-  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m;
-  rulesMemo = stitchRules({ stitch, cols, rows });
-  return rulesMemo;
+  if (m && m.drop === drop && m.rules.stitch === stitch && m.rules.cols === cols && m.rules.rows === rows) return m.rules;
+  const rules = stitchRules({ stitch, cols, rows, drop });
+  rulesMemo = { drop, rules };
+  return rules;
 }
 
-/** Fill's neighbour table for the last (stitch, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
-let tableMemo: { stitch: EditorState["stitch"]; cols: number; rows: number; table: Int32Array | null } | null = null;
+/** Fill's neighbour table for the last (stitch, drop, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
+let tableMemo: { stitch: EditorState["stitch"]; drop: number; cols: number; rows: number; table: Int32Array | null } | null = null;
 
 /** Peyote and brick: the cached neighbour table for the current grid size; null for loom and stringing. */
-function neighbourTableFor(state: Pick<EditorState, "stitch" | "doc">): Int32Array | null {
-  const { stitch } = state;
+function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): Int32Array | null {
+  const { stitch, drop } = state;
   const { cols, rows } = state.doc.grid;
   const m = tableMemo;
-  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m.table;
-  tableMemo = { stitch, cols, rows, table: neighbourTable({ stitch, cols, rows }) };
+  if (m && m.stitch === stitch && m.drop === drop && m.cols === cols && m.rows === rows) return m.table;
+  tableMemo = { stitch, drop, cols, rows, table: neighbourTable({ stitch, cols, rows, drop }) };
   return tableMemo.table;
 }
 

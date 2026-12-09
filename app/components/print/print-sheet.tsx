@@ -65,8 +65,11 @@ export function PrintSheet({ design, legend, corner, sections, paper, colourway 
   const chart = useMemo(() => {
     if (!charts) return null;
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
-    return printChart({ layout: stitchLayout({ stitch: design.stitch, cols: design.cols, rows: design.rows, beadW, beadH }), paper });
-  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, paper]);
+    return printChart({
+      layout: stitchLayout({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop, beadW, beadH }),
+      paper,
+    });
+  }, [charts, design.beadSize, design.beadShape, design.stitch, design.cols, design.rows, design.drop, paper]);
 
   return (
     <article className="flex flex-col gap-8 text-sm">
@@ -179,8 +182,8 @@ function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language, 0);
   const rules = useMemo(
-    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows }),
-    [design.stitch, design.cols, design.rows],
+    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows, drop: design.drop }),
+    [design.stitch, design.cols, design.rows, design.drop],
   );
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
   const lines = useMemo(

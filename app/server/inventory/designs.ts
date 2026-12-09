@@ -87,6 +87,8 @@ export type PrintDesign = {
   stitch: DesignStitch;
   cols: number;
   rows: number;
+  /** The Drop count (ADR 0010): the chart groups this many beads of a row. */
+  drop: number;
   grid: string;
   beadSize: string;
   beadShape: BeadShapeForDesign;
@@ -185,11 +187,11 @@ function beadworkLength(
 }
 
 /** Bead Mode for a stored design: its stitch's reading order over its grid (a grid that does not decode counts as empty). */
-type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "grid" | "trackerState"> & { palette: readonly unknown[] };
+type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "drop" | "grid" | "trackerState"> & { palette: readonly unknown[] };
 
 function beadModeOf(row: TrackedRow): BeadMode {
   const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
-  return beadMode(stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows }), grid);
+  return beadMode(stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows, drop: row.drop }), grid);
 }
 
 /**
@@ -871,7 +873,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
     });
-    const { startCorners } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows });
+    const { startCorners } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows, drop: row.drop });
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
       id: row.id,
@@ -879,6 +881,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       stitch: toDesignStitch(row.stitch),
       cols: row.cols,
       rows: row.rows,
+      drop: row.drop,
       grid: row.grid,
       beadSize: row.beadSize,
       beadShape: row.beadShape,

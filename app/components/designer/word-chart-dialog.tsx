@@ -29,6 +29,8 @@ export type WordChartDialogProps = {
   name: string;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
+  /** The design's Drop count (1 for every stitch but a multi-drop peyote or brick). */
+  drop: number;
   /** The current grid (`state.doc.grid`), unsaved edits included. */
   cols: number;
   rows: number;
@@ -61,6 +63,7 @@ export function WordChartDialog({
   onOpenChange,
   name,
   stitch,
+  drop,
   cols,
   rows,
   cells,
@@ -75,7 +78,7 @@ export function WordChartDialog({
   const legendId = useId();
   const chartId = useId();
 
-  const rules = useMemo(() => stitchRules({ stitch, cols, rows }), [stitch, cols, rows]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop }), [stitch, cols, rows, drop]);
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
 
   const words: WordChartWords = useMemo(

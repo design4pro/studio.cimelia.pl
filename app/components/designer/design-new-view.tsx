@@ -36,6 +36,9 @@ import { DESIGN_BEAD_KEYS, type Cord, type DesignBeadKey, type SizePlan } from "
 /** The stitch tiles, in this order (2 × 2 from sm). */
 const STITCH_TILES = ["loom", "peyote", "brick", "stringing"] as const satisfies readonly Stitch[];
 
+/** The Drop counts a peyote design can start with (ADR 0010: 1, 2 or 3). */
+const DROP_CHOICES = [1, 2, 3] as const;
+
 /** The bead each stitch starts with, until the user picks one: peyote and brick are usually cylinder 11/0. */
 function defaultBead(stitch: Stitch): DesignBeadKey {
   return stitch === "peyote" || stitch === "brick" ? "cyl-11" : "round-11";
@@ -85,10 +88,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const [countRows, setCountRows] = useState("80");
   const grid = stitch !== "stringing";
   const [startWith, setStartWith] = useState<"empty" | "photo">("empty");
+  /** The Drop count picked; it only counts for peyote (`drop`), and the choice keeps its value when the stitch changes. */
+  const [dropPick, setDropPick] = useState(1);
   // Stringing has no grid to put a picture on.
   const fromPhoto = grid && startWith === "photo";
-  const photoStart = usePhotoStart({ stitch: stitch === "stringing" ? "loom" : stitch, bead, active: fromPhoto });
   const peyote = stitch === "peyote";
+  const drop = peyote ? dropPick : 1;
+  const photoStart = usePhotoStart({ stitch: stitch === "stringing" ? "loom" : stitch, bead, drop, active: fromPhoto });
   // Peyote count mode asks for peyote rows (2 per grid row), even only (plan 3a §3.8, open question 2).
   const peyoteRows = peyote && mode === "count" ? parseDecimal(countRows) : Number.NaN;
   const peyoteRowsOdd = peyote && mode === "count" && Number.isFinite(peyoteRows) && Math.round(peyoteRows) % 2 !== 0;
@@ -109,7 +115,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
       if (!Number.isFinite(cols) || !Number.isFinite(typed) || peyoteRowsOdd) return null;
       // The hidden `rows` field posts grid rows: half the peyote rows.
       const rows = peyote ? Math.round(typed) / 2 : typed;
-      return planSize({ mode: "count", stitch, bead, cols: Math.round(cols), rows: Math.round(rows) });
+      return planSize({ mode: "count", stitch, bead, drop, cols: Math.round(cols), rows: Math.round(rows) });
     }
     const w = parseDecimal(wrist);
     const e = parseDecimal(easeText);
@@ -120,6 +126,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
       mode: "wrist",
       stitch,
       bead,
+      drop,
       wristCm: w,
       easeCm: e,
       claspMm: c,
@@ -151,6 +158,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         <input type="hidden" name="intent" value="create" />
         <input type="hidden" name="stitch" value={stitch} />
         <input type="hidden" name="bead" value={bead} />
+        {peyote && <input type="hidden" name="drop" value={drop} />}
         {posted && <input type="hidden" name="cols" value={posted.cols} />}
         {posted && <input type="hidden" name="rows" value={posted.rows} />}
         {fromPhoto && photoStart.ready && <input type="hidden" name="pattern" value={photoStart.ready.field} />}
@@ -187,6 +195,29 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
               ))}
             </RadioGroup>
           </FieldSet>
+
+          {peyote && (
+            <Field>
+              <FieldLabel id="design-drop-label">{t("designs.new.drop")}</FieldLabel>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={0}
+                value={String(dropPick)}
+                onValueChange={(v) => v && setDropPick(Number(v))}
+                aria-labelledby="design-drop-label"
+                aria-describedby="design-drop-hint"
+                className="w-full sm:max-w-xs"
+              >
+                {DROP_CHOICES.map((d) => (
+                  <ToggleGroupItem key={d} value={String(d)} className="min-h-11 flex-1 tabular-nums">
+                    {d}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <FieldDescription id="design-drop-hint">{t("designs.new.dropHint")}</FieldDescription>
+            </Field>
+          )}
 
           <div className="grid gap-6 sm:grid-cols-2">
             <Field>
@@ -343,6 +374,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                           onChange={(e) => setWidth(e.target.value)}
                           className="pointer-coarse:h-11"
                         />
+                        {drop > 1 && <FieldDescription>{t("designs.new.dropRounded", { count: drop })}</FieldDescription>}
                       </Field>
                     )}
                   </FieldGroup>
@@ -360,6 +392,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                           onChange={(e) => setCountCols(e.target.value)}
                           className="pointer-coarse:h-11"
                         />
+                        {drop > 1 && <FieldDescription>{t("designs.new.dropRounded", { count: drop })}</FieldDescription>}
                       </Field>
                     )}
                     {peyote ? (
@@ -392,6 +425,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         <SizeSummary
           plan={summary}
           stitch={stitch}
+          drop={drop}
           canCreate={canCreate}
           submitting={submitting}
           blocker={peyoteRowsOdd && !fromPhoto ? t("designs.new.peyoteRowsEven") : null}
@@ -494,6 +528,7 @@ function PeyoteRowsField({ value, onChange, odd }: { value: string; onChange: (v
 function SizeSummary({
   plan,
   stitch,
+  drop,
   canCreate,
   submitting,
   blocker,
@@ -502,6 +537,8 @@ function SizeSummary({
 }: {
   plan: SizePlan | null;
   stitch: Stitch;
+  /** The Drop count (1 unless a peyote design says more). */
+  drop: number;
   canCreate: boolean;
   submitting: boolean;
   /** A form problem that blocks Create before there is a plan (peyote rows not even). */
@@ -516,13 +553,27 @@ function SizeSummary({
   const n = (v: number, digits = 1) => formatNumber(v, lang, digits);
   const ok = plan && !plan.problem;
   // Rows as a beader counts them (peyote: 2 per grid row); bead count = every cell (the grid is dense).
-  const rules = ok && stitch !== "stringing" ? stitchRules({ stitch, cols: plan.cols, rows: plan.rows }) : null;
+  const rules = ok && stitch !== "stringing" ? stitchRules({ stitch, cols: plan.cols, rows: plan.rows, drop }) : null;
   const gridValue = ok
     ? rules
       ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })
       : t("designs.palette.beads", countParams(plan.rows, lang))
     : "–";
-  const problem = plan?.problem ? t(`designs.new.problems.${plan.problem}`) : blocker;
+  const problem = plan?.problem
+    ? plan.problem === "too_small" && drop > 1
+      ? t("designs.new.problems.too_small_drop", { count: drop, cols: 2 * drop })
+      : t(`designs.new.problems.${plan.problem}`)
+    : blocker;
+  // Which corners are valid follows the parity of the Stitch groups (a 1-drop group is one column).
+  const groupsOdd = ok && Math.round(plan.cols / drop) % 2 !== 0;
+  const countLabel =
+    drop > 1
+      ? groupsOdd
+        ? "designs.new.oddGroups"
+        : "designs.new.evenGroups"
+      : groupsOdd
+        ? "designs.new.oddCount"
+        : "designs.new.evenCount";
   const create = (
     <Button type="submit" className="w-full" disabled={!canCreate || submitting}>
       {submitting && <Spinner data-icon="inline-start" />}
@@ -541,11 +592,7 @@ function SizeSummary({
             <dt className="text-muted-foreground">{t("designs.new.summaryGrid")}</dt>
             <dd className="text-right font-medium tabular-nums">
               {gridValue}
-              {ok && stitch === "peyote" && (
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {t(plan.cols % 2 === 0 ? "designs.new.evenCount" : "designs.new.oddCount")}
-                </span>
-              )}
+              {ok && stitch === "peyote" && <span className="block text-xs font-normal text-muted-foreground">{t(countLabel)}</span>}
             </dd>
             {rules && (
               <>

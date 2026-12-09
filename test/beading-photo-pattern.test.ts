@@ -368,4 +368,29 @@ describe("decision 4: cells are sampled where the stitch draws them", () => {
     const pattern = photoToPattern(input({ image: image([[RED, BLUE]]), cols: 4, rows: 3 }));
     expect(beadRows(pattern)).toEqual(["red red blue blue", "red red blue blue", "red red blue blue"]);
   });
+
+  // Spec #137, ticket #141: a 2-drop peyote 4 × 1 draws columns 0 and 1 high and columns 2 and 3 half a bead lower
+  // (D11), so over 3 pixel rows the first group covers rows 0–1 and the second rows 1–2.
+  it("decision D11: 2-drop peyote samples the whole Stitch group half a bead lower, not every other column", () => {
+    const picture = image([
+      [WHITE, WHITE, WHITE, WHITE],
+      [WHITE, WHITE, BLACK, BLACK],
+      [BLACK, BLACK, BLACK, BLACK],
+    ]);
+    const pattern = photoToPattern(
+      input({ image: picture, cols: 4, rows: 1, stitch: "peyote", drop: 2, candidates: [white, grey, black] }),
+    );
+    expect(beadRows(pattern)).toEqual(["white white black black"]);
+  });
+
+  it("near miss: the same picture as 1-drop peyote does not give the 2-drop answer (the odd columns are 1 and 3)", () => {
+    const picture = image([
+      [WHITE, WHITE, WHITE, WHITE],
+      [WHITE, WHITE, BLACK, BLACK],
+      [BLACK, BLACK, BLACK, BLACK],
+    ]);
+    expect(
+      beadRows(photoToPattern(input({ image: picture, cols: 4, rows: 1, stitch: "peyote", candidates: [white, grey, black] }))),
+    ).not.toEqual(["white white black black"]);
+  });
 });

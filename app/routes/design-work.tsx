@@ -47,6 +47,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       stitch: toDesignStitch(doc.stitch),
       cols: doc.cols,
       rows: doc.rows,
+      drop: doc.drop,
       grid: doc.grid,
       /** Palette order is the cell value: entry v is the colour of cells holding v. */
       palette: doc.palette.map((p) => ({ symbol: p.symbol, hex: p.hex, label: p.label, code: p.kind === "bead" ? p.code : null })),
@@ -90,14 +91,14 @@ function BeadModeScreen({
   deduction: DeductionView | null;
 }) {
   const { t } = useTranslation();
-  const { stitch, cols, rows } = design;
+  const { stitch, cols, rows, drop } = design;
 
   const colors = useMemo(() => design.palette.map((p) => p.hex), [design.palette]);
   const grid = useMemo(
     () => decodeGrid(design.grid, cols, rows, design.palette.length) ?? createGrid(cols, rows),
     [design.grid, cols, rows, design.palette.length],
   );
-  const rules = useMemo(() => stitchRules({ stitch, cols, rows }), [stitch, cols, rows]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop }), [stitch, cols, rows, drop]);
   const mode = useMemo(() => beadMode(rules, grid), [rules, grid]);
 
   // A strand is drawn like text; its line length follows the width of the frame it is drawn in (the chart reports it).
@@ -105,8 +106,8 @@ function BeadModeScreen({
   const layout = useMemo(() => {
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
     const wrap = stitch === "stringing" ? strandWrap(frameWidth, beadW, beadH) : undefined;
-    return stitchLayout({ stitch, cols, rows, beadW, beadH, wrap });
-  }, [stitch, cols, rows, design.beadSize, design.beadShape, frameWidth]);
+    return stitchLayout({ stitch, cols, rows, drop, beadW, beadH, wrap });
+  }, [stitch, cols, rows, drop, design.beadSize, design.beadShape, frameWidth]);
 
   const { progress, dispatch, status } = useBeadProgress({ designId: design.id, mode, saved });
 

@@ -497,6 +497,11 @@ export default {
       peyoteRowsEven: "Peyote rows must be an even number.",
       evenCount: "Even count",
       oddCount: "Odd count",
+      evenGroups: "Even number of Stitch groups",
+      oddGroups: "Odd number of Stitch groups",
+      drop: "Drop count",
+      dropHint: "How many beads one stitch picks up together. 1 is ordinary peyote.",
+      dropRounded: "The width is rounded to a multiple of {{count}} columns.",
       bead: "Beads",
       beadHint: "Sets the size of each cell. You can still paint with beads of other sizes.",
       cord: "Cord",
@@ -536,6 +541,8 @@ export default {
         too_wide: "Too wide: a design can have at most 150 columns.",
         too_big: "Too big: a design can have at most 30,000 beads.",
         too_small: "Too small: check the wrist size and the clasp.",
+        too_small_drop:
+          "Too small: with a Drop count of {{count}} the design needs at least {{cols}} columns. Check the wrist size and the clasp.",
       },
     },
     editor: {
@@ -1027,6 +1034,10 @@ export default {
       peyotePairs: "At the left edge, add or remove columns in pairs so the pattern doesn't shift by half a bead.",
       brickPairs: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a bead.",
       countRowPairs: "Number of row pairs (2 peyote rows each)",
+      peyoteStepLeft:
+        "At the left edge, add or remove columns in steps of {{count}} (two Stitch groups) so the pattern doesn't shift by half a group.",
+      peyoteStepRight: "At the right edge, add or remove columns in steps of {{count}} so every Stitch group stays whole.",
+      tooSmallGroups: "With a Drop count of {{count}}, the design needs at least two Stitch groups, {{count}} × 2 columns.",
     },
     selection: {
       brickRowPairs:

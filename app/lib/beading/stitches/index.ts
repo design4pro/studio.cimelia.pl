@@ -155,8 +155,12 @@ export function neighbourTable(input: StitchInput): Int32Array | null {
 export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boolean {
   const { cols, rows, axis } = input;
   switch (input.stitch) {
-    case "peyote":
-      return cols >= 2 && (axis === "v" || cols % 2 === 0);
+    case "peyote": {
+      // A Stitch group is `drop` columns: left ↔ right swaps group g with groups − 1 − g, so the copy lands in a
+      // group of the other parity when the number of groups is even (D11).
+      const drop = input.drop ?? 1;
+      return cols >= 2 * drop && (axis === "v" || (cols / drop) % 2 === 0);
+    }
     case "brick":
       return rows >= 2 && (axis === "h" || rows % 2 === 0);
     default:
@@ -164,4 +168,4 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
   }
 }
 
-export { colsProblems, MAX_DROP, minCols } from "./columns";
+export { colsProblems, dropOf, MAX_DROP, minCols } from "./columns";

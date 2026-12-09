@@ -251,9 +251,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
   const { cols, rows } = state.doc.grid;
+  const { drop } = state;
   const layout = useMemo(
-    () => stitchLayout({ stitch, cols, rows, beadW: geometry.beadW, beadH: geometry.beadH }),
-    [stitch, cols, rows, geometry.beadW, geometry.beadH],
+    () => stitchLayout({ stitch, cols, rows, drop, beadW: geometry.beadW, beadH: geometry.beadH }),
+    [stitch, cols, rows, drop, geometry.beadW, geometry.beadH],
   );
   // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
   const rules = rulesFor(state);
@@ -276,8 +277,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
   const mirrorOffset =
-    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, axis: "h" })) ||
-    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, axis: "v" }));
+    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, axis: "h" })) ||
+    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, axis: "v" }));
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -897,6 +898,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           open={resizeOpen}
           onOpenChange={setResizeOpen}
           stitch={stitch}
+          drop={drop}
           cols={cols}
           rows={rows}
           onApply={(edges) => dispatch({ type: "resize", edges })}
@@ -937,6 +939,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       resizeOpen,
       shortcutsOpen,
       stitch,
+      drop,
       cols,
       rows,
       deleteOpen,
@@ -968,6 +971,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         onOpenChange={setWordChartOpen}
         name={meta.name}
         stitch={stitch}
+        drop={drop}
         cols={cols}
         rows={rows}
         cells={chartCells}
@@ -977,7 +981,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         returnFocusRef={wordChartOpenerRef}
       />
     ),
-    [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],
+    [wordChartOpen, meta.name, stitch, drop, cols, rows, chartCells, palette, corner],
   );
 
   // Share image (#48): opens only from the More menu, so focus goes back to its trigger.
@@ -1133,6 +1137,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         <PhotoPatternDialog
           designId={design.id}
           stitch={stitch}
+          drop={drop}
           beadSize={design.beadSize}
           beadShape={design.beadShape}
           referenceUrl={referenceImage?.url ?? null}

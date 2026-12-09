@@ -544,6 +544,11 @@ const pl = {
       peyoteRowsEven: "Liczba rzędów peyote musi być parzysta.",
       evenCount: "Parzysta liczba kolumn",
       oddCount: "Nieparzysta liczba kolumn",
+      evenGroups: "Parzysta liczba grup ściegu",
+      oddGroups: "Nieparzysta liczba grup ściegu",
+      drop: "Liczba koralików w ściegu",
+      dropHint: "Tyle koralików nabierasz jednym ściegiem. 1 to zwykły peyote.",
+      dropRounded: "Liczbę kolumn zaokrąglamy do wielokrotności liczby {{count}}.",
       bead: "Koraliki",
       beadHint: "Od nich zależy rozmiar pola siatki. Możesz też malować koralikami w innych rozmiarach.",
       cord: "Nawlekane na",
@@ -583,6 +588,8 @@ const pl = {
         too_wide: "Za szeroka: projekt może mieć najwyżej 150 kolumn.",
         too_big: "Za duża: projekt może mieć najwyżej 30 000 koralików.",
         too_small: "Za mała: sprawdź obwód nadgarstka i zapięcie.",
+        too_small_drop:
+          "Za mała: przy {{count}} koralikach w ściegu projekt ma co najmniej {{cols}} kolumn. Sprawdź obwód nadgarstka i zapięcie.",
       },
     },
     editor: {
@@ -1103,6 +1110,10 @@ const pl = {
       peyotePairs: "Przy lewej krawędzi dodajesz i usuwasz kolumny parami, żeby wzór nie przesunął się o pół koralika.",
       brickPairs: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół koralika.",
       countRowPairs: "Liczba par rzędów (para = 2 rzędy peyote)",
+      peyoteStepLeft:
+        "Przy lewej krawędzi dodajesz i usuwasz kolumny po {{count}}, czyli po dwie grupy ściegu, żeby wzór nie przesunął się o pół grupy.",
+      peyoteStepRight: "Przy prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa ściegu została cała.",
+      tooSmallGroups: "Przy {{count}} koralikach w ściegu wzór musi mieć co najmniej dwie grupy ściegu, czyli {{count}} × 2 kolumn.",
     },
     selection: {
       brickRowPairs:

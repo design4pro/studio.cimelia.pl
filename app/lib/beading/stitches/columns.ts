@@ -9,6 +9,15 @@ import type { DesignStitch } from "~/lib/domain";
 /** The largest Drop count (ADR 0010); the smallest is 1. */
 export const MAX_DROP = 3;
 
+/**
+ * The Drop count a stored value means for this stitch: an integer from 1 to MAX_DROP for peyote and brick, else 1 (loom
+ * and stringing have none, and a value out of range is read as 1, as an unknown stitch opens as loom).
+ */
+export function dropOf(stitch: DesignStitch, stored: unknown): number {
+  const drop = typeof stored === "number" ? stored : 1;
+  return (stitch === "peyote" || stitch === "brick") && Number.isInteger(drop) && drop >= 1 && drop <= MAX_DROP ? drop : 1;
+}
+
 /** Smallest column count: stringing 1 (and exactly 1), loom 1, peyote and brick two Stitch groups (2 × Drop count). */
 export function minCols(input: { stitch: DesignStitch; drop?: number }): number {
   return input.stitch === "peyote" || input.stitch === "brick" ? 2 * (input.drop ?? 1) : 1;

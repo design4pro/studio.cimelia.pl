@@ -18,6 +18,8 @@ import { usePhotoPattern } from "./use-photo-pattern";
 type PhotoPatternDialogProps = {
   designId: string;
   stitch: PhotoStitch;
+  /** The Design's Drop count (peyote and brick), 1 when absent. */
+  drop?: number;
   beadSize: string;
   beadShape: BeadShapeForDesign;
   /** The editor's document: its size is the pattern's size. */
@@ -49,6 +51,7 @@ async function fetchPicture(url: string): Promise<Blob> {
 export function PhotoPatternDialog({
   designId,
   stitch,
+  drop,
   beadSize,
   beadShape,
   doc,
@@ -62,7 +65,7 @@ export function PhotoPatternDialog({
   const [mode, setMode] = useState<PatternMode>("replace");
   const loadCandidates = useCallback((inStockOnly: boolean) => fetchCandidates({ designId }, inStockOnly), [designId]);
   const { cols, rows } = doc.grid;
-  const wizard = usePhotoPattern({ target: { stitch, beadSize, beadShape, size: () => ({ cols, rows }) }, loadCandidates });
+  const wizard = usePhotoPattern({ target: { stitch, drop, beadSize, beadShape, size: () => ({ cols, rows }) }, loadCandidates });
 
   const result: PatternResult | null =
     wizard.status === "ready" && wizard.pattern
@@ -96,7 +99,7 @@ export function PhotoPatternDialog({
             )}
           </PhotoSource>
 
-          <PhotoCompare wizard={wizard} target={{ stitch, beadSize, beadShape }} />
+          <PhotoCompare wizard={wizard} target={{ stitch, drop, beadSize, beadShape }} />
 
           <div className="grid gap-5 sm:grid-cols-2">
             <PatternSettings settings={wizard.settings} onChange={wizard.changeSettings} />
