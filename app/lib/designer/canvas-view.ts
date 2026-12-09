@@ -73,7 +73,7 @@ export function pointToCell(layout: StitchLayout, view: View, x: number, y: numb
 }
 
 /** Device px on the visible canvas for a layout coordinate (mm) on one axis. Whole pixels; shared edges agree. */
-function snap(mm: number, pxPerMm: number, scroll: number, dpr: number): number {
+export function snap(mm: number, pxPerMm: number, scroll: number, dpr: number): number {
   const v = (FRAME_PAD + mm * pxPerMm - scroll) * dpr;
   // Drop float noise first, so an edge computed as x + w and as the neighbour's x lands on the same pixel.
   return Math.round(Math.round(v * 1e6) / 1e6);

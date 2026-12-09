@@ -112,4 +112,11 @@ describe("readCanvasTokens", () => {
     for (const v of [t.beadEmpty, t.guide, t.edge]) expect(typeof v).toBe("string");
     for (const v of [t.beadEmpty, t.guide, t.edge]) expect(v.length).toBeGreaterThan(0);
   });
+
+  it("reads --canvas-centre, the Centre guides' colour (issue #151), and falls back when it is missing", () => {
+    const t = readCanvasTokens(style({ "--canvas-centre": "oklch(0.55 0.24 350)" }));
+    expect(parse(t.centre).a).toBe(1);
+    expect(t.centre).not.toBe(readCanvasTokens(style({})).centre);
+    expect(readCanvasTokens(style({})).centre.length).toBeGreaterThan(0);
+  });
 });

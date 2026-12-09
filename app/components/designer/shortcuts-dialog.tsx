@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "~/components/ui/dialog";
+import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { cn } from "~/lib/utils";
 import { TOOLS } from "./tool-bar";
 
@@ -87,6 +88,8 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const view: Row[] = [
     { action: k("prevNextColor"), combos: [["["], ["]"]] },
     { action: k("zoom"), combos: [["+"], ["−"]] },
+    { action: k("toggleRuler"), combos: [[RULER_KEY.toUpperCase()]] },
+    { action: k("toggleGrid"), combos: [[GRID_KEY]] },
   ];
   const edit: Row[] = [
     { action: k("undo"), combos: [[MOD, "Z"]] },

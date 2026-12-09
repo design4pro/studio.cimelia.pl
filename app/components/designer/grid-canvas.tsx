@@ -15,6 +15,7 @@ import {
   visibleCells,
   type View,
 } from "~/lib/designer/canvas-view";
+import { gridLines, RULER_LEFT_PX, RULER_TOP_PX, rulerMarks } from "~/lib/designer/canvas-guides";
 import { cn } from "~/lib/utils";
 import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
 import { probe } from "./perf-probe";
@@ -41,6 +42,17 @@ export type GridCanvasProps = {
    * brick rows only, a strand none (whatever this says). 0 = no guides.
    */
   guideEvery?: number;
+  /**
+   * Ruler (issue #151): numbered column and row bands along the top and left of the view, over the beads, following
+   * zoom and scroll. A view helper only: it is drawn on the overlay and changes nothing else. Pointer input over a band
+   * is ignored, so nothing is painted under it. Default off.
+   */
+  ruler?: boolean;
+  /**
+   * Grid lines with Centre guides (issue #151): a line between beads (only while a bead's short side is at least
+   * GRID_LINES_MIN_PX) and the middle column and row in the Centre colour, drawn on the overlay. Default off.
+   */
+  grid?: boolean;
   /** No painting (empty palette): pointer input is ignored. */
   disabled?: boolean;
   onStroke: (phase: StrokePhase, cell: number) => void;
@@ -270,6 +282,8 @@ export const GridCanvas = memo(function GridCanvas({
   colors,
   pxPerMm,
   guideEvery = 10,
+  ruler = false,
+  grid = false,
   disabled,
   onStroke,
   label,
@@ -329,6 +343,8 @@ export const GridCanvas = memo(function GridCanvas({
     seeThrough,
     pxPerMm,
     guideEvery,
+    ruler,
+    grid,
     frame,
     offX,
     offY,
@@ -347,6 +363,8 @@ export const GridCanvas = memo(function GridCanvas({
     seeThrough,
     pxPerMm,
     guideEvery,
+    ruler,
+    grid,
     frame,
     offX,
     offY,
@@ -382,6 +400,8 @@ export const GridCanvas = memo(function GridCanvas({
     },
     cells: null as Int8Array | null,
     mask: null as Uint8Array | null,
+    /** Which of Ruler (1) and Grid (2) the overlay was last drawn with, to redraw it alone when one changes. */
+    overlayKey: -1,
     scrollRaf: 0,
     stroke: null as Stroke | null,
     pan: null as Pan | null,
@@ -539,8 +559,95 @@ export const GridCanvas = memo(function GridCanvas({
     if (!g) return;
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     drawGuides(g, v);
+    drawGrid(g, v);
     drawSelection(g, v);
     drawCursor(g, v);
+    drawRuler(g, v);
+  };
+
+  /**
+   * Grid lines and Centre guides (issue #151). The lines between beads are one path, one fill. The centre lines are
+   * drawn twice: a wider casing in the background colour, then the Centre colour on it, so they read on any bead colour
+   * in both themes. Positions come from `gridLines`; nothing here is per cell.
+   */
+  const drawGrid = (g: CanvasRenderingContext2D, v: View) => {
+    const { layout, grid, cells } = live.current;
+    if (!grid || layout.kind !== "grid" || layout.cols * layout.rows !== cells.length) return;
+    const lines = gridLines(layout, v);
+    if (!lines) return;
+    const { left, top, right, bottom } = lines.extent;
+    const lw = Math.max(1, Math.round(v.dpr));
+    const half = Math.floor(lw / 2);
+    if (lines.columns.length || lines.rows.length) {
+      const path = new Path2D();
+      for (const x of lines.columns) path.rect(x - half, top, lw, bottom - top);
+      for (const y of lines.rows) path.rect(left, y - half, right - left, lw);
+      g.fillStyle = paint.tokens.guide;
+      g.fill(path);
+    }
+    const { x, y } = lines.centre;
+    if (x == null && y == null) return;
+    const casing = new Path2D();
+    const colour = new Path2D();
+    if (x != null) {
+      casing.rect(x - 2 * lw, top, 4 * lw, bottom - top);
+      colour.rect(x - lw, top, 2 * lw, bottom - top);
+    }
+    if (y != null) {
+      casing.rect(left, y - 2 * lw, right - left, 4 * lw);
+      colour.rect(left, y - lw, right - left, 2 * lw);
+    }
+    g.globalAlpha = 0.85;
+    g.fillStyle = paint.ink.bg;
+    g.fill(casing);
+    g.globalAlpha = 1;
+    g.fillStyle = paint.tokens.centre;
+    g.fill(colour);
+  };
+
+  /**
+   * The Ruler (issue #151): an opaque-ish band along the top (column numbers) and the left (row numbers) of the view,
+   * above the beads, with a tick at each numbered bead's centre. Numbers and ticks come from `rulerMarks`, so they are
+   * the beads' own positions at every zoom and scroll; a number whose bead is under the corner or the other band is skipped.
+   */
+  const drawRuler = (g: CanvasRenderingContext2D, v: View) => {
+    const { layout, ruler, cells } = live.current;
+    if (!ruler || layout.kind !== "grid" || layout.cols * layout.rows !== cells.length) return;
+    const marks = rulerMarks(layout, v);
+    if (!marks) return;
+    const { dpr } = v;
+    const topH = Math.round(RULER_TOP_PX * dpr);
+    const leftW = Math.round(RULER_LEFT_PX * dpr);
+    const hair = Math.max(1, Math.round(dpr));
+    const tick = Math.round(3 * dpr);
+    g.save();
+    g.globalAlpha = 0.92;
+    g.fillStyle = paint.ink.bg;
+    g.fillRect(0, 0, g.canvas.width, topH);
+    g.fillRect(0, topH, leftW, g.canvas.height - topH);
+    g.globalAlpha = 1;
+    g.fillStyle = paint.tokens.guide;
+    g.fillRect(0, topH - hair, g.canvas.width, hair);
+    g.fillRect(leftW - hair, 0, hair, g.canvas.height);
+    g.font = `500 ${Math.round(9 * dpr)}px ${SYMBOL_FONT}`;
+    g.textBaseline = "middle";
+    for (const m of marks.columns) {
+      if (m.at < leftW) continue;
+      g.fillStyle = paint.tokens.guide;
+      g.fillRect(Math.round(m.at) - Math.floor(hair / 2), topH - hair - tick, hair, tick);
+      g.fillStyle = paint.ink.fg;
+      g.textAlign = "center";
+      g.fillText(String(m.label), m.at, (topH - hair - tick) / 2 + dpr * 0.5);
+    }
+    for (const m of marks.rows) {
+      if (m.at < topH) continue;
+      g.fillStyle = paint.tokens.guide;
+      g.fillRect(leftW - hair - tick, Math.round(m.at) - Math.floor(hair / 2), tick, hair);
+      g.fillStyle = paint.ink.fg;
+      g.textAlign = "right";
+      g.fillText(String(m.label), leftW - hair - tick - Math.round(2 * dpr), m.at + dpr * 0.5);
+    }
+    g.restore();
   };
 
   /**
@@ -967,7 +1074,7 @@ export const GridCanvas = memo(function GridCanvas({
     const mo = new MutationObserver(() => {
       const next = readCanvasTokens(getComputedStyle(el));
       const cur = paint.tokens;
-      if (next.beadEmpty === cur.beadEmpty && next.guide === cur.guide && next.edge === cur.edge) return;
+      if (next.beadEmpty === cur.beadEmpty && next.guide === cur.guide && next.edge === cur.edge && next.centre === cur.centre) return;
       paint.tokens = next;
       paint.ink = readInk(getComputedStyle(el));
       paint.sprites.clear();
@@ -1077,6 +1184,12 @@ export const GridCanvas = memo(function GridCanvas({
       if (paint.view) paint.drawn = { layout, shape, colorsKey, symbolsKey, seeThrough, pxPerMm, guideEvery, w: frame.w, h: frame.h };
     } else if (paint.cells !== cells || paint.mask !== locks) {
       paintChanged();
+    }
+    // Ruler and Grid (issue #151) are overlay-only: switching one redraws the overlay and never the beads.
+    const overlayKey = (ruler ? 1 : 0) + (grid ? 2 : 0);
+    if (paint.overlayKey !== overlayKey && paint.view) {
+      paint.overlayKey = overlayKey;
+      drawOverlay(paint.view);
     }
   });
 
@@ -1327,6 +1440,12 @@ export const GridCanvas = memo(function GridCanvas({
       return;
     }
     if (disabled || paint.stroke) return;
+    // Under a Ruler band the bead is hidden, so a press there paints nothing.
+    if (ruler && frameRef.current) {
+      const f = frameRef.current;
+      const box = f.getBoundingClientRect();
+      if (e.clientX - box.left - f.clientLeft < RULER_LEFT_PX || e.clientY - box.top - f.clientTop < RULER_TOP_PX) return;
+    }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
@@ -1465,7 +1584,7 @@ export const GridCanvas = memo(function GridCanvas({
           <div className="sticky top-0 left-0 overflow-hidden" style={{ width: frame.w, height: frame.h }}>
             <div ref={scaleRef} className="absolute inset-0 origin-top-left">
               <canvas ref={canvasRef} role="img" aria-label={label} aria-describedby={summaryId} className="absolute inset-0 size-full" />
-              <canvas ref={guideRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
+              <canvas ref={guideRef} aria-hidden data-grid-overlay="" className="pointer-events-none absolute inset-0 size-full" />
             </div>
           </div>
           <div

@@ -94,6 +94,16 @@ _Avoid_: backup, JSON export
 Creating a new **Design** from a **Design file**; a bead entry matches one of the user's **Beads** by brand + code (both trimmed, case ignored, like the other brand + code lookups), else it becomes a custom colour. Plain "import" stays the shop-URL import of `app/server/import/`.
 _Avoid_: import, restore, upload
 
+## Editor view helpers
+
+**Ruler**:
+Numbered column and row bands along the top and left of the editor's grid, counted as the **Colour chart**'s column ruler and row numbers are (from 1, columns from the left, rows from the top). An editor view helper: kept per browser, not part of the **Design**, and never in the **Design file**, **Print page**, **Share image** or **Bead Mode**.
+_Avoid_: measure, scale, axis
+
+**Centre guides**:
+The middle column and middle row of the editor's grid, drawn in their own colour with the grid lines between beads (one toggle, "Grid and centre lines"). With an odd count the guide runs through the middle bead, with an even count along the line between the two middle beads; only where the beads line up straight (loom both ways, peyote the column, brick the row). An editor view helper, like the **Ruler**.
+_Avoid_: crosshair, centre mark, symmetry axis (the mirror tools' axis is part of an edit)
+
 ## Photo to pattern and reference image
 
 **Photo to pattern**:
