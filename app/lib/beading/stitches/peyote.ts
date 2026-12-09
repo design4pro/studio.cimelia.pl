@@ -1,7 +1,7 @@
 // Flat peyote, 1-, 2- and 3-drop, even and odd count (plan beadbrush-parity-phase-3a §3.2, §3.3; spec #137, D10 and D11).
 // Pure. Holes across the work like loom (box H × D). A Stitch group is `drop` neighbouring beads of a row (group
 // g = ⌊column ÷ drop⌋); odd groups are drawn half a bead lower. Drop 1 is the 1-drop peyote of 3a: every column a group.
-import { minCols } from "./columns";
+import { dropOf, minCols } from "./columns";
 import type { ChartRow, Corner, RowDir, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
@@ -22,7 +22,9 @@ function groupCells(cols: number, k: number, dir: RowDir, parity: number, drop: 
   return Int32Array.from(picked);
 }
 
-export function peyoteLayout({ cols, rows, drop = 1, beadW, beadH }: StitchLayoutInput): StitchLayout {
+export function peyoteLayout(input: StitchLayoutInput): StitchLayout {
+  const { cols, rows, beadW, beadH } = input;
+  const drop = dropOf("peyote", input.drop);
   const half = beadH / 2;
   const width = cols * beadW;
   const height = rows * beadH + half;
@@ -74,7 +76,7 @@ export function peyoteLayout({ cols, rows, drop = 1, beadW, beadH }: StitchLayou
 
 export function peyoteRules(input: StitchInput): StitchRules {
   const { cols, rows } = input;
-  const drop = input.drop ?? 1;
+  const drop = dropOf("peyote", input.drop);
   const n = cols * rows;
   const corners = (cols / drop) % 2 === 0 ? EVEN_CORNERS : ODD_CORNERS;
   const at = (c: number, k: number) => (c >= 0 && c < cols && k >= 0 && k < rows ? k * cols + c : -1);
@@ -149,7 +151,9 @@ export function peyoteRules(input: StitchInput): StitchRules {
  * Fill's neighbour table (plan 3a §7 "Performance", P4): `NEIGHBOUR_STRIDE` slots per cell, in the order
  * `forEachNeighbour` visits them, -1 for a slot with no bead. Built in one pass with no callbacks.
  */
-export function peyoteNeighbourTable({ cols, rows, drop = 1 }: StitchInput): Int32Array {
+export function peyoteNeighbourTable(input: StitchInput): Int32Array {
+  const { cols, rows } = input;
+  const drop = dropOf("peyote", input.drop);
   const out = new Int32Array(cols * rows * 6);
   let s = 0;
   for (let k = 0; k < rows; k++) {

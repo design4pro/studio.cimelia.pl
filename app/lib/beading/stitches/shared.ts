@@ -29,13 +29,9 @@ export function checkMethod(method: StartMethod | undefined, allowed: readonly S
   if (method !== undefined && !allowed.includes(method)) throw new RangeError(`${method} is not a start method for a ${stitch} design`);
 }
 
-/** Cells of grid row k in reading order; `step` 2 with `from` 0 or 1 picks every other column. */
-export function rowCells(cols: number, k: number, dir: RowDir, from = 0, step = 1): Int32Array {
-  const n = from < cols ? Math.floor((cols - 1 - from) / step) + 1 : 0;
-  const out = new Int32Array(n);
-  for (let j = 0; j < n; j++) {
-    const c = from + j * step;
-    out[dir === "ltr" ? j : n - 1 - j] = k * cols + c;
-  }
+/** Cells of grid row k in reading order, left to right for "ltr", right to left for "rtl". */
+export function rowCells(cols: number, k: number, dir: RowDir): Int32Array {
+  const out = new Int32Array(cols);
+  for (let c = 0; c < cols; c++) out[dir === "ltr" ? c : cols - 1 - c] = k * cols + c;
   return out;
 }

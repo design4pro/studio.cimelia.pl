@@ -118,7 +118,7 @@ export type EditorState = {
   doc: DocSnapshot;
   /** From the design; never changes. Stringing designs keep one column; resize, paste and repeat follow its rules. */
   stitch: DesignStitch;
-  /** From the design; never changes (ADR 0010). Beads picked up together in peyote (1 to 3); 1 for every other stitch. */
+  /** From the design; never changes (ADR 0010). Beads picked up together in peyote and brick (1 to 3); 1 for every other stitch. */
   drop: number;
   tool: EditorTool;
   /** The painting tool the eyedropper goes back to (pencil until another one is picked). */

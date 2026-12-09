@@ -2,8 +2,8 @@
 // Holes run along the work, so a bead box is D wide and H tall; odd rows are drawn half a Stitch group (drop·D/2)
 // right. A Stitch group is `drop` neighbouring beads of a row; a brick row is one bead tall at every Drop count, so
 // the Drop count changes the offset and the neighbours, never the height. Corners stay all four (D3) at every Drop count.
-import { minCols } from "./columns";
-import { fringeAfterResize, fringeRowsOf } from "./fringe";
+import { dropOf, minCols } from "./columns";
+import { fringeAfterResize, fringeProblem, fringeRowsOf } from "./fringe";
 import type { ChartRow, Corner, RowDir, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
@@ -33,7 +33,8 @@ function zip(cols: number, a: number, b: number, dir: RowDir, drop: number): Int
  * `drop` beads of a row, and every other row is drawn half of it, drop·D/2, to the right (D12).
  */
 export function brickLayout(input: StitchLayoutInput): StitchLayout {
-  const { cols, rows, drop = 1, beadW, beadH } = input;
+  const { cols, rows, beadW, beadH } = input;
+  const drop = dropOf("brick", input.drop);
   const w = beadH; // D across the work
   const h = beadW; // H along the work
   const half = (drop * w) / 2;
@@ -112,7 +113,7 @@ function acrossOf(k: number, drop: number, body: number, rows: number): Across {
 
 export function brickRules(input: StitchInput): StitchRules {
   const { cols, rows } = input;
-  const drop = input.drop ?? 1;
+  const drop = dropOf("brick", input.drop);
   const fringe = fringeRowsOf({ stitch: "brick", rows, fringeRows: input.fringeRows });
   const body = rows - fringe;
   const n = cols * rows;
@@ -184,12 +185,17 @@ export function brickRules(input: StitchInput): StitchRules {
     // right keeps the stagger and the count a multiple of the Drop count when it is a whole number of Stitch groups. A
     // resize that would leave no body row is refused: the Fringe length follows the bottom edge (`fringeAfterResize`), so
     // only a cut at the top can take the body, and the Fringe must never be read as body rows.
-    resizeAllowed: (edges) =>
-      edges.top % 2 === 0 &&
-      edges.left % drop === 0 &&
-      edges.right % drop === 0 &&
-      cols + edges.left + edges.right >= minCols(input) &&
-      rows + edges.top + edges.bottom - fringeAfterResize(input, edges) >= 1,
+    resizeAllowed: (edges) => {
+      const nextRows = rows + edges.top + edges.bottom;
+      return (
+        edges.top % 2 === 0 &&
+        edges.left % drop === 0 &&
+        edges.right % drop === 0 &&
+        cols + edges.left + edges.right >= minCols(input) &&
+        nextRows >= 1 &&
+        fringeProblem("brick", nextRows, fringeAfterResize(input, edges)) === null
+      );
+    },
     // Moving whole rows by an odd number of rows would flip their stagger. With Fringe, body rows are staggered and Fringe
     // rows are straight (D14), so rows stay on their side: a move that starts on the other side, or rows of both sides, is
     // refused, and inside the Fringe every shift keeps them straight.
@@ -210,7 +216,7 @@ export function brickRules(input: StitchInput): StitchRules {
  */
 export function brickNeighbourTable(input: StitchInput): Int32Array {
   const { cols, rows } = input;
-  const drop = input.drop ?? 1;
+  const drop = dropOf("brick", input.drop);
   const body = rows - fringeRowsOf({ stitch: "brick", rows, fringeRows: input.fringeRows });
   const out = new Int32Array(cols * rows * 6);
   let s = 0;

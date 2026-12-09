@@ -29,7 +29,7 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { countParams, formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { defaultsFor, designBeadGeometry, planSize } from "~/lib/beading/sizing";
-import { stitchRules } from "~/lib/beading/stitches";
+import { hasDropCount, minCols, stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { DESIGN_BEAD_KEYS, type Cord, type DesignBeadKey, type SizePlan } from "./types";
 
@@ -93,7 +93,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   // Stringing has no grid to put a picture on.
   const fromPhoto = grid && startWith === "photo";
   const peyote = stitch === "peyote";
-  const multiDrop = peyote || stitch === "brick";
+  const multiDrop = hasDropCount(stitch);
   const drop = multiDrop ? dropPick : 1;
   const photoStart = usePhotoStart({ stitch: stitch === "stringing" ? "loom" : stitch, bead, drop, active: fromPhoto });
   // Peyote count mode asks for peyote rows (2 per grid row), even only (plan 3a §3.8, open question 2).
@@ -565,7 +565,7 @@ function SizeSummary({
     : "–";
   const problem = plan?.problem
     ? plan.problem === "too_small" && drop > 1
-      ? t("designs.new.problems.too_small_drop", { count: drop, cols: 2 * drop })
+      ? t("designs.new.problems.too_small_drop", { count: drop, cols: minCols({ stitch, drop }) })
       : t(`designs.new.problems.${plan.problem}`)
     : blocker;
   // Which corners are valid follows the parity of the Stitch groups (a 1-drop group is one column).

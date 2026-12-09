@@ -316,7 +316,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   );
   // Beads below an empty cell of a Fringe strand are counted but never read: say so while there are any.
   const fringeGaps = useMemo(
-    () => fringeGapStrands({ stitch, cols: deferred.grid.cols, rows: deferred.grid.rows, fringeRows: deferred.fringeRows }, deferred.grid.cells),
+    () =>
+      fringeGapStrands(
+        { stitch, cols: deferred.grid.cols, rows: deferred.grid.rows, fringeRows: deferred.fringeRows },
+        deferred.grid.cells,
+      ),
     [stitch, deferred.grid, deferred.fringeRows],
   );
 

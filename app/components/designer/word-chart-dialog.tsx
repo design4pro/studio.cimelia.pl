@@ -84,8 +84,8 @@ export function WordChartDialog({
 
   const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop, fringeRows }), [stitch, cols, rows, drop, fringeRows]);
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
-  // The Start method is kept for the session, here: nothing outside the dialog reads it yet (#146 stores it in
-  // Progress). A stitch with none (loom, stringing) reads with no method; a pick the stitch does not have is today's start.
+  // The Start method is kept for the session, here, and is not saved: Bead Mode stores its own in Progress (#146). A stitch
+  // with none (loom, stringing) reads with no method; a pick the stitch does not have is today's start.
   const [pickedMethod, setPickedMethod] = useState<StartMethod | undefined>(undefined);
   const method = pickedMethod !== undefined && rules.startMethods.includes(pickedMethod) ? pickedMethod : rules.startMethods[0];
 

@@ -10,6 +10,7 @@
 import type { DesignStitch } from "~/lib/domain";
 import type { Edges } from "../grid";
 import { brickLayout, brickNeighbourTable, brickRules } from "./brick";
+import { dropOf } from "./columns";
 import { fringeRowsOf } from "./fringe";
 import { loomLayout, loomRules } from "./loom";
 import { peyoteLayout, peyoteNeighbourTable, peyoteRules } from "./peyote";
@@ -186,7 +187,7 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
     case "peyote": {
       // A Stitch group is `drop` columns: left ↔ right swaps group g with groups − 1 − g, so the copy lands in a
       // group of the other parity when the number of groups is even (D11).
-      const drop = input.drop ?? 1;
+      const drop = dropOf(input.stitch, input.drop);
       return cols >= 2 * drop && (axis === "v" || (cols / drop) % 2 === 0);
     }
     case "brick": {
@@ -202,6 +203,6 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
   }
 }
 
-export { colsProblems, dropOf, MAX_DROP, minCols } from "./columns";
-export { fringeAfterResize, fringeGapStrands, fringeRowsOf, readCells } from "./fringe";
+export { colsProblems, dropOf, hasDropCount, MAX_DROP, minCols } from "./columns";
+export { fringeAfterResize, fringeGapStrands, fringeProblem, fringeRowsOf, readCells } from "./fringe";
 export { stitchGroup } from "./group";

@@ -14,6 +14,9 @@ import { describe, expect, it } from "vitest";
 import {
   fringeAfterResize,
   fringeGapStrands,
+  fringeProblem,
+  fringeRowsOf,
+  hasDropCount,
   mirrorHalfBeadOff,
   NEIGHBOUR_STRIDE,
   neighbourTable,
@@ -549,6 +552,56 @@ describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves t
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, top: 2 })).toBe(true);
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 2 })).toBe(false);
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 3 })).toBe(true);
+  });
+});
+
+// Review of plan 3c: one rule for "a body row stays" (`fringeProblem`) and one reading of the Drop count (`dropOf`, `hasDropCount`).
+describe("one rule for a Fringe length and one reading of the Drop count", () => {
+  it("fringeProblem: none for no Fringe, a brick length that leaves a body row, and a refusal for the rest", () => {
+    expect(fringeProblem("brick", 6, 0)).toBeNull();
+    expect(fringeProblem("brick", 6, 5)).toBeNull();
+    expect(fringeProblem("brick", 6, 6)).toBe("Fringe leaves no body row");
+    expect(fringeProblem("brick", 6, 9)).toBe("Fringe leaves no body row");
+    expect(fringeProblem("peyote", 6, 1)).toBe("Only a brick design has Fringe");
+    expect(fringeProblem("loom", 6, 0), "near miss: 0 is no Fringe for any stitch").toBeNull();
+  });
+
+  it("fringeRowsOf cuts back exactly the lengths fringeProblem refuses, and keeps the rest", () => {
+    for (let fringeRows = 0; fringeRows <= 8; fringeRows++) {
+      const refused = fringeProblem("brick", 6, fringeRows) !== null;
+      expect(fringeRowsOf({ stitch: "brick", rows: 6, fringeRows }), `length ${fringeRows}`).toBe(refused ? 5 : fringeRows);
+    }
+    expect(fringeRowsOf({ stitch: "brick", rows: 6, fringeRows: -2 })).toBe(0);
+    expect(fringeRowsOf({ stitch: "brick", rows: 6, fringeRows: Number.NaN })).toBe(0);
+  });
+
+  it("resizeAllowed refuses a resize exactly when fringeProblem refuses the new Fringe, or no row is left", () => {
+    const none = { top: 0, bottom: 0, left: 0, right: 0 };
+    // 6 rows, 3 Fringe, body 3: cutting 2 at the top keeps a body of 1, cutting 3 leaves none (and 3 Fringe in 3 rows).
+    expect(rulesOf(4, 6, 1, 3).resizeAllowed({ ...none, top: -2 })).toBe(true);
+    expect(rulesOf(4, 6, 1, 3).resizeAllowed({ ...none, top: -4 })).toBe(false);
+    expect(rulesOf(4, 6, 1, 3).resizeAllowed({ ...none, bottom: -6 })).toBe(false); // no row at all
+  });
+
+  it("hasDropCount: peyote and brick only", () => {
+    expect(hasDropCount("peyote")).toBe(true);
+    expect(hasDropCount("brick")).toBe(true);
+    expect(hasDropCount("loom")).toBe(false);
+    expect(hasDropCount("stringing")).toBe(false);
+  });
+
+  it("a Drop count out of range is read as 1 everywhere, as dropOf reads it", () => {
+    for (const drop of [0, 4, 1.5, -1]) {
+      const odd = rulesOf(6, 4, drop, 0);
+      const one = rulesOf(6, 4, 1, 0);
+      expect(odd.resizeAllowed({ top: 0, bottom: 0, left: 1, right: 0 }), `drop ${drop}`).toBe(
+        one.resizeAllowed({ top: 0, bottom: 0, left: 1, right: 0 }),
+      );
+      expect(layout(6, 4, drop, 0).width, `drop ${drop}`).toBeCloseTo(layout(6, 4, 1, 0).width, 9);
+      expect(mirrorHalfBeadOff({ stitch: "peyote", cols: 4, rows: 4, drop, axis: "h" }), `peyote drop ${drop}`).toBe(
+        mirrorHalfBeadOff({ stitch: "peyote", cols: 4, rows: 4, drop: 1, axis: "h" }),
+      );
+    }
   });
 });
 

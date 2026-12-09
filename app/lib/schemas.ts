@@ -3,7 +3,7 @@ import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
-import { colsProblems, MAX_DROP } from "./beading/stitches";
+import { colsProblems, fringeProblem, MAX_DROP } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
@@ -605,16 +605,6 @@ const fileNumber = (what: string, max: number, { positive = false } = {}) => {
     .nullable();
 };
 
-/**
- * What is wrong with a Fringe length (ADR 0010), or null: a brick design has it, and at least one body row stays above
- * it. The service asks this of a save against the stored stitch, the schema of a design file against the file's.
- */
-export function fringeProblem(stitch: DesignStitch, rows: number, fringeRows: number): string | null {
-  if (fringeRows === 0) return null;
-  if (stitch !== "brick") return "Only a brick design has Fringe";
-  return fringeRows >= rows ? "Fringe leaves no body row" : null;
-}
-
 function checkFringe(stitch: DesignStitch, rows: number, fringeRows: number, ctx: z.RefinementCtx) {
   const message = fringeProblem(stitch, rows, fringeRows);
   if (message) ctx.addIssue({ code: "custom", path: ["fringeRows"], message });
@@ -673,7 +663,7 @@ export const designTrackerSchema = z.object({
   // No Line and no Bead step is past the cells of the largest design.
   line: z.number().finite().max(MAX_CELLS).optional(),
   bead: z.number().finite().max(MAX_CELLS).optional(),
-  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 2 000-Line rule. */
+  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 4 000-Line rule (`MAX_DONE_LINES`). */
   done: z
     .string()
     .max(maskLength(MAX_CELLS))

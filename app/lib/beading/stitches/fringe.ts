@@ -8,13 +8,26 @@ import type { DesignStitch } from "~/lib/domain";
 import type { ChartRow } from "./index";
 
 /**
+ * What is wrong with a Fringe length (ADR 0010), or null: a brick design has it, and at least one body row stays above
+ * it. The one rule for "a body row stays": the service asks it of a save against the stored stitch, the schema of a design
+ * file against the file's, and the rules below of every resize and of the length they read.
+ */
+export function fringeProblem(stitch: DesignStitch, rows: number, fringeRows: number): string | null {
+  if (fringeRows === 0) return null;
+  if (stitch !== "brick") return "Only a brick design has Fringe";
+  return fringeRows >= rows ? "Fringe leaves no body row" : null;
+}
+
+/**
  * How many of the last grid rows are Fringe: the stored count for a brick design, whole and at least 0, and at most
- * rows − 1 (a body row always stays; the schemas refuse the rest). 0 for every other stitch and for an absent count.
+ * rows − 1 (a body row always stays: a count `fringeProblem` refuses is cut back to the longest it allows; the schemas
+ * refuse the rest). 0 for every other stitch and for an absent count.
  */
 export function fringeRowsOf(input: { stitch: DesignStitch; rows: number; fringeRows?: number }): number {
   if (input.stitch !== "brick") return 0;
-  const fringe = Math.trunc(input.fringeRows ?? 0);
-  return Number.isFinite(fringe) ? Math.max(0, Math.min(fringe, input.rows - 1)) : 0;
+  const fringe = Math.max(0, Math.trunc(input.fringeRows ?? 0));
+  if (!Number.isFinite(fringe)) return 0;
+  return fringeProblem("brick", input.rows, fringe) === null ? fringe : Math.max(0, input.rows - 1);
 }
 
 /**
@@ -31,7 +44,10 @@ export function fringeAfterResize(input: { stitch: DesignStitch; rows: number; f
  * How many Fringe strands have a bead below an empty cell (`cells[i]` is -1 for an empty cell). Such beads are counted
  * (Palette, stats, materials) but never read (`readCells`), so the editor says so. A strand that only ends early has none.
  */
-export function fringeGapStrands(input: { stitch: DesignStitch; cols: number; rows: number; fringeRows?: number }, cells: ArrayLike<number>): number {
+export function fringeGapStrands(
+  input: { stitch: DesignStitch; cols: number; rows: number; fringeRows?: number },
+  cells: ArrayLike<number>,
+): number {
   const fringe = fringeRowsOf(input);
   const { cols, rows } = input;
   let strands = 0;

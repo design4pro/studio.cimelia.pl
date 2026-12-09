@@ -17,7 +17,7 @@ import {
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { colsProblems, type Corner, type StartMethod, stitchRules } from "~/lib/beading/stitches";
+import { colsProblems, type Corner, fringeProblem, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
@@ -25,7 +25,6 @@ import {
   designSaveSchema,
   designSettingsSchema,
   designTrackerSchema,
-  fringeProblem,
   referencePlacementSchema,
   referenceSettingsSchema,
   type DesignCreateInput,

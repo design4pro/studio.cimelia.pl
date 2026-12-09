@@ -2,7 +2,7 @@
 // this says. Which step each edge moves in comes from the stitch and its Drop count and matches `resizeAllowed` of the
 // stitch rules, which the reducer asks again before it changes anything.
 import { MAX_CELLS, MAX_COLS, MAX_ROWS, type Edges } from "~/lib/beading/grid";
-import { dropOf, fringeAfterResize, minCols, stitchRules } from "~/lib/beading/stitches";
+import { dropOf, fringeAfterResize, fringeProblem, minCols, stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 
 export type Edge = keyof Edges;
@@ -66,7 +66,7 @@ export function checkResize(input: {
     fringeRows: fringeAfterResize(fringe, edges),
   };
   if (next.cols < minCols({ stitch, drop }) || next.rows < 1) return { next, problem: "tooSmall" };
-  if (next.fringeRows >= next.rows) return { next, problem: "noBody" };
+  if (fringeProblem(stitch, next.rows, next.fringeRows) !== null) return { next, problem: "noBody" };
   if (!stitchRules({ stitch, cols, rows, drop, fringeRows: input.fringeRows }).resizeAllowed(edges)) return { next, problem: "pairs" };
   if (next.cols > MAX_COLS || next.rows > MAX_ROWS || next.cols * next.rows > MAX_CELLS) return { next, problem: "tooBig" };
   return { next, problem: null };
