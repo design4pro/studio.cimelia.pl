@@ -16,12 +16,17 @@ import { MemoryRouter, RouterContextProvider } from "react-router";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DesignCard } from "~/components/designer/design-card";
+import { decodeGrid } from "~/lib/beading/grid";
+import { designBeadGeometry } from "~/lib/beading/sizing";
+import { designStats } from "~/lib/beading/stats";
+import { toDesignStitch } from "~/lib/domain";
 import { designCreateSchema, designFilterSchema } from "~/lib/schemas";
 import resources from "~/locales";
 import { createDb } from "~/server/db/client";
 import { design, user } from "~/server/db/schema";
 import { inventory } from "~/server/inventory";
 import { sessionContext } from "~/server/session";
+import { makeBead, makeDesign } from "./design-materials-fixtures";
 
 const db = createDb(env.DB);
 
@@ -124,7 +129,7 @@ describe("story 15: the settings intent saves Warps shown and the Warp colour on
     expect(await summaryOf(alice, d.id)).toMatchObject({ warpShown: false, warpHex: null });
   });
 
-  it("the Ending is accepted by the service, with no dialog control yet", async () => {
+  it("the Ending is accepted by the service", async () => {
     const d = await make(alice, "loom");
     expect(await postSettings(alice, d.id, { loomEnding: "cone" })).toBe(200);
     expect(await summaryOf(alice, d.id)).toMatchObject({ loomEnding: "cone" });
@@ -244,5 +249,154 @@ describe("user isolation: another user's Design is never changed or listed", () 
     expect(await summaryOf(alice, d.id)).toMatchObject({ warpShown: false, warpHex: null });
     const { designs } = await bob.inv.designs.list(designFilterSchema.parse({}));
     expect(designs.map((x) => x.id)).not.toContain(d.id);
+  });
+});
+
+/**
+ * Ticket #155 (spec #153, ADR 0012): the Cone ending. The same seam as above. Marker: `data-ending="cone"` on one group
+ * per end (two in all); the group's lines carry the stroke colour. Geometry is not parsed.
+ */
+const conesIn = (html: string) =>
+  [...html.matchAll(/<g\b[^>]*\bdata-ending="cone"[^>]*>(.*?)<\/g>/g)].map((m) => ({
+    lines: [...m[1].matchAll(/<line\b[^>]*>/g)].length,
+    strokes: new Set([...m[1].matchAll(/\bstroke="([^"]+)"/g)].map((s) => s[1])),
+  }));
+
+describe("story 6 to 9: the card draws a Cone ending at both ends, in the Warp colour, with Warps on or off", () => {
+  it("story 6, 7: choosing Cone through the settings intent draws two cones; a Square or new Design draws none", async () => {
+    const d = await make(alice, "loom");
+    expect(conesIn(await cardHtml(alice, d.id))).toEqual([]);
+    expect(await postSettings(alice, d.id, { loomEnding: "cone" })).toBe(200);
+    expect(await summaryOf(alice, d.id)).toMatchObject({ loomEnding: "cone" });
+    expect(conesIn(await cardHtml(alice, d.id)).length).toBe(2);
+    await postSettings(alice, d.id, { loomEnding: "square" });
+    expect(await cardHtml(alice, d.id)).not.toContain("data-ending");
+  });
+
+  it("story 9: with Warps off the cone is still drawn, black by default and in the saved Warp colour once set", async () => {
+    const d = await make(alice, "loom");
+    await postSettings(alice, d.id, { loomEnding: "cone" });
+    const black = await cardHtml(alice, d.id);
+    expect(black).not.toContain("data-warp");
+    expect(conesIn(black).map((c) => [...c.strokes])).toEqual([["#000000"], ["#000000"]]);
+    await postSettings(alice, d.id, { warpHex: "#C0392B" });
+    const red = await cardHtml(alice, d.id);
+    expect(red).not.toContain("data-warp");
+    expect(conesIn(red).map((c) => [...c.strokes])).toEqual([["#c0392b"], ["#c0392b"]]);
+  });
+
+  it("story 8: the cone is bare Warps, drawn at step 1 as column count + 1 lines per end, beside the Warps across the band", async () => {
+    const d = await make(alice, "loom"); // 4 columns: 5 Warps
+    await postSettings(alice, d.id, { loomEnding: "cone", warpShown: "true", warpHex: "#00ff00" });
+    const html = await cardHtml(alice, d.id);
+    expect(conesIn(html).map((c) => c.lines)).toEqual([5, 5]);
+    expect(warpsIn(html).length).toBe(5); // the cone's lines are not counted as Warps across the band
+    expect(conesIn(html).map((c) => [...c.strokes])).toEqual([["#00ff00"], ["#00ff00"]]);
+    expect(html.indexOf('data-ending="cone"')).toBeLessThan(html.indexOf("<use")); // behind the beads
+  });
+
+  it("story 20: a downsampled card still draws both cones, as the two Edge warps, with Warps on and off", async () => {
+    const d = await make(alice, "loom", { cols: 4, rows: 200 }); // step 5
+    await postSettings(alice, d.id, { loomEnding: "cone" });
+    expect(conesIn(await cardHtml(alice, d.id)).map((c) => c.lines)).toEqual([2, 2]);
+    await postSettings(alice, d.id, { warpShown: "true" });
+    const html = await cardHtml(alice, d.id);
+    expect(conesIn(html).map((c) => c.lines)).toEqual([2, 2]);
+    expect(warpsIn(html).map((w) => w.kind)).toEqual(["edge", "edge"]);
+  });
+
+  it("near miss: 48 rows is at step 1 (full cone), 49 rows is downsampled (Edge warps only)", async () => {
+    const full = await make(alice, "loom", { cols: 4, rows: 48 });
+    const down = await make(alice, "loom", { cols: 4, rows: 49 });
+    for (const d of [full, down]) await postSettings(alice, d.id, { loomEnding: "cone" });
+    expect(conesIn(await cardHtml(alice, full.id)).map((c) => c.lines)).toEqual([5, 5]);
+    expect(conesIn(await cardHtml(alice, down.id)).map((c) => c.lines)).toEqual([2, 2]);
+  });
+
+  it("near misses: an empty or unknown Ending is refused with a 400 and keeps Cone; a field left out keeps it too", async () => {
+    const d = await make(alice, "loom");
+    await postSettings(alice, d.id, { loomEnding: "cone" });
+    for (const loomEnding of ["", "Cone", "cone "]) expect(await postSettings(alice, d.id, { loomEnding }), loomEnding).toBe(400);
+    expect(await postSettings(alice, d.id, { name: "Still a cone" })).toBe(200);
+    expect(await summaryOf(alice, d.id)).toMatchObject({ loomEnding: "cone", name: "Still a cone" });
+  });
+});
+
+describe("story 10, 11: switching the Ending changes no grid, size, count, thread length or Deduction", () => {
+  /** The design's thread estimate, from the stats the editor's panel uses (`designStats` calls `threadEstimate`). */
+  async function threadOf(u: U, id: string) {
+    const doc = (await u.inv.designs.get(id))!;
+    const geometry = designBeadGeometry(doc);
+    return designStats({
+      stitch: toDesignStitch(doc.stitch),
+      drop: doc.drop,
+      cord: doc.cord,
+      cols: doc.cols,
+      rows: doc.rows,
+      claspMm: doc.claspMm,
+      grid: decodeGrid(doc.grid, doc.cols, doc.rows, doc.palette.length)!,
+      design: geometry,
+      palette: doc.palette.map(() => ({ beadsPerGram: geometry.beadsPerGram, lengthMm: null, stock: null })),
+    }).thread;
+  }
+
+  it("the summary, the grid, the materials and the card's text are the same for Square and Cone", async () => {
+    const d = await make(alice, "loom", { cols: 6, rows: 12 });
+    const text = (html: string) => html.replace(/<svg.*<\/svg>/s, "");
+    const before = {
+      summary: await summaryOf(alice, d.id),
+      doc: await alice.inv.designs.get(d.id),
+      mats: await alice.inv.designs.materials(d.id),
+    };
+    const cardBefore = text(await cardHtml(alice, d.id));
+    await postSettings(alice, d.id, { loomEnding: "cone" });
+    const after = {
+      summary: await summaryOf(alice, d.id),
+      doc: await alice.inv.designs.get(d.id),
+      mats: await alice.inv.designs.materials(d.id),
+    };
+    expect(after.summary).toMatchObject({ ...before.summary, loomEnding: "cone", updatedAt: after.summary.updatedAt });
+    expect(after.doc).toMatchObject({ cols: 6, rows: 12, grid: before.doc?.grid, loomEnding: "cone" });
+    expect(after.mats).toEqual(before.mats);
+    expect(text(await cardHtml(alice, d.id))).toBe(cardBefore);
+  });
+
+  it("a Deduction made on a painted Design still matches after the Ending is switched, with the same counts, grams, stock and thread", async () => {
+    const { bead, itemId } = await makeBead(alice, { code: "CONE-01", bpg: 100, item: { quantity: 10 } });
+    const d = await makeDesign(alice, [{ kind: "bead", beadId: bead.id }], [250]);
+    await alice.inv.designs.deductStock(d.id);
+    const stockOf = async () => (await alice.inv.items.get(itemId!))!.quantity;
+    const before = { mats: await alice.inv.designs.materials(d.id), thread: await threadOf(alice, d.id), stock: await stockOf() };
+    // Not an empty design: 250 painted beads of one colour, 2.5 g taken, and a thread estimate for 11 Warps.
+    expect(before.mats.rows.map((r) => ({ count: r.count, grams: r.grams }))).toEqual([{ count: 250, grams: 2.5 }]);
+    expect(before.mats.deduction?.differs).toBe(false);
+    expect(before.stock).toBe(7.5);
+    expect(before.thread).toMatchObject({ kind: "loom", warps: { count: 11 } });
+
+    expect(await postSettings(alice, d.id, { loomEnding: "cone" })).toBe(200);
+
+    const after = { mats: await alice.inv.designs.materials(d.id), thread: await threadOf(alice, d.id), stock: await stockOf() };
+    expect(after.mats.deduction?.differs).toBe(false);
+    expect(after.mats.rows).toEqual(before.mats.rows);
+    expect(after.mats.deduction?.lines).toEqual(before.mats.deduction?.lines);
+    expect(after.thread).toEqual(before.thread);
+    expect(after.stock).toBe(7.5);
+  });
+});
+
+describe("a Cone ending is drawn for a loom only, and only for its owner", () => {
+  for (const stitch of ["peyote", "brick", "stringing"] as const) {
+    it(`${stitch}: the Ending is dropped and no cone is drawn`, async () => {
+      const d = await make(alice, stitch);
+      await postSettings(alice, d.id, { loomEnding: "cone" });
+      expect(await summaryOf(alice, d.id)).toMatchObject({ loomEnding: "square" });
+      expect(await cardHtml(alice, d.id)).not.toContain("data-ending");
+    });
+  }
+
+  it("user B cannot set the Ending of user A's Design", async () => {
+    const d = await make(alice, "loom");
+    expect(await postSettings(bob, d.id, { loomEnding: "cone" })).toBe(404);
+    expect(await summaryOf(alice, d.id)).toMatchObject({ loomEnding: "square" });
   });
 });

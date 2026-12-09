@@ -86,7 +86,7 @@ export function SettingsDialog({
                 value={formatDecimalInput(design.claspMm, lang)}
               />
             </div>
-            {stitch === "loom" && <LoomSection warpShown={design.warpShown} warpHex={design.warpHex} />}
+            {stitch === "loom" && <LoomSection loomEnding={design.loomEnding} warpShown={design.warpShown} warpHex={design.warpHex} />}
             {stitch === "stringing" && (
               <Field>
                 <FieldLabel htmlFor="settings-cord">{t("designs.settings.cord")}</FieldLabel>
@@ -117,18 +117,32 @@ export function SettingsDialog({
 }
 
 /**
- * The loom-only part of the dialog: Warps shown, and the Warp colour (always visible, as a Cone ending uses it too).
- * Unchecked checkboxes post nothing, so the state goes out in a hidden `warpShown` field ("true" or "false"). An empty
- * Warp colour posts "" and clears it back to black.
+ * The loom-only part of the dialog: the Ending (a Select, so it always posts a value), Warps shown, and the Warp colour
+ * (always visible, as a Cone ending uses it too). Unchecked checkboxes post nothing, so the state goes out in a hidden
+ * `warpShown` field ("true" or "false"). An empty Warp colour posts "" and clears it back to black.
  */
-function LoomSection({ warpShown, warpHex }: { warpShown: boolean; warpHex: string | null }) {
+function LoomSection({ loomEnding, warpShown, warpHex }: LoomLook) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(warpShown);
   const [hex, setHex] = useState(warpHex ?? "");
   const hexOk = hex === "" || HEX.test(hex);
   return (
     <FieldSet>
-      <FieldLegend variant="label">{t("designs.settings.loom")}</FieldLegend>
+      <FieldLegend variant="label">{t("designs.settings.warpsAndEnding")}</FieldLegend>
+      <Field>
+        <FieldLabel htmlFor="settings-ending">{t("designs.settings.ending")}</FieldLabel>
+        <Select name="loomEnding" defaultValue={loomEnding}>
+          <SelectTrigger id="settings-ending" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="square">{t("designs.settings.endingSquare")}</SelectItem>
+              <SelectItem value="cone">{t("designs.settings.endingCone")}</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
       <input type="hidden" name="warpShown" value={String(shown)} />
       <Field orientation="horizontal" touchRow>
         <Checkbox id="settings-warp-shown" checked={shown} onCheckedChange={(c) => setShown(c === true)} />
