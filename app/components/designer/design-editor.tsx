@@ -558,6 +558,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             fringeRows={deferred.fringeRows}
             cols={deferred.grid.cols}
             rows={deferred.grid.rows}
+            design={{ beadSize: design.beadSize, beadShape: design.beadShape }}
           />
         </TabsContent>
       </Tabs>
