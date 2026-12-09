@@ -1184,9 +1184,19 @@ describe("3b: a catalog bead as a palette entry", () => {
     beadsPerGram: 110,
     stock,
     geometry,
+    // What the row's preview popover shows (issue #149); the entry keeps it, so a bead added in the editor has it at once.
+    brand: "TOHO",
+    finish: "opaque" as const,
+    colorFamily: "black" as const,
+    shape: "round" as const,
+    supplier: "Royal Stone",
+    price: 9.9,
+    currency: "PLN" as const,
+    notes: null,
+    sourceUrl: "https://royal-stone.pl/jet",
   };
 
-  it("keeps the bead's name, code, colour, geometry and stock; a bead without a colour gets the placeholder", () => {
+  it("keeps the bead's name, code, colour, geometry, stock and preview facts; a bead without a colour gets the placeholder", () => {
     expect(beadPaletteEntry(picked)).toEqual({
       kind: "bead",
       beadId: "bead-7",
@@ -1202,6 +1212,16 @@ describe("3b: a catalog bead as a palette entry", () => {
         archived: false,
         geometry,
         stock,
+        imageKey: "beads/7.jpg",
+        brand: "TOHO",
+        finish: "opaque",
+        colorFamily: "black",
+        shape: "round",
+        supplier: "Royal Stone",
+        price: 9.9,
+        currency: "PLN",
+        notes: null,
+        sourceUrl: "https://royal-stone.pl/jet",
       },
     });
     expect(beadPaletteEntry({ ...picked, colorHex: null }).hex).toBe(NO_COLOR_HEX);

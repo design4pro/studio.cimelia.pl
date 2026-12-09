@@ -1,4 +1,5 @@
 import type { CandidateBeads, PickerBead } from "~/components/designer/types";
+import { beadFacts } from "~/lib/beading/bead-facts";
 import type { BeadWithStock } from "./inventory/beads";
 
 /** A catalog bead trimmed to what the editor needs to show it and to add it to a palette (plan §3.12). */
@@ -8,12 +9,12 @@ export function toPickerBead(b: BeadWithStock): PickerBead {
     name: b.name,
     code: b.manufacturerCode,
     colorHex: b.colorHex,
-    imageKey: b.imageKey,
     sizeLabel: b.sizeLabel,
     archived: b.archivedAt != null,
     beadsPerGram: b.geometry.beadsPerGram,
     stock: b.stock,
     geometry: b.geometry,
+    ...beadFacts(b),
   };
 }
 
