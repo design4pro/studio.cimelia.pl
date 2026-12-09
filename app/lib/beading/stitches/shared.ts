@@ -1,5 +1,5 @@
 // Helpers shared by the stitch modules (plan beadbrush-parity-phase-3a §3.2). Pure.
-import type { ChartRow, Corner } from "./index";
+import type { ChartRow, Corner, StartMethod } from "./index";
 
 /** Guards float noise at shared edges: a box only touching the rectangle's edge is left out. */
 export const EPS = 1e-7;
@@ -22,6 +22,11 @@ export const flip = (dir: ChartRow["dir"]): ChartRow["dir"] => (dir === "ltr" ? 
 /** RangeError unless `corner` is one of `allowed`. */
 export function checkCorner(corner: Corner, allowed: readonly Corner[], stitch: string): void {
   if (!allowed.includes(corner)) throw new RangeError(`${corner} is not a start corner for this ${stitch} design`);
+}
+
+/** RangeError unless `method` is absent (the stitch's default start) or one of `allowed`. */
+export function checkMethod(method: StartMethod | undefined, allowed: readonly StartMethod[], stitch: string): void {
+  if (method !== undefined && !allowed.includes(method)) throw new RangeError(`${method} is not a start method for a ${stitch} design`);
 }
 
 /** Cells of grid row k in reading order; `step` 2 with `from` 0 or 1 picks every other column. */

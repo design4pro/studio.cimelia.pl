@@ -20,6 +20,13 @@ export type BeadBox = { x: number; y: number; w: number; h: number };
 
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
+/**
+ * How the first Lines of a peyote or brick design are worked (spec #137, claim D13): peyote "Rows 1–2" together
+ * (`rows-1-2`, today's start) or a starter strip (`starter-strip`: Row 1, then Row 2 on its own); brick a ladder
+ * (`ladder`, today's start) or a two-row start (`two-row`: rows 1 and 2 as one Line). Loom and stringing have none.
+ */
+export type StartMethod = "rows-1-2" | "starter-strip" | "ladder" | "two-row";
+
 export type ChartRow = {
   /** Row numbers this line covers, counted from the start corner: [3], or [1, 2] for peyote's first line; [] for a strand. */
   rows: readonly number[];
@@ -62,8 +69,13 @@ export type StitchRules = {
   canAutoTurn: boolean;
   /** Valid start corners; [0] is the default. */
   startCorners: readonly Corner[];
-  /** Pick-up order from `corner`; every cell exactly once. RangeError for a corner not in startCorners. */
-  chart(corner: Corner): ChartRow[];
+  /** Valid start methods; [0] is the default (today's start). Empty for loom and stringing, which have none. */
+  startMethods: readonly StartMethod[];
+  /**
+   * Pick-up order from `corner`, worked as `method`; every cell exactly once. An absent `method` is `startMethods[0]`,
+   * so a caller that passes none reads as before. RangeError for a corner not in startCorners or a method not in startMethods.
+   */
+  chart(corner: Corner, method?: StartMethod): ChartRow[];
   /** Calls visit(j) once per cell whose bead touches bead i (shares an edge of positive length). */
   forEachNeighbour(i: number, visit: (j: number) => void): void;
   /** False when `edges` would flip the stagger or break the shape. Size limits stay in resizeGrid. */

@@ -420,3 +420,66 @@ describe("formatWordChart: legend labels stay on one line", () => {
     expect(fmt([{ symbol: "A", code: null, label: "Złoty połysk", count: 3 }])[1]).toBe("A = Złoty połysk (3)");
   });
 });
+
+// ─── Start methods (ticket #145, claim D13): the labels of the Lines ──────────────────────────────────
+describe("formatWordChart: Start method labels", () => {
+  const text = (title: string, legend: string[], rows: ChartRow[], cells: number[]) => {
+    const lines = wordChart(rows, Int8Array.from(cells), legend);
+    const entries = legend.map((symbol, v) => ({
+      symbol,
+      code: null,
+      label: `Colour ${symbol}`,
+      count: cells.filter((c) => c === v).length,
+    }));
+    return formatWordChart({ title, legend: entries, lines }, words).split("\n");
+  };
+
+  it("the peyote starter strip labels Row 1 and Row 2 on their own, then Row 3 on", () => {
+    // 6 × 4 peyote, columns 0–2 are A and 3–5 are B.
+    const cells = Array.from({ length: 24 }, (_, i) => (i % 6 < 3 ? 0 : 1));
+    const chart = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left", "starter-strip");
+    expect(text("Strip", ["A", "B"], chart, cells)).toEqual([
+      "Strip",
+      "A = Colour A (12)",
+      "B = Colour B (12)",
+      "",
+      "Row 1 (→): 1A, 2B",
+      "Row 2 (←): 1B, 2A",
+      "Row 3 (→): 1A, 2B",
+      "Row 4 (←): 1B, 2A",
+      "Row 5 (→): 1A, 2B",
+      "Row 6 (←): 1B, 2A",
+      "Row 7 (→): 1A, 2B",
+      "Row 8 (←): 1B, 2A",
+      "",
+    ]);
+  });
+
+  it("near miss: the same peyote without a method still labels 'Rows 1–2' as one line", () => {
+    const cells = Array.from({ length: 24 }, () => 0);
+    const chart = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left");
+    expect(text("Today", ["A"], chart, cells).slice(3, 6)).toEqual(["Rows 1–2 (→): 6A", "Row 3 (←): 3A", "Row 4 (→): 3A"]);
+  });
+
+  it("the brick two-row start labels 'Rows 1–2' as one line, the beads of both rows in pick-up order", () => {
+    // 5 × 3 brick, grid row k is colour k (A, B, C).
+    const cells = Array.from({ length: 15 }, (_, i) => Math.floor(i / 5));
+    const chart = stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart("bottom-left", "two-row");
+    expect(text("Pair", ["A", "B", "C"], chart, cells)).toEqual([
+      "Pair",
+      "A = Colour A (5)",
+      "B = Colour B (5)",
+      "C = Colour C (5)",
+      "",
+      "Rows 1–2 (→): 1C, 1B, 1C, 1B, 1C, 1B, 1C, 1B, 1C, 1B",
+      "Row 3 (←): 5A",
+      "",
+    ]);
+  });
+
+  it("near miss: the brick ladder still labels Row 1, Row 2 and Row 3 separately", () => {
+    const cells = Array.from({ length: 15 }, (_, i) => Math.floor(i / 5));
+    const chart = stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart("bottom-left", "ladder");
+    expect(text("Ladder", ["A", "B", "C"], chart, cells).slice(5)).toEqual(["Row 1 (→): 5C", "Row 2 (←): 5B", "Row 3 (→): 5A", ""]);
+  });
+});

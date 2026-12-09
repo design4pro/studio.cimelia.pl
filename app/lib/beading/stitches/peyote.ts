@@ -1,12 +1,14 @@
 // Flat peyote, 1-drop, even and odd count (plan beadbrush-parity-phase-3a §3.2, §3.3). Pure.
 // Holes across the work like loom (box H × D); odd columns are drawn half a bead lower.
 import { minCols } from "./columns";
-import type { ChartRow, Corner, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
-import { checkCorner, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
+import type { ChartRow, Corner, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
+import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
 /** D1: even count starts bottom-left or top-right; odd count top-left or top-right. */
 const EVEN_CORNERS: readonly Corner[] = ["bottom-left", "top-right"];
 const ODD_CORNERS: readonly Corner[] = ["top-left", "top-right"];
+/** D13: "Rows 1–2" together (default) or a starter strip. Both use the corners above. */
+const METHODS: readonly StartMethod[] = ["rows-1-2", "starter-strip"];
 
 export function peyoteLayout({ cols, rows, beadW, beadH }: StitchLayoutInput): StitchLayout {
   const half = beadH / 2;
@@ -71,19 +73,26 @@ export function peyoteRules(input: StitchInput): StitchRules {
     chartRowCount: 2 * rows,
     canAutoTurn: true,
     startCorners: corners,
+    startMethods: METHODS,
     // D1, D2. Height level ℓ = 2k + (c odd ? 1 : 0), 0 the highest. Chart row p is level
-    // top ? p − 1 : 2R − p and holds the columns of parity ℓ % 2 at k = ⌊ℓ/2⌋. Rows 1 and 2 are one line
-    // (every column at the start row, in the first direction); from row 3 on, odd rows run against it.
-    chart(corner) {
+    // top ? p − 1 : 2R − p and holds the columns of parity ℓ % 2 at k = ⌊ℓ/2⌋.
+    // "Rows 1–2" (default): rows 1 and 2 are one line (every column at the start row, in the first direction);
+    // from row 3 on, odd rows run against it.
+    // D13 starter strip: row 1 is its own line in the first direction, row 2 its own line the other way, and every
+    // row after turns again (odd rows in the first direction), so each row begins where the one before it ended.
+    chart(corner, method) {
       checkCorner(corner, corners, "peyote");
+      checkMethod(method, METHODS, "peyote");
       const top = isTop(corner);
       const d0 = firstDir(corner);
       const out: ChartRow[] = [];
       if (rows < 1) return out;
-      out.push({ rows: [1, 2], dir: d0, cells: rowCells(cols, top ? 0 : rows - 1, d0) });
-      for (let p = 3; p <= 2 * rows; p++) {
+      const strip = method === "starter-strip";
+      if (!strip) out.push({ rows: [1, 2], dir: d0, cells: rowCells(cols, top ? 0 : rows - 1, d0) });
+      for (let p = strip ? 1 : 3; p <= 2 * rows; p++) {
         const level = top ? p - 1 : 2 * rows - p;
-        const dir = p % 2 === 1 ? flip(d0) : d0;
+        const against = strip ? p % 2 === 0 : p % 2 === 1;
+        const dir = against ? flip(d0) : d0;
         out.push({ rows: [p], dir, cells: rowCells(cols, Math.floor(level / 2), dir, level % 2, 2) });
       }
       return out;
