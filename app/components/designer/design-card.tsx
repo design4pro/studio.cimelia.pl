@@ -70,6 +70,7 @@ export function DesignCard({
           round={design.beadShape === "round"}
           warpShown={design.warpShown}
           warpHex={design.warpHex}
+          loomEnding={design.loomEnding}
           designCols={design.cols}
         />
       </div>
