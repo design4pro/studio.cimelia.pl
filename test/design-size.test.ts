@@ -676,7 +676,6 @@ describe("Beads stored with control characters (no backfill)", () => {
     expect(none.beadId).toBeNull();
   });
 
-
   it("ADR 0009 Bead text: a Design file written from the old Bead finds it again, and so does one with the stripped text", async () => {
     const id = await oldBead(alice);
     const d = await newBig(alice);
@@ -706,4 +705,67 @@ describe("Beads stored with control characters (no backfill)", () => {
     expect((await alice.inv.designs.importDesign(other)).unmatched).toHaveLength(1);
     expect((await bob.inv.designs.importDesign(written)).unmatched).toHaveLength(1);
   });
+});
+
+// The Design file import route: a small file whose colour matches a Bead with a very long name (a row stored before the
+// name had a limit that a Palette entry copies) makes a Design over the real cap, which the one-Palette limit of the
+// schemas cannot do alone.
+describe("the import route answers 413 for a Design over the cap", () => {
+  const file = (code: string) => ({
+    format: "cimelia-design",
+    version: 1,
+    name: "Imported",
+    stitch: "loom",
+    bead: "round-11",
+    cols: 2,
+    rows: 1,
+    grid: "00",
+    mask: null,
+    palette: [{ kind: "bead", symbol: "A", hex: "#123456", label: "From the file", brand: "TOHO", code }],
+    wrist: null,
+    ease: null,
+    clasp: null,
+    cord: null,
+    collection: null,
+  });
+  const post = async (userId: string, body: unknown) => {
+    const context = new RouterContextProvider();
+    context.set(sessionContext, { user: { id: userId }, session: {} } as never);
+    const { action } = await import("~/routes/design-import");
+    return (await action({
+      request: new Request("http://localhost/designs/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      params: {},
+      context,
+    } as never)) as Response;
+  };
+  const hugeBead = (u: U) =>
+    db.insert(beadTable).values({
+      id: crypto.randomUUID(),
+      userId: u.id,
+      name: "x".repeat(MAX_DESIGN_BYTES + 1000),
+      brand: "TOHO",
+      manufacturerCode: "TR-1",
+      colorHex: "#1a2b3c",
+    });
+
+  it('ADR 0009 413: a file whose colour copies a Bead that makes the Design over the cap is answered 413 with field "design", and no Design is made', async () => {
+    await hugeBead(alice);
+
+    const res = await post(alice.id, file("TR-1"));
+
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "too_large", field: "design" });
+    expect((await alice.inv.designs.list({})).total).toBe(0);
+  }, 30_000);
+
+  it("ADR 0009 413: near misses, a colour that matches no Bead of the user's is imported (200), and another user's huge Bead is not matched", async () => {
+    await hugeBead(bob);
+
+    expect((await post(alice.id, file("TR-1"))).status).toBe(200);
+    expect((await post(alice.id, file("TR-2"))).status).toBe(200);
+  }, 30_000);
 });

@@ -140,7 +140,13 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const [row] = await db
       .select()
       .from(bead)
-      .where(and(own, ...brandAndCode({ brand: bead.brand, code: bead.manufacturerCode }, rawCode, rawBrand), exceptId ? ne(bead.id, exceptId) : undefined))
+      .where(
+        and(
+          own,
+          ...brandAndCode({ brand: bead.brand, code: bead.manufacturerCode }, rawCode, rawBrand),
+          exceptId ? ne(bead.id, exceptId) : undefined,
+        ),
+      )
       .limit(1);
     return row ?? null;
   }
@@ -284,7 +290,9 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const brand = values.brand !== undefined ? values.brand : current.brand;
     // Brand and code as they are stay what they are: a Bead stored with control characters, whose stripped twin was made
     // since, is not a duplicate of it when only its name changes.
-    const moves = (values.manufacturerCode !== undefined && code !== current.manufacturerCode) || (values.brand !== undefined && brand !== current.brand);
+    const moves =
+      (values.manufacturerCode !== undefined && code !== current.manufacturerCode) ||
+      (values.brand !== undefined && brand !== current.brand);
     if (code && moves) {
       const clash = await findByCode(code, brand, id);
       if (clash) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);

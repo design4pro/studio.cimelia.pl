@@ -273,9 +273,16 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    */
   function assertFits(next: Partial<SizedFields>, stored?: SizedFields) {
     const others = designSize({ trackerState: next.trackerState, referenceImage: next.referenceImage });
-    const allowed = Math.max(deps.maxDesignBytes, stored ? designSize({ ...stored, trackerState: null, referenceImage: null }) + others : 0);
+    const allowed = Math.max(
+      deps.maxDesignBytes,
+      stored ? designSize({ ...stored, trackerState: null, referenceImage: null }) + others : 0,
+    );
     if (designSize(next) > allowed) {
-      throw new InventoryError("too_large", "This design is too large to save. Use fewer colourways or shorter bead names.", DESIGN_SIZE_FIELD);
+      throw new InventoryError(
+        "too_large",
+        "This design is too large to save. Use fewer colourways or shorter bead names.",
+        DESIGN_SIZE_FIELD,
+      );
     }
   }
 
