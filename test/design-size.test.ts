@@ -533,3 +533,78 @@ describe("rows already over the cap (no backfill, never grow)", () => {
     expect(designSize(after)).toBe(designSize(before));
   });
 });
+
+// A Progress save is never refused, so Progress can push a Design over the cap. What a save may then add to the Palette is
+// measured from the columns the save writes (grid, mask, Palette, Colourways, preview), never from Progress or the
+// Reference image: otherwise a resize (which clears Progress) turns the Progress bytes into room, and a loop of
+// "save Progress, resize with a larger Palette" raises a Design's size step by step.
+describe("Progress never becomes Palette room (the grandfather allowance does not ratchet)", () => {
+  const tiny = designCreateSchema.parse({ name: "Tiny", stitch: "loom", bead: "round-11", cols: 2, rows: 1 });
+  const rowOf = async (id: string) => (await db.select().from(designTable).where(eq(designTable.id, id)))[0];
+  /** A save of the Tiny design as 1 x 2 or 2 x 1 (same size in bytes), with `labels` custom colours. */
+  const resize = (d: { revision: string }, shape: "1x2" | "2x1", labels: string[]) =>
+    ({
+      revision: d.revision,
+      cols: shape === "1x2" ? 1 : 2,
+      rows: shape === "1x2" ? 2 : 1,
+      grid: "..",
+      mask: null,
+      palette: lettered(...labels.map((label) => ({ kind: "custom", hex: "#ff0000", label }))),
+      colorwayName: null,
+      colorways: null,
+    }) as never;
+  const FULL_PROGRESS = { line: 0, bead: 1, done: "A", rotate: 270, flip: "v", autoTurn: true, view: "split" } as const;
+
+  it("ADR 0009 grandfathering: a Design at the cap whose Progress was saved cannot trade that Progress for Palette entries in a resize", async () => {
+    // The cap is the size of the empty Design, so any Progress puts it over.
+    const cap = designSize(await designService(db, alice.id).create(tiny));
+    const svc = designService(db, alice.id, { maxDesignBytes: cap });
+    const d = await svc.create(tiny);
+
+    await svc.saveTracker(d.id, FULL_PROGRESS);
+    const withProgress = designSize(await rowOf(d.id));
+    expect(withProgress).toBeGreaterThan(cap);
+
+    // The Palette grows by one entry, which is no more than the Progress it replaces.
+    await expect(svc.save(d.id, resize(d, "1x2", ["x"]))).rejects.toMatchObject({ code: "too_large", field: "design" });
+    expect((await rowOf(d.id)).revision).toBe(d.revision);
+  });
+
+  it("ADR 0009 grandfathering: near miss, the same resize with a Palette that does not grow is saved, and clears the Progress", async () => {
+    const cap = designSize(await designService(db, alice.id).create(tiny));
+    const svc = designService(db, alice.id, { maxDesignBytes: cap });
+    const d = await svc.create(tiny);
+    await svc.saveTracker(d.id, FULL_PROGRESS);
+
+    await expect(svc.save(d.id, resize(d, "1x2", []))).resolves.toBeTruthy();
+
+    const row = await rowOf(d.id);
+    expect(row.trackerState).toBeNull();
+    expect(designSize(row)).toBe(cap);
+  });
+
+  it("ADR 0009 grandfathering: a Progress save is never refused, over the cap or not, and a save that keeps the size keeps the Progress", async () => {
+    const cap = designSize(await designService(db, alice.id).create(tiny));
+    const svc = designService(db, alice.id, { maxDesignBytes: cap });
+    const d = await svc.create(tiny);
+
+    await svc.saveTracker(d.id, FULL_PROGRESS);
+    await expect(svc.saveTracker(d.id, { ...FULL_PROGRESS, bead: 0 })).resolves.toBeTruthy();
+    await expect(svc.save(d.id, resize(d, "2x1", []))).resolves.toBeTruthy();
+    expect((await rowOf(d.id)).trackerState).not.toBeNull();
+  });
+
+  it("ADR 0009 grandfathering: looped, the Design never ends larger than the cap through resizes", async () => {
+    const cap = designSize(await designService(db, alice.id).create(tiny));
+    const svc = designService(db, alice.id, { maxDesignBytes: cap });
+    const d = await svc.create(tiny);
+    let revision = d.revision;
+
+    for (const [round, shape] of (["1x2", "2x1", "1x2", "2x1"] as const).entries()) {
+      await svc.saveTracker(d.id, { ...FULL_PROGRESS, bead: round % 2 });
+      await expect(svc.save(d.id, resize({ revision }, shape, ["x"]))).rejects.toMatchObject({ code: "too_large" });
+      revision = (await svc.save(d.id, resize({ revision }, shape, []))).revision;
+      expect(designSize(await rowOf(d.id))).toBe(cap);
+    }
+  });
+});

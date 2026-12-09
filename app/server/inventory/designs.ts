@@ -18,6 +18,7 @@ import {
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
@@ -221,10 +222,10 @@ const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
  * image columns as they are written, the JSON ones as `JSON.stringify` writes them. A null column is nothing. A control
  * character or a lone surrogate takes six bytes there, which is why the text of a Bead is stripped of them.
  */
-export function designSize(row: SizedFields): number {
+export function designSize(row: Partial<SizedFields>): number {
   const json = (value: unknown) => (value == null ? 0 : utf8Bytes(JSON.stringify(value)));
   return (
-    utf8Bytes(row.grid) +
+    utf8Bytes(row.grid ?? "") +
     (row.mask == null ? 0 : utf8Bytes(row.mask)) +
     json(row.palette) +
     json(row.colorways) +
@@ -263,14 +264,18 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
 
   /**
    * The one check of the Design size (ADR 0009), run before every write that sets the stored fields: `too_large` when
-   * `next` is over the larger of the cap and the size of `stored`, the row it replaces. So a Design that was over the
-   * cap before (nothing is backfilled) can be edited and can shrink, never grow. A new row has no `stored`.
+   * `next` is over the larger of the cap and `stored`'s own size, `stored` being the row it replaces. So a Design that
+   * was over the cap before (nothing is backfilled) can be edited and can shrink, never grow. A new row has no `stored`.
+   * The size `stored` excuses is that of the columns a save writes (grid, mask, Palette, Colourways, preview) alone:
+   * Progress and the Reference image count toward the cap but are never room for more of those. Progress is saved
+   * without this check, so counting it would let a resize, which clears it, turn its bytes into Palette, round after
+   * round. For `next` they count as they are in the row, whether or not the save writes them.
    */
-  function assertFits(next: SizedFields, stored?: SizedFields) {
-    const allowed = Math.max(deps.maxDesignBytes, stored ? designSize(stored) : 0);
+  function assertFits(next: Partial<SizedFields>, stored?: SizedFields) {
+    const others = designSize({ trackerState: next.trackerState, referenceImage: next.referenceImage });
+    const allowed = Math.max(deps.maxDesignBytes, stored ? designSize({ ...stored, trackerState: null, referenceImage: null }) + others : 0);
     if (designSize(next) > allowed) {
-      // `field` "design" tells this refusal from the body-size 413 of the import route, which has none.
-      throw new InventoryError("too_large", "This design is too large to save. Use fewer colourways or shorter bead names.", "design");
+      throw new InventoryError("too_large", "This design is too large to save. Use fewer colourways or shorter bead names.", DESIGN_SIZE_FIELD);
     }
   }
 
@@ -301,15 +306,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    */
   async function insertDesign(values: typeof design.$inferInsert & { palette: PaletteEntry[] }): Promise<Design> {
     // The one place `create` and `importDesign` write a new row, so the Design size (ADR 0009) is checked here, first.
-    assertFits({
-      grid: values.grid,
-      mask: values.mask ?? null,
-      palette: values.palette,
-      colorways: values.colorways ?? null,
-      preview: values.preview,
-      trackerState: values.trackerState ?? null,
-      referenceImage: values.referenceImage ?? null,
-    });
+    assertFits(values);
     const [row] = await db.insert(design).values(values).returning();
     const named = namesMissingBead(JSON.stringify(values.palette), JSON.stringify(values.colorways ?? null));
     const [{ gone }] = await db.all<{ gone: number }>(sql`select ${named} as gone`);
@@ -540,13 +537,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // The Design size of the row this save leaves (ADR 0009): a column the update leaves out keeps its stored value.
     assertFits(
       {
+        ...current,
         grid: v.grid,
         mask,
         palette,
         colorways: colorways === undefined ? current.colorways : colorways,
         preview,
         trackerState: trackerState === undefined ? current.trackerState : trackerState,
-        referenceImage: current.referenceImage,
       },
       current,
     );
