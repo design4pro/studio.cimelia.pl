@@ -9,7 +9,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,7 +17,7 @@ import { ItemThumb } from "~/components/item-thumb";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "~/components/ui/popover";
 import { useMinWidthLg } from "~/hooks/use-min-width-lg";
-import { type Bead3dDesign, bead3dSpec } from "~/lib/beading/bead-3d";
+import { type Bead3dDesign, type Bead3dSpec, bead3dSpec, sameBead3dSpec } from "~/lib/beading/bead-3d";
 import { cn } from "~/lib/utils";
 import { Bead3dView } from "./bead-3d-view";
 import { previewFacts } from "./bead-preview-facts";
@@ -61,8 +60,8 @@ export function BeadPreviewRow({
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
-  /** The Design's bead size and shape: what the 3D view draws a Bead of an unknown shape or size in. Without it, no 3D toggle. */
-  design?: Bead3dDesign;
+  /** The Design's bead size and shape: what the 3D view draws a Bead of an unknown shape or size in. */
+  design: Bead3dDesign;
   className?: string;
   children: ReactNode;
 }) {
@@ -249,7 +248,7 @@ function PreviewBody({
   entry: PaletteView;
   stat: ColorStat | undefined;
   textId: string;
-  design: Bead3dDesign | undefined;
+  design: Bead3dDesign;
   onPin: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -258,10 +257,12 @@ function PreviewBody({
   const code = entry.kind === "bead" ? entry.code : null;
   // Off on every opening: this body is unmounted when the preview closes, so the state starts afresh.
   const [show3d, setShow3d] = useState(false);
-  const beadSize = design?.beadSize;
-  const beadShape = design?.beadShape;
-  // Without the Design's size and shape there is no 3D (the Materials tab, until it passes them), and a Custom colour has none.
-  const spec = useMemo(() => (beadSize && beadShape ? bead3dSpec(entry, { beadSize, beadShape }) : null), [entry, beadSize, beadShape]);
+  // A Custom colour has no spec. The spec is kept while it keeps its value: a parent that rebuilds `entry` or `design` with the
+  // same bead in it must not hand the view a new spec, which would remount the GL canvas under the user.
+  const next = bead3dSpec(entry, design);
+  const kept = useRef<Bead3dSpec | null>(null);
+  if (!sameBead3dSpec(kept.current, next)) kept.current = next;
+  const spec = kept.current;
   // Set when the 3D chunk fails to load: the photo or colour block is back, the toggle is off, and a message says why.
   const [failed3dMessage, setFailed3dMessage] = useState(false);
   const failed3d = useCallback(() => {

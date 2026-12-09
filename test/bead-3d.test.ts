@@ -4,7 +4,15 @@
  * toggle are tested in e2e.
  */
 import { describe, expect, it } from "vitest";
-import { type Bead3dDesign, type Bead3dEntry, type Bead3dSpec, bead3dSpec, FINISH_MATERIAL, MAX_HOLE_SHARE } from "~/lib/beading/bead-3d";
+import {
+  type Bead3dDesign,
+  type Bead3dEntry,
+  type Bead3dSpec,
+  bead3dSpec,
+  FINISH_MATERIAL,
+  MAX_HOLE_SHARE,
+  sameBead3dSpec,
+} from "~/lib/beading/bead-3d";
 import {
   AUTO_TURN_SPEED,
   advanceTurning,
@@ -484,6 +492,32 @@ describe("drawPasses: how a material is drawn (ADR 0013, Q1)", () => {
     }
     expect(drawPasses(FINISH_MATERIAL["silver-lined"])).toHaveLength(1);
     expect(drawPasses(FINISH_MATERIAL["color-lined"])).toHaveLength(1);
+  });
+});
+
+describe("sameBead3dSpec: a spec drawn again only when what it draws changed", () => {
+  const spec = (over: BeadOver = {}, design: Bead3dDesign = ROUND_DESIGN) => bead3dSpec(beadEntry(over), design);
+
+  it("is true for two specs of equal value built from separate entries", () => {
+    expect(sameBead3dSpec(spec(), spec())).toBe(true);
+    expect(sameBead3dSpec(null, null)).toBe(true);
+  });
+
+  it("is false for a change of colour, Finish, name, shape or size, and for a Custom colour against a Bead", () => {
+    const base = spec();
+    expect(sameBead3dSpec(base, spec({ colorHex: "#112234" }))).toBe(false);
+    expect(sameBead3dSpec(base, spec({ finish: "matte" }))).toBe(false);
+    expect(sameBead3dSpec(base, spec({ name: "Cobalt 2" }))).toBe(false);
+    expect(sameBead3dSpec(base, spec({}, CYLINDER_DESIGN))).toBe(false);
+    expect(sameBead3dSpec(base, spec({ geometry: mm({ diameterMm: 2.5 }) }))).toBe(false);
+    expect(sameBead3dSpec(base, null)).toBe(false);
+    expect(sameBead3dSpec(null, base)).toBe(false);
+  });
+
+  it("near miss: a change the spec does not read (the entry's symbol-side data, the unused entry hex) is not a change", () => {
+    const base = bead3dSpec(beadEntry({}, "#aabbcc"), ROUND_DESIGN);
+    const other = bead3dSpec(beadEntry({}, "#000000"), ROUND_DESIGN); // the Bead's own colour wins over the entry's hex
+    expect(sameBead3dSpec(base, other)).toBe(true);
   });
 });
 

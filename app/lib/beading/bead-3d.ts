@@ -120,3 +120,11 @@ export function bead3dSpec(entry: Bead3dEntry, design: Bead3dDesign): Bead3dSpec
     label: { name: bead.name, finish: bead.finish },
   };
 }
+
+/**
+ * Whether two specs draw the same bead (equal by value, not by identity), so a view keeps its canvas when a parent builds
+ * the same spec again. `bead3dSpec` always writes its keys in one order, so the JSON texts agree exactly when the values do.
+ */
+export function sameBead3dSpec(a: Bead3dSpec | null, b: Bead3dSpec | null): boolean {
+  return a === b || (a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
+}
