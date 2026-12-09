@@ -88,7 +88,14 @@ async function renderBoth(owner: Awaited<ReturnType<typeof makeUser>>, designId:
     createElement(
       I18nextProvider,
       { i18n },
-      createElement(StatsPanel, { stats, palette: [], stitch: "peyote", cols: doc.cols, rows: doc.rows }),
+      createElement(StatsPanel, {
+        stats,
+        palette: [],
+        stitch: "peyote",
+        cols: doc.cols,
+        rows: doc.rows,
+        design: { beadSize: "11/0", beadShape: "cylinder" },
+      }),
     ),
   );
   return { card: text(card), materials: text(materials) };
