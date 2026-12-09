@@ -344,9 +344,9 @@ const symbolSchema = z.string().refine(isSymbol, "Unknown symbol").max(1);
 
 /** The longest label of a custom colour (and of a colour in a design file once it is imported). */
 export const MAX_LABEL = 80;
-/** The `format` and `version` of a design file this Studio writes and reads. */
+/** The `format` and `version` of a design file this Studio writes (ADR 0011); it also reads version 1 (`readDesignFile`). */
 export const DESIGN_FILE_FORMAT = "cimelia-design";
-export const DESIGN_FILE_VERSION = 1;
+export const DESIGN_FILE_VERSION = 2;
 
 // A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
 const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
@@ -559,7 +559,7 @@ const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c")
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
 const fileLabel = () => cleanText().max(FILE_LABEL_CAP).min(1, "Colour label is empty");
-/** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
+/** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0011). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",
   [
@@ -593,11 +593,22 @@ const fileNumber = (what: string, max: number, { positive = false } = {}) => {
     .nullable();
 };
 
+/** Fringe of a design file (ADR 0010): a brick design has it, and at least one body row stays above it. */
+function checkFringe(stitch: DesignStitch, rows: number, fringeRows: number, ctx: z.RefinementCtx) {
+  if (fringeRows === 0) return;
+  if (stitch !== "brick") {
+    ctx.addIssue({ code: "custom", path: ["fringeRows"], message: "Only a brick design has Fringe" });
+  } else if (fringeRows >= rows) {
+    ctx.addIssue({ code: "custom", path: ["fringeRows"], message: "Fringe leaves no body row" });
+  }
+}
+
 /**
- * A design file, version 1 (ADR 0004). The keys are in the order a file is written in. The pattern rules are the
- * save body's (`checkPattern`), the size rules are the create form's (`checkStitchCols`), and the symbols are all
- * different. Nothing here names a row of the database: no ids, no revision, no preview, no Progress, no Deduction.
- * Keys that are not listed are dropped, so a file cannot carry a field of ours. `wrist` and `ease` are in cm, `clasp` in mm.
+ * A design file, version 2 (ADR 0011; `readDesignFile` brings a version 1 file forward first). The keys are in the
+ * order a file is written in. The pattern rules are the save body's (`checkPattern`), the size rules are the create
+ * form's (`checkStitchCols`, with the file's Drop count), and the symbols are all different. Nothing here names a row
+ * of the database: no ids, no revision, no preview, no Progress, no Deduction. Keys that are not listed are dropped, so
+ * a file cannot carry a field of ours. `wrist` and `ease` are in cm, `clasp` in mm.
  */
 export const designFileSchema = z
   .object({
@@ -606,7 +617,20 @@ export const designFileSchema = z
     name: z.string().trim().min(1, "Name is empty").max(120, "Name is longer than 120 characters"),
     stitch: z.enum(DESIGN_STITCHES, { error: `Unknown stitch (one of ${DESIGN_STITCHES.join(", ")})` }),
     bead: z.enum(DESIGN_BEAD_KEYS, { error: `Unknown bead key (one of ${DESIGN_BEAD_KEYS.join(", ")})` }),
-    ...patternFields,
+    cols: patternFields.cols,
+    rows: patternFields.rows,
+    drop: z
+      .number("Drop count must be a number")
+      .int("Drop count must be a whole number")
+      .min(1, `Drop count must be 1 to ${MAX_DROP}`)
+      .max(MAX_DROP, `Drop count must be 1 to ${MAX_DROP}`),
+    fringeRows: z
+      .number("Fringe rows must be a number")
+      .int("Fringe rows must be a whole number")
+      .min(0, "Fringe rows must be 0 or more")
+      .max(MAX_ROWS, `Fringe rows must be at most ${MAX_ROWS}`),
+    grid: patternFields.grid,
+    mask: patternFields.mask,
     palette: z.array(filePaletteEntrySchema).max(MAX_COLORS, `At most ${MAX_COLORS} colours`),
     wrist: fileNumber("Wrist", 40, { positive: true }),
     ease: fileNumber("Ease", 10),
@@ -617,8 +641,8 @@ export const designFileSchema = z
       .nullable(),
   })
   .superRefine((v, ctx) => {
-    // A file carries no Drop count until version 2 (a later ticket): it is read as Drop count 1.
-    checkStitchCols(v.stitch, v.cols, undefined, ctx);
+    checkStitchCols(v.stitch, v.cols, v.drop, ctx);
+    checkFringe(v.stitch, v.rows, v.fringeRows, ctx);
     checkPattern(v, v.palette.length, ctx);
     checkSymbols(v.palette, ctx);
   });

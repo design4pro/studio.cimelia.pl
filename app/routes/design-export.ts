@@ -6,7 +6,7 @@ import { requireUser } from "~/server/session";
 import type { Route } from "./+types/design-export";
 
 /**
- * `/designs/:id/export` (resource route, no UI): the Design file of the saved design (spec #42, ticket #46, ADR 0004).
+ * `/designs/:id/export` (resource route, no UI): the Design file of the saved design (spec #42, ticket #46, ADR 0011).
  * GET → the compact JSON file as an attachment named `<slug>.cimelia.json` (`fileSlug`: plain ASCII, so the quoted
  * name needs no escaping). The editor flushes its autosave first, so the file is what the user sees. `not_found` is a
  * 404 with a JSON error and no attachment header; signed out is a redirect to /login. Another method is a 405 (no action).

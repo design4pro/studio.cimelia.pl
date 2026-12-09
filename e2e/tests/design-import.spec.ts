@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { seedBeadWithStock, seedLoomDesign, signUp, uid } from "./helpers";
 
@@ -143,11 +144,53 @@ test("a file Studio cannot read stays on the list and says why", async ({ page }
   await expect(page.getByText("This file is not valid JSON, so it is not a Cimelia design file.")).toBeVisible();
 
   await input.setInputFiles(
-    asUpload(designFile("Future", [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { version: 2, grid: "000000000000" })),
+    asUpload(designFile("Future", [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { version: 3, grid: "000000000000" })),
   );
   await expect(page.getByText("This design file was not imported.")).toBeVisible();
-  await expect(page.getByText(/version 2/)).toBeVisible();
+  await expect(page.getByText(/version 3/)).toBeVisible();
 
   await expect(page).toHaveURL(/\/designs$/);
   await expect(page.getByText("Future", { exact: true })).toHaveCount(0);
+});
+
+test("a version 2 file: export a Design file, import it, and its Drop count and Fringe are kept (spec #137, ticket #140)", async ({
+  page,
+}, testInfo) => {
+  await signUp(page);
+  const name = `Drop and fringe ${uid()}`;
+  // A 2-drop brick design with one Fringe row. Only a file can carry a Fringe until the editor has a control for it.
+  const written = designFile(name, [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], {
+    version: 2,
+    stitch: "brick",
+    bead: "cyl-11",
+    cols: 4,
+    rows: 4,
+    drop: 2,
+    fringeRows: 1,
+    grid: "0".repeat(16),
+  });
+  await openList(page);
+  await page.locator('input[type="file"]').setInputFiles(asUpload(written));
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  const sourceId = page.url().split("/").pop()!;
+
+  // Export it from the editor menu.
+  await page.getByRole("button", { name: "More actions" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export design file" }).click();
+  const download = await downloading;
+  const saved = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(saved);
+  const exported = JSON.parse(readFileSync(saved, "utf8")) as Record<string, unknown>;
+  expect(exported).toMatchObject({ version: 2, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
+
+  // Import the downloaded file: a new design with the same Drop count and Fringe.
+  await openList(page);
+  await page.locator('input[type="file"]').setInputFiles(saved);
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  const copyId = page.url().split("/").pop()!;
+  expect(copyId).not.toBe(sourceId);
+  const again = await page.request.get(`/designs/${copyId}/export`);
+  expect(again.status()).toBe(200);
+  expect(await again.json()).toMatchObject({ version: 2, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
 });
