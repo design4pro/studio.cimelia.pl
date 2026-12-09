@@ -878,7 +878,12 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
     });
-    const { startCorners, startMethods } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows, drop: row.drop });
+    const { startCorners, startMethods } = stitchRules({
+      stitch: toDesignStitch(row.stitch),
+      cols: row.cols,
+      rows: row.rows,
+      drop: row.drop,
+    });
     const saved = storedProgress(row);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
