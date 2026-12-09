@@ -2,6 +2,8 @@
 
 Domain terms of Cimelia Studio, each with where it lives. Tables are in `app/server/db/schema.ts`; modules in `app/server/inventory/`.
 
+When a ticket adds a term, add its Polish word in the same commit (**Ruler** is "Linijka", not "Miarka"), so the UI copy has one agreed word.
+
 **Item**: a stock entry: something the user holds, with a quantity in its `unit` (`UNITS`: g, pcs, m, spool, pack) and an optional low-stock alert level. Table `item`, module `items.ts`. Brand + code is unique per user; an item links to at most one bead (`item_user_bead_uq`).
 
 **Bead**: a catalog bead: a bead the user uses or wants, with colour and size geometry, kept apart from stock. Table `bead`, module `beads.ts`. Can be linked to one item ("add to stock").
