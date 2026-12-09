@@ -84,6 +84,13 @@ function luminance(c: Rgb): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** The grey of the same luminance as `c`. */
+function luminanceGrey(c: Rgb): Rgb {
+  const l = luminance(c);
+  const v = 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+  return [v, v, v];
+}
+
 /** `c`, mixed toward white just far enough to reach `floor` luminance: a dark metal still shows its form, hue kept as far as it can be. */
 function liftTo(c: Rgb, floor: number): Rgb {
   if (luminance(c) >= floor) return c;
@@ -95,6 +102,15 @@ function liftTo(c: Rgb, floor: number): Rgb {
   }
   return mix(c, WHITE, hi);
 }
+
+/** The thin-film glints along the highlight of an AB or rainbow Finish, from one end of the bead to the other. */
+const FILM: Rgb[] = [
+  [255, 170, 220],
+  [200, 255, 220],
+  [255, 255, 255],
+  [170, 210, 255],
+  [230, 180, 255],
+];
 
 /** Where the stops of the body gradient sit, from the lit side (0) to the shadow side (1). */
 const RAMP_AT = [0, 0.16, 0.38, 0.62, 0.84, 1];
@@ -114,11 +130,18 @@ function bodyRamp(base: Rgb, m: FinishMaterial): Rgb[] {
     mix(base, BLACK, 0.45),
     mix(base, BLACK, 0.3),
   ];
-  const studio = [200, 250, 150, 60, 90, 150];
-  const tint = mix(WHITE, mix(base, WHITE, 0.25), m.tint);
-  const metal = studio.map((g): Rgb => [(g * tint[0]) / 255, (g * tint[1]) / 255, (g * tint[2]) / 255]);
+  // The studio as a brightness per stop, 1 being the colour itself: above 1 the colour runs toward white, below 1 toward black,
+  // so the hue stays (a grey studio multiplied by the colour turned every dark metal grey, issue #182). An untinted metal
+  // reflects the studio in grey.
+  const studio = [1.2, 1.6, 1, 0.5, 0.7, 1];
+  const grey = luminanceGrey(base);
+  const metal = studio.map((g): Rgb => {
+    const c = mix(grey, base, m.tint);
+    return g >= 1 ? mix(c, WHITE, Math.min(1, (g - 1) * 0.95)) : mix(BLACK, c, g);
+  });
   const sheen = Math.min(1, (0.25 + 0.65 * (1 - m.roughness)) * (0.5 + 0.5 * Math.max(m.metalness, m.clearcoat)));
-  const floor = 0.03 + 0.07 * m.metalness;
+  // Just enough to show the form of a black metal; higher, it greys every dark metal toward white.
+  const floor = 0.03 + 0.035 * m.metalness;
   return diffuse.map((d, i) => {
     const c = mix(d, metal[i], m.metalness);
     return liftTo(i === 1 ? mix(c, WHITE, sheen) : c, floor);
@@ -189,12 +212,22 @@ export function beadSprite(spec: Bead3dSpec, size: { width: number; height: numb
   const lit = profile.filter(([x]) => Math.abs(x) <= hl * 0.8);
   // A line along the wall at `share` of its radius up the picture, on the side facing the viewer (which sits toward the far end).
   const along = (share: number) => lit.map(([x, radius]) => mm(x, radius * share, -radius * sinT * Math.sqrt(1 - share * share)));
+  const highlightPoints = [...along(0.5 + half), ...along(0.5 - half).reverse()];
   const highlight: SpritePolygon = {
     kind: "polygon",
     role: "highlight",
-    points: [...along(0.5 + half), ...along(0.5 - half).reverse()].map(px),
+    points: highlightPoints.map(px),
     alpha: Math.min(0.9, 0.12 + 0.75 * gloss * (0.5 + 0.5 * Math.max(m.metalness, m.clearcoat))),
-    fill: { kind: "solid", color: "#ffffff" },
+    // AB and rainbow: the thin-film glints run along the reflection, white at its middle; a plain Finish reflects white.
+    fill:
+      m.iridescence > 0
+        ? {
+            kind: "linear",
+            from: px(mm(-hl, R * 0.5)),
+            to: px(mm(hl, R * 0.5)),
+            stops: FILM.map((c, i) => ({ at: i / (FILM.length - 1), color: css(mix(WHITE, c, m.iridescence)) })),
+          }
+        : { kind: "solid", color: "#ffffff" },
   };
 
   const face: SpriteEllipse = {

@@ -295,7 +295,8 @@ function PreviewBody({
           {spec && (
             <Button
               type="button"
-              variant="secondary"
+              // Filled while on: the secondary look alone was the same pressed and unpressed (issue #182).
+              variant={show3d ? "default" : "secondary"}
               size="xs"
               className="absolute top-2 right-2 shadow-sm"
               aria-label={t("designs.preview.view3d")}
