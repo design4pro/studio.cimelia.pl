@@ -896,6 +896,16 @@ const pl = {
         description: "Dodaj koraliki z katalogu albo własny kolor, żeby zacząć malować.",
       },
     },
+    // The preview popover of a Palette or Materials row (issue #149).
+    preview: {
+      open: "Szczegóły: {{name}}",
+      photoAlt: "Zdjęcie: {{name}}",
+      hex: "Kolor (hex)",
+      size: "Rozmiar i kształt",
+      beadsPerGram: "Sztuk na gram",
+      openCatalog: "Otwórz w katalogu",
+      customCaption: "Kolor własny",
+    },
     stats: {
       title: "Materiały",
       size: "Rozmiar",

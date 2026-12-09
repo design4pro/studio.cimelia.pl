@@ -831,6 +831,16 @@ export default {
         description: "Add beads from your catalog or a custom colour to start painting.",
       },
     },
+    // The preview popover of a Palette or Materials row (issue #149).
+    preview: {
+      open: "Details of {{name}}",
+      photoAlt: "Photo of {{name}}",
+      hex: "Hex",
+      size: "Size and shape",
+      beadsPerGram: "Beads per gram",
+      openCatalog: "Open in catalog",
+      customCaption: "Custom colour",
+    },
     stats: {
       title: "Materials",
       size: "Size",

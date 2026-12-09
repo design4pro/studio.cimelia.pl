@@ -69,6 +69,16 @@ describe("/designs/:id/candidates", () => {
           beadsPerGram: 193,
           stock: null,
           geometry: expect.objectContaining({ diameterMm: 1.6, lengthMm: 1.3 }),
+          // The facts the Palette row's preview shows (issue #149), so a bead added in the editor has them at once.
+          brand: "Miyuki",
+          finish: null,
+          colorFamily: null,
+          shape: null,
+          supplier: null,
+          price: null,
+          currency: "PLN",
+          notes: null,
+          sourceUrl: null,
         },
       ],
     });

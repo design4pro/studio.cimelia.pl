@@ -1,6 +1,7 @@
 // View types for the designer screens (plan §3.12). Each one is an alias of the service, `beading` or
 // `designer` type the loaders and the editor use, so the views cannot drift from what the loaders return
 // (the same handover as the catalog's `types.ts`).
+import type { BeadFacts } from "~/lib/beading/bead-facts";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import type { BeadStock } from "~/server/inventory/beads";
 import type { DesignSummary } from "~/server/inventory/designs";
@@ -24,12 +25,11 @@ export type DesignListItem = DesignSummary;
 export type StockView = BeadStock;
 
 /** A catalog bead as the bead picker shows it: what `/designs/bead-picker` returns. */
-export type PickerBead = {
+export type PickerBead = BeadFacts & {
   id: string;
   name: string;
   code: string | null;
   colorHex: string | null;
-  imageKey: string | null;
   sizeLabel: string | null;
   archived: boolean;
   beadsPerGram: number | null;

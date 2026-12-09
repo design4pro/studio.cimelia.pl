@@ -1,0 +1,255 @@
+// The preview popover of a Palette row (issue #149): hover, focus and the info button open it, leave, blur and Escape close
+// it, and a row stays selectable. Which facts it lists, and that an empty one is left out, is proved in
+// test/designer-bead-preview.test.ts; the service side in test/design-palette-preview.test.ts. This checks the wiring.
+import { expect, type Page, test } from "@playwright/test";
+import { createdId, signUp, uid } from "./helpers";
+
+// A 1 x 1 PNG: the smallest valid photo the catalog accepts.
+const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+/** A catalog Bead with its facts and a photo, and a 20 x 20 loom with it as A and a custom red as B. */
+async function seed(page: Page, tag: string) {
+  const bead = `Cobalt ${tag}`;
+  const beadId = await createdId(page, "/catalog/new", {
+    intent: "create",
+    name: bead,
+    brand: "TOHO",
+    manufacturerCode: `TR-${tag}`,
+    sizeLabel: "11/0",
+    shape: "cylinder",
+    finish: "ab",
+    colorFamily: "blue",
+    colorHex: "#2980b9",
+    beadsPerGram: "190",
+    unit: "g",
+    supplier: "Royal Stone",
+    price: "12,5",
+    currency: "PLN",
+    notes: "Hand wash only",
+    sourceUrl: "https://royal-stone.pl/toho-tr-11-8f",
+  });
+  const photo = await page.request.post(`/catalog/${beadId}`, {
+    multipart: { intent: "image", image: { name: "cobalt.png", mimeType: "image/png", buffer: PHOTO } },
+  });
+  expect(photo.status(), "upload photo").toBeLessThan(400);
+
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name: `Preview ${tag}`,
+    stitch: "loom",
+    bead: "round-11",
+    cols: "20",
+    rows: "20",
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const palette = [
+    { kind: "bead", beadId, symbol: "A" },
+    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "B" },
+  ];
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols: 20, rows: 20, grid: "0".repeat(300) + "1".repeat(100), mask: null, palette },
+  });
+  expect(saved.status(), "save grid").toBe(200);
+  return { id, bead, code: `TR-${tag}` };
+}
+
+async function openEditor(page: Page, id: string) {
+  // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
+  await expect(async () => {
+    await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+const row = (page: Page, name: string) => page.getByRole("radiogroup", { name: "Palette" }).locator("li").filter({ hasText: name });
+const preview = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+
+test("hovering a Bead row opens its preview after a short rest, and leaving closes it", async ({ page }) => {
+  await signUp(page);
+  const { id, bead, code } = await seed(page, uid());
+  await openEditor(page, id);
+
+  // Not at once: moving down the list must not flash a preview on every row. One mouse move, then a look with no wait
+  // (`hover()` itself waits for the row to settle, which can take longer than the delay on a busy machine).
+  const box = (await row(page, bead).boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  expect(await preview(page, bead).count()).toBe(0);
+  await expect(preview(page, bead)).toBeVisible();
+
+  const card = preview(page, bead);
+  // The photo: lazy, with an alt text, in a box of fixed shape.
+  const photo = card.getByRole("img", { name: `Photo of ${bead}` });
+  await expect(photo).toHaveAttribute("loading", "lazy");
+  await expect(photo).toHaveAttribute("src", /^\/images\//);
+  // Name, code and the facts; the brand's finish is the catalog's own word.
+  await expect(card).toContainText(bead);
+  await expect(card).toContainText(code);
+  for (const fact of ["TOHO", "Blue", "AB / Rainbow", "11/0 · Cylinder", "190", "Royal Stone", "Hand wash only"]) {
+    await expect(card, fact).toContainText(fact);
+  }
+  await expect(card.getByRole("link", { name: "Open in catalog" })).toHaveAttribute("href", /^\/catalog\//);
+  await expect(card.getByRole("link", { name: "Open shop page" })).toHaveAttribute("href", "https://royal-stone.pl/toho-tr-11-8f");
+
+  // The pointer can cross to the preview without it closing (to reach its links) ...
+  await card.hover();
+  await page.waitForTimeout(400);
+  await expect(card).toBeVisible();
+  // ... and leaving both closes it.
+  await page.mouse.move(5, 5);
+  await expect(card).toBeHidden();
+});
+
+test("a Bead without a photo shows a swatch in its colour, and an empty fact is left out", async ({ page }) => {
+  await signUp(page);
+  const tag = uid();
+  const bare = await createdId(page, "/catalog/new", {
+    intent: "create",
+    name: `Plain ${tag}`,
+    sizeLabel: "11/0",
+    colorHex: "#00a86b",
+    unit: "g",
+  });
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name: `Plain ${tag}`,
+    stitch: "loom",
+    bead: "round-11",
+    cols: "4",
+    rows: "4",
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols: 4, rows: 4, grid: "0".repeat(16), mask: null, palette: [{ kind: "bead", beadId: bare, symbol: "A" }] },
+  });
+  expect(saved.status(), "save grid").toBe(200);
+  await openEditor(page, id);
+
+  await row(page, `Plain ${tag}`).hover();
+  const card = preview(page, `Plain ${tag}`);
+  await expect(card).toBeVisible();
+
+  await expect(card.getByRole("img")).toHaveCount(0);
+  await expect(card.locator("[data-preview-swatch]")).toHaveCSS("background-color", "rgb(0, 168, 107)");
+  for (const label of ["Brand", "Finish", "Supplier", "Price per package", "Notes"]) await expect(card).not.toContainText(label);
+  await expect(card).not.toContainText("—");
+  await expect(card.getByRole("link", { name: "Open shop page" })).toHaveCount(0);
+});
+
+test("a custom colour shows a shorter preview: no photo, its hex, symbol and how many beads use it", async ({ page }) => {
+  await signUp(page);
+  const { id } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await row(page, "Red").hover();
+  const card = preview(page, "Red");
+  await expect(card).toBeVisible();
+
+  await expect(card).toContainText("#C0392B");
+  await expect(card).toContainText("100 beads");
+  await expect(card).toContainText("Custom colour");
+  await expect(card.getByRole("img")).toHaveCount(0);
+  await expect(card.getByRole("link")).toHaveCount(0);
+});
+
+test("the keyboard opens it on focus and Escape closes it, without taking the focus", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  // A Tab first, so the page is in keyboard mode and the focus below counts as the keyboard's.
+  await page.keyboard.press("Tab");
+  const radio = row(page, bead).getByRole("radio");
+  await radio.focus();
+  await expect(preview(page, bead)).toBeVisible();
+  await expect(radio).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(radio).toBeFocused();
+
+  // Focus on another row closes it and opens that row's.
+  await row(page, "Red").getByRole("radio").focus();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, bead)).toBeHidden();
+  // (Not Undo: with nothing to undo it is disabled and takes no focus.)
+  await page.getByRole("button", { name: "More actions" }).focus();
+  await expect(preview(page, "Red")).toBeHidden();
+});
+
+test("the info button opens the preview and moves the focus in; Escape closes it and gives the focus back", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  const info = page.getByRole("button", { name: `Details of ${bead}` });
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await info.click();
+
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(info).toHaveAttribute("aria-expanded", "true");
+  await expect(card).toBeFocused();
+  // A button's preview stays when the pointer goes elsewhere.
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await expect(card).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(info).toBeFocused();
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+
+  // A second press on the button closes it as well.
+  await info.click();
+  await expect(card).toBeVisible();
+  await info.click();
+  await expect(card).toBeHidden();
+});
+
+test("a press on the row closes a hover preview and still selects the colour", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await row(page, bead).hover();
+  await expect(preview(page, bead)).toBeVisible();
+
+  await row(page, "Red").getByRole("radio").click();
+  await expect(row(page, "Red").getByRole("radio")).toBeChecked();
+  await expect(preview(page, bead)).toBeHidden();
+});
+
+test("the Materials tab opens the same preview from its rows", async ({ page }) => {
+  await signUp(page);
+  const { id, bead, code } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await page.getByRole("tab", { name: "Materials" }).click();
+  const materialRow = page.getByRole("tabpanel").locator("li").filter({ hasText: bead });
+  await materialRow.hover();
+
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText(code);
+  await expect(card).toContainText("TOHO");
+});
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap never opens a hover preview, so it cannot fight a drag; the info button opens it", async ({ page }) => {
+    await signUp(page);
+    const { id, bead } = await seed(page, uid());
+    await openEditor(page, id);
+
+    await row(page, "Red").getByRole("radio").tap();
+    await page.waitForTimeout(700);
+    await expect(page.getByRole("dialog", { name: "Red", exact: true })).toBeHidden();
+    await expect(row(page, "Red").getByRole("radio")).toBeChecked();
+
+    await page.getByRole("button", { name: `Details of ${bead}` }).tap();
+    await expect(preview(page, bead)).toBeVisible();
+  });
+});

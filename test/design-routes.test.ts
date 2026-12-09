@@ -679,7 +679,28 @@ describe("/designs/bead-picker?q=&size=&showArchived= (GET resource route)", () 
     const [first] = listOf((await pick(sessionFor(alice.id), "?q=black")).data);
     // §3.12's list, plus `geometry` (resolved: the PickerBead type carries the bead's geometry for the stats panel;
     // it is derived data of the user's own bead, not another user's or a server-only field).
-    const allowed = ["id", "name", "code", "colorHex", "imageKey", "sizeLabel", "archived", "stock", "beadsPerGram", "geometry"];
+    // And the catalog facts of the user's own bead that the Palette row's preview shows (issue #149).
+    const allowed = [
+      "id",
+      "name",
+      "code",
+      "colorHex",
+      "imageKey",
+      "sizeLabel",
+      "archived",
+      "stock",
+      "beadsPerGram",
+      "geometry",
+      "brand",
+      "finish",
+      "colorFamily",
+      "shape",
+      "supplier",
+      "price",
+      "currency",
+      "notes",
+      "sourceUrl",
+    ];
     expect(Object.keys(first).filter((k) => !allowed.includes(k))).toEqual([]);
     expect(first).toMatchObject({ name: "Alice black", sizeLabel: "11/0", archived: false });
   });
