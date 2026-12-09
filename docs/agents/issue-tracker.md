@@ -15,6 +15,7 @@ Creating issues and labels follows the approved breakdown (the to-tickets quiz o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`.
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Label strings are in `docs/agents/triage-labels.md`.
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+- **Waiting for a merge**: `gh event listen` answers 403 for this account, whatever the `gh` hint says. For a release PR into `main`, run `.claude/scripts/watch-release.sh <pr>` in the background: it waits for the merge and the production Deploy run and exits with one result line. For any other PR use the PR monitor, or ask the session that owns the PR.
 
 **Progress** (Matt, as the work goes, no yes needed):
 

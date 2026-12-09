@@ -1,4 +1,5 @@
-import { sql, type SQLWrapper } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { stripControls } from "~/lib/beading/palette";
 
 /** True when `test` holds for the message of `e` or of one of its causes: Drizzle wraps the D1 error in `cause`. */
 function someMessage(e: unknown, test: (message: string) => boolean) {
@@ -28,10 +29,50 @@ export function isNotNullViolation(e: unknown, column: string) {
   return someMessage(e, (message) => /NOT NULL constraint failed: ([\w.]+)/i.exec(message)?.[1] === column);
 }
 
+/** The code points `stripControls` drops that a SQLite text can hold: C0 (without NUL, which ends a text there) and C1. */
+const CONTROL_CODES = [...Array.from({ length: 31 }, (_, i) => i + 1), ...Array.from({ length: 33 }, (_, i) => i + 0x7f)];
+
+/** SQL: `text` without control characters, as `stripControls` leaves it. */
+const withoutControls = (text: SQLWrapper): SQL =>
+  CONTROL_CODES.reduce<SQL>((acc, code) => sql`replace(${acc}, char(${sql.raw(String(code))}), '')`, sql`${text}`);
+
+/** SQL: `text` holds a control character. A glob, so the rows that hold none are not run through `withoutControls`. */
+const hasControls = (text: SQLWrapper): SQL =>
+  sql`${text} glob ('*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*')`;
+
+/**
+ * SQL: `column` is `wanted`, ignoring ASCII case. A Bead's brand and code are stored without control characters
+ * (ADR 0009), but rows from before are not backfilled, so such a row is compared without them too: the one rule of
+ * brand + code matching is the stripped text on both sides. `wanted` is already stripped and lower case.
+ */
+export function sameText(column: SQLWrapper, wanted: SQLWrapper): SQL {
+  return sql`(lower(${column}) = ${wanted} or (${hasControls(column)} and lower(${withoutControls(column)}) = ${wanted}))`;
+}
+
+/**
+ * SQL conditions for a Bead row with this brand + code, compared by `sameText` on the stripped, lower case input. A
+ * brand that is blank once stripped is no condition, like no brand.
+ */
+export function brandAndCode(columns: { brand: SQLWrapper; code: SQLWrapper }, rawCode: string, rawBrand?: string | null): SQL[] {
+  const wanted = (raw: string) => sql`${stripControls(raw).toLowerCase()}`;
+  const conds = [sameText(columns.code, wanted(rawCode))];
+  if (rawBrand && stripControls(rawBrand)) conds.push(sameText(columns.brand, wanted(rawBrand)));
+  return conds;
+}
+
 /** Escapes `\`, `%` and `_` for a LIKE pattern used with `escape '\'`, so user text is matched literally. */
 export function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
+
+/**
+ * True when `matches`, a test of the Palette entry `p.value`, holds for an entry of `palette` or of any Palette in
+ * `colorways` (ADR 0008). Each of the two is JSON text or its `design` column; `colorways` may be null.
+ */
+export const anyPaletteEntry = (palette: unknown, colorways: unknown, matches: SQL) => sql`(
+  exists (select 1 from json_each(${palette}) p where ${matches})
+  or exists (select 1 from json_each(${colorways}) c, json_each(c.value, '$.palette') p where ${matches})
+)`;
 
 /** The rule of `countedStock`, written once for its two forms. */
 const countedWith = <Q, R>(tag: (strings: TemplateStringsArray, ...values: Q[]) => R, q: Q) =>

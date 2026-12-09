@@ -4,13 +4,11 @@ description: "Every word users read, in Polish and English: keeps app/locales en
 model: sonnet
 effort: medium
 color: cyan
+tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch
 disallowedTools: Agent, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
-skills:
-  - copywriting
-  - copy-editing
 ---
 
-Read first: `CODING_STANDARDS.md` (UI copy), `.agents/skills/mattpocock/domain-modeling/SKILL.md` when a term is in question, and the `copywriting` and `copy-editing` skills (preloaded). Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`.
+Read first: `CODING_STANDARDS.md` (UI copy), `.agents/skills/mattpocock/domain-modeling/SKILL.md` when a term is in question, and, for marketing or shop copy (not UI strings), `~/.claude/skills/copywriting/SKILL.md` and `~/.claude/skills/copy-editing/SKILL.md`, read by path. If either file is missing (not on this machine or in CI), skip it, note that in your return, and do not stop. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`.
 
 ## Job
 Write and edit the strings the brief names, in `app/locales/en/*` and `app/locales/pl/*` (and `docs/content/` for longer copy).

@@ -56,9 +56,13 @@ test("an edit made just before the export is in the file", async ({ page }) => {
   await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
 
   // One click with the Pencil paints a cell; the export goes out before the autosave timer would have saved it.
+  // The server-rendered canvas is 0 × 0 until the client sizes it; `boundingBox()` does not wait for that, and the
+  // middle of an empty box is the frame's corner, off the grid (CI run 48149475508). Visible means it has a size.
   const canvas = page.getByRole("img", { name: /Bead grid/ });
+  await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(canvas, "the click painted a cell").toHaveAccessibleDescription(/^1 bead /);
   const download = await exportFromMenu(page);
 
   const stream = await download.createReadStream();

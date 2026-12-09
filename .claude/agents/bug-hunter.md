@@ -4,6 +4,7 @@ description: "Diagnoses a bug: builds a red feedback loop first (one command tha
 model: opus
 effort: high
 color: red
+tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__playwright__*, mcp__shadcn__*
 disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - react-router
@@ -17,7 +18,7 @@ Follow the diagnosing-bugs loop: no theory before a **tight** feedback loop that
 
 When no loop can go red (needs a human, or only production shows it), return what you tried and the loop you recommend; Matt decides. When the fix has no good seam to lock it down, say so under "Proposed": that is a job for `surveyor`.
 
-A bug seen only on a deployed host needs read-only evidence for its window first (Workers Logs through the Cloudflare MCP); a local repro is for causes that exist locally.
+A bug seen only on a deployed host needs read-only evidence for its window first (Workers Logs). You have no Cloudflare tool: put the log query in your return for Matt to run through `releaser`. A local repro is for causes that exist locally.
 
 ## Browser work
 - Start your own server on the port your brief names (from 5180 up, never 5173): `pnpm dev --port <port> --strictPort`. Open your own browser context (`page.context().browser().newContext()` in `browser_run_code_unsafe`), tag it with your label as `e2e/designer-login.js` does, close only it, and stop your server before you return.

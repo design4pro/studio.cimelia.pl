@@ -2,6 +2,8 @@
 
 On 2026-12-08, after Phases 3a-6 were released (production `main` at `design4pro/studio.cimelia.pl@9434026`, deploy record in PR #104, both as reported), the user chose "Plan colourways". The planning was on branch `docs/colourways-plan` (code at `design4pro/studio.cimelia.pl@df3b930`). On 2026-12-08 nothing had been built.
 
+Superseded later on 2026-12-08: the spec was built at `design4pro/studio.cimelia.pl@0cb26a5`, PR #117. See [Colourways build](2026-12-08-colourways-build.md).
+
 This supersedes the deferral recorded in [Phase 6 planning](2026-12-07-phase-6-planning.md).
 
 ## Spec and tickets (2026-12-08, as reported)

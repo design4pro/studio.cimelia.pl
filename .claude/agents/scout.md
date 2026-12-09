@@ -4,6 +4,7 @@ description: "Researches one question against primary sources and writes a cited
 model: sonnet
 effort: medium
 color: cyan
+tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, TaskStop, mcp__27fe6083-ecac-4252-80df-581586e8747c__resolve-library-id, mcp__27fe6083-ecac-4252-80df-581586e8747c__query-docs, mcp__shadcn__*, mcp__cloudflare__docs, mcp__cloudflare__search
 disallowedTools: mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 ---
 
@@ -14,9 +15,8 @@ Answer the one question in the brief against primary sources (official docs, sou
 
 Sources, in this order:
 1. This repo: check what exists before suggesting an addition.
-2. Current docs: Context7 (`resolve-library-id`, then `query-docs`), Cloudflare docs search, the shadcn MCP, the `react-router` and `shadcn` skills.
-3. The web: official docs, changelogs and GitHub issues before blog posts. The stack is recent (React Router 8, Vite 8, Better Auth 1.7, zod 4), so check dates. Read pages with `WebFetch`, or the `web-fetch` agent when you have no such tool.
-Start no agents other than `web-fetch` and `Explore`.
+2. Current docs: Context7 (`resolve-library-id`, then `query-docs`), Cloudflare docs search, the shadcn MCP, and for the `react-router` and `shadcn` skills read `.agents/skills/<name>/SKILL.md` by path.
+3. The web: official docs, changelogs and GitHub issues before blog posts. The stack is recent (React Router 8, Vite 8, Better Auth 1.7, zod 4), so check dates. Read pages with `WebFetch`.
 
 Mark a claim `unverified` when you could not confirm it. A claim about how workerd, the URL parser or a library behaves counts only with a probe or a quoted doc line.
 

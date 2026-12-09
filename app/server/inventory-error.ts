@@ -16,6 +16,7 @@ export const INVENTORY_ERROR_STATUS: Record<Code, number> = {
   conflict: 409,
   limit: 409,
   unreadable_stock: 409,
+  too_large: 413,
 };
 
 /** The status and JSON body a route answers with. `field` and `fields` are present only when the error has them. */

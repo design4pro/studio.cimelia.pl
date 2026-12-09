@@ -14,6 +14,7 @@ import { wordChart } from "~/lib/beading/word-chart";
 import { countParams, formatNumber } from "~/lib/format";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { ChartSection } from "./print-chart";
+import { PrintCoverColourway } from "./print-colourway";
 
 export type { PrintDesign };
 
@@ -25,6 +26,8 @@ type SheetProps = {
   sections: Record<PrintSection, boolean>;
   /** The paper from the URL: it sets how many rows a chart block holds. */
   paper: Paper;
+  /** The printed Colourway, named on the cover; null when the design has only one. */
+  colourway: { name: string | null } | null;
 };
 
 /**
@@ -32,7 +35,7 @@ type SheetProps = {
  * estimate, each when its toggle is on. The sheet keeps the light palette in both themes (`.print-sheet` in app.css). Every size is the same estimate the
  * editor's Materials panel shows.
  */
-export function PrintSheet({ design, legend, corner, sections, paper }: SheetProps) {
+export function PrintSheet({ design, legend, corner, sections, paper, colourway }: SheetProps) {
   const { i18n } = useTranslation();
   const n = (v: number, d = 1) => formatNumber(v, i18n.language, d);
 
@@ -67,7 +70,7 @@ export function PrintSheet({ design, legend, corner, sections, paper }: SheetPro
 
   return (
     <article className="flex flex-col gap-8 text-sm">
-      {sections.cover && <Cover design={design} grid={grid} size={size} totalBeads={stats.totalBeads} />}
+      {sections.cover && <Cover design={design} colourway={colourway} grid={grid} size={size} totalBeads={stats.totalBeads} />}
       {chart && sections.colour && <ChartSection kind="colour" design={design} grid={grid} chart={chart} paper={paper} />}
       {chart && sections.symbol && <ChartSection kind="symbol" design={design} grid={grid} chart={chart} paper={paper} />}
       {sections.legend && (
@@ -84,11 +87,13 @@ export function PrintSheet({ design, legend, corner, sections, paper }: SheetPro
 
 function Cover({
   design,
+  colourway,
   grid,
   size,
   totalBeads,
 }: {
   design: PrintDesign;
+  colourway: SheetProps["colourway"];
   grid: ReturnType<typeof createGrid>;
   size: string;
   totalBeads: number;
@@ -101,6 +106,7 @@ function Cover({
       <h1 id="print-cover" className="text-2xl font-semibold text-balance">
         {design.name}
       </h1>
+      {colourway && <PrintCoverColourway name={colourway.name} />}
       <div className="flex max-w-xl items-center justify-center rounded-md bg-canvas p-4">
         <DesignPreview preview={preview} stitch={design.stitch} round={design.beadShape === "round"} />
       </div>

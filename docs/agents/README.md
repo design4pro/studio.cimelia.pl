@@ -36,7 +36,8 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 - Matt Pocock's 40 skills are vendored and pinned in `.agents/skills/mattpocock/<skill>/` (source, commit and update steps: `SOURCE.md` there) and linked from `.claude/skills/<skill>`. Most of them are user-invoked (`disable-model-invocation: true`), so the model cannot call them with the Skill tool or preload them in agent frontmatter. Every agent reads the `SKILL.md` and its linked files **by path**, the first thing it does.
 - A personal skill at `~/.claude/skills/<name>` overrides a project skill of the same name, and you may have personal copies of `tdd`, `code-review`, `codebase-design`, `diagnosing-bugs`, `prototype`, `handoff`, `wizard` and `writing-for-agents`. Reading by path always gets the vendored copy.
-- Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`, `copywriting`, `copy-editing`.
+- Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`. The translator reads `copywriting` and `copy-editing` by path (`~/.claude/skills/<name>/SKILL.md`) for marketing or shop copy instead of preloading them.
+- `claudeMdExcludes` for `argent.md` in `.claude/settings.json` is `unverified` for user-level rule files. Confirm in a fresh session that `~/.claude/rules/argent.md` no longer loads (grep the session transcript for `tapping_rule`); if it still loads, remove the setting.
 - Do not edit the vendored skill files; put repo rules in `CODING_STANDARDS.md`, here, and in the agent files.
 
 ## Docs the agents read
@@ -56,9 +57,10 @@ Ask him to implement a spec and he runs it to the end, starting sub-agents and f
 ## Limits that apply
 
 - Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
-- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads.
+- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads. Each team subagent also has a `tools:` allowlist in its frontmatter, so a new tool must be added there before the agent can use it; `matt` has none. The `mcp__27fe6083-...` entries in those lists are the Context7 connector's ID on this account, and need updating if the connector is re-added.
 - Matt pushes a finished feature or fix branch whose local checks are green, opens its PR into `develop`, turns on Auto-fix and merges it on green checks without asking (a PR that touches `.github/list-l.txt` you merge yourself); the staging deploy and staging migrations that merge triggers run with it. Production commands (deploy, remote migration, secrets, merges into `main`, force-pushes, pushes to `develop` or `main`, Cloudflare writes) and a manual staging migration need your yes in chat each time (`CLAUDE.md`).
-- CI (`.github/workflows/ci.yml`) runs on every PR, in two parallel jobs: `test` (lint, typecheck, tests) and `e2e`. The job `check`, which the `develop` ruleset requires and a deploy waits for, passes only when both succeed.
+- Matt hands you the merge command for a release PR into `main` and, in the same message, starts `.claude/scripts/watch-release.sh <pr>` in the background (read only, bounded to 45 minutes; tests: `.claude/scripts/test-watch-release.sh`). When the production Deploy run ends it exits with one result line, and Matt has `releaser` run the post-deploy checks and write the deploy record without waiting for you to say "Deploy finished". The record's commit and PR are all he asks you for afterwards. A failed deploy is reported at once with the rollback command for you to run; your merge is not a yes for anything else.
+- CI (`.github/workflows/ci.yml`) runs on every PR, in two parallel jobs: `test` (lint, typecheck, tests) and `e2e` (a matrix of four shards). The job `check`, which the `develop` ruleset requires and a deploy waits for, passes only when both succeed.
 
 ## MCP servers
 

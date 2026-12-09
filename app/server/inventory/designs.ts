@@ -6,7 +6,7 @@ import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode"
 import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, emptyGridText, encodeMask, type Grid } from "~/lib/beading/grid";
-import { NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
+import { colorwayNameKey, NO_COLOR_HEX, stripControls, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import {
   clampReference,
@@ -18,6 +18,7 @@ import {
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
@@ -38,10 +39,10 @@ import { bead, design, designDeduction, item, type DeductionLines, type Design }
 import { ImageError, images, imageUrl, type ImageStore } from "../images";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
 import { deduct, undo } from "./deduction";
-import { deductionDiffers, materialRow, subtractableCount, type MaterialColor, type MaterialRow } from "./design-materials";
+import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { escapeLike } from "./sql";
+import { anyPaletteEntry, escapeLike, sameText } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
@@ -57,6 +58,8 @@ export type PaletteView = PaletteEntry & {
   } | null;
 };
 export type DesignMaterials = {
+  /** The name of the Current colourway, the one these figures are for; null when it has none. */
+  colorwayName: string | null;
   rows: MaterialRow[];
   /** How many colours a Deduction would subtract (`subtractableCount`): the one rule the Subtract button follows. */
   subtractableCount: number;
@@ -92,10 +95,24 @@ export type PrintDesign = {
   /** Palette order is the cell value: entry v is the colour of cells holding v. */
   palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
 };
-/** The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from. */
-export type DesignLegend = { design: PrintDesign; rows: LegendRow[]; corner: Corner };
-export type DesignDoc = Omit<Design, "palette" | "preview" | "referenceImage"> & {
+/**
+ * The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from,
+ * all for one Colourway (`colorwayName`, null for the unnamed one). `colorways` names every Colourway of the design, the
+ * Current one first, each with its Palette's colours, so the page can offer the choice.
+ */
+export type DesignLegend = {
+  design: PrintDesign;
+  rows: LegendRow[];
+  corner: Corner;
+  colorways: { name: string | null; swatches: string[] }[];
+  colorwayName: string | null;
+};
+/** A Colourway that is not current, with the current data of its beads. */
+export type ColorwayView = { name: string | null; palette: PaletteView[] };
+/** `palette` and `colorwayName` are the Current colourway's; `colorways` the other ones, null when there are none. */
+export type DesignDoc = Omit<Design, "palette" | "colorways" | "preview" | "referenceImage"> & {
   palette: PaletteView[];
+  colorways: ColorwayView[] | null;
   referenceImage: ReferenceImageView | null;
 };
 export type DesignSummary = Pick<
@@ -111,7 +128,10 @@ export type DesignSummary = Pick<
   hasReferenceImage: boolean;
 };
 
-/** Bead entries get their current hex, code and label from the bead row. */
+/**
+ * Bead entries get their current hex, code and label from the bead row, with control characters and lone surrogates
+ * dropped (ADR 0009): a Bead stored before the Bead schemas dropped them still gives a Palette entry without them.
+ */
 function beadEntry(
   entry: { beadId: string; symbol: string },
   b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">,
@@ -121,8 +141,8 @@ function beadEntry(
     beadId: entry.beadId,
     symbol: entry.symbol,
     hex: b.colorHex ?? NO_COLOR_HEX,
-    code: b.manufacturerCode,
-    label: b.name,
+    code: b.manufacturerCode === null ? null : stripControls(b.manufacturerCode),
+    label: stripControls(b.name),
   };
 }
 
@@ -131,6 +151,11 @@ function storedPalette(entries: readonly SavePaletteEntry[], beads: Map<string, 
   return entries.map((p) =>
     p.kind === "bead" ? beadEntry(p, beads.get(p.beadId)!) : { kind: "custom", symbol: p.symbol, hex: p.hex, label: p.label },
   );
+}
+
+/** The entries of the Current colourway's Palette and of every other Colourway's, in one list. */
+function everyEntry<E>(palette: readonly E[], colorways: readonly { palette: readonly E[] }[] | null | undefined): E[] {
+  return [...palette, ...(colorways ?? []).flatMap((c) => c.palette)];
 }
 
 const beadNotFound = () => new InventoryError("invalid", "A palette bead was not found", "palette");
@@ -184,13 +209,42 @@ export type UnmatchedColour = { symbol: string; label: string; hex: string; bran
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
 export const MAX_DESIGNS_PER_USER = 500;
 
+/** The most bytes one Design may hold (ADR 0009): its `designSize`. A write over it is refused with InventoryError("too_large"). */
+export const MAX_DESIGN_BYTES = 256 * 1024;
+
+/** The columns of a design row that count toward its Design size. */
+export type SizedFields = Pick<Design, "grid" | "mask" | "palette" | "colorways" | "preview" | "trackerState" | "referenceImage">;
+
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/**
+ * The Design size (ADR 0009): the UTF-8 bytes of the grid, mask, Palette, Colourways, preview, Progress and Reference
+ * image columns as they are written, the JSON ones as `JSON.stringify` writes them. A null column is nothing. A control
+ * character or a lone surrogate takes six bytes there, which is why the text of a Bead is stripped of them.
+ */
+export function designSize(row: Partial<SizedFields>): number {
+  const json = (value: unknown) => (value == null ? 0 : utf8Bytes(JSON.stringify(value)));
+  return (
+    utf8Bytes(row.grid ?? "") +
+    (row.mask == null ? 0 : utf8Bytes(row.mask)) +
+    json(row.palette) +
+    json(row.colorways) +
+    json(row.preview) +
+    json(row.trackerState) +
+    json(row.referenceImage)
+  );
+}
+
 /**
  * What designService works through, each defaulting to the user's own. Tests pass a bead lookup to reach the SQL-level
- * ownership check in `save`, or an image store to make R2 fail.
+ * ownership check in `save`, an image store to make R2 fail, or a smaller cap where the real one cannot be reached
+ * through the schemas (`create` and `importDesign` hold one Palette of at most 62 entries).
  */
 export type DesignDeps = {
   getMany: (ids: string[]) => Promise<BeadWithStock[]>;
   images: ImageStore;
+  /** The cap of one Design's size, in bytes; `MAX_DESIGN_BYTES`. */
+  maxDesignBytes: number;
 };
 
 /** The stored Reference image as the editor gets it: a URL in place of the key. */
@@ -204,18 +258,44 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   const deps: DesignDeps = {
     getMany: given.getMany ?? beadService(db, userId).getMany,
     images: given.images ?? images(userId),
+    maxDesignBytes: given.maxDesignBytes ?? MAX_DESIGN_BYTES,
   };
   const own = eq(design.userId, userId);
 
   /**
-   * SQL: true when a bead entry of `palette` (a JSON array: the text, or the `design.palette` column) names a Bead that is
-   * not this user's, whether it never was or was deleted since. One rule for `save`, `duplicate` and `importDesign`.
+   * The one check of the Design size (ADR 0009), run before every write that sets the stored fields: `too_large` when
+   * `next` is over the larger of the cap and `stored`'s own size, `stored` being the row it replaces. So a Design that
+   * was over the cap before (nothing is backfilled) can be edited and can shrink, never grow. A new row has no `stored`.
+   * The size `stored` excuses is that of the columns a save writes (grid, mask, Palette, Colourways, preview) alone:
+   * Progress and the Reference image count toward the cap but are never room for more of those. Progress is saved
+   * without this check, so counting it would let a resize, which clears it, turn its bytes into Palette, round after
+   * round. For `next` they count as they are in the row, whether or not the save writes them.
    */
-  const namesMissingBead = (palette: unknown) => sql`exists (
-    select 1 from json_each(${palette}) p
-    where json_extract(p.value, '$.kind') = 'bead'
-      and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))
-  )`;
+  function assertFits(next: Partial<SizedFields>, stored?: SizedFields) {
+    const others = designSize({ trackerState: next.trackerState, referenceImage: next.referenceImage });
+    const allowed = Math.max(
+      deps.maxDesignBytes,
+      stored ? designSize({ ...stored, trackerState: null, referenceImage: null }) + others : 0,
+    );
+    if (designSize(next) > allowed) {
+      throw new InventoryError(
+        "too_large",
+        "This design is too large to save. Use fewer colourways or shorter bead names.",
+        DESIGN_SIZE_FIELD,
+      );
+    }
+  }
+
+  /** SQL: the Palette entry `p.value` is a bead entry whose Bead is not this user's. */
+  const missingEntry = sql`json_extract(p.value, '$.kind') = 'bead'
+    and not exists (select 1 from ${bead} b where b.user_id = ${userId} and b.id = json_extract(p.value, '$.beadId'))`;
+
+  /**
+   * SQL: true when a bead entry of `palette` or of any Palette in `colorways` names a Bead that is not this user's,
+   * whether it never was or was deleted since. Each argument is JSON text or its `design` column; `colorways` may be
+   * null. One rule for `save`, `duplicate`, `create` and `importDesign`.
+   */
+  const namesMissingBead = (palette: unknown, colorways: unknown) => anyPaletteEntry(palette, colorways, missingEntry);
 
   /**
    * The user's own Beads a palette names, to copy colour, code and name from. `invalid` (field `palette`) when an entry
@@ -232,8 +312,11 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * is there a delete is refused (`in_use`), so one check after the insert closes the gap: the row is taken back.
    */
   async function insertDesign(values: typeof design.$inferInsert & { palette: PaletteEntry[] }): Promise<Design> {
+    // The one place `create` and `importDesign` write a new row, so the Design size (ADR 0009) is checked here, first.
+    assertFits(values);
     const [row] = await db.insert(design).values(values).returning();
-    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${namesMissingBead(JSON.stringify(values.palette))} as gone`);
+    const named = namesMissingBead(JSON.stringify(values.palette), JSON.stringify(values.colorways ?? null));
+    const [{ gone }] = await db.all<{ gone: number }>(sql`select ${named} as gone`);
     if (gone) {
       await db.delete(design).where(and(own, eq(design.id, row.id)));
       throw beadNotFound();
@@ -347,12 +430,18 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     });
   }
 
+  /** The design as the editor gets it: one read of the row, and one lookup of the Beads of all its Colourways. */
   async function get(id: string): Promise<DesignDoc | null> {
     const row = await getRow(id);
     if (!row) return null;
-    const palette = viewPalette(row.palette, await beadMap(row.palette));
-    const { palette: _stored, preview: _preview, referenceImage, ...rest } = row;
-    return { ...rest, palette, referenceImage: referenceView(referenceImage) };
+    const { palette: stored, colorways: others, preview: _preview, referenceImage, ...rest } = row;
+    const beads = await beadMap(everyEntry(stored, others));
+    return {
+      ...rest,
+      palette: viewPalette(stored, beads),
+      colorways: others?.map((c) => ({ name: c.name, palette: viewPalette(c.palette, beads) })) ?? null,
+      referenceImage: referenceView(referenceImage),
+    };
   }
 
   /**
@@ -415,12 +504,30 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       throw new InventoryError("invalid", `At least ${minCols(stitch)} columns`, "cols");
     }
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
+    // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
+    // that the other Colourways are tied to by place, so it may not write over a design that has any. `conflict`, so
+    // the editor stops and offers a reload. The revision check of the update covers one added meanwhile.
+    if (v.colorways === undefined && current.colorways) {
+      throw new InventoryError("conflict", "The design has other colourways");
+    }
 
-    // 2. The friendly bead check: every bead entry must be one of the user's own beads.
-    const map = await ownBeads(v.palette);
+    // The other Colourways take their symbols from the current entry at the same place. `undefined`: the body says
+    // nothing of them.
+    const others =
+      v.colorways === undefined
+        ? undefined
+        : (v.colorways ?? []).map((c) => ({
+            name: c.name,
+            palette: c.palette.map((entry, i): SavePaletteEntry => ({ ...entry, symbol: v.palette[i].symbol })),
+          }));
 
-    // 3. Stored palette (bead copies from the bead rows), preview, beadwork length.
+    // 2. The friendly bead check: every bead entry of every Colourway must be one of the user's own beads.
+    const map = await ownBeads(everyEntry(v.palette, others));
+
+    // 3. Stored palettes (bead copies from the bead rows), preview, beadwork length.
     const palette = storedPalette(v.palette, map);
+    // Left out of the update when `undefined`; null, never [], when there are no other Colourways.
+    const colorways = others && (others.length ? others.map((c) => ({ name: c.name, palette: storedPalette(c.palette, map) })) : null);
     const grid = decodeGrid(v.grid, v.cols, v.rows, palette.length);
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const preview = makePreview(grid, palette);
@@ -434,8 +541,22 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
     const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
 
+    // The Design size of the row this save leaves (ADR 0009): a column the update leaves out keeps its stored value.
+    assertFits(
+      {
+        ...current,
+        grid: v.grid,
+        mask,
+        palette,
+        colorways: colorways === undefined ? current.colorways : colorways,
+        preview,
+        trackerState: trackerState === undefined ? current.trackerState : trackerState,
+      },
+      current,
+    );
+
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
-    const paletteJson = JSON.stringify(palette);
+    const stays = sql`not ${namesMissingBead(JSON.stringify(palette), colorways ? JSON.stringify(colorways) : null)}`;
     const next = crypto.randomUUID();
     const written = await db
       .update(design)
@@ -443,6 +564,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         grid: v.grid,
         mask,
         palette,
+        colorwayName: v.colorwayName,
+        colorways,
         preview,
         cols: v.cols,
         rows: v.rows,
@@ -451,7 +574,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         revision: next,
         updatedAt: new Date(),
       })
-      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), sql`not ${namesMissingBead(paletteJson)}`))
+      .where(and(own, eq(design.id, id), eq(design.revision, v.revision), stays))
       .returning({ revision: design.revision, updatedAt: design.updatedAt })
       .get();
     if (written) return written;
@@ -479,13 +602,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const keys = JSON.stringify(
       palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
     );
+    // A Bead stored before ADR 0009 may still hold control characters: `sameText` compares it without them, like the file's text.
     const rows = await db.all<{ idx: number; id: string }>(sql`
       select p.key as idx, b.id as id
       from json_each(${keys}) p
       join ${bead} b
         on b.user_id = ${userId}
-        and lower(b.brand) = lower(json_extract(p.value, '$.brand'))
-        and lower(b.manufacturer_code) = lower(json_extract(p.value, '$.code'))
+        and ${sameText(sql`b.brand`, sql`lower(json_extract(p.value, '$.brand'))`)}
+        and ${sameText(sql`b.manufacturer_code`, sql`lower(json_extract(p.value, '$.code'))`)}
       order by p.key,
         (b.brand = json_extract(p.value, '$.brand')) desc,
         (b.manufacturer_code = json_extract(p.value, '$.code')) desc,
@@ -499,8 +623,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * A new Design from a Design file (ADR 0004, spec #42): never an overwrite. The file is read by `readDesignFile` (a
    * refusal is `invalid` with its message, field `file`); the cap of designs is checked like `create` (`limit`); each
    * bead colour is matched to one of the user's own Beads by brand + code (`matchBeads`), and a colour with no match
-   * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours that match the same
-   * Bead are `invalid`. Bead ids are never read from the file. The row is built as `create` and `save` build one: the
+   * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours may match the same
+   * Bead (spec #105). Bead ids are never read from the file. The row is built as `create` and `save` build one: the
    * hex, code and label of a matched colour come from the Bead row, the preview and the length are worked out, and
    * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not.
    */
@@ -511,11 +635,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     await assertRoom();
 
     const matches = await matchBeads(file.palette);
-    const beadIds = [...new Set(matches.values())];
-    if (beadIds.length < matches.size) {
-      throw new InventoryError("invalid", "Two colours of the file are the same bead in your catalog", "file");
-    }
-    const beads = new Map((beadIds.length ? await deps.getMany(beadIds) : []).map((b) => [b.id, b]));
+    const beads = new Map((matches.size ? await deps.getMany([...matches.values()]) : []).map((b) => [b.id, b]));
 
     const unmatched: UnmatchedColour[] = [];
     const palette: PaletteEntry[] = file.palette.map((entry, index): PaletteEntry => {
@@ -609,6 +729,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const source = await getRow(id);
     if (!source) throw new InventoryError("not_found", "Design not found");
     await assertRoom();
+    // The copy is a new row, so it is held to the cap even when its source is not (ADR 0009). It has no Progress, and
+    // its Reference image key is a copy of the same length. Checked before the object is copied, so a refusal leaves none.
+    assertFits({ ...source, trackerState: null });
     // Copied before the insert and written by it, so the two designs never share a key, not even for a moment.
     const reference = await copyReference(source.referenceImage);
     // Drizzle 0.45 needs every column, in table order (probe R20): copy them all, then override the new ones.
@@ -632,7 +755,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           db
             .select(fields)
             .from(design)
-            .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette)}`)),
+            .where(and(own, eq(design.id, id), sql`not ${namesMissingBead(design.palette, design.colorways)}`)),
         )
         .returning();
     } finally {
@@ -655,8 +778,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * What the design needs, has and lacks: one row per palette colour with at least one bead, in palette order.
-   * `not_found` when the design is not the user's.
+   * What the design needs, has and lacks: one row per Bead or custom colour with at least one bead, in palette order.
+   * The entries of one Bead are one row (`sumPerBead`). `not_found` when the design is not the user's.
    */
   async function materials(id: string): Promise<DesignMaterials> {
     const row = await getRow(id);
@@ -664,12 +787,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return materialsOf(row);
   }
 
-  /** The rows of `materials` with the palette index each came from, so a caller can reach the colour's symbol. */
-  async function materialEntries(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; row: MaterialRow }[]> {
+  /** Each Palette entry with at least one bead as the need rules see it, with its index, so a caller can reach its symbol. */
+  async function materialColors(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; color: MaterialColor }[]> {
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
     const beads = known ?? (await beadMap(row.palette));
-    const itemIds = [...beads.values()].flatMap((b) => (b.stock ? [b.stock.itemId] : []));
+    // This Palette's Beads only: `known` may hold other Colourways' too, more than D1 binds in one query.
+    const itemIds = row.palette.flatMap((p) => (p.kind === "bead" ? (beads.get(p.beadId)?.stock?.itemId ?? []) : []));
     const itemRows = itemIds.length
       ? await db
           .select({ id: item.id, packageSize: item.packageSize, price: item.price, currency: item.currency })
@@ -679,7 +803,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const priced = new Map(itemRows.map((r) => [r.id, r]));
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
 
-    return row.palette.flatMap((entry, index): { index: number; row: MaterialRow }[] => {
+    return row.palette.flatMap((entry, index): { index: number; color: MaterialColor }[] => {
       const count = counts[index];
       if (count <= 0) return [];
       const b = entry.kind === "bead" ? beads.get(entry.beadId) : undefined;
@@ -705,44 +829,48 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
             }
           : null,
       };
-      return [{ index, row: materialRow(color) }];
+      return [{ index, color }];
     });
   }
 
   async function materialsOf(row: Design): Promise<DesignMaterials> {
     const id = row.id;
-    const rows = (await materialEntries(row)).map((e) => e.row);
+    const rows = sumPerBead((await materialColors(row)).map((e) => e.color)).map(materialRow);
     const [saved] = await db
       .select({ createdAt: designDeduction.createdAt, lines: designDeduction.lines })
       .from(designDeduction)
       .where(and(eq(designDeduction.userId, userId), eq(designDeduction.designId, id)));
     const deduction = saved ? { ...saved, differs: deductionDiffers(rows, saved.lines) } : null;
-    return { rows, subtractableCount: subtractableCount(rows), deduction };
+    return { colorwayName: row.colorwayName, rows, subtractableCount: subtractableCount(rows), deduction };
   }
 
   /**
    * What the Print page reads, in one read (spec #42, ticket #44): the design as it prints, its Legend and the Start
-   * corner its word chart is read from. The Legend is the materials rows (one per colour with at least one bead, in
-   * palette order) cut down to what a printout may show: the chart symbol, code, name, swatch hex, count and ≈ grams.
+   * corner its word chart is read from. The Legend has one row per Palette entry with at least one bead, in palette
+   * order (never summed per Bead, as each entry has its own symbol), cut down to what a printout may show: the chart
+   * symbol, code, name, swatch hex, count and ≈ grams.
    * Stock, the linked item, the Shortfall and the need are dropped here, so no caller can print them (Q21). The corner
    * is the saved Progress's, else the stitch's first Start corner (Q9). The design and the Legend come from the same
    * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
    * `not_found` when the design is not the user's.
    */
-  async function legend(id: string): Promise<DesignLegend> {
-    const row = await getRow(id);
-    if (!row) throw new InventoryError("not_found", "Design not found");
-    const beads = await beadMap(row.palette);
-    const rows = (await materialEntries(row, beads)).map(
-      ({ index, row: m }): LegendRow => ({
-        symbol: row.palette[index].symbol,
-        code: m.code,
-        label: m.label,
-        colorHex: m.colorHex,
-        count: m.count,
-        grams: m.grams,
-      }),
-    );
+  async function legend(id: string, colorway?: string): Promise<DesignLegend> {
+    const stored = await getRow(id);
+    if (!stored) throw new InventoryError("not_found", "Design not found");
+    const asked =
+      colorway === undefined ? undefined : stored.colorways?.find((c) => colorwayNameKey(c.name ?? "") === colorwayNameKey(colorway));
+    // The row as it prints: the Colourway asked for in the Palette's place.
+    const row = asked ? { ...stored, palette: asked.palette } : stored;
+    // One lookup for the printed Colourway and for the swatches of the others.
+    const beads = await beadMap(everyEntry(stored.palette, stored.colorways));
+    const colorways = [{ name: stored.colorwayName, palette: stored.palette }, ...(stored.colorways ?? [])].map((c) => ({
+      name: c.name,
+      swatches: viewPalette(c.palette, beads).map((p) => p.hex),
+    }));
+    const rows = (await materialColors(row, beads)).map(({ index, color }): LegendRow => {
+      const m = materialRow(color);
+      return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
+    });
     const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
@@ -765,7 +893,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         lengthMm: p.bead?.geometry.lengthMm ?? null,
       })),
     };
-    return { design: printed, rows, corner: storedProgress(row)?.corner ?? startCorners[0] };
+    return {
+      design: printed,
+      rows,
+      corner: storedProgress(row)?.corner ?? startCorners[0],
+      colorways,
+      colorwayName: asked ? asked.name : stored.colorwayName,
+    };
   }
 
   /**

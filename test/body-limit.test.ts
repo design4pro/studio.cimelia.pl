@@ -18,6 +18,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { encodeMask } from "~/lib/beading/grid";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { DESIGN_FILE_MAX_BYTES } from "~/lib/design-file-limit";
 import { designCreateSchema } from "~/lib/schemas";
@@ -482,8 +483,7 @@ describe("bodyLimitFor(method, path): which requests get the image cap", () => {
     ["PUT", "/catalog/x"],
     ["PATCH", "/catalog/x"],
     ["DELETE", "/catalog/x"],
-    // Phase 2a (plan bead-designer-phase-2 §3.12, A16): every /designs/... POST keeps the 64 KB cap.
-    ["POST", "/designs/x/save"],
+    // Phase 2a (plan bead-designer-phase-2 §3.12, A16): these /designs/... POSTs keep the 64 KB cap.
     ["POST", "/designs/x/save.data"],
     ["POST", "/designs/x/save/"],
     ["POST", "/designs/x/save/_.data"],
@@ -526,6 +526,34 @@ describe("bodyLimitFor: POST /designs/import takes a Design file", () => {
     ["POST", "/designs/important"],
     ["POST", "/my-designs/import"],
   ])("near miss: %s %s keeps 64 KB", (method, path) => {
+    expect(bodyLimitFor(method, path)).toBe(64 * 1024);
+  });
+});
+
+describe("bodyLimitFor: POST /designs/:id/save carries every Colourway", () => {
+  it("spec #105 save: POST /designs/<id>/save gets 256 KiB", () => {
+    expect(bodyLimitFor("POST", "/designs/abc-123/save")).toBe(256 * 1024);
+  });
+
+  it.each([
+    ["GET", "/designs/x/save"],
+    ["PUT", "/designs/x/save"],
+    ["PATCH", "/designs/x/save"],
+    ["DELETE", "/designs/x/save"],
+    ["POST", "/designs/x/save.data"],
+    ["POST", "/designs/x/save/"],
+    ["POST", "/designs/x/save/_.data"],
+    ["POST", "/designs/x/save/extra"],
+    ["POST", "/designs/x/Save"],
+    ["POST", "/Designs/x/save"],
+    ["POST", "/designs/x/saves"],
+    ["POST", "/designs/x/tracker"],
+    ["POST", "/designs//save"],
+    ["POST", "/designs/save"],
+    ["POST", "/designs/x/y/save"],
+    ["POST", "/my-designs/x/save"],
+    ["POST", "/designs/x/save-all"],
+  ])("spec #105 save: near miss, %s %s keeps 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(64 * 1024);
   });
 });
@@ -602,7 +630,6 @@ describe("bodyLimitFor: POST /designs/:id/reference-image takes a photo", () => 
     ["POST", "/designs/reference-image"],
     ["POST", "/designs/x/y/reference-image"],
     ["POST", "/my-designs/x/reference-image"],
-    ["POST", "/designs/x/save"],
   ])("near miss: %s %s keeps 64 KB", (method, path) => {
     expect(bodyLimitFor(method, path)).toBe(64 * 1024);
   });
@@ -693,8 +720,9 @@ describe("Worker: catalog photo upload", () => {
 
 /**
  * Phase 2a (plan docs/plans/bead-designer-phase-2-designer.md rev 2, §3.8 "Size", §3.12, §6 "test/body-limit.test.ts
- * (add)"; acceptance A15, A16). The editor's autosave is a plain fetch("/designs/<id>/save") with a JSON body of
- * at most MAX_SAVE_BYTES (60 KiB); the settings dialog posts through a fetcher to /designs/<id>.data.
+ * (add)"; acceptance A15, A16). The editor's autosave is a plain fetch("/designs/<id>/save") with a JSON body, capped
+ * at 256 KiB since spec #105 (only the pagehide keepalive send stops at MAX_SAVE_BYTES, 60 KiB); the settings dialog
+ * posts through a fetcher to /designs/<id>.data.
  *
  * Needs an after-deploy check (A28): these Requests are built in JS with an explicit Content-Length (workerd adds
  * none to a body built in JS). How a browser's fetch and keepalive fetch are framed over HTTP/2 or HTTP/3 is not
@@ -736,11 +764,51 @@ describe("Worker: design save body size (A15, A16)", () => {
     expect([411, 413]).not.toContain(res.status);
   }, 20_000);
 
-  it("POST /designs/<id>/save at 64 KB + 1: 413 and 0 bytes pulled; the design is unchanged", async () => {
+  // Independent literal: 256 KiB.
+  const SAVE_LIMIT = 256 * 1024;
+
+  it("spec #105 save: POST /designs/<id>/save at exactly 256 KiB: 200, the whole body read, the save lands", async () => {
     const { cookie, inv, design, fields } = await worstCase();
-    const body = paddedJson(fields, APP_ROUTE_LIMIT + 1);
+    const body = paddedJson(fields, SAVE_LIMIT);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
+    expect(res.status).toBe(200);
+    expect(body.meter.pulled).toBe(body.length);
+    expect((await inv.designs.get(design.id))?.revision).not.toBe(design.revision);
+  }, 20_000);
+
+  it("spec #105 save: POST /designs/<id>/save at 256 KiB + 1: 413 and 0 bytes pulled; the design is unchanged", async () => {
+    const { cookie, inv, design, fields } = await worstCase();
+    const body = paddedJson(fields, SAVE_LIMIT + 1);
     const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
     expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+    expect((await inv.designs.get(design.id))?.revision).toBe(design.revision);
+  }, 20_000);
+
+  it("spec #105 save: near miss, POST /designs/<id>/save.data at 64 KB + 1: 413 and 0 bytes pulled", async () => {
+    const { cookie, inv, design, fields } = await worstCase();
+    const body = paddedJson(fields, APP_ROUTE_LIMIT + 1);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save.data`, body, { cookie }));
+    expect.soft(res.status).toBe(413);
+    expect(body.meter.pulled).toBe(0);
+    expect((await inv.designs.get(design.id))?.revision).toBe(design.revision);
+  }, 20_000);
+
+  it("spec #105 save: the origin check comes before the size check: another origin is 403, not 413", async () => {
+    const { cookie, design, fields } = await worstCase();
+    const body = paddedJson(fields, SAVE_LIMIT + 1);
+    const request = postWithLength(`/designs/${design.id}/save`, body, { cookie, origin: "https://evil.example" });
+    const res = await callWorker(request);
+    expect(res.status).toBe(403);
+    expect(body.meter.pulled).toBe(0);
+  }, 20_000);
+
+  it("spec #105 save: without a session the raised cap reads nothing and saves nothing", async () => {
+    const { inv, design, fields } = await worstCase();
+    const body = paddedJson(fields, SAVE_LIMIT);
+    const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toMatch(/^\/login/);
     expect(body.meter.pulled).toBe(0);
     expect((await inv.designs.get(design.id))?.revision).toBe(design.revision);
   }, 20_000);
@@ -766,6 +834,66 @@ describe("Worker: design save body size (A15, A16)", () => {
     expect.soft(res.status).toBe(413);
     expect(body.meter.pulled).toBe(0);
   });
+});
+
+/**
+ * Spec #105, ticket #114: one save carries every Colourway. As above: these Requests carry an explicit Content-Length,
+ * so how a browser frames its own fetch is an after-deploy check; e2e/tests/colourways-large.spec.ts sends one from a
+ * real browser to the dev server.
+ */
+describe("Worker: a full Design with ten Colourways saves (spec #105, story 49)", () => {
+  const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  /**
+   * The save body of a 150 × 200 Design with every cell painted and locked, and ten Colourways of 62 Custom colours with
+   * Polish labels of `labelLength` characters (two bytes each) and Polish names of 40.
+   */
+  function fullSave(revision: string, labelLength: number) {
+    const label = "żółćęśąźń".repeat(9).slice(0, labelLength);
+    const entries = SYMBOLS.map((_, i) => ({ kind: "custom" as const, hex: `#${(0xabc000 + i).toString(16)}`, label }));
+    const name = (i: number) => `${i} `.padEnd(40, "ż");
+    return {
+      revision,
+      cols: 150,
+      rows: 200,
+      grid: Array.from({ length: 30_000 }, (_, i) => ALPHABET[i % 62]).join(""),
+      mask: encodeMask(new Uint8Array(30_000).fill(1)),
+      palette: entries.map((entry, i) => ({ ...entry, symbol: SYMBOLS[i] })),
+      colorwayName: name(0),
+      colorways: Array.from({ length: 9 }, (_, i) => ({ name: name(i + 1), palette: entries })),
+    };
+  }
+
+  async function fullDesign() {
+    const owner = await signUp();
+    const inv = inventory(createDb(env.DB), owner.userId);
+    const d = await inv.designs.create(designCreateSchema.parse({ name: "Full", stitch: "loom", bead: "round-11", cols: 150, rows: 200 }));
+    return { ...owner, inv, design: d };
+  }
+
+  // 40 characters is the size the spec names; 80 is the longest label a Custom colour may have.
+  it.each([40, 80])(
+    "story 49: with %i-character labels the body is over 64 KB, is read whole and every Colourway lands",
+    async (labelLength) => {
+      const { cookie, inv, design } = await fullDesign();
+      const sent = fullSave(design.revision, labelLength);
+      const bytes = enc.encode(JSON.stringify(sent));
+      expect(bytes.byteLength).toBeGreaterThan(APP_ROUTE_LIMIT); // precondition: the default cap would refuse it
+      const body = meteredBody(bytes, 0, new Uint8Array(0), "application/json");
+
+      const res = await callWorker(postWithLength(`/designs/${design.id}/save`, body, { cookie }));
+
+      expect(res.status).toBe(200);
+      expect(body.meter.pulled).toBe(body.length);
+      const after = (await inv.designs.get(design.id))!;
+      expect(after).toMatchObject({ grid: sent.grid, mask: sent.mask, colorwayName: sent.colorwayName });
+      expect(after.colorways!.map((c) => c.name)).toEqual(sent.colorways.map((c) => c.name));
+      for (const palette of [after.palette, ...after.colorways!.map((c) => c.palette)]) {
+        expect(palette.map((p) => p.label)).toEqual(sent.palette.map((p) => p.label));
+      }
+    },
+    20_000,
+  );
 });
 
 /**

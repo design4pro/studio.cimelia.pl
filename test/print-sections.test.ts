@@ -90,4 +90,12 @@ describe("printSearch", () => {
   it("decision 8: other params in the URL stay", () => {
     expect(printSearch(params("x=1"), { section: "legend", on: false }).toString()).toBe("x=1&off=legend");
   });
+
+  it("story 37: a picked Colourway is written as `colorway=<name>`, the unnamed one as an empty one, other params staying", () => {
+    const gold = printSearch(params("paper=letter&off=words"), { colorway: "Gold & black" });
+    expect(gold.get("colorway")).toBe("Gold & black");
+    expect(gold.toString()).toBe("paper=letter&off=words&colorway=Gold+%26+black");
+    expect(printSearch(gold, { colorway: null }).toString()).toBe("paper=letter&off=words&colorway=");
+    expect(printSearch(gold, { section: "words", on: true }).get("colorway")).toBe("Gold & black");
+  });
 });

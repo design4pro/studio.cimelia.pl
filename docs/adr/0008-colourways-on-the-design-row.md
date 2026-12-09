@@ -15,6 +15,9 @@ The **Design file** carries the **Current colourway** only, so its format stays 
 - Bead ownership and usage must look into `colorways` as well as `design.palette`: `namesMissingBead` in `designs.ts` (save, duplicate, import), `beads.usage` (`designUses`) and the bead delete dialog. Otherwise a **Bead** used only by a non-current **Colourway** can be deleted, or a save can name another user's **Bead**.
 - One **Deduction** per **Design** (ADR 0001 stands), taken from the **Current colourway**; its "differs" note compares against the **Current colourway**. The **Colourway**'s name fits in the deduction's lines without a new column or migration: `design_deduction.lines` is a JSON text column typed as `DeductionLines` and read without a schema parse, so an optional `colorwayName` field is enough; old rows read as having no name.
 - A JSON column cannot be indexed or joined per **Colourway**; that is acceptable because no query looks up a **Colourway** on its own.
+- Name uniqueness has no unique index: none is possible inside one JSON column. The save schema checks the whole set of names, and one revision-checked `UPDATE` writes it, so two saves cannot both pass with a clash.
+- Refusing the default labels "Original" and "Oryginalna" as names is an editor rule only; the server accepts them.
+- A save without the **Colourway** fields (a page loaded before them) is refused `conflict` when the **Design** has other **Colourways**, because it may have moved or dropped **Palette entries** they are tied to by place.
 
 ## Decisions accepted automatically (2026-12-08, the user may overrule)
 

@@ -687,11 +687,42 @@ export default {
         screenReaderHint: "Using a screen reader? Turn on focus mode (forms mode) on the grid, so the arrow keys and Space reach it.",
       },
     },
+    /** Spec #105: Colourways, one to ten named Palettes over one pattern. */
+    colourways: {
+      label: "Colourway",
+      /** The name shown for the one unnamed Colourway (never saved as a name). */
+      original: "Original",
+      count: "{{number}} of {{max}} colourways",
+      add: "New colourway…",
+      addHint: "Starts as a copy of {{name}}.",
+      full: "A design can have up to {{number}} colourways. Delete one to add another.",
+      rename: "Rename…",
+      delete: "Delete colourway",
+      lastOne: "A design always keeps one colourway.",
+      deleted: "Deleted the colourway {{name}}.",
+      dialog: {
+        addTitle: "New colourway",
+        addDescription: "It starts as a copy of {{name}}. Add it, then change its colours; the pattern stays the same in every colourway.",
+        renameTitle: "Rename {{name}}",
+        renameDescription: "The name shows in the editor and on printouts.",
+        name: "Name",
+        nameHint: "Up to {{number}} characters.",
+        placeholder: "e.g. Blue or Earth tones",
+        add: "Add colourway",
+        rename: "Rename",
+        errors: {
+          empty: "Enter a name.",
+          tooLong: "Use at most {{max}} characters. This name has {{number}}.",
+          taken: "Another colourway is already called “{{name}}”. Use a different name.",
+          reserved: "“{{name}}” is the default name. Use a different name.",
+        },
+      },
+    },
     palette: {
       title: "Palette",
       addBead: "Add bead",
       addCustom: "Custom colour",
-      remove: "Remove {{name}}",
+      remove: "Remove {{name}}, symbol {{symbol}}",
       removeTitle: "Remove {{name}}?",
       removeConfirm_one: "{{number}} bead painted in this colour will become empty. You can undo this.",
       removeConfirm_other: "{{number}} beads painted in this colour will become empty. You can undo this.",
@@ -714,6 +745,7 @@ export default {
       replaceDialog: {
         title: "Replace {{name}}",
         description: "Pick a bead. The symbol stays. If that bead is already in the palette, the two colours join under its symbol.",
+        descriptionColourways: "Pick a bead. The symbol stays. Only the current colourway changes, and no colours join.",
         current: "Current",
         inPalette: "In palette",
       },
@@ -734,6 +766,8 @@ export default {
         title: "Match to beads",
         description:
           "The nearest bead for each custom colour. Ticked colours change together and keep their symbols. Colours that end up on the same bead join into one.",
+        descriptionColourways:
+          "The nearest bead for each custom colour. Ticked colours change together and keep their symbols. Only the current colourway changes, and no colours join.",
         tickAll: "Tick all",
         tickHint: "Tick the colours to change.",
         apply: "Apply ({{number}})",
@@ -773,9 +807,9 @@ export default {
       customAdd: "Add colour",
       custom: "Custom",
       noColor: "No colour",
-      rowMenu: "Options for {{name}}",
+      rowMenu: "Options for {{name}}, symbol {{symbol}}",
       toolsMenu: "Palette tools",
-      dragHandle: "Move {{name}}",
+      dragHandle: "Move {{name}}, symbol {{symbol}}",
       moved: "{{name}}: place {{position}} of {{total}}",
       // Palette tools (spec #75): menu item labels and the reasons shown under them.
       actions: {
@@ -832,6 +866,7 @@ export default {
       unsaved: "Unsaved changes",
       offline: "Offline – will save when back online",
       error: "Couldn't save – retrying",
+      tooLarge: "Design is too large to save",
       conflict: "Changed elsewhere",
       conflictTitle: "This design was changed somewhere else",
       conflictDescription: "Another tab or device saved a newer version. Autosave is paused until you choose.",
@@ -858,6 +893,8 @@ export default {
       not_found: "This design no longer exists. Go back to your designs.",
       generic: "Couldn't do that. Reload the page and try again.",
       limit: "You've reached the limit of 500 designs. Delete one to make room.",
+      /** ADR 0009: a copy of a design is refused when the copy would be over the Design size cap. */
+      too_large: "This design is too large to copy. Remove some colourways or shorten the bead names, then try again.",
     },
     /** Phase 5: Design file import (spec #42). */
     import: {
@@ -876,6 +913,9 @@ export default {
         not_json: "This file is not valid JSON, so it is not a Cimelia design file.",
         too_large: "This file is too large to be a design file. The limit is {{kb}} KB.",
         invalid: "This design file was not imported.",
+        /** ADR 0009: the file is small enough, but the design it makes would be over the Design size cap. */
+        design_too_large:
+          "The design from this file would be too large to save. Shorten the names of the beads it matches in your catalog, then import the file again.",
       },
     },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
@@ -1121,6 +1161,7 @@ export default {
     },
     done: {
       on: "Subtracted on {{date}}",
+      onColorway: "Subtracted on {{date}}, colourway: {{name}}",
       line: "{{label}}: −{{amount}}",
       lineShort: "{{label}}: −{{amount}}, {{short}} short",
       differs:

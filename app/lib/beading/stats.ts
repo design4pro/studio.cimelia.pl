@@ -33,7 +33,8 @@ export type StatsPaletteEntry = {
   beadsPerGram: number | null;
   /** H of this colour's bead (stringing length); null → the design's H. */
   lengthMm: number | null;
-  stock: { quantity: number; unit: string; archived: boolean } | null;
+  /** The entries of one Bead share its linked item (`itemId`): their need is added up before the compare. */
+  stock: { itemId?: string; quantity: number; unit: string; archived: boolean } | null;
 };
 
 /**
@@ -42,7 +43,8 @@ export type StatsPaletteEntry = {
  * rows × H and cols × D + D/2). Stringing length = the sum of H over the filled cells, each colour's own H
  * when known, else the design's (beadW); empty cells are not beads; width D. Finished length = beadwork +
  * clasp (null counts as 0).
- * Stock: a gram item is compared with grams, a pieces item with the count.
+ * Stock: a gram item is compared with grams, a pieces item with the count, both of all the entries that share the item
+ * (spec #105), so one stock never covers two entries.
  */
 export function designStats(input: {
   stitch: Stitch;
@@ -56,6 +58,11 @@ export function designStats(input: {
 }): DesignStats {
   const { stitch, palette, design } = input;
   const counts = countColors(input.grid, palette.length);
+  const countPerItem = new Map<string, number>();
+  palette.forEach((entry, index) => {
+    const id = entry.stock?.itemId;
+    if (id) countPerItem.set(id, (countPerItem.get(id) ?? 0) + counts[index]);
+  });
 
   let totalBeads = 0;
   let gramsSum = 0;
@@ -73,9 +80,11 @@ export function designStats(input: {
     const s = entry.stock;
     const unit = s?.unit === "g" || s?.unit === "pcs" ? s.unit : null;
     const stock: ColorStat["stock"] = s && unit ? { quantity: s.quantity, unit, archived: s.archived } : null;
+    const needed = countPerItem.get(s?.itemId ?? "") ?? count;
+    const neededGrams = beadsToGrams(needed, { beadsPerGram: entry.beadsPerGram });
     let stockState: ColorStat["stockState"] = "unknown";
-    if (stock?.unit === "g" && grams != null) stockState = stock.quantity >= grams ? "ok" : "short";
-    else if (stock?.unit === "pcs") stockState = stock.quantity >= count ? "ok" : "short";
+    if (stock?.unit === "g" && neededGrams != null) stockState = stock.quantity >= neededGrams ? "ok" : "short";
+    else if (stock?.unit === "pcs") stockState = stock.quantity >= needed ? "ok" : "short";
     return { index, count, grams, stock, stockState };
   });
 

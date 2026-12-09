@@ -232,6 +232,17 @@ describe("create with a grid and a palette (spec #60, ticket #67)", () => {
     expect(await total(alice)).toBe(0);
   });
 
+  it("spec #105: a create takes one Bead in two Palette entries, as a save does", async () => {
+    const bead = await newBead(alice);
+
+    const made = await create(alice, pattern([beadRef(bead.id, "A"), beadRef(bead.id, "B")], "01...."));
+
+    expect((await alice.inv.designs.get(made.id))!.palette).toMatchObject([
+      { beadId: bead.id, symbol: "A" },
+      { beadId: bead.id, symbol: "B" },
+    ]);
+  });
+
   it("decision 8: validates the grid and the palette like a save, and leaves no design behind", async () => {
     const bead = await newBead(alice);
     const sixtyThree = Array.from({ length: 63 }, (_, i) => custom(SYMBOLS[i % 62]));
@@ -243,7 +254,7 @@ describe("create with a grid and a palette (spec #60, ticket #67)", () => {
       pattern([], "0....."),
       pattern([custom("I")]), // not one of the chart symbols
       pattern([custom("A"), custom("A")]),
-      pattern([beadRef(bead.id, "A"), beadRef(bead.id, "B")]),
+      pattern([beadRef(bead.id, "A"), beadRef(bead.id, "A")]),
       pattern(sixtyThree),
       { ...pattern([custom("A")]), palette: "not json" },
       { ...pattern([custom("A")], ".".repeat(150 * 201)), cols: 150, rows: 201 }, // over 30 000 cells
@@ -465,6 +476,20 @@ describe("save", () => {
     expect(s.finishedLengthMm).toBeLessThan(9999);
   });
 
+  it("spec #105: one Bead in two Palette entries is saved, each entry with its own symbol", async () => {
+    const b = await newBead(alice, { name: "Cobalt", colorHex: "#1a2b3c" });
+    const d = await alice.inv.designs.create(loomInput({ cols: 3, rows: 1 }));
+    await alice.inv.designs.save(d.id, body(d, { grid: "01.", palette: [beadRef(b.id, "A"), beadRef(b.id, "B")] }));
+    const doc = (await alice.inv.designs.get(d.id))!;
+    expect(doc.grid).toBe("01.");
+    expect(doc.palette).toMatchObject([
+      { kind: "bead", beadId: b.id, symbol: "A", hex: "#1a2b3c", label: "Cobalt" },
+      { kind: "bead", beadId: b.id, symbol: "B", hex: "#1a2b3c", label: "Cobalt" },
+    ]);
+    // The bead delete dialog still counts the design once.
+    expect(await alice.inv.beads.usage(b.id)).toEqual({ count: 1, names: ["Loom cuff"] });
+  });
+
   describe("refuses, and changes nothing", () => {
     async function expectUnchanged(d: { id: string; revision: string }) {
       const doc = await alice.inv.designs.get(d.id);
@@ -500,10 +525,10 @@ describe("save", () => {
       await expectUnchanged(d);
     });
 
-    it("a duplicate beadId", async () => {
+    it("a duplicate symbol on two entries of one Bead", async () => {
       const b = await newBead(alice);
       const d = await alice.inv.designs.create(loomInput({ cols: 2, rows: 1 }));
-      await expectRefused(alice.inv.designs.save(d.id, body(d, { grid: "01", palette: [beadRef(b.id, "A"), beadRef(b.id, "B")] })));
+      await expectRefused(alice.inv.designs.save(d.id, body(d, { grid: "01", palette: [beadRef(b.id, "A"), beadRef(b.id, "A")] })));
       await expectUnchanged(d);
     });
 

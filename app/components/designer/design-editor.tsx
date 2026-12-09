@@ -66,6 +66,7 @@ import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
+import { replaceJoinsEntries } from "~/lib/designer/colorways";
 import {
   editorReducer,
   gradientColor2,
@@ -102,6 +103,7 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
+import { useColourways } from "./use-colourways";
 import { useReferenceImage } from "./use-reference-image";
 import { useReferencePlacement } from "./use-reference-placement";
 import { WordChartDialog } from "./word-chart-dialog";
@@ -390,6 +392,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // --- Palette ----------------------------------------------------------------------------------------
   const addedIds = useMemo(() => paletteBeadIds(palette), [palette]);
+  const joins = replaceJoinsEntries(state.doc);
   const addBead = useCallback((b: PickerBead) => dispatch({ type: "addColor", entry: beadPaletteEntry(b) }), [dispatch]);
   // Palette tools (spec #75): each tool adds its one item to one of these lists; `PaletteMenu` orders them by
   // `group`. A menu with no items is not shown. Row: Replace…, Similar colours…, Move up, Move down.
@@ -430,8 +433,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     },
     [palette, moveColor, similar.action, t],
   );
-  const matchToBeads = useMatchToBeads(design.id, palette, (rows) =>
-    dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+  const matchToBeads = useMatchToBeads(
+    design.id,
+    palette,
+    (rows) => dispatch({ type: "matchToBeads", rows: rows.map(({ index, bead }) => ({ index, entry: beadPaletteEntry(bead) })) }),
+    joins,
   );
   const removeUnused = useRemoveUnused(stats.colors, () => dispatch({ type: "removeUnused" }));
   const [sortOpen, setSortOpen] = useState(false);
@@ -444,6 +450,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     }
     return actions;
   }, [matchToBeads.action, removeUnused.action, sortable, t]);
+  const colourways = useColourways(state, dispatch);
   const paletteEmpty = palette.length === 0;
   const active = state.color >= 0 ? palette[state.color] : undefined;
   const openPanel = useCallback((p: Panel) => {
@@ -482,6 +489,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           </TabsList>
         </div>
         <TabsContent value="palette" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {colourways.menu}
           <PalettePanel
             palette={palette}
             stats={stats.colors}
@@ -517,6 +525,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       moveColor,
       paletteRowActions,
       paletteToolActions,
+      colourways.menu,
     ],
   );
 
@@ -835,7 +844,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     () => (
       <>
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetContent side="bottom" className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden">
+          <SheetContent
+            side="bottom"
+            className="flex max-h-[85dvh] flex-col gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+            // A tap on a toast (the Colourway delete's Undo) is not a tap outside the sheet.
+            onInteractOutside={(e) => {
+              if (e.target instanceof Element && e.target.closest("[data-sonner-toaster]")) e.preventDefault();
+            }}
+          >
             <SheetHeader className="sr-only">
               <SheetTitle>{t("designs.editor.panels")}</SheetTitle>
               <SheetDescription>{meta.name}</SheetDescription>
@@ -864,7 +880,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           onSearch={picker.onSearch}
           onAdd={replaceWith}
           replacing={
-            replaceTarget ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null } : undefined
+            replaceTarget
+              ? { label: replaceTarget.label, beadId: replaceTarget.kind === "bead" ? replaceTarget.beadId : null, joins }
+              : undefined
           }
         />
         <CustomColorDialog
@@ -932,6 +950,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       replaceOpen,
       replaceTarget,
       replaceWith,
+      joins,
       onSettings,
       remove,
       dispatch,

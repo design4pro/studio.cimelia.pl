@@ -56,8 +56,9 @@ function serializeDesign(d: DesignSummary) {
 }
 
 /** What a design needs, per colour: no grid, palette or ids, only what an assistant needs to say what to buy. */
-function serializeMaterials({ rows, deduction }: DesignMaterials) {
+function serializeMaterials({ colorwayName, rows, deduction }: DesignMaterials) {
   return {
+    colorway: colorwayName,
     colors: rows.map((r) => ({
       code: r.code,
       label: r.label,
@@ -306,6 +307,8 @@ export function buildMcpServer(db: Db, userId: string, baseUrl: string) {
       title: "Get design materials",
       description:
         "What one bead design needs, has and lacks, per colour (bead code), for a design id from list_designs. " +
+        "The figures are for the design's current colourway (one named way of colouring it); colorway is its name, null when it has none. " +
+        "A bead the design's palette holds more than once is one colour, with the counts added up. " +
         "Per colour: code (null for a custom colour), label, count of beads, approxGrams (≈, from beads per gram; null when unknown), " +
         "stock (the linked stock item's quantity and unit, null without an item), shortfall (how much more is needed than is in stock, exact, " +
         "in the stock item's unit when it is g or pcs, else the bead's unit; packs is a hint of whole packages to buy, null without a package size; " +

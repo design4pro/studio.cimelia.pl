@@ -19,12 +19,14 @@ type Suggestion = MatchSuggestion<PaletteView, PickerBead>;
 
 /**
  * "Match to beads…" (spec #75): its item in the palette tools menu, and the dialog that item opens. Apply gives
- * `onApply` the ticked rows, each a Palette index and the Bead for it, and closes the dialog.
+ * `onApply` the ticked rows, each a Palette index and the Bead for it, and closes the dialog. `joins`: whether colours
+ * that end up on one Bead become one entry (only with one Colourway).
  */
 export function useMatchToBeads(
   designId: string,
   palette: readonly PaletteView[],
   onApply: (rows: { index: number; bead: PickerBead }[]) => void,
+  joins: boolean,
 ): { action: PaletteMenuAction; dialog: React.ReactNode } {
   const { t } = useTranslation();
   // The Palette as it was asked about, so the rows do not change while the dialog closes.
@@ -53,7 +55,9 @@ export function useMatchToBeads(
       >
         <DialogHeader>
           <DialogTitle>{t("designs.palette.matchDialog.title")}</DialogTitle>
-          <DialogDescription>{t("designs.palette.matchDialog.description")}</DialogDescription>
+          <DialogDescription>
+            {t(joins ? "designs.palette.matchDialog.description" : "designs.palette.matchDialog.descriptionColourways")}
+          </DialogDescription>
         </DialogHeader>
         <MatchForm
           designId={designId}

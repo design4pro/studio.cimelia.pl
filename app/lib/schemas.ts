@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
-import { isSymbol } from "./beading/palette";
+import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
 import { minCols } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
@@ -61,7 +61,8 @@ const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", 
 // ---------------------------------------------------------------------------------------------
 // Core schemas (plan service-input-parsing §3): the one schema per entity that an inventory module parses
 // its input with, and that MCP gets as the tool `inputSchema`. Plain types, no string coercion: "5" for a
-// number is refused. They only trim, lowercase a hex colour, turn an empty text into null and fill defaults,
+// number is refused. They only trim, lowercase a hex colour, turn an empty text into null, drop control characters and
+// lone surrogates from the text of a Bead and of a design file (`cleanText`, ADR 0009) and fill defaults,
 // so parsing twice (the MCP SDK first, then the module) gives the same result. Strings from a form are
 // turned into values by `formInput` (~/lib/form-input) before the module parses them.
 // A `.describe()` goes before `.default()`: unwrapping a default drops a description set after it.
@@ -69,6 +70,15 @@ const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", 
 /** Text up to `max`; blank becomes null. */
 const plainText = (max = 200) =>
   trimmedText(max)
+    .nullable()
+    .optional()
+    .overwrite((v) => (v === "" ? null : v));
+/** A label or name: control characters and lone surrogates are dropped (`stripControls`), then trimmed. */
+const cleanText = () => z.string().overwrite(stripControls).trim();
+/** `plainText` with control characters and lone surrogates dropped first, so a text that is only those becomes null. */
+const cleanPlainText = (max = 200) =>
+  cleanText()
+    .max(max)
     .nullable()
     .optional()
     .overwrite((v) => (v === "" ? null : v));
@@ -228,11 +238,13 @@ const optPositive = (max: number) => z.preprocess(toNumber, z.number().finite().
 
 // No imageKey: a bead's photo is set only through beads.replaceImage / removeImage (the image / removeImage intents)
 // and inside the service (saveImported, addToStock), never from form or tool input.
+// The name, brand and code are copied into every Palette entry of a Design, so control characters and lone surrogates
+// (six bytes each in JSON) are dropped from them, not refused (ADR 0009): brand + code are compared as stripped.
 export const beadCreateSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  brand: plainText(MAX_BRAND),
+  name: cleanText().min(1).max(200),
+  brand: cleanPlainText(MAX_BRAND),
   series: plainText(),
-  manufacturerCode: plainText(MAX_CODE),
+  manufacturerCode: cleanPlainText(MAX_CODE),
   shape: plainEnum(SHAPES),
   sizeLabel: plainText(MAX_SIZE_LABEL),
   finish: plainEnum(FINISHES),
@@ -336,17 +348,32 @@ export const MAX_LABEL = 80;
 export const DESIGN_FILE_FORMAT = "cimelia-design";
 export const DESIGN_FILE_VERSION = 1;
 
+// A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
+const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
+const saveCustomSchema = z.object({ kind: z.literal("custom"), hex: hexColor(), label: cleanText().min(1).max(MAX_LABEL) });
+
 const savePaletteEntrySchema = z.discriminatedUnion("kind", [
-  // A bead entry carries only its bead and symbol: hex, code and label are copied from the bead row by the server.
-  z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64), symbol: symbolSchema }),
-  z.object({
-    kind: z.literal("custom"),
-    hex: hexColor(),
-    label: z.string().trim().min(1).max(MAX_LABEL),
-    symbol: symbolSchema,
-  }),
+  saveBeadSchema.extend({ symbol: symbolSchema }),
+  saveCustomSchema.extend({ symbol: symbolSchema }),
 ]);
 export type SavePaletteEntry = z.infer<typeof savePaletteEntrySchema>;
+
+/** The most Colourways of a design, the Current one included. */
+export const MAX_COLORWAYS = 10;
+
+/** The longest name of a Colourway, trimmed. */
+export const MAX_COLORWAY_NAME = 40;
+/** A Colourway's name, cleaned (`cleanText`); null for the one unnamed Colourway. */
+const colorwayNameSchema = cleanText().min(1).max(MAX_COLORWAY_NAME).nullable();
+
+/**
+ * A Colourway that is not current, as a save sends it. Its entries carry no symbol: the server copies the symbol of the
+ * Current colourway's entry at the same place.
+ */
+const saveColorwaySchema = z.object({
+  name: colorwayNameSchema,
+  palette: z.array(z.discriminatedUnion("kind", [saveBeadSchema, saveCustomSchema])).max(MAX_COLORS),
+});
 
 /** Highest palette index used in a grid string of the grid alphabet, -1 for none, -2 for a bad character. */
 function maxGridIndex(grid: string): number {
@@ -414,23 +441,44 @@ function checkSymbols(palette: readonly { symbol: string }[], ctx: z.RefinementC
 }
 
 /**
- * The pattern a save writes, and a create may start with: the size, grid and mask rules, and a palette that lists each
- * Bead once and uses each symbol once.
+ * The pattern a save writes, and a create may start with: the size, grid and mask rules, and a palette that uses each
+ * symbol once. One Bead may sit in several entries (spec #105).
  */
 function checkDesignPattern(
   v: { cols: number; rows: number; grid: string; mask: string | null; palette: readonly SavePaletteEntry[] },
   ctx: z.RefinementCtx,
 ) {
   checkPattern(v, v.palette.length, ctx);
-  const beadIds = new Set<string>();
-  v.palette.forEach((entry, i) => {
-    if (entry.kind !== "bead") return;
-    if (beadIds.has(entry.beadId)) {
-      ctx.addIssue({ code: "custom", path: ["palette", i, "beadId"], message: "This bead is already in the palette" });
-    }
-    beadIds.add(entry.beadId);
-  });
   checkSymbols(v.palette, ctx);
+}
+
+/**
+ * The Colourways of a save (spec #105): every Palette has the current one's length, and every name is used once, case
+ * ignored. At most one Colourway is unnamed.
+ */
+function checkColorways(
+  v: {
+    palette: readonly unknown[];
+    colorwayName?: string | null;
+    colorways?: readonly { name: string | null; palette: readonly unknown[] }[] | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  // Half of a switch would leave a name over the wrong Palette.
+  if ((v.colorwayName === undefined) !== (v.colorways === undefined)) {
+    ctx.addIssue({ code: "custom", path: ["colorways"], message: "Send colorwayName and colorways together" });
+  }
+  const names = new Set([v.colorwayName ? colorwayNameKey(v.colorwayName) : null]);
+  v.colorways?.forEach((colorway, i) => {
+    if (colorway.palette.length !== v.palette.length) {
+      ctx.addIssue({ code: "custom", path: ["colorways", i, "palette"], message: "A colourway has as many colours as the current one" });
+    }
+    const key = colorway.name === null ? null : colorwayNameKey(colorway.name);
+    if (names.has(key)) {
+      ctx.addIssue({ code: "custom", path: ["colorways", i, "name"], message: "This colourway name is already used" });
+    }
+    names.add(key);
+  });
 }
 
 /** JSON body of POST /designs/:id/save. */
@@ -439,9 +487,24 @@ export const designSaveSchema = z
     /** The revision the browser started from; only compared. */
     revision: z.string().min(1).max(64),
     ...patternFields,
+    /** The Palette of the Current colourway. */
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
+    /**
+     * The name of the Current colourway. Sent with `colorways` or not at all: a body with neither leaves the stored ones,
+     * and is refused for a design that has more than one Colourway.
+     */
+    colorwayName: colorwayNameSchema.optional(),
+    /** The other Colourways, null when there are none. */
+    colorways: z
+      .array(saveColorwaySchema)
+      .max(MAX_COLORWAYS - 1)
+      .nullable()
+      .optional(),
   })
-  .superRefine(checkDesignPattern);
+  .superRefine((v, ctx) => {
+    checkDesignPattern(v, ctx);
+    checkColorways(v, ctx);
+  });
 export type DesignSaveInput = z.infer<typeof designSaveSchema>;
 
 /** Text that is not JSON stays text, which an object schema then refuses. */
@@ -493,7 +556,7 @@ export type DesignCreateInput = z.infer<typeof designCreateSchema>;
 const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c");
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
-const fileLabel = () => trimmedText(FILE_LABEL_CAP).min(1, "Colour label is empty");
+const fileLabel = () => cleanText().max(FILE_LABEL_CAP).min(1, "Colour label is empty");
 /** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",
@@ -503,11 +566,14 @@ const filePaletteEntrySchema = z.discriminatedUnion(
       symbol: symbolSchema,
       hex: fileHex,
       label: fileLabel(),
-      // The limits of a Bead's own brand and manufacturer code. An empty text is left out, like no brand at all.
-      brand: trimmedText(200)
+      // The limits of a Bead's own brand and manufacturer code, stripped like a Bead's, so that a file written from a Bead
+      // that still has control characters finds the stripped one (ADR 0009). An empty text is left out, like no brand.
+      brand: cleanText()
+        .max(200)
         .transform((v) => v || undefined)
         .optional(),
-      code: trimmedText(64)
+      code: cleanText()
+        .max(64)
         .transform((v) => v || undefined)
         .optional(),
     }),

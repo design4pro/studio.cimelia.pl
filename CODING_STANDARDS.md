@@ -15,6 +15,8 @@ Judgement rules for code in this repo. One rule per bullet, with the reason afte
 - A rule of the form "at most one X" is a unique index, with the same case and NULL behaviour as the rule, a mapped error, and a test of two concurrent writes. A check in code alone loses the race.
 - A URL taken from a user is http or https only, and what is fetched from outside is bounded. Other schemes and unbounded bodies turn the Worker into a proxy or exhaust its memory.
 - Secrets, cookies, passwords and home-folder paths never go into the repo, committed run logs or tool output. A leaked value stays in git history.
+- A byte cap on a request or a row is proved with a full payload of the widest characters its schema accepts. Text length is not byte length: JSON writes a control character as six bytes.
+- A query that binds a list sized by user data chunks it or states its cap, with a test at the largest list. D1 refuses more than 100 bound parameters, and a change that lengthens a list breaks queries it never touched.
 
 ## Schema and migrations
 

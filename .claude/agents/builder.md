@@ -4,6 +4,7 @@ description: "Implements one ticket (or one small spec) test-first: routes, load
 model: sonnet
 effort: high
 color: green
+tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__27fe6083-ecac-4252-80df-581586e8747c__resolve-library-id, mcp__27fe6083-ecac-4252-80df-581586e8747c__query-docs, mcp__shadcn__*
 disallowedTools: Agent, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - react-router
@@ -29,7 +30,7 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 - Tests run in workerd: `pnpm exec vitest run <files>`; patterns in `test/inventory.test.ts` (service layer on D1), `test/import-parse.test.ts` (fixtures in `test/fixtures/`, with source URL and date in a comment) and `test/locales.test.ts`. Cover `userId` isolation for new data access (user B never sees user A's data). Unit tests use fixtures, never the network. Each regex or match rule gets a near miss that must not match.
 - A `Request` built in JS carries no `Content-Length` that the network would add. When code depends on framing, set headers explicitly and return the test as "needs an after-deploy check".
 - Weaken or delete no existing test; report one you think is wrong.
-- Read with `Read`, one file per call, and edit with `Edit` and `Write`, not `cat`, heredocs, Python or `sed -i`. Run git in its own plain Bash call. Send `Edit` and `Write` calls in a response that holds no Bash call: a hook rewrite of one call also refuses the calls beside it.
+- Read with `Read`, one file per call. Change files with `Edit` and `Write`; to add a test, `Edit` the file's last block; never `cat`, heredocs, Python or `sed -i`. Run git in its own plain Bash call. Send `Edit` and `Write` calls in a response that holds no Bash call: a hook rewrite of one call also refuses the calls beside it.
 - Deploys, remote migrations and secrets are the user's; pushes and merges are Matt's. Never push or merge. Commit only when the brief says so, on a feature branch, with a plain imperative message.
 
 ## Done when

@@ -1,5 +1,5 @@
-// What a design needs, has and lacks, per palette colour (spec #26, ticket #31). Pure: `designService.materials`
-// reads the rows and calls `materialRow`; the Deduction (a later ticket) reuses the same need rules.
+// What a design needs, has and lacks, per Bead and custom colour (spec #26, ticket #31). Pure: `designService.materials`
+// reads the rows, sums them (`sumPerBead`) and calls `materialRow`; the Deduction reuses the same need rules.
 import { beadsToGrams } from "~/lib/beading/geometry";
 import type { BeadUnit, Currency, Unit } from "~/lib/domain";
 import { round3 } from "~/lib/round";
@@ -57,6 +57,21 @@ export type MaterialRow = {
   /** What the design needs of this colour, in the Shortfall's unit: what a Deduction would take from the item. */
   need: number | null;
 };
+
+/**
+ * The colours as the stock sees them: the Palette entries of one Bead become one colour with their counts added, at the
+ * first entry's place, so one stock is never counted as covering two entries (spec #105). A custom colour, and an entry
+ * whose Bead is gone, stays its own.
+ */
+export function sumPerBead(colors: readonly MaterialColor[]): MaterialColor[] {
+  const summed = new Map<string | MaterialColor, MaterialColor>();
+  for (const color of colors) {
+    const key = color.beadId ?? color;
+    const seen = summed.get(key);
+    summed.set(key, seen ? { ...seen, count: seen.count + color.count } : color);
+  }
+  return [...summed.values()];
+}
 
 export function materialRow(color: MaterialColor): MaterialRow {
   const { item, bead, count } = color;

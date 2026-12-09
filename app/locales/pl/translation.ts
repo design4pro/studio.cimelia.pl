@@ -742,11 +742,43 @@ const pl = {
           "Używasz czytnika ekranu? Na siatce włącz tryb formularza (focus mode), żeby docierały do niej strzałki i spacja.",
       },
     },
+    /** Spec #105: Colourways, one to ten named Palettes over one pattern. */
+    colourways: {
+      label: "Kolorystyka",
+      /** The name shown for the one unnamed Colourway (never saved as a name). */
+      original: "Oryginalna",
+      count: "{{number}} z {{max}} kolorystyk",
+      add: "Nowa kolorystyka…",
+      addHint: "Powstanie jako kopia kolorystyki „{{name}}”.",
+      full: "Projekt może mieć najwyżej {{number}} kolorystyk. Usuń jedną, żeby dodać nową.",
+      rename: "Zmień nazwę…",
+      delete: "Usuń kolorystykę",
+      lastOne: "Projekt zawsze ma co najmniej jedną kolorystykę.",
+      deleted: "Usunięto kolorystykę „{{name}}”.",
+      dialog: {
+        addTitle: "Nowa kolorystyka",
+        addDescription:
+          "Powstanie jako kopia kolorystyki „{{name}}”. Po dodaniu zmienisz w niej kolory, a wzór pozostanie wspólny dla wszystkich kolorystyk.",
+        renameTitle: "Zmień nazwę: {{name}}",
+        renameDescription: "Nazwa jest widoczna w edytorze i na wydrukach.",
+        name: "Nazwa",
+        nameHint: "Najwyżej {{number}} znaków.",
+        placeholder: "np. Niebieska albo Kolory ziemi",
+        add: "Dodaj kolorystykę",
+        rename: "Zmień nazwę",
+        errors: {
+          empty: "Wpisz nazwę.",
+          tooLong: "Nazwa może mieć najwyżej {{max}} znaków, a ta ma {{number}}.",
+          taken: "Inna kolorystyka ma już nazwę „{{name}}”. Wpisz inną.",
+          reserved: "„{{name}}” to nazwa domyślna. Wpisz inną.",
+        },
+      },
+    },
     palette: {
       title: "Paleta",
       addBead: "Dodaj koralik",
       addCustom: "Własny kolor",
-      remove: "Usuń {{name}}",
+      remove: "Usuń {{name}}, symbol {{symbol}}",
       removeTitle: "Usunąć {{name}}?",
       removeConfirm_one: "{{number}} koralik w tym kolorze zniknie z siatki. Możesz to cofnąć.",
       removeConfirm_few: "{{number}} koraliki w tym kolorze znikną z siatki. Możesz to cofnąć.",
@@ -776,6 +808,7 @@ const pl = {
         title: "Zamień kolor: {{name}}",
         description:
           "Wybierz koralik. Symbol zostanie ten sam. Jeśli ten koralik jest już w palecie, oba kolory połączą się pod jego symbolem.",
+        descriptionColourways: "Wybierz koralik. Symbol zostanie ten sam. Zmieni się tylko bieżąca kolorystyka, a kolory się nie połączą.",
         current: "Obecny",
         inPalette: "W palecie",
       },
@@ -796,6 +829,8 @@ const pl = {
         title: "Dobierz koraliki",
         description:
           "Najbliższy koralik dla każdego własnego koloru. Zaznaczone kolory zamienisz naraz, z zachowaniem symboli. Kolory z tym samym koralikiem połączą się w jeden.",
+        descriptionColourways:
+          "Najbliższy koralik dla każdego własnego koloru. Zaznaczone kolory zamienisz naraz, z zachowaniem symboli. Zmieni się tylko bieżąca kolorystyka, a kolory się nie połączą.",
         tickAll: "Zaznacz wszystkie",
         tickHint: "Zaznacz kolory do zmiany.",
         apply: "Zastosuj ({{number}})",
@@ -835,9 +870,9 @@ const pl = {
       customAdd: "Dodaj kolor",
       custom: "Własny",
       noColor: "Bez koloru",
-      rowMenu: "Opcje koloru {{name}}",
+      rowMenu: "Opcje koloru {{name}}, symbol {{symbol}}",
       toolsMenu: "Narzędzia palety",
-      dragHandle: "Przesuń kolor {{name}}",
+      dragHandle: "Przesuń kolor {{name}}, symbol {{symbol}}",
       moved: "{{name}}: pozycja {{position}} z {{total}}",
       // Narzędzia palety (spec #75): etykiety pozycji menu i powody wyświetlane pod nimi.
       actions: {
@@ -898,6 +933,7 @@ const pl = {
       unsaved: "Niezapisane zmiany",
       offline: "Brak połączenia – zapiszemy, gdy wróci",
       error: "Nie udało się zapisać – próbujemy ponownie",
+      tooLarge: "Projekt jest za duży, aby go zapisać",
       conflict: "Zmieniono gdzie indziej",
       conflictTitle: "Ten projekt zmieniono w innym miejscu",
       conflictDescription: "Inna karta lub urządzenie zapisały nowszą wersję. Autozapis czeka na Twoją decyzję.",
@@ -924,6 +960,7 @@ const pl = {
       not_found: "Ten projekt już nie istnieje. Wróć do listy projektów.",
       generic: "Nie udało się. Odśwież stronę i spróbuj ponownie.",
       limit: "Masz już 500 projektów, a to jest limit. Usuń któryś, żeby dodać nowy.",
+      too_large: "Ten projekt jest za duży, żeby go skopiować. Usuń część kolorystyk albo skróć nazwy koralików i spróbuj ponownie.",
     },
     /** Phase 5: Design file import (spec #42). */
     import: {
@@ -944,6 +981,8 @@ const pl = {
         not_json: "Ten plik nie jest poprawnym JSON-em, więc nie jest plikiem projektu Cimelia.",
         too_large: "Ten plik jest za duży jak na plik projektu. Limit to {{kb}} KB.",
         invalid: "Nie zaimportowano tego pliku projektu.",
+        design_too_large:
+          "Projekt z tego pliku byłby za duży, żeby go zapisać. Skróć nazwy pasujących koralików w katalogu i zaimportuj plik jeszcze raz.",
       },
     },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */
@@ -1206,6 +1245,7 @@ const pl = {
     },
     done: {
       on: "Odjęto od stanu: {{date}}",
+      onColorway: "Odjęto od stanu: {{date}}, kolorystyka: {{name}}",
       line: "{{label}}: −{{amount}}",
       lineShort: "{{label}}: −{{amount}}, brakowało {{short}}",
       differs:
