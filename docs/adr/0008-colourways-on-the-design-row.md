@@ -2,7 +2,7 @@
 
 A **Design** may have up to ten **Colourways**. We store them as two nullable columns on `design`: `colorways`, a JSON array `[{name, palette}]` of the **Colourways** that are not current, and `colorway_name`, the name of the **Current colourway**. The **Current colourway**'s **Palette** stays in `design.palette`, and switching swaps it with an entry of `colorways`. So every reader of `design.palette` (materials, **Shortfalls**, **Bead Mode**, the **Print page**, the **Share image**, the **Design file**, the **Deduction**, MCP `get_design_materials`) keeps working unchanged and sees the **Current colourway**. Null in both columns means one **Colourway**; existing designs get no backfill. Decided by the user on 2026-12-08.
 
-The **Design file** carries the **Current colourway** only, so its format stays version 1 (ADR 0004 stands). One save carries all **Colourways**; the body cap rises to 256 KiB for the design save route only, and the keepalive send is still skipped above 60 KiB (`MAX_SAVE_BYTES`), as today. The raised cap needs a security review.
+The **Design file** carries the **Current colourway** only, so Colourways add nothing to its format (ADR 0011, which replaced ADR 0004). One save carries all **Colourways**; the body cap rises to 256 KiB for the design save route only, and the keepalive send is still skipped above 60 KiB (`MAX_SAVE_BYTES`), as today. The raised cap needs a security review.
 
 ## Considered Options
 

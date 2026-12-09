@@ -620,7 +620,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * A new Design from a Design file (ADR 0004, spec #42): never an overwrite. The file is read by `readDesignFile` (a
+   * A new Design from a Design file (ADR 0011, spec #42): never an overwrite. The file is read by `readDesignFile` (a
    * refusal is `invalid` with its message, field `file`); the cap of designs is checked like `create` (`limit`); each
    * bead colour is matched to one of the user's own Beads by brand + code (`matchBeads`), and a colour with no match
    * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours may match the same
@@ -661,6 +661,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadShape,
       cols: file.cols,
       rows: file.rows,
+      // The file's Drop count and Fringe (ADR 0010); a version 1 file was read as 1 and 0 before it got here.
+      drop: file.drop,
+      fringeRows: file.fringeRows,
       grid: file.grid,
       mask: encodeMask(decodeMask(file.mask, file.cols * file.rows)),
       palette,
@@ -957,7 +960,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * The Design file of the saved design (spec #42, ticket #46, ADR 0004). Reads the user's design and the user's Beads
+   * The Design file of the saved design (spec #42, ticket #46, ADR 0011). Reads the user's design and the user's Beads
    * (`beadMap` is scoped by userId): a colour takes brand and code from the current Bead; a colour whose Bead is gone,
    * or is not this user's, is written as a custom colour with its stored hex and label. No Progress, Deduction, id,
    * revision or preview is read into the file. `not_found` for any id that is not the user's. Writes nothing.

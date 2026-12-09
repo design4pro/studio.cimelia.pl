@@ -56,7 +56,8 @@ describe("designs.exportDesign", () => {
     const file = await alice.inv.designs.exportDesign(d.id);
 
     expect(file.format).toBe("cimelia-design");
-    expect(file.version).toBe(1);
+    expect(file.version).toBe(2);
+    expect(file).toMatchObject({ drop: 1, fringeRows: 0 });
     expect(file.name).toBe("Cuff");
     expect(file.stitch).toBe("loom");
     expect([file.cols, file.rows]).toEqual([d.cols, d.rows]);
@@ -67,7 +68,7 @@ describe("designs.exportDesign", () => {
     expect(readDesignFile(JSON.parse(JSON.stringify(file)))).toEqual({ ok: true, file });
   });
 
-  it("spec #105 story 42: a design with other Colourways exports the current one only, as version 1", async () => {
+  it("spec #105 story 42: a design with other Colourways exports the current one only, as version 2", async () => {
     const d = await makeDesign(alice, [{ kind: "custom", hex: "#00ff00", label: "Green" }], [4]);
     const saved = (await alice.inv.designs.get(d.id))!;
     await alice.inv.designs.save(d.id, {
@@ -83,7 +84,7 @@ describe("designs.exportDesign", () => {
 
     const file = await alice.inv.designs.exportDesign(d.id);
 
-    expect(file.version).toBe(1);
+    expect(file.version).toBe(2);
     expect(file.palette).toEqual([{ kind: "custom", symbol: "A", hex: "#0000ff", label: "Blue" }]);
     // No other Colourway, and no Colourway name, anywhere in the file.
     expect(JSON.stringify(file)).not.toMatch(/Sea|Earth|Brown|#8b4513|colorway/i);
