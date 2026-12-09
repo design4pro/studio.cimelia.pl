@@ -36,7 +36,7 @@ import { DESIGN_BEAD_KEYS, type Cord, type DesignBeadKey, type SizePlan } from "
 /** The stitch tiles, in this order (2 × 2 from sm). */
 const STITCH_TILES = ["loom", "peyote", "brick", "stringing"] as const satisfies readonly Stitch[];
 
-/** The Drop counts a peyote design can start with (ADR 0010: 1, 2 or 3). */
+/** The Drop counts a peyote or brick design can start with (ADR 0010: 1, 2 or 3). */
 const DROP_CHOICES = [1, 2, 3] as const;
 
 /** The bead each stitch starts with, until the user picks one: peyote and brick are usually cylinder 11/0. */
@@ -46,15 +46,15 @@ function defaultBead(stitch: Stitch): DesignBeadKey {
 
 /**
  * Columns ↔ width in mm for a grid stitch. Loom and peyote: a column is one bead's hole length (H). Brick: its
- * holes run along the band, so a column is one diameter (D), plus half a bead for the row stagger.
+ * holes run along the band, so a column is one diameter (D), plus half a Stitch group (drop·D/2) for the row stagger.
  */
-function colsToMm(stitch: Stitch, cols: number, bead: DesignBeadKey) {
+function colsToMm(stitch: Stitch, cols: number, bead: DesignBeadKey, drop: number) {
   const { beadW: h, beadH: d } = designBeadGeometry(bead);
-  return stitch === "brick" ? cols * d + d / 2 : cols * h;
+  return stitch === "brick" ? cols * d + (drop * d) / 2 : cols * h;
 }
-function mmToCols(stitch: Stitch, mm: number, bead: DesignBeadKey) {
+function mmToCols(stitch: Stitch, mm: number, bead: DesignBeadKey, drop: number) {
   const { beadW: h, beadH: d } = designBeadGeometry(bead);
-  return stitch === "brick" ? (mm - d / 2) / d : mm / h;
+  return stitch === "brick" ? (mm - (drop * d) / 2) / d : mm / h;
 }
 
 /** "16,5" and "16.5" both parse; empty or junk is NaN. */
@@ -88,12 +88,13 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
   const [countRows, setCountRows] = useState("80");
   const grid = stitch !== "stringing";
   const [startWith, setStartWith] = useState<"empty" | "photo">("empty");
-  /** The Drop count picked; it only counts for peyote (`drop`), and the choice keeps its value when the stitch changes. */
+  /** The Drop count picked; it only counts for peyote and brick (`drop`), and the choice keeps its value when the stitch changes. */
   const [dropPick, setDropPick] = useState(1);
   // Stringing has no grid to put a picture on.
   const fromPhoto = grid && startWith === "photo";
   const peyote = stitch === "peyote";
-  const drop = peyote ? dropPick : 1;
+  const multiDrop = peyote || stitch === "brick";
+  const drop = multiDrop ? dropPick : 1;
   const photoStart = usePhotoStart({ stitch: stitch === "stringing" ? "loom" : stitch, bead, drop, active: fromPhoto });
   // Peyote count mode asks for peyote rows (2 per grid row), even only (plan 3a §3.8, open question 2).
   const peyoteRows = peyote && mode === "count" ? parseDecimal(countRows) : Number.NaN;
@@ -158,7 +159,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
         <input type="hidden" name="intent" value="create" />
         <input type="hidden" name="stitch" value={stitch} />
         <input type="hidden" name="bead" value={bead} />
-        {peyote && <input type="hidden" name="drop" value={drop} />}
+        {multiDrop && <input type="hidden" name="drop" value={drop} />}
         {posted && <input type="hidden" name="cols" value={posted.cols} />}
         {posted && <input type="hidden" name="rows" value={posted.rows} />}
         {fromPhoto && photoStart.ready && <input type="hidden" name="pattern" value={photoStart.ready.field} />}
@@ -196,7 +197,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
             </RadioGroup>
           </FieldSet>
 
-          {peyote && (
+          {multiDrop && (
             <Field>
               <FieldLabel id="design-drop-label">{t("designs.new.drop")}</FieldLabel>
               <ToggleGroup
@@ -215,7 +216,7 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-              <FieldDescription id="design-drop-hint">{t("designs.new.dropHint")}</FieldDescription>
+              <FieldDescription id="design-drop-hint">{t(peyote ? "designs.new.dropHint" : "designs.new.dropHintBrick")}</FieldDescription>
             </Field>
           )}
 
@@ -354,7 +355,10 @@ export function DesignNewView({ errors }: { errors?: Record<string, string[] | u
                               const n = parseDecimal(width);
                               if (Number.isFinite(n))
                                 setWidth(
-                                  formatDecimalInput(Math.round(v === "mm" ? colsToMm(stitch, n, bead) : mmToCols(stitch, n, bead)), lang),
+                                  formatDecimalInput(
+                                    Math.round(v === "mm" ? colsToMm(stitch, n, bead, drop) : mmToCols(stitch, n, bead, drop)),
+                                    lang,
+                                  ),
                                 );
                               setWidthUnit(v as "cols" | "mm");
                             }}
@@ -537,7 +541,7 @@ function SizeSummary({
 }: {
   plan: SizePlan | null;
   stitch: Stitch;
-  /** The Drop count (1 unless a peyote design says more). */
+  /** The Drop count (1 unless a peyote or brick design says more). */
   drop: number;
   canCreate: boolean;
   submitting: boolean;

@@ -53,6 +53,8 @@ export function designStats(input: {
   cord: Cord | null;
   cols: number;
   rows: number;
+  /** Peyote and brick: the Drop count (default 1); a brick design's width holds the stagger drop·D/2. */
+  drop?: number;
   claspMm: number | null;
   grid: Grid;
   design: { beadW: number; beadH: number };

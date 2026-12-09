@@ -546,11 +546,12 @@ const pl = {
       peyoteRowsEven: "Liczba rzędów peyote musi być parzysta.",
       evenCount: "Parzysta liczba kolumn",
       oddCount: "Nieparzysta liczba kolumn",
-      evenGroups: "Parzysta liczba grup ściegu",
-      oddGroups: "Nieparzysta liczba grup ściegu",
+      evenGroups: "Parzysta liczba grup koralików",
+      oddGroups: "Nieparzysta liczba grup koralików",
       drop: "Liczba koralików w ściegu",
-      dropHint: "Tyle koralików nabierasz jednym ściegiem. 1 to zwykły peyote.",
-      dropRounded: "Liczbę kolumn zaokrąglamy do wielokrotności liczby {{count}}.",
+      dropHint: "Tyle koralików nabierasz naraz, jednym ściegiem. 1 to zwykły peyote.",
+      dropRounded: "Szerokość zaokrąglamy do wielokrotności {{count}} kolumn.",
+      dropHintBrick: "Tyle koralików nabierasz jednym ściegiem. 1 to zwykły ścieg ceglany.",
       bead: "Koraliki",
       beadHint: "Od nich zależy rozmiar pola siatki. Możesz też malować koralikami w innych rozmiarach.",
       cord: "Nawlekane na",
@@ -591,7 +592,7 @@ const pl = {
         too_big: "Za duża: projekt może mieć najwyżej 30 000 koralików.",
         too_small: "Za mała: sprawdź obwód nadgarstka i zapięcie.",
         too_small_drop:
-          "Za mała: przy {{count}} koralikach w ściegu projekt ma co najmniej {{cols}} kolumn. Sprawdź obwód nadgarstka i zapięcie.",
+          "Za mała: przy {{count}} koralikach w ściegu projekt musi mieć co najmniej {{cols}} kolumn. Sprawdź obwód nadgarstka i zapięcie.",
       },
     },
     editor: {
@@ -645,6 +646,7 @@ const pl = {
       mirrorH: "Odbicie lewo–prawo",
       mirrorV: "Odbicie góra–dół",
       mirrorOffsetHint: "Na tej siatce odbite koraliki są przesunięte o pół koralika.",
+      mirrorOffsetHintGroup: "Na tej siatce odbite koraliki są przesunięte o pół grupy koralików.",
       filled: "Wypełnione kształty",
       secondColor: "Drugi kolor",
       moreTools: "Więcej narzędzi",
@@ -1004,7 +1006,7 @@ const pl = {
       /** Under the Start method choice: what the selected start does to the first Lines. */
       methodHint: {
         "rows-1-2": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
-        "starter-strip": "Rząd 1 to osobna linia. Rząd 2 wraca w drugą stronę jako kolejna, osobna linia.",
+        "starter-strip": "Rząd 1 to osobna linia. Rząd 2 szyjesz z powrotem, jako następną linię.",
         ladder: "Rząd 1 to drabinka. Każdy następny rząd to osobna linia.",
         "two-row": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
       },
@@ -1126,11 +1128,13 @@ const pl = {
     resize: {
       peyotePairs: "Przy lewej krawędzi dodajesz i usuwasz kolumny parami, żeby wzór nie przesunął się o pół koralika.",
       brickPairs: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół koralika.",
+      brickPairsGroup: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół grupy koralików.",
+      brickStep: "Przy lewej i prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa koralików została cała.",
       countRowPairs: "Liczba par rzędów (para = 2 rzędy peyote)",
       peyoteStepLeft:
-        "Przy lewej krawędzi dodajesz i usuwasz kolumny po {{count}}, czyli po dwie grupy ściegu, żeby wzór nie przesunął się o pół grupy.",
-      peyoteStepRight: "Przy prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa ściegu została cała.",
-      tooSmallGroups: "Przy {{count}} koralikach w ściegu wzór musi mieć co najmniej dwie grupy ściegu, czyli {{count}} × 2 kolumn.",
+        "Przy lewej krawędzi dodajesz i usuwasz kolumny po {{count}}, czyli po dwie grupy koralików, żeby wzór nie przesunął się o pół grupy.",
+      peyoteStepRight: "Przy prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa koralików została cała.",
+      tooSmallGroups: "Przy {{count}} koralikach w ściegu wzór musi mieć co najmniej dwie grupy koralików, czyli 2 × {{count}} kolumn.",
     },
     selection: {
       brickRowPairs:
@@ -1149,6 +1153,7 @@ const pl = {
       region: "Schemat",
       label: "Schemat, {{cols}} na {{rows}}. Linia {{line}} jest obrysowana, bieżący koralik ma obwódkę, ukończone linie są przygaszone.",
       strandLabel: "Sznur z {{count}} koralików. Bieżący koralik ma obwódkę.",
+      groupLabel: "Koraliki bieżącej grupy koralików są obrysowane linią przerywaną.",
     },
     line: {
       counter: "Linia {{n}} z {{total}}",
@@ -1208,7 +1213,7 @@ const pl = {
       resetTitle: "Zaczniesz od początku",
       resetDescription: "Miejsce, w którym jesteś, i ukończone linie wrócą do początku. Obrót i odbicie zostaną bez zmian.",
       start: "Zacznij nawlekać",
-      change: "Zmień start",
+      change: "Zmień początek",
       changeAndReset: "Zmień i zacznij od nowa",
       cancel: "Anuluj",
     },

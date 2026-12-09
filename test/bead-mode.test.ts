@@ -640,3 +640,83 @@ describe("setView", () => {
     expect(bm.reduce(p, { type: "setView", rotate: 45 as never, flip: "x" as never, view: "list" as never })).toBe(p);
   });
 });
+
+describe("2- and 3-drop designs step one bead at a time (ticket #144, ADR 0010)", () => {
+  /** A full peyote design of `drop`. */
+  function dropDesign(cols: number, rows: number, drop: number): BeadMode {
+    const grid = decodeGrid("0".repeat(cols * rows), cols, rows, 10);
+    if (!grid) throw new Error("bad grid");
+    return beadMode(stitchRules({ stitch: "peyote", cols, rows, drop }), grid);
+  }
+
+  /** The cell under the place after each step from the first bead to the last, as [line, bead, cell]. */
+  function walk(bm: BeadMode, corner: Corner) {
+    let p = bm.reduce(bm.initial(), { type: "setCorner", corner });
+    const out = [[p.line, p.bead, bm.where(p).cell]];
+    for (;;) {
+      const next = bm.reduce(p, { type: "nextBead" });
+      if (next === p) return out;
+      p = next;
+      out.push([p.line, p.bead, bm.where(p).cell]);
+    }
+  }
+
+  it("2-drop, 4 × 3, bottom-left: every step is one bead, through the split rows", () => {
+    // Rows 1-2 is the bottom grid row (8-11); then rows 3, 4, 5 and 6 each hold one Stitch group per pass: 7 6 | 4 5 | 3 2 | 0 1.
+    const cells = walk(dropDesign(4, 3, 2), "bottom-left");
+    expect(cells.map((c) => c[2])).toEqual([8, 9, 10, 11, 7, 6, 4, 5, 3, 2, 0, 1]);
+    expect(cells.map((c) => [c[0], c[1]])).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 0],
+      [1, 1],
+      [2, 0],
+      [2, 1],
+      [3, 0],
+      [3, 1],
+      [4, 0],
+      [4, 1],
+    ]);
+  });
+
+  it("3-drop, 6 × 2, bottom-left: every step is one bead, through the split rows", () => {
+    // Rows 1-2 is the bottom grid row (6-11); then 5 4 3 (the odd Stitch group of the top row) and 0 1 2.
+    const cells = walk(dropDesign(6, 2, 3), "bottom-left");
+    expect(cells.map((c) => c[2])).toEqual([6, 7, 8, 9, 10, 11, 5, 4, 3, 0, 1, 2]);
+  });
+
+  it("3-drop, 9 × 2 (an odd number of Stitch groups), top-left: every bead once, one per step, back again", () => {
+    const bm = dropDesign(9, 2, 3);
+    const forward = walk(bm, "top-left").map((c) => c[2]);
+    expect(forward).toHaveLength(18);
+    expect(new Set(forward).size, "every bead once").toBe(18);
+    let p = run(
+      bm,
+      bm.reduce(bm.initial(), { type: "setCorner", corner: "top-left" }),
+      ...forward.slice(1).map(() => ({ type: "nextBead" }) as const),
+    );
+    const back = [bm.where(p).cell];
+    for (let i = 1; i < forward.length; i++) {
+      p = bm.reduce(p, { type: "prevBead" });
+      back.push(bm.where(p).cell);
+    }
+    expect(back).toEqual([...forward].reverse());
+  });
+
+  it("a 2-drop Design's Progress keeps the keys it always had and normalises to itself", () => {
+    const bm = dropDesign(4, 3, 2);
+    const p = run(bm, bm.initial(), { type: "nextBead" }, { type: "nextLine" }, { type: "setDone", done: true });
+    expect(Object.keys(p).sort()).toEqual(["autoTurn", "bead", "corner", "done", "flip", "line", "rotate", "view"]);
+    expect(ok(bm, JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+
+  it("Progress stored before the Drop count existed opens as it was saved", () => {
+    // A 1-drop peyote 4 × 3 and the Progress its Bead Mode saved: line 2 (rows [4]), third bead.
+    const bm = dropDesign(4, 3, 1);
+    const stored = { corner: "bottom-left", line: 2, bead: 1, done: "B", rotate: 90, flip: "h", autoTurn: true, view: "split" };
+    expect(ok(bm, stored)).toEqual(stored);
+    expect(bm.where(ok(bm, stored))).toMatchObject({ rows: [4], beadNumber: 2, lineDone: false });
+  });
+});

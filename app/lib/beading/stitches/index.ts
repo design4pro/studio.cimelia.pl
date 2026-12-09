@@ -181,3 +181,4 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
 }
 
 export { colsProblems, dropOf, MAX_DROP, minCols } from "./columns";
+export { stitchGroup } from "./group";

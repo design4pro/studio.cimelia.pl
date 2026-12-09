@@ -300,6 +300,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         cord: design.cord,
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,
+        drop,
         claspMm: design.claspMm,
         grid: deferred.grid,
         design: geometry,
@@ -1088,7 +1089,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   role="status"
                   className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
                 >
-                  {t("designs.editor.mirrorOffsetHint")}
+                  {/* A brick row is drawn half a Stitch group (drop·D/2) aside, so with a Drop count above 1 the copy is that far off. */}
+                  {t(stitch === "brick" && drop > 1 ? "designs.editor.mirrorOffsetHintGroup" : "designs.editor.mirrorOffsetHint")}
                 </p>
               )}
               {selection && (

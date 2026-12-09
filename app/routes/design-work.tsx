@@ -15,7 +15,7 @@ import { beadMode, type Progress } from "~/lib/beading/bead-mode";
 import { screenDirection } from "~/lib/beading/bead-view";
 import { countColors, createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
 import { designBeadGeometry } from "~/lib/beading/sizing";
-import { stitchLayout, stitchRules } from "~/lib/beading/stitches";
+import { stitchGroup, stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { strandWrap } from "~/lib/beading/strand-wrap";
 import { wordChart } from "~/lib/beading/word-chart";
 import { toDesignStitch } from "~/lib/domain";
@@ -48,6 +48,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       cols: doc.cols,
       rows: doc.rows,
       drop: doc.drop,
+      fringeRows: doc.fringeRows,
       grid: doc.grid,
       /** Palette order is the cell value: entry v is the colour of cells holding v. */
       palette: doc.palette.map((p) => ({ symbol: p.symbol, hex: p.hex, label: p.label, code: p.kind === "bead" ? p.code : null })),
@@ -91,7 +92,7 @@ function BeadModeScreen({
   deduction: DeductionView | null;
 }) {
   const { t } = useTranslation();
-  const { stitch, cols, rows, drop } = design;
+  const { stitch, cols, rows, drop, fringeRows } = design;
 
   const colors = useMemo(() => design.palette.map((p) => p.hex), [design.palette]);
   const grid = useMemo(
@@ -116,6 +117,11 @@ function BeadModeScreen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the Lines change.
   const doneLines = useMemo(() => lines.map((_, i) => mode.isDone(progress, i)), [lines, mode, progress.done]);
   const where = mode.where(progress);
+  // The beads picked up together with the current one, marked in the chart. Display only: a Bead step stays one bead.
+  const group = useMemo(
+    () => Array.from(stitchGroup({ stitch, cols, rows, drop, fringeRows }, where.cell)).filter((cell) => grid.cells[cell] !== EMPTY),
+    [stitch, cols, rows, drop, fringeRows, where.cell, grid],
+  );
 
   // The view as shown on this Line (auto-turn adds a half turn on reversed Lines): the chart is drawn with it, and the
   // direction label is the Line's reading direction after it. Progress itself stays in chart terms.
@@ -169,6 +175,7 @@ function BeadModeScreen({
         doneLines,
         currentLine: progress.line,
         currentCell: where.cell,
+        group,
         rotate: shown.rotate,
         flip: shown.flip,
         onFrameWidth: setFrameWidth,

@@ -108,3 +108,64 @@ describe("checkResize: why a resize is refused", () => {
     expect(resizeEdges("right", "remove", 2)).toEqual({ top: 0, bottom: 0, left: 0, right: -2 });
   });
 });
+
+// Spec #137, ticket #142 (D12; ADR 0010 "How does resize work?", accepted by the user 2026-12-09): a brick Design's
+// left and right edges move in steps of the Drop count, its top edge in pairs of rows (a brick row is one bead tall at
+// any Drop count), its bottom edge by one.
+describe("decision D12: the step of each edge of a brick design", () => {
+  it("2-drop: left and right 2, top 2 (pairs of rows), bottom 1", () => {
+    expect(resizeStep("brick", 2, "left")).toBe(2);
+    expect(resizeStep("brick", 2, "right")).toBe(2);
+    expect(resizeStep("brick", 2, "top")).toBe(2);
+    expect(resizeStep("brick", 2, "bottom")).toBe(1);
+  });
+
+  it("3-drop: left and right 3, top 2, bottom 1", () => {
+    expect(resizeStep("brick", 3, "left")).toBe(3);
+    expect(resizeStep("brick", 3, "right")).toBe(3);
+    expect(resizeStep("brick", 3, "top")).toBe(2);
+    expect(resizeStep("brick", 3, "bottom")).toBe(1);
+  });
+
+  const check = (
+    drop: number,
+    cols: number,
+    rows: number,
+    count: string,
+    edge: "left" | "right" | "top" | "bottom",
+    change: "add" | "remove",
+  ) => checkResize({ stitch: "brick", drop, cols, rows, countText: count, edge, change });
+
+  it("3-drop 9 × 4: the left and right edges take 3 and 6; near miss: 1, 2 and 4 are refused as a step", () => {
+    for (const edge of ["left", "right"] as const) {
+      expect(check(3, 9, 4, "3", edge, "add")).toMatchObject({ problem: null, next: { cols: 12, rows: 4 } });
+      expect(check(3, 9, 4, "6", edge, "add").problem, edge).toBeNull();
+      for (const n of ["1", "2", "4"]) expect(check(3, 9, 4, n, edge, "add").problem, `${edge} ${n}`).toBe("pairs");
+    }
+  });
+
+  it("the top edge takes pairs of rows at every Drop count; one row is refused; the bottom takes any number", () => {
+    for (const drop of [1, 2, 3]) {
+      expect(check(drop, 6, 4, "2", "top", "add"), `${drop}-drop`).toMatchObject({ problem: null, next: { cols: 6, rows: 6 } });
+      expect(check(drop, 6, 4, "1", "top", "add").problem, `${drop}-drop top 1`).toBe("pairs");
+      expect(check(drop, 6, 4, "3", "bottom", "add"), `${drop}-drop bottom`).toMatchObject({ problem: null, next: { cols: 6, rows: 7 } });
+    }
+  });
+
+  it("removing leaves fewer than two Stitch groups: tooSmall; exactly two groups is fine", () => {
+    expect(check(2, 8, 4, "4", "right", "remove")).toMatchObject({ problem: null, next: { cols: 4 } });
+    expect(check(2, 8, 4, "6", "left", "remove").problem).toBe("tooSmall");
+    expect(check(3, 9, 4, "3", "left", "remove")).toMatchObject({ problem: null, next: { cols: 6 } });
+    expect(check(3, 9, 4, "6", "left", "remove").problem).toBe("tooSmall");
+  });
+
+  it("the 150-column limit is `tooBig`; near miss: exactly 150 is fine", () => {
+    expect(check(3, 147, 4, "6", "right", "add").problem).toBe("tooBig");
+    expect(check(3, 147, 4, "3", "right", "add").problem).toBeNull();
+  });
+
+  it("the steppers snap to the Drop count: 4 → 6 up and 4 → 3 down for a 3-drop edge", () => {
+    expect(snapCount(4, resizeStep("brick", 3, "left"), 1)).toBe(6);
+    expect(snapCount(4, resizeStep("brick", 3, "left"), -1)).toBe(3);
+  });
+});

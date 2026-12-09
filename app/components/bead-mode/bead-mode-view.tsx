@@ -106,9 +106,12 @@ export function BeadModeView({
   const strand = chart.layout.kind === "strand";
   const n = (v: number) => formatNumber(v, i18n.language, 0);
 
+  const gridLabel = t("beadMode.chart.label", { cols: n(chart.layout.cols), rows: n(chart.layout.rows), line: n(place?.lineNumber ?? 0) });
   const label = strand
     ? t("beadMode.chart.strandLabel", { count: n(chart.layout.cols * chart.layout.rows) })
-    : t("beadMode.chart.label", { cols: n(chart.layout.cols), rows: n(chart.layout.rows), line: n(place?.lineNumber ?? 0) });
+    : chart.group && chart.group.length > 1
+      ? `${gridLabel} ${t("beadMode.chart.groupLabel")}`
+      : gridLabel;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">

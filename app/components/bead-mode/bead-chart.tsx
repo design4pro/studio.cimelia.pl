@@ -38,6 +38,11 @@ export type BeadChartProps = {
   /** Grid cell of the current bead; -1 for none. */
   currentCell: number;
   /**
+   * The beads of the current Stitch group (`stitchGroup(...)` of the current cell, empty cells left out), marked by a dashed
+   * outline. Display only: a Bead step stays one bead. None or one bead (1-drop, loom, stringing, a Fringe bead) marks nothing.
+   */
+  group?: readonly number[];
+  /**
    * The view as shown now (`mode.effectiveView(progress)`, auto-turn's half turn included): the drawing is flipped, then
    * turned clockwise, the way the reducer maps keys and swipes. Only the picture changes. A strand is always 0 and none.
    */
@@ -70,6 +75,7 @@ export function BeadChart({
   doneLines,
   currentLine,
   currentCell,
+  group,
   rotate = 0,
   flip = "none",
   label,
@@ -124,6 +130,11 @@ export function BeadChart({
     if (!line || line.cells.length === 0) return null;
     return grow(bounds(layout, line.cells), short * 0.12);
   }, [layout, lines, currentLine, short]);
+
+  const groupBox = useMemo(() => {
+    if (!group || group.length < 2) return null;
+    return grow(bounds(layout, Int32Array.from(group)), short * 0.03);
+  }, [layout, group, short]);
 
   const ring = currentCell >= 0 && currentCell < cells.length ? grow(layout.box(currentCell), short * 0.06) : null;
 
@@ -211,6 +222,11 @@ export function BeadChart({
               />
             )}
             {band && <Outline box={band} rx={short * 0.3} outer={6} inner={2.5} />}
+            {groupBox && (
+              <g data-stitch-group={group?.length}>
+                <Outline box={groupBox} rx={short * 0.4} outer={5} inner={2} dash="5 4" />
+              </g>
+            )}
             {ring && <Outline box={ring} rx={radius + short * 0.06} outer={6} inner={3} />}
           </g>
         </svg>
@@ -220,12 +236,12 @@ export function BeadChart({
 }
 
 /** A rectangle stroked twice, in screen px whatever the zoom: a wide background stroke, then the foreground on top. */
-function Outline({ box, rx, outer, inner }: { box: Box; rx: number; outer: number; inner: number }) {
+function Outline({ box, rx, outer, inner, dash }: { box: Box; rx: number; outer: number; inner: number; dash?: string }) {
   const common = { x: box.x, y: box.y, width: box.w, height: box.h, rx, fill: "none", vectorEffect: "non-scaling-stroke" } as const;
   return (
     <g aria-hidden>
       <rect {...common} stroke="var(--background)" strokeWidth={outer} />
-      <rect {...common} stroke="var(--foreground)" strokeWidth={inner} />
+      <rect {...common} stroke="var(--foreground)" strokeWidth={inner} strokeDasharray={dash} />
     </g>
   );
 }
