@@ -212,6 +212,7 @@ test.describe("editor ruler and grid toggles", () => {
       await ruler.click();
       await expect.poll(async () => (await overlay(page)).top).toBeGreaterThan(0);
 
+      await expect(page.getByRole("menu")).toHaveCount(0);
       await more.click();
       await expect(page.getByRole("menuitemcheckbox", { name: "Ruler", exact: true })).toHaveAttribute("aria-checked", "true");
       await page.getByRole("menuitemcheckbox", { name: "Grid and centre lines", exact: true }).click();

@@ -15,14 +15,14 @@ type PatternPreviewProps = Omit<PatternTarget, "size"> & {
 };
 
 /** The pattern as the grid will draw it (half-bead offsets included), or why there is none yet. */
-export function PatternPreview({ pattern, status, inStockOnly, stitch, beadSize, beadShape }: PatternPreviewProps) {
+export function PatternPreview({ pattern, status, inStockOnly, stitch, drop, fringeRows, beadSize, beadShape }: PatternPreviewProps) {
   const { t, i18n } = useTranslation();
   const grid = pattern?.grid;
   const layout = useMemo(() => {
     if (!grid) return null;
     const { beadW, beadH } = designBeadGeometry({ beadSize, beadShape });
-    return stitchLayout({ stitch, cols: grid.cols, rows: grid.rows, beadW, beadH });
-  }, [grid, stitch, beadSize, beadShape]);
+    return stitchLayout({ stitch, cols: grid.cols, rows: grid.rows, drop, fringeRows, beadW, beadH });
+  }, [grid, stitch, drop, fringeRows, beadSize, beadShape]);
   const colors = useMemo(() => pattern?.palette.map(({ hex }) => ({ hex, symbol: "" })) ?? [], [pattern]);
 
   const message =

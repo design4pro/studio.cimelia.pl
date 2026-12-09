@@ -1,7 +1,7 @@
-// The Design file (spec #42, ADR 0004): a design as a compact JSON file that holds the pattern and nothing of one user's
+// The Design file (spec #42, ADR 0011): a design as a compact JSON file that holds the pattern and nothing of one user's
 // database. Pure. `toDesignFile` writes it, `readDesignFile` checks any parsed JSON; the service layer and the routes
 // call these two and know nothing of the format, the version, the bead key or the palette mapping.
-import type { Cord, Stitch } from "~/lib/domain";
+import { type Cord, LOOM_LOOK_DEFAULTS, type LoomLook, loomLookFor, loomLookOf, type Stitch } from "~/lib/domain";
 import { DESIGN_FILE_FORMAT as FORMAT, DESIGN_FILE_VERSION as VERSION, designFileSchema, MAX_LABEL, type DesignFile } from "~/lib/schemas";
 import type { PaletteEntry } from "./palette";
 import { designBeadKey } from "./sizing";
@@ -16,6 +16,10 @@ export type DesignFileSource = {
   beadShape: string;
   cols: number;
   rows: number;
+  /** The Drop count (ADR 0010), 1 to 3. */
+  drop: number;
+  /** The Fringe rows of a brick design, 0 for none. */
+  fringeRows: number;
   grid: string;
   mask: string | null;
   palette: PaletteEntry[];
@@ -24,7 +28,7 @@ export type DesignFileSource = {
   claspMm: number | null;
   cord: Cord | null;
   collection: string | null;
-};
+} & LoomLook; // the Ending, whether the Warps are shown and their colour (ADR 0012); only a loom's are written
 
 /** What a file says about a Bead: the user's own current row, found by the bead id of a palette entry. */
 export type DesignFileBead = { brand: string | null; manufacturerCode: string | null };
@@ -46,6 +50,7 @@ export function shortLabel(label: string): string {
 export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<string, DesignFileBead>): DesignFile {
   const bead = designBeadKey(design.beadSize, design.beadShape);
   if (!bead) throw new RangeError(`Bead ${design.beadSize} ${design.beadShape} is not a design bead`);
+  const look = loomLookFor(design.stitch, loomLookOf(design));
   return {
     format: FORMAT,
     version: VERSION,
@@ -54,6 +59,8 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
     bead,
     cols: design.cols,
     rows: design.rows,
+    drop: design.drop,
+    fringeRows: design.fringeRows,
     grid: design.grid,
     mask: design.mask,
     palette: design.palette.map((entry): DesignFile["palette"][number] => {
@@ -73,6 +80,9 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
     ease: design.easeCm,
     clasp: design.claspMm,
     cord: design.cord,
+    ending: look.loomEnding,
+    warpShown: look.warpShown,
+    warpHex: look.warpHex,
     collection: design.collection,
   };
 }
@@ -81,17 +91,28 @@ export type ReadDesignFileResult = { ok: true; file: DesignFile } | { ok: false;
 
 const refuse = (message: string): ReadDesignFileResult => ({ ok: false, message });
 
+const READS = "versions 1 to 3";
+
 /**
- * The place a later version is brought forward to the current one: a file of version n becomes a file of version n + 1
- * here, step by step, before the schema reads it. There is no later version yet, so a version other than 1 is refused.
+ * The place an older version is brought forward to the current one: a file of version n becomes a file of version n + 1
+ * here, step by step, before the schema reads it. Version 1 had no Drop count and no Fringe, so it becomes version 2
+ * with Drop count 1 and no Fringe, whatever `drop` or `fringeRows` it carried (version 1 never had them). Version 2 had
+ * no Ending and no Warps, so it becomes version 3 with a Square ending, Warps off and no Warp colour, whatever
+ * `ending`, `warpShown` or `warpHex` it carried. Any other version is refused, with the `version` field named.
  */
 function migrateForward(file: Record<string, unknown>): Record<string, unknown> | string {
   const version = file.version;
   if (typeof version !== "number" || !Number.isInteger(version)) {
-    return `The design file has no version number (this Studio reads version ${VERSION})`;
+    return `version: The design file has no version number (this Studio reads ${READS})`;
   }
-  if (version !== VERSION) return `This design file is version ${version}; this Studio reads version ${VERSION} only`;
-  return file;
+  let migrated = file;
+  if (version === 1) migrated = { ...migrated, version: 2, drop: 1, fringeRows: 0 };
+  if (version === 1 || version === 2) {
+    const { loomEnding, warpShown, warpHex } = LOOM_LOOK_DEFAULTS;
+    migrated = { ...migrated, version: 3, ending: loomEnding, warpShown, warpHex };
+  }
+  if (migrated.version !== VERSION) return `version: This design file is version ${version}; this Studio reads ${READS}`;
+  return migrated;
 }
 
 /**

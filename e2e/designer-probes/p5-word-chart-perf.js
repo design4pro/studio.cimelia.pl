@@ -57,7 +57,7 @@ async (page) => {
       let text = '';
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
-        const rules = m.stitchRules('peyote', 30, 1000);
+        const rules = m.stitchRules({ stitch: 'peyote', cols: 30, rows: 1000 });
         const lines = m.wordChart(rules.chart('bottom-left'), cells, ['A', 'B', 'C']);
         text = m.formatWordChart({ title: 'E2E word chart 30x1000', legend, lines }, words);
         ms.push(+(performance.now() - t0).toFixed(1));

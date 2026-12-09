@@ -14,8 +14,9 @@ export type ToolOp =
   | { tool: "fill"; at: number; color: number } // color may be EMPTY
   | { tool: "line" | "rect" | "ellipse"; from: number; to: number; color: number; filled?: boolean }
   | { tool: "gradient"; from: number; to: number; colors: [number, number] }
-  | { tool: "paste"; at: number; block: Grid } // at = the block's top-left cell
-  | { tool: "repeat"; block: { top: number; bottom: number }; times: number };
+  // `until`: the row where the copy stops (exclusive), default the grid's last row; a brick design's body ends before its Fringe
+  | { tool: "paste"; at: number; block: Grid; until?: number } // at = the block's top-left cell
+  | { tool: "repeat"; block: { top: number; bottom: number }; times: number; until?: number };
 
 export type PaintOptions = {
   /** Locked cells (non-zero) are never changed. */
@@ -233,12 +234,12 @@ function gradient(grid: Grid, from: number, to: number, a: number, b: number, ma
 }
 
 /** The block with its top-left corner at `at`; parts past the right or bottom edge are cut off. */
-function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null): Patch {
-  const { cols, rows } = grid;
+function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null, until: number): Patch {
+  const { cols } = grid;
   const ac = at % cols;
   const ar = Math.floor(at / cols);
   const w = Math.min(block.cols, cols - ac);
-  const h = Math.min(block.rows, rows - ar);
+  const h = Math.min(block.rows, until - ar);
   const patch = patchBuilder(grid, mask, true);
   for (let r = 0; r < h; r++)
     for (let c = 0; c < w; c++) {
@@ -248,15 +249,15 @@ function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null): Pa
   return patch.done();
 }
 
-/** Rows top–bottom copied below themselves `times` times, read from the grid before the op; cut off at the last row. */
-function repeat(grid: Grid, top: number, bottom: number, times: number, mask: Uint8Array | null): Patch {
-  const { cols, rows, cells } = grid;
+/** Rows top–bottom copied below themselves `times` times, read from the grid before the op; cut off at row `until` (the last row). */
+function repeat(grid: Grid, top: number, bottom: number, times: number, mask: Uint8Array | null, until: number): Patch {
+  const { cols, cells } = grid;
   const h = bottom - top + 1;
   const patch = patchBuilder(grid, mask, true);
   for (let k = 1; k <= times; k++) {
     const start = top + k * h;
-    if (start >= rows) break;
-    for (let s = 0; s < h && start + s < rows; s++) {
+    if (start >= until) break;
+    for (let s = 0; s < h && start + s < until; s++) {
       const src = (top + s) * cols;
       const dst = (start + s) * cols;
       for (let c = 0; c < cols; c++) patch.add(dst + c, cells[src + c]);
@@ -264,6 +265,10 @@ function repeat(grid: Grid, top: number, bottom: number, times: number, mask: Ui
   }
   return patch.done();
 }
+
+/** The row a paste or repeat stops at (exclusive): `until` when it is a row of the grid, else the grid's rows. */
+const stopRow = (grid: Grid, until: number | undefined) =>
+  until !== undefined && Number.isInteger(until) && until >= 0 && until <= grid.rows ? until : grid.rows;
 
 /** The cells this op changes, as a patch. Cells already at the target value are left out. Never mutates `grid`. */
 export function applyTool(grid: Grid, op: ToolOp, options: PaintOptions = {}): Patch {
@@ -297,12 +302,12 @@ export function applyTool(grid: Grid, op: ToolOp, options: PaintOptions = {}): P
     }
     case "paste":
       if (!isCell(grid, op.at) || !op.block || op.block.cells.length !== op.block.cols * op.block.rows) return EMPTY_PATCH;
-      return paste(grid, op.at, op.block, mask);
+      return paste(grid, op.at, op.block, mask, stopRow(grid, op.until));
     case "repeat": {
       const { top, bottom } = op.block;
       if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || bottom < top || bottom >= grid.rows) return EMPTY_PATCH;
       if (!Number.isInteger(op.times) || op.times < 1) return EMPTY_PATCH;
-      return repeat(grid, top, bottom, op.times, mask);
+      return repeat(grid, top, bottom, op.times, mask, stopRow(grid, op.until));
     }
   }
 }

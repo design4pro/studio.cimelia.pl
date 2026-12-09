@@ -18,9 +18,18 @@ import {
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { colsProblems, type Corner, fringeProblem, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
-import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
+import {
+  loomLookFor,
+  loomLookOf,
+  toDesignStitch,
+  type BeadShapeForDesign,
+  type Cord,
+  type DesignStitch,
+  type LoomLook,
+  type Stitch,
+} from "~/lib/domain";
 import {
   designCreateSchema,
   designSaveSchema,
@@ -90,6 +99,10 @@ export type PrintDesign = {
   stitch: DesignStitch;
   cols: number;
   rows: number;
+  /** The Drop count (ADR 0010): the chart groups this many beads of a row. */
+  drop: number;
+  /** The Fringe rows of a brick design (ADR 0010): the last this many rows are read and drawn as Fringe strands; 0 for none. */
+  fringeRows: number;
   grid: string;
   beadSize: string;
   beadShape: BeadShapeForDesign;
@@ -97,7 +110,7 @@ export type PrintDesign = {
   claspMm: number | null;
   /** Palette order is the cell value: entry v is the colour of cells holding v. */
   palette: { symbol: string; hex: string; label: string; code: string | null; beadsPerGram: number | null; lengthMm: number | null }[];
-};
+} & LoomLook; // a loom's Ending, Warps shown and Warp colour (ADR 0012); the defaults on another stitch
 /**
  * The one read of the Print page: the design as it prints, its Legend and the Start corner its word chart is read from,
  * all for one Colourway (`colorwayName`, null for the unnamed one). `colorways` names every Colourway of the design, the
@@ -107,6 +120,8 @@ export type DesignLegend = {
   design: PrintDesign;
   rows: LegendRow[];
   corner: Corner;
+  /** The Start method the word chart is read as: the saved one, else the stitch's default; null for a stitch with none. */
+  method: StartMethod | null;
   colorways: { name: string | null; swatches: string[] }[];
   colorwayName: string | null;
 };
@@ -120,7 +135,18 @@ export type DesignDoc = Omit<Design, "palette" | "colorways" | "preview" | "refe
 };
 export type DesignSummary = Pick<
   Design,
-  "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "collection" | "updatedAt"
+  | "id"
+  | "name"
+  | "stitch"
+  | "beadSize"
+  | "beadShape"
+  | "cols"
+  | "rows"
+  | "drop"
+  | "fringeRows"
+  | keyof LoomLook
+  | "collection"
+  | "updatedAt"
 > & {
   preview: Preview;
   /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
@@ -165,7 +191,7 @@ const beadNotFound = () => new InventoryError("invalid", "A palette bead was not
 
 /** Stored length of the beadwork, from the same function the stats panel uses. */
 function beadworkLength(
-  d: { stitch: Stitch; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
+  d: { stitch: Stitch; drop: number; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
   grid: Grid,
   palette: PaletteEntry[],
   beads: Map<string, BeadWithStock>,
@@ -177,6 +203,7 @@ function beadworkLength(
   });
   return designStats({
     stitch: toDesignStitch(d.stitch),
+    drop: d.drop,
     cord: d.cord,
     cols: d.cols,
     rows: d.rows,
@@ -188,11 +215,20 @@ function beadworkLength(
 }
 
 /** Bead Mode for a stored design: its stitch's reading order over its grid (a grid that does not decode counts as empty). */
-type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "grid" | "trackerState"> & { palette: readonly unknown[] };
+type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "drop" | "fringeRows" | "grid" | "trackerState"> & {
+  palette: readonly unknown[];
+};
 
 function beadModeOf(row: TrackedRow): BeadMode {
   const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
-  return beadMode(stitchRules(toDesignStitch(row.stitch), row.cols, row.rows), grid);
+  const rules = stitchRules({
+    stitch: toDesignStitch(row.stitch),
+    cols: row.cols,
+    rows: row.rows,
+    drop: row.drop,
+    fringeRows: row.fringeRows,
+  });
+  return beadMode(rules, grid);
 }
 
 /**
@@ -368,6 +404,11 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           beadShape: design.beadShape,
           cols: design.cols,
           rows: design.rows,
+          drop: design.drop,
+          fringeRows: design.fringeRows,
+          loomEnding: design.loomEnding,
+          warpShown: design.warpShown,
+          warpHex: design.warpHex,
           collection: design.collection,
           updatedAt: design.updatedAt,
           preview: design.preview,
@@ -465,7 +506,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
     const cord = v.stitch === "stringing" ? (v.cord ?? null) : null;
     const defaults = defaultsFor(v.stitch, cord);
-    const shape = { stitch: v.stitch, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
+    const shape = { stitch: v.stitch, drop: v.drop ?? 1, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
     return insertDesign({
       id: crypto.randomUUID(),
       userId,
@@ -475,6 +516,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadShape,
       cols: v.cols,
       rows: v.rows,
+      // The Drop count is set here and nowhere else (ADR 0010); a new design has no Fringe.
+      drop: v.drop ?? 1,
       grid: gridText,
       mask: null,
       palette,
@@ -499,14 +542,15 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const v = parseInput(designSaveSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    // The stitch comes from the stored row, never from input: a save cannot change it.
+    // The stitch and the Drop count come from the stored row, never from input: a save cannot change them.
     const stitch = toDesignStitch(current.stitch);
-    if (stitch === "stringing" && v.cols !== 1) {
-      throw new InventoryError("invalid", "A stringing design has one column", "cols");
-    }
-    if (v.cols < minCols(stitch)) {
-      throw new InventoryError("invalid", `At least ${minCols(stitch)} columns`, "cols");
-    }
+    const [colsProblem] = colsProblems({ stitch, cols: v.cols, drop: current.drop });
+    if (colsProblem) throw new InventoryError("invalid", colsProblem, "cols");
+    // The Fringe length is sent beside cols and rows; left out, the stored one stays. The stored stitch decides who may
+    // have one, and the new rows decide whether a body row is left (ADR 0010).
+    const fringeRows = v.fringeRows ?? current.fringeRows;
+    const fringeIssue = fringeProblem(stitch, v.rows, fringeRows);
+    if (fringeIssue) throw new InventoryError("invalid", fringeIssue, "fringeRows");
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
     // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
     // that the other Colourways are tied to by place, so it may not write over a design that has any. `conflict`, so
@@ -540,10 +584,10 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // A mask with nothing locked is stored as null (the schema already checked the format).
     const mask = encodeMask(decodeMask(v.mask, v.cols * v.rows));
 
-    // Progress follows the reading order, which depends on cols and rows only (ADR 0003): a size change resets it,
-    // a grid-only save keeps it. `undefined` leaves the column out of the update. The revision check below
-    // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
-    const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
+    // Progress follows the reading order, which depends on cols, rows and the Fringe length (ADR 0003, ADR 0010): a
+    // change of any of them resets it, a grid-only save keeps it. `undefined` leaves the column out of the update. The
+    // revision check below covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
+    const trackerState = v.cols !== current.cols || v.rows !== current.rows || fringeRows !== current.fringeRows ? null : undefined;
 
     // The Design size of the row this save leaves (ADR 0009): a column the update leaves out keeps its stored value.
     assertFits(
@@ -573,6 +617,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
         preview,
         cols: v.cols,
         rows: v.rows,
+        fringeRows,
         beadworkLengthMm,
         trackerState,
         revision: next,
@@ -624,13 +669,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * A new Design from a Design file (ADR 0004, spec #42): never an overwrite. The file is read by `readDesignFile` (a
+   * A new Design from a Design file (ADR 0011, spec #42): never an overwrite. The file is read by `readDesignFile` (a
    * refusal is `invalid` with its message, field `file`); the cap of designs is checked like `create` (`limit`); each
    * bead colour is matched to one of the user's own Beads by brand + code (`matchBeads`), and a colour with no match
    * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours may match the same
    * Bead (spec #105). Bead ids are never read from the file. The row is built as `create` and `save` build one: the
    * hex, code and label of a matched colour come from the Bead row, the preview and the length are worked out, and
-   * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not.
+   * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not. A loom file
+   * brings its Ending, Warps shown and Warp colour; a file of another stitch makes a Design with their defaults.
    */
   async function importDesign(json: unknown): Promise<{ id: string; unmatched: UnmatchedColour[] }> {
     const read = readDesignFile(json);
@@ -655,7 +701,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const { beadSize, beadShape } = DESIGN_BEADS[file.bead];
     const cord = file.stitch === "stringing" ? file.cord : null;
-    const shape = { stitch: file.stitch, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
+    const shape = { stitch: file.stitch, drop: file.drop, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
     const { id } = await insertDesign({
       id: crypto.randomUUID(),
       userId,
@@ -665,6 +711,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadShape,
       cols: file.cols,
       rows: file.rows,
+      // The file's Drop count and Fringe (ADR 0010); a version 1 file was read as 1 and 0 before it got here.
+      drop: file.drop,
+      fringeRows: file.fringeRows,
       grid: file.grid,
       mask: encodeMask(decodeMask(file.mask, file.cols * file.rows)),
       palette,
@@ -675,6 +724,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       easeCm: file.ease,
       claspMm: file.clasp,
       cord,
+      // The loom look (ADR 0012) is a loom's, like `cord` is stringing's: a file of another stitch gets the defaults.
+      ...loomLookFor(file.stitch, { loomEnding: file.ending, warpShown: file.warpShown, warpHex: file.warpHex }),
       collection: file.collection,
     });
     return { id, unmatched };
@@ -689,18 +740,22 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return row?.revision ?? null;
   }
 
-  /** name, collection, wristCm, easeCm, claspMm, cord. Does not change `revision` or the grid. */
+  /**
+   * name, collection, wristCm, easeCm, claspMm, cord, and a loom's loomEnding, warpShown and warpHex (dropped on another
+   * stitch, like `cord` off stringing). Does not change `revision` or the grid.
+   */
   async function updateSettings(id: string, input: DesignSettingsInput): Promise<Design> {
     const v = parseInput(designSettingsSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord">> = {};
+    const values: Partial<Pick<Design, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | keyof LoomLook>> = {};
     if (v.name !== undefined) values.name = v.name;
     if (v.collection !== undefined) values.collection = v.collection;
     if (v.wristCm !== undefined) values.wristCm = v.wristCm;
     if (v.easeCm !== undefined) values.easeCm = v.easeCm;
     if (v.claspMm !== undefined) values.claspMm = v.claspMm;
     if (v.cord !== undefined) values.cord = toDesignStitch(current.stitch) === "stringing" ? v.cord : null;
+    Object.assign(values, loomLookFor(current.stitch, { loomEnding: v.loomEnding, warpShown: v.warpShown, warpHex: v.warpHex }));
     if (Object.keys(values).length === 0) return current;
     const [row] = await db
       .update(design)
@@ -854,7 +909,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * order (never summed per Bead, as each entry has its own symbol), cut down to what a printout may show: the chart
    * symbol, code, name, swatch hex, count and ≈ grams.
    * Stock, the linked item, the Shortfall and the need are dropped here, so no caller can print them (Q21). The corner
-   * is the saved Progress's, else the stitch's first Start corner (Q9). The design and the Legend come from the same
+   * is the saved Progress's, else the stitch's first Start corner (Q9); the Start method likewise (ticket #146). The design and the Legend come from the same
    * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
    * `not_found` when the design is not the user's.
    */
@@ -875,7 +930,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
     });
-    const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
+    const { startCorners, startMethods } = stitchRules({
+      stitch: toDesignStitch(row.stitch),
+      cols: row.cols,
+      rows: row.rows,
+      drop: row.drop,
+      fringeRows: row.fringeRows,
+    });
+    const saved = storedProgress(row);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
       id: row.id,
@@ -883,10 +945,13 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       stitch: toDesignStitch(row.stitch),
       cols: row.cols,
       rows: row.rows,
+      drop: row.drop,
+      fringeRows: row.fringeRows,
       grid: row.grid,
       beadSize: row.beadSize,
       beadShape: row.beadShape,
       cord: row.cord,
+      ...loomLookOf(row),
       claspMm: row.claspMm,
       palette: viewPalette(row.palette, beads).map((p) => ({
         symbol: p.symbol,
@@ -900,7 +965,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return {
       design: printed,
       rows,
-      corner: storedProgress(row)?.corner ?? startCorners[0],
+      corner: saved?.corner ?? startCorners[0],
+      method: saved?.method ?? startMethods[0] ?? null,
       colorways,
       colorwayName: asked ? asked.name : stored.colorwayName,
     };
@@ -936,10 +1002,10 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
 
   /**
    * Saves Bead Mode Progress (ADR 0003): normalised through the reducer against the stored stitch, size and grid
-   * (the corner and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
+   * (the corner, the Start method and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
    * bead that exists). Last write wins: no revision check, and the design's revision and `updatedAt` stay as they
    * are, so a Progress write never conflicts with the editor's autosave. Returns what was stored. The write is
-   * guarded by the size it was checked against: `conflict` when the design was resized in between.
+   * guarded by the size and the Fringe length it was checked against: `conflict` when the design was resized in between.
    */
   async function saveTracker(id: string, input: DesignTrackerInput): Promise<Progress> {
     const v = parseInput(designTrackerSchema, input);
@@ -947,12 +1013,25 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (!row) throw new InventoryError("not_found", "Design not found");
     const result = beadModeOf(row).normalise(v);
     if (!result.ok) {
-      throw new InventoryError("invalid", "Invalid Progress", result.reason === "corner" ? "corner" : "done");
+      throw new InventoryError(
+        "invalid",
+        "Invalid Progress",
+        result.reason === "corner" || result.reason === "method" ? result.reason : "done",
+      );
     }
     const written = await db
       .update(design)
       .set({ trackerState: result.progress, updatedAt: sql`${design.updatedAt}` })
-      .where(and(own, eq(design.id, id), eq(design.cols, row.cols), eq(design.rows, row.rows)))
+      .where(
+        and(
+          own,
+          eq(design.id, id),
+          eq(design.cols, row.cols),
+          eq(design.rows, row.rows),
+          // The reading order of a brick design depends on its Fringe, so a Fringe change is a resize for this guard.
+          eq(design.fringeRows, row.fringeRows),
+        ),
+      )
       .returning({ id: design.id })
       .get();
     if (written) return result.progress;
@@ -961,7 +1040,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   }
 
   /**
-   * The Design file of the saved design (spec #42, ticket #46, ADR 0004). Reads the user's design and the user's Beads
+   * The Design file of the saved design (spec #42, ticket #46, ADR 0011). Reads the user's design and the user's Beads
    * (`beadMap` is scoped by userId): a colour takes brand and code from the current Bead; a colour whose Bead is gone,
    * or is not this user's, is written as a custom colour with its stored hex and label. No Progress, Deduction, id,
    * revision or preview is read into the file. `not_found` for any id that is not the user's. Writes nothing.

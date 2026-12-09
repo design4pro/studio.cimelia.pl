@@ -37,6 +37,8 @@ function design(stitch: PrintDesign["stitch"], cols: number, rows: number, empty
     stitch,
     cols,
     rows,
+    drop: 1,
+    fringeRows: 0,
     grid,
     beadSize: "11/0",
     beadShape: "cylinder",

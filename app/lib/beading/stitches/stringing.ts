@@ -1,14 +1,14 @@
 // Stringing (plan beadbrush-parity-phase-3a §3.2, §3.3; moved from layout.ts, unchanged). Pure.
 // One strand, drawn left to right in lines of `wrap` beads, like text. Cell order follows the strand.
-import type { StitchLayout, StitchRules } from "./index";
-import { checkCorner, overlapRange } from "./shared";
+import type { StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
+import { checkCorner, checkMethod, overlapRange } from "./shared";
 
 /** Stringing: the gap between two drawn lines of beads, as a share of the bead height (D). */
 export const STRINGING_LINE_GAP = 0.6;
 /** Stringing: beads per drawn line when the caller does not say. */
 export const DEFAULT_WRAP = 40;
 
-export function stringingLayout(cols: number, rows: number, beadW: number, beadH: number, wrapIn?: number): StitchLayout {
+export function stringingLayout({ cols, rows, beadW, beadH, wrap: wrapIn }: StitchLayoutInput): StitchLayout {
   const n = cols * rows;
   const wrap = Math.max(1, Math.min(Math.floor(wrapIn ?? DEFAULT_WRAP), n));
   const lines = Math.ceil(n / wrap);
@@ -46,7 +46,7 @@ export function stringingLayout(cols: number, rows: number, beadW: number, beadH
   };
 }
 
-export function stringingRules(cols: number, rows: number): StitchRules {
+export function stringingRules({ cols, rows }: StitchInput): StitchRules {
   const n = cols * rows;
   const corners = ["top-left"] as const;
   return {
@@ -55,10 +55,13 @@ export function stringingRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: 1,
+    fringeStrands: 0,
     canAutoTurn: false,
     startCorners: corners,
-    chart(corner) {
+    startMethods: [],
+    chart(corner, method) {
       checkCorner(corner, corners, "stringing");
+      checkMethod(method, [], "stringing");
       const cells = new Int32Array(Math.max(0, n));
       for (let i = 0; i < cells.length; i++) cells[i] = i;
       return [{ rows: [], dir: "ltr", cells }];

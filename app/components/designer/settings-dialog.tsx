@@ -1,11 +1,15 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDecimalInput } from "~/components/catalog/format";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "~/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { DEFAULT_WARP_HEX, type LoomLook, toDesignStitch } from "~/lib/domain";
+import { HEX, HexInput } from "./hex-input";
 import type { DesignDoc } from "./types";
 
 /**
@@ -21,11 +25,13 @@ export function SettingsDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  design: Pick<DesignDoc, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "stitch">;
+  design: Pick<DesignDoc, "name" | "collection" | "wristCm" | "easeCm" | "claspMm" | "cord" | "stitch" | keyof LoomLook>;
   onSubmit: (form: FormData) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  // An unknown stored stitch counts as loom, as in the service.
+  const stitch = toDesignStitch(design.stitch);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -80,7 +86,8 @@ export function SettingsDialog({
                 value={formatDecimalInput(design.claspMm, lang)}
               />
             </div>
-            {design.stitch === "stringing" && (
+            {stitch === "loom" && <LoomSection loomEnding={design.loomEnding} warpShown={design.warpShown} warpHex={design.warpHex} />}
+            {stitch === "stringing" && (
               <Field>
                 <FieldLabel htmlFor="settings-cord">{t("designs.settings.cord")}</FieldLabel>
                 <Select name="cord" defaultValue={design.cord ?? "wire"}>
@@ -106,6 +113,57 @@ export function SettingsDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The loom-only part of the dialog: the Ending (a Select, so it always posts a value), Warps shown, and the Warp colour
+ * (always visible, as a Cone ending uses it too). Unchecked checkboxes post nothing, so the state goes out in a hidden
+ * `warpShown` field ("true" or "false"). An empty Warp colour posts "" and clears it back to black.
+ */
+function LoomSection({ loomEnding, warpShown, warpHex }: LoomLook) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(warpShown);
+  const [hex, setHex] = useState(warpHex ?? "");
+  const hexOk = hex === "" || HEX.test(hex);
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{t("designs.settings.warpsAndEnding")}</FieldLegend>
+      <Field>
+        <FieldLabel htmlFor="settings-ending">{t("designs.settings.ending")}</FieldLabel>
+        <Select name="loomEnding" defaultValue={loomEnding}>
+          <SelectTrigger id="settings-ending" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="square">{t("designs.settings.endingSquare")}</SelectItem>
+              <SelectItem value="cone">{t("designs.settings.endingCone")}</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
+      <input type="hidden" name="warpShown" value={String(shown)} />
+      <Field orientation="horizontal" touchRow>
+        <Checkbox id="settings-warp-shown" checked={shown} onCheckedChange={(c) => setShown(c === true)} />
+        <FieldLabel htmlFor="settings-warp-shown" className="font-normal pointer-coarse:min-h-11">
+          {t("designs.settings.warpShown")}
+        </FieldLabel>
+      </Field>
+      <Field data-invalid={!hexOk}>
+        <FieldLabel htmlFor="settings-warp-hex">{t("designs.settings.warpHex")}</FieldLabel>
+        <HexInput
+          id="settings-warp-hex"
+          name="warpHex"
+          label={t("designs.settings.warpHex")}
+          value={hex}
+          onChange={setHex}
+          valid={hexOk}
+          emptyIs={DEFAULT_WARP_HEX}
+        />
+        {hexOk ? <FieldDescription>{t("designs.settings.warpHexHint")}</FieldDescription> : <FieldError>{t("errors.invalid")}</FieldError>}
+      </Field>
+    </FieldSet>
   );
 }
 

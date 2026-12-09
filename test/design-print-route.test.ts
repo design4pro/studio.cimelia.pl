@@ -20,6 +20,7 @@ type LoaderData = {
   design: { id: string; name: string; stitch: string; cols: number; rows: number; grid: string; palette: { symbol: string }[] };
   legend: { symbol: string; label: string; count: number }[];
   corner: string;
+  method: string | null;
   colorways: { name: string | null; swatches: string[] }[];
   colorwayName: string | null;
 };
@@ -110,6 +111,22 @@ describe("/designs/:id/print loader: what the page is given", () => {
 
     expect((await loaderFor(alice, mine.id)).corner).toBe("top-left");
     expect((await loaderFor(bob, theirs.id)).corner).toBe("bottom-left");
+  });
+
+  it("story 30: the page is given the saved Start method, else the stitch's default, and user B's never decides user A's", async () => {
+    const make = (u: U, stitch: string) =>
+      u.inv.designs.create(designCreateSchema.parse({ name: stitch, stitch, bead: "round-11", cols: 4, rows: 4 }));
+    const mine = await make(alice, "peyote");
+    const theirs = await make(bob, "peyote");
+    expect((await loaderFor(alice, mine.id)).method).toBe("rows-1-2");
+
+    await bob.inv.designs.saveTracker(theirs.id, { method: "starter-strip" });
+    expect((await loaderFor(alice, mine.id)).method).toBe("rows-1-2");
+    expect((await loaderFor(bob, theirs.id)).method).toBe("starter-strip");
+
+    await alice.inv.designs.saveTracker(mine.id, { method: "starter-strip" });
+    expect((await loaderFor(alice, mine.id)).method).toBe("starter-strip");
+    expect((await loaderFor(alice, (await make(alice, "loom")).id)).method).toBeNull();
   });
 
   it("story 46: loom, peyote, brick and stringing designs all load, each with its own first corner", async () => {

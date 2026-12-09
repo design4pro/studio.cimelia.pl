@@ -30,3 +30,7 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - Same day: auto mode gave "no verdict" on Agent and Bash calls when the rtk hook rewrote a command in the same response.
 - Same day: the `gh event listen` 403 led to a polling watcher, see [automatic follow-up](2026-12-09-auto-release-followup.md).
 - On 2026-12-09 ([Bead 3D build](2026-12-09-bead-3d-build.md), `eb71f90`, as relayed): builders sent "waiting on background work" interim notices and builder #179 delivered the same hand-back three times, costing turns. Ticking boxes with `sed` by line number ticked nothing on #181 (a List L paragraph shifts lines); tick by text.
+
+## Plan 3c build (2026-12-09, `25c907e`)
+
+On 2026-12-09 the `rtk` hook rewrote `pnpm exec biome format`; `rtk bypass pnpm exec biome check --write` worked. The classifier twice refused an Agent call sent with other calls in one message. See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).

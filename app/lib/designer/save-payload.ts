@@ -9,6 +9,8 @@ export type SavePayload = {
   revision: string;
   cols: number;
   rows: number;
+  /** A brick design's Fringe length (ADR 0010), beside cols and rows. Left out for every other stitch, which has none. */
+  fringeRows?: number;
   grid: string;
   mask: string | null;
   palette: DesignSaveInput["palette"];
@@ -36,6 +38,7 @@ export function toSavePayload(state: EditorState): SavePayload {
     revision: state.revision,
     cols: grid.cols,
     rows: grid.rows,
+    ...(state.stitch === "brick" ? { fringeRows: state.doc.fringeRows } : {}),
     grid: encodeGrid(grid),
     mask: mask ? encodeMask(mask) : null,
     palette: palette.map((p) => ({ ...savedEntry(p), symbol: p.symbol })),

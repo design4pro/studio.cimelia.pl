@@ -1,5 +1,5 @@
 // Helpers shared by the stitch modules (plan beadbrush-parity-phase-3a §3.2). Pure.
-import type { ChartRow, Corner } from "./index";
+import type { Corner, RowDir, StartMethod } from "./index";
 
 /** Guards float noise at shared edges: a box only touching the rectangle's edge is left out. */
 export const EPS = 1e-7;
@@ -16,21 +16,22 @@ export const rangeLength = ([first, last]: [number, number]) => Math.max(0, last
 
 export const isTop = (corner: Corner) => corner === "top-left" || corner === "top-right";
 /** Reading direction of the first line from this corner: left corners read →, right corners ←. */
-export const firstDir = (corner: Corner): ChartRow["dir"] => (corner === "top-left" || corner === "bottom-left" ? "ltr" : "rtl");
-export const flip = (dir: ChartRow["dir"]): ChartRow["dir"] => (dir === "ltr" ? "rtl" : "ltr");
+export const firstDir = (corner: Corner): RowDir => (corner === "top-left" || corner === "bottom-left" ? "ltr" : "rtl");
+export const flip = (dir: RowDir): RowDir => (dir === "ltr" ? "rtl" : "ltr");
 
 /** RangeError unless `corner` is one of `allowed`. */
 export function checkCorner(corner: Corner, allowed: readonly Corner[], stitch: string): void {
   if (!allowed.includes(corner)) throw new RangeError(`${corner} is not a start corner for this ${stitch} design`);
 }
 
-/** Cells of grid row k in reading order; `step` 2 with `from` 0 or 1 picks every other column. */
-export function rowCells(cols: number, k: number, dir: ChartRow["dir"], from = 0, step = 1): Int32Array {
-  const n = from < cols ? Math.floor((cols - 1 - from) / step) + 1 : 0;
-  const out = new Int32Array(n);
-  for (let j = 0; j < n; j++) {
-    const c = from + j * step;
-    out[dir === "ltr" ? j : n - 1 - j] = k * cols + c;
-  }
+/** RangeError unless `method` is absent (the stitch's default start) or one of `allowed`. */
+export function checkMethod(method: StartMethod | undefined, allowed: readonly StartMethod[], stitch: string): void {
+  if (method !== undefined && !allowed.includes(method)) throw new RangeError(`${method} is not a start method for a ${stitch} design`);
+}
+
+/** Cells of grid row k in reading order, left to right for "ltr", right to left for "rtl". */
+export function rowCells(cols: number, k: number, dir: RowDir): Int32Array {
+  const out = new Int32Array(cols);
+  for (let c = 0; c < cols; c++) out[dir === "ltr" ? c : cols - 1 - c] = k * cols + c;
   return out;
 }

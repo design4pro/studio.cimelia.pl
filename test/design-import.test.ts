@@ -1,5 +1,5 @@
 /**
- * `designs.importDesign` (spec #42, ticket #47; ADR 0004): a Design file becomes a new Design of the signed-in user.
+ * `designs.importDesign` (spec #42, ticket #47; ADR 0011): a Design file becomes a new Design of the signed-in user.
  * D1 integration in workerd. Seam A of the spec. The pure file module has its own tests (test/design-file.test.ts);
  * what is proved here is the service's part: the brand + code match against the user's own Beads, the refusals,
  * the cap, and the row that is written. Every test that reads user data has a second user who must not be seen.
@@ -47,12 +47,14 @@ const beadColour = (symbol: string, brand: string | undefined, code: string | un
 function file(over: Partial<DesignFile> = {}): DesignFile {
   return {
     format: "cimelia-design",
-    version: 1,
+    version: 3,
     name: "Imported cuff",
     stitch: "loom",
     bead: "round-11",
     cols: 4,
     rows: 3,
+    drop: 1,
+    fringeRows: 0,
     grid: "01.01.01.01.",
     mask: null,
     palette: [custom("A"), custom("B", "#2980b9", "Blue")],
@@ -60,6 +62,9 @@ function file(over: Partial<DesignFile> = {}): DesignFile {
     ease: 1.5,
     clasp: 12,
     cord: null,
+    ending: "square",
+    warpShown: false,
+    warpHex: null,
     collection: "Summer",
     ...over,
   };
@@ -262,7 +267,7 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect(unmatched).toEqual([]);
   });
 
-  it("spec #105 story 43 (ADR 0004 amendment): two colours that resolve to one Bead are both that Bead, and the export imports again", async () => {
+  it("spec #105 story 43 (ADR 0011): two colours that resolve to one Bead are both that Bead, and the export imports again", async () => {
     const { bead } = await makeBead(alice, { code: "TR-08" });
     const { id, unmatched } = await alice.inv.designs.importDesign(
       file({ palette: [beadColour("A", "TOHO", "TR-08"), beadColour("B", "toho", " TR-08 ")] }),
@@ -275,7 +280,7 @@ describe("importDesign: matching colours to the user's own Beads (decisions Q2, 
     expect((await alice.inv.designs.get(id))!.palette).toMatchObject(both);
 
     const exported = await alice.inv.designs.exportDesign(id);
-    expect(exported).toMatchObject({ version: 1, grid: "01.01.01.01." });
+    expect(exported).toMatchObject({ version: 3, grid: "01.01.01.01." });
     expect(exported.palette).toMatchObject([
       { kind: "bead", symbol: "A", brand: "TOHO", code: "TR-08" },
       { kind: "bead", symbol: "B", brand: "TOHO", code: "TR-08" },
@@ -470,8 +475,18 @@ describe("importDesign: refusals (decisions Q3, Q4, Q16, Q23)", () => {
     await nothingWritten();
   });
 
-  it("version 2 is invalid, with the file module's message", async () => {
-    expect(await refused({ ...file(), version: 2 })).toMatch(/version 2.*version 1/i);
+  it("decision 48: version 4 is invalid, with the file module's message that names the version field", async () => {
+    expect(await refused({ ...file(), version: 4 })).toMatch(/^version: .*version 4.*versions 1 to 3/i);
+    await nothingWritten();
+  });
+
+  it("decision 47: a drop on loom, a column count that is no multiple of the Drop count, and Fringe on peyote or with no body row are invalid, naming the field, and write nothing", async () => {
+    expect(await refused(file({ drop: 2 }))).toMatch(/^drop: Only peyote and brick have a Drop count above 1/);
+    expect(await refused(file({ stitch: "peyote", cols: 5, rows: 3, drop: 2, grid: ".".repeat(15) }))).toMatch(
+      /^cols: Columns must be a multiple of 2/,
+    );
+    expect(await refused(file({ stitch: "peyote", fringeRows: 1 }))).toMatch(/^fringeRows: Only a brick design has Fringe/);
+    expect(await refused(file({ stitch: "brick", fringeRows: 3 }))).toMatch(/^fringeRows: Fringe leaves no body row/);
     await nothingWritten();
   });
 
@@ -494,7 +509,7 @@ describe("importDesign: refusals (decisions Q3, Q4, Q16, Q23)", () => {
   });
 
   it("the invalid error names the field `file`", async () => {
-    const e = await expectCode(alice.inv.designs.importDesign({ ...file(), version: 2 }), "invalid");
+    const e = await expectCode(alice.inv.designs.importDesign({ ...file(), version: 4 }), "invalid");
     expect(e.field).toBe("file");
   });
 });
@@ -568,5 +583,157 @@ describe("importDesign: a Bead removed while the import runs", () => {
     const e = await expectCode(racing.importDesign(file({ palette: [beadColour("A", "TOHO", "TR-08"), custom("B")] })), "invalid");
     expect(e.message).toMatch(/bead/i);
     expect((await service.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
+  });
+});
+
+describe("importDesign: Drop count and Fringe (spec #137, ADR 0011)", () => {
+  /** A version 1 file as Studio wrote it before version 2: no drop, no fringeRows, and no Ending or Warps. */
+  function fileV1(over: Record<string, unknown> = {}): Record<string, unknown> {
+    const { drop: _drop, fringeRows: _fringeRows, ending: _ending, warpShown: _warpShown, warpHex: _warpHex, ...rest } = file();
+    return { ...rest, version: 1, ...over };
+  }
+
+  it("decision 46: a version 1 file imports as Drop count 1 with no Fringe, and lists so", async () => {
+    const { id } = await alice.inv.designs.importDesign(fileV1({ stitch: "brick", cols: 4, rows: 3 }));
+    expect(await alice.inv.designs.get(id)).toMatchObject({ stitch: "brick", drop: 1, fringeRows: 0 });
+    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).designs.find((x) => x.id === id)).toMatchObject({
+      drop: 1,
+      fringeRows: 0,
+    });
+  });
+
+  it("decision 45: a version 2 file creates the Design with the file's Drop count and Fringe", async () => {
+    const peyote = await alice.inv.designs.importDesign(file({ stitch: "peyote", cols: 6, rows: 3, drop: 3, grid: ".".repeat(18) }));
+    expect(await alice.inv.designs.get(peyote.id)).toMatchObject({ stitch: "peyote", cols: 6, drop: 3, fringeRows: 0 });
+    const brick = await alice.inv.designs.importDesign(
+      file({ stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 3, grid: ".".repeat(16) }),
+    );
+    expect(await alice.inv.designs.get(brick.id)).toMatchObject({ stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 3 });
+  });
+
+  it("decision 45: export then import keeps drop and fringeRows, and the exported file says them", async () => {
+    const source = await alice.inv.designs.importDesign(
+      file({ stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1, grid: ".".repeat(16) }),
+    );
+    const exported = await alice.inv.designs.exportDesign(source.id);
+    expect(exported).toMatchObject({ version: 3, drop: 2, fringeRows: 1 });
+    const again = await alice.inv.designs.importDesign(JSON.parse(JSON.stringify(exported)));
+    expect(await alice.inv.designs.get(again.id)).toMatchObject({ drop: 2, fringeRows: 1 });
+  });
+
+  it("decision 45: another user imports the file with its Drop count and Fringe, and never sees the first user's Design", async () => {
+    const source = await alice.inv.designs.importDesign(
+      file({ stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1, grid: ".".repeat(16) }),
+    );
+    expect(await bob.inv.designs.get(source.id)).toBeNull();
+    await expectCode(bob.inv.designs.exportDesign(source.id), "not_found");
+    const copy = await bob.inv.designs.importDesign(await alice.inv.designs.exportDesign(source.id));
+    expect(await bob.inv.designs.get(copy.id)).toMatchObject({ drop: 2, fringeRows: 1 });
+    expect((await bob.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(1);
+  });
+
+  it("decision 47: a refused file writes no Design (a stitch with Fringe, a near miss of one body row, is read)", async () => {
+    await expectCode(alice.inv.designs.importDesign(file({ stitch: "brick", rows: 3, fringeRows: 3 })), "invalid");
+    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
+    await alice.inv.designs.importDesign(file({ stitch: "brick", rows: 3, fringeRows: 2 }));
+    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(1);
+  });
+});
+
+describe("importDesign: the Ending and Warps (spec #153, ticket #156, ADR 0011 and 0012)", () => {
+  const cone = { ending: "cone", warpShown: true, warpHex: "#c0392b" } as const;
+  const listed = async (u: U, id: string) => (await u.inv.designs.list({ limit: 24, offset: 0 })).designs.find((x) => x.id === id);
+
+  /** A version 1 or 2 file as Studio wrote it: none of the three keys, whatever the file() default says. */
+  function older(version: 1 | 2, over: Record<string, unknown> = {}): Record<string, unknown> {
+    const { ending: _ending, warpShown: _warpShown, warpHex: _warpHex, ...rest } = file();
+    if (version === 1) {
+      const { drop: _drop, fringeRows: _fringeRows, ...v1 } = rest;
+      return { ...v1, version, ...over };
+    }
+    return { ...rest, version, ...over };
+  }
+
+  it("spec #153 story 17: a loom file creates the Design with its Ending, Warps shown and Warp colour, saved and listed", async () => {
+    const { id } = await alice.inv.designs.importDesign(file(cone));
+    expect(await alice.inv.designs.get(id)).toMatchObject({ loomEnding: "cone", warpShown: true, warpHex: "#c0392b" });
+    expect(await listed(alice, id)).toMatchObject({ loomEnding: "cone", warpShown: true, warpHex: "#c0392b" });
+  });
+
+  it("spec #153 story 17: a Cone ending with Warps off and no colour is kept as it is", async () => {
+    const { id } = await alice.inv.designs.importDesign(file({ ending: "cone" }));
+    expect(await alice.inv.designs.get(id)).toMatchObject({ loomEnding: "cone", warpShown: false, warpHex: null });
+  });
+
+  it("spec #153 story 17: export then import of a Cone Design gives a Cone Design again, and the exported file says so", async () => {
+    const source = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Cone cuff", stitch: "loom", bead: "round-11", cols: 4, rows: 3 }),
+    );
+    await alice.inv.designs.updateSettings(source.id, { loomEnding: "cone", warpShown: true, warpHex: "#C0392B" });
+    const exported = await alice.inv.designs.exportDesign(source.id);
+    expect(exported).toMatchObject({ version: 3, ...cone });
+    const again = await alice.inv.designs.importDesign(JSON.parse(JSON.stringify(exported)));
+    expect(again.id).not.toBe(source.id);
+    expect(await alice.inv.designs.get(again.id)).toMatchObject({ loomEnding: "cone", warpShown: true, warpHex: "#c0392b" });
+  });
+
+  it("spec #153 story 18: a version 1 file imports as Square with Warps off and no Warp colour", async () => {
+    const { id } = await alice.inv.designs.importDesign(older(1));
+    expect(await alice.inv.designs.get(id)).toMatchObject({ stitch: "loom", loomEnding: "square", warpShown: false, warpHex: null });
+  });
+
+  it("spec #153 story 18: a version 2 file imports as Square with Warps off, and keeps its Drop count and Fringe", async () => {
+    const { id } = await alice.inv.designs.importDesign(
+      older(2, { stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1, grid: ".".repeat(16) }),
+    );
+    expect(await alice.inv.designs.get(id)).toMatchObject({
+      drop: 2,
+      fringeRows: 1,
+      loomEnding: "square",
+      warpShown: false,
+      warpHex: null,
+    });
+    const loom = await alice.inv.designs.importDesign(older(2));
+    expect(await alice.inv.designs.get(loom.id)).toMatchObject({ loomEnding: "square", warpShown: false, warpHex: null });
+  });
+
+  it("spec #153 story 18: a version 1 or 2 file that carries the three keys anyway does not make a Cone Design", async () => {
+    for (const version of [1, 2] as const) {
+      const { id } = await alice.inv.designs.importDesign(older(version, cone));
+      expect(await alice.inv.designs.get(id)).toMatchObject({ loomEnding: "square", warpShown: false, warpHex: null });
+    }
+  });
+
+  it("spec #153 story 17: a file of another stitch with a Cone ending makes a Design with the defaults (a loom look is a loom's)", async () => {
+    for (const over of [
+      { stitch: "peyote", bead: "cyl-11" },
+      { stitch: "brick", bead: "cyl-11" },
+      { stitch: "stringing", bead: "round-8", cols: 1, rows: 3, grid: "0..", cord: "elastic", clasp: 0 },
+    ] as const) {
+      const { id } = await alice.inv.designs.importDesign(file({ ...over, ...cone }));
+      expect(await alice.inv.designs.get(id)).toMatchObject({ loomEnding: "square", warpShown: false, warpHex: null });
+    }
+  });
+
+  it("spec #153 story 17: an ending that is not square or cone, and a Warp colour that is not a hex, are invalid and write no Design", async () => {
+    const message = async (over: Record<string, unknown>) =>
+      (await expectCode(alice.inv.designs.importDesign({ ...file(), ...over }), "invalid")).message;
+    expect(await message({ ending: "round" })).toMatch(/^ending: Ending must be square or cone/);
+    expect(await message({ warpHex: "#12345" })).toMatch(/^warpHex: Warp colour must be a hex colour/);
+    expect(await message({ warpShown: "yes" })).toMatch(/^warpShown: Warps shown must be true or false/);
+    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(0);
+    // Near miss: a Cone ending and a Warp colour in capitals (the last valid values of those two fields) are read.
+    await alice.inv.designs.importDesign(file({ ending: "cone", warpHex: "#FFFFFF" }));
+    expect((await alice.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(1);
+  });
+
+  it("spec #153 story 17: another user imports the file with its Ending and Warps, and never sees the first user's Design", async () => {
+    const source = await alice.inv.designs.importDesign(file(cone));
+    expect(await bob.inv.designs.get(source.id)).toBeNull();
+    await expectCode(bob.inv.designs.exportDesign(source.id), "not_found");
+    const copy = await bob.inv.designs.importDesign(await alice.inv.designs.exportDesign(source.id));
+    expect(await bob.inv.designs.get(copy.id)).toMatchObject({ loomEnding: "cone", warpShown: true, warpHex: "#c0392b" });
+    expect(await listed(bob, source.id)).toBeUndefined();
+    expect((await bob.inv.designs.list({ limit: 24, offset: 0 })).total).toBe(1);
   });
 });

@@ -2,6 +2,8 @@
 
 Domain terms of Cimelia Studio, each with where it lives. Tables are in `app/server/db/schema.ts`; modules in `app/server/inventory/`.
 
+When a ticket adds a term, add its Polish word in the same commit (**Ruler** is "Linijka", not "Miarka"), so the UI copy has one agreed word.
+
 **Item**: a stock entry: something the user holds, with a quantity in its `unit` (`UNITS`: g, pcs, m, spool, pack) and an optional low-stock alert level. Table `item`, module `items.ts`. Brand + code is unique per user; an item links to at most one bead (`item_user_bead_uq`).
 
 **Bead**: a catalog bead: a bead the user uses or wants, with colour and size geometry, kept apart from stock. Table `bead`, module `beads.ts`. Can be linked to one item ("add to stock").
@@ -33,7 +35,7 @@ The corner of a **Design** where reading begins; each stitch allows only some co
 _Avoid_: origin, start point
 
 **Line**:
-One step of the reading order from a **Start corner**: one row as a beader counts it, two for peyote's first line ("Rows 1–2"), or the whole strand for stringing.
+One step of the reading order from a **Start corner**: one row as a beader counts it, two for peyote's first line when the **Start method** is "Rows 1–2", one **Fringe strand**, or the whole strand for stringing.
 _Avoid_: row (a row is one row of the grid), round
 
 **Bead step**:
@@ -45,7 +47,7 @@ A **Line** marked finished in **Progress**.
 _Avoid_: completed row
 
 **Progress**:
-The saved place in **Bead Mode** for one **Design**: its **Start corner**, **Line**, **Bead step**, **Done lines** and view settings.
+The saved place in **Bead Mode** for one **Design**: its **Start corner**, **Start method**, **Line**, **Bead step**, **Done lines** and view settings.
 _Avoid_: tracker state, session
 
 **Deduction**:
@@ -63,6 +65,28 @@ _Avoid_: deficit, missing stock
 **Shopping list item**:
 One catalog **Bead** to buy, with a quantity; a user has at most one per **Bead**.
 _Avoid_: order, cart item
+
+## Multi-drop and fringe
+
+**Drop count**:
+How many beads a peyote or brick **Design** picks up together as one **Stitch group**: 1, 2 or 3, set when the **Design** is created and never changed (`design.drop`, ADR 0010). Loom and stringing always have 1. "Drop" alone stays the bead shape.
+_Avoid_: drop, drops, multi-drop (as a noun)
+
+**Stitch group**:
+The **Drop count** of neighbouring beads picked up together in one stitch of a peyote or brick **Design**; each of its beads is still one grid cell and one **Bead step**.
+_Avoid_: stitch, unit
+
+**Fringe**:
+The beads hanging below a brick **Design**'s body: its last `design.fringe_rows` grid rows (0 means no Fringe), read as **Fringe strands**, not as rows (ADR 0010).
+_Avoid_: dangles, tassel, fringe rows (as a user word)
+
+**Fringe strand**:
+One strand of **Fringe** under one bead of the body's bottom row, read top to bottom, ended early by an empty cell; each is one **Line**.
+_Avoid_: strand (that is the stringing **Line**), dangle, fringe line
+
+**Start method**:
+How the first **Lines** of a peyote or brick **Design** are worked: for peyote "Rows 1–2" together or a starter strip (Row 1, then Row 2); for brick a ladder or a two-row start. Kept in **Progress** next to the **Start corner**, which says where reading begins, not how.
+_Avoid_: start, start type, start corner
 
 ## Print, share and design files
 
@@ -87,7 +111,7 @@ A PNG of a **Design**'s grid made in the browser, with symbols on or off, for do
 _Avoid_: export, screenshot
 
 **Design file**:
-A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 1`), saved as `<slug>.cimelia.json`; it carries the grid, mask, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
+A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 3`; a version 1 file is read as **Drop count** 1 with no **Fringe**, and a version 1 or 2 file as Square with **Warps** off, ADR 0010 and 0011), saved as `<slug>.cimelia.json`; it carries the grid, mask, **Drop count**, **Fringe** rows, a loom's **Ending**, **Warps** shown and **Warp** colour, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
 _Avoid_: backup, JSON export
 
 **Design file import**:
@@ -194,16 +218,35 @@ _Avoid_: preview, bracelet view
 
 **Warp**:
 One of the lengthwise threads of a loom **Design**; a loom **Design** has its column count + 1 of them, one between each two beads and one at each side (`app/lib/beading/thread.ts`).
+_Polish_: osnowa (a single thread: nić osnowy; the UI says "nici osnowy" for all of them)
 _Avoid_: thread (the word for all thread of a **Design**), string, warp line
 
 **Edge warp**:
 One of the two outer **Warps** of a loom **Design**, drawn thicker than the inner ones by a fixed ratio.
+_Polish_: skrajna nić osnowy
 _Avoid_: border thread, side thread
 
 **Ending**:
 How the **Warps** of a loom **Design** finish beyond its last row: Square (cut straight at the band) or Cone (`design.loom_ending`, Square by default). Loom only.
+_Polish_: wykończenie osnowy ("zakończenia" in Polish shops are end caps, so avoid the bare word)
 _Avoid_: end style, taper, finish
 
 **Cone ending**:
 An **Ending** where the bare **Warps** gather from the band's width to the cord, drawn beyond the last row; it covers no grid rows, so it changes no bead count, thread length or **Deduction** (ADR 0012). A beaded taper is empty cells the user draws in the grid.
+_Polish_: stożek z nici osnowy (the UI option reads "Stożkowe", an adjective that agrees with "Proste" under "Wykończenie osnowy")
 _Avoid_: taper, cone rows, pointed end
+
+## Bead preview and 3D view
+
+**Finish**:
+The surface of a **Bead** that sets how it takes light (matte, metallic, silver-lined, AB and the other catalog kinds); a **Bead** has one or none known, and none is drawn as plain opaque. Not the **Ending** of a loom **Design**, which avoids the word.
+_Polish_: wykończenie (the **Ending** is always "wykończenie osnowy")
+_Avoid_: coating, surface, effect
+
+**Bead preview**:
+The popover a **Palette entry**'s row opens in the editor, showing the entry's photo or colour block, its name and, for a **Bead**, its details. Always the two words: "preview" alone stays avoided, and the small drawing of a whole **Design** is its **Design thumbnail**. `designs.preview` stays the code's name for its strings.
+_Avoid_: hover card, preview, tooltip, bead card
+
+**Bead 3D view**:
+A turnable drawing of one **Bead** in its shape, colour and **Finish**, shown in the **Bead preview** in place of the photo or colour block when the user turns it on (ADR 0013). Only for a **Palette entry** with a **Bead**, never a **Custom colour**, and never a whole **Design**.
+_Avoid_: 3D preview, 3D render, bead model

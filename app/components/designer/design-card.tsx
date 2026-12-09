@@ -23,11 +23,14 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber } from "~/lib/format";
+import { previewDrop } from "~/lib/beading/preview";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
-import { toDesignStitch } from "~/lib/domain";
+import { loomLookOf, toDesignStitch } from "~/lib/domain";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { DesignPreview } from "./design-preview";
+import { sizeLabel } from "./size-label";
+import { stitchLabel } from "./stitch-label";
 import type { DesignListItem } from "./types";
 
 /**
@@ -52,14 +55,22 @@ export function DesignCard({
   const bead = beadKey ? t(`designs.bead.${beadKey}`) : design.beadSize;
   const stitch = toDesignStitch(design.stitch);
   // Rows as a beader counts them (peyote: 2 per grid row); null for a strand, which shows no size.
-  const rules = stitchRules(stitch, design.cols, design.rows);
-  const chartRows = rules.kind === "grid" ? rules.chartRowCount : null;
+  // A brick design with Fringe shows its body's rows and its strands (ADR 0010).
+  const rules = stitchRules({ stitch, cols: design.cols, rows: design.rows, drop: design.drop, fringeRows: design.fringeRows });
+  const size = rules.kind === "grid" ? sizeLabel(t, i18n.language, rules) : null;
   const length = formatNumber(design.finishedLengthMm / 10, i18n.language, 1);
 
   return (
     <Card className="relative h-full gap-0 overflow-hidden py-0 transition-shadow has-[[data-card-link]:hover]:ring-foreground/25">
       <div className="flex aspect-[2/1] items-center justify-center bg-canvas p-4">
-        <DesignPreview preview={design.preview} stitch={stitch} round={design.beadShape === "round"} />
+        <DesignPreview
+          preview={design.preview}
+          stitch={stitch}
+          groupCells={previewDrop(design.drop, design.cols, design.rows)}
+          round={design.beadShape === "round"}
+          look={loomLookOf(design)}
+          designCols={design.cols}
+        />
       </div>
       <div className="flex flex-1 items-start gap-2 p-3 pr-1.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -71,10 +82,10 @@ export function DesignCard({
             {design.name}
           </Link>
           <span className="truncate text-xs text-muted-foreground">
-            {t(`designs.stitch.${stitch}`)} · {bead}
+            {stitchLabel(t, stitch, design.drop)} · {bead}
           </span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">
-            {chartRows != null && <>{t("designs.list.size", { cols: design.cols, rows: chartRows })} · </>}
+            {size != null && <>{size} · </>}
             {t("designs.list.length", { length })}
           </span>
           <span className="mt-1.5 truncate text-xs text-muted-foreground">

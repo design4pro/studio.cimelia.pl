@@ -33,7 +33,15 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { NEIGHBOUR_STRIDE, neighbourTable, stitchRules, type StitchRules } from "~/lib/beading/stitches";
+import {
+  dropOf,
+  fringeAfterResize,
+  fringeRowsOf,
+  NEIGHBOUR_STRIDE,
+  neighbourTable,
+  stitchRules,
+  type StitchRules,
+} from "~/lib/beading/stitches";
 import { toDesignStitch, type DesignStitch } from "~/lib/domain";
 import { MAX_COLORWAYS } from "~/lib/schemas";
 import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
@@ -86,6 +94,12 @@ export type RowClipboard = Grid & { fromRow: number };
  */
 type DocSnapshot = {
   grid: Grid;
+  /**
+   * The Fringe length (ADR 0010, #148): the last this many rows of a brick design are Fringe strands; 0 for none and for every
+   * other stitch. Part of the document, not of the design's fixed facts, so that a change of it, and a bottom-edge resize that
+   * moves it, is one undo step with the grid it goes with.
+   */
+  fringeRows: number;
   mask: Uint8Array | null;
   palette: PaletteView[];
   colorwayName: string | null;
@@ -104,6 +118,8 @@ export type EditorState = {
   doc: DocSnapshot;
   /** From the design; never changes. Stringing designs keep one column; resize, paste and repeat follow its rules. */
   stitch: DesignStitch;
+  /** From the design; never changes (ADR 0010). Beads picked up together in peyote and brick (1 to 3); 1 for every other stitch. */
+  drop: number;
   tool: EditorTool;
   /** The painting tool the eyedropper goes back to (pencil until another one is picked). */
   lastPaintTool: EditorTool;
@@ -176,6 +192,11 @@ export type EditorAction =
   | { type: "paste"; atRow: number }
   | { type: "repeat"; times: number }
   | { type: "resize"; edges: Edges }
+  /**
+   * Sets the Fringe length of a brick design (ADR 0010, #148) as one undo step; 0 for none. The grid gains or loses rows at the
+   * bottom by the difference, so the body keeps its rows.
+   */
+  | { type: "setFringe"; rows: number }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "saved"; version: number; revision: string }
@@ -196,12 +217,14 @@ export function initEditor(design: DesignDoc): EditorState {
   return {
     doc: {
       grid,
+      fringeRows: fringeRowsOf({ stitch: toDesignStitch(design.stitch), rows: design.rows, fringeRows: design.fringeRows }),
       mask: decodeMask(design.mask, design.cols * design.rows),
       palette,
       colorwayName: design.colorwayName,
       colorways: design.colorways ?? [],
     },
     stitch: toDesignStitch(design.stitch),
+    drop: dropOf(toDesignStitch(design.stitch), design.drop),
     tool: "pencil",
     lastPaintTool: "pencil",
     color: palette.length ? 0 : -1,
@@ -234,29 +257,47 @@ export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
 }
 
-/** The last rules built, reused while stitch, cols and rows stay the same (the reducer asks on every fill). */
-let rulesMemo: StitchRules | null = null;
-
-/** The stitch's grid rules for the current grid size (plan beadbrush-parity-phase-3a §3.5). */
-export function rulesFor(state: Pick<EditorState, "stitch" | "doc">): StitchRules {
-  const { stitch } = state;
-  const { cols, rows } = state.doc.grid;
-  const m = rulesMemo;
-  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m;
-  rulesMemo = stitchRules(stitch, cols, rows);
-  return rulesMemo;
+/** The row (exclusive) a paste or repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
+function copyLimit(state: Pick<EditorState, "stitch" | "doc">, row: number): number {
+  const { rows } = state.doc.grid;
+  const body = rows - fringeRowsOf({ stitch: state.stitch, rows, fringeRows: state.doc.fringeRows });
+  return row < body ? body : rows;
 }
 
-/** Fill's neighbour table for the last (stitch, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
-let tableMemo: { stitch: EditorState["stitch"]; cols: number; rows: number; table: Int32Array | null } | null = null;
+/** The last rules built, reused while stitch, Drop count, cols and rows stay the same (the reducer asks on every fill). */
+let rulesMemo: { drop: number; fringeRows: number | undefined; rules: StitchRules } | null = null;
+
+/** The stitch's grid rules for the current grid size, Drop count and Fringe (plan beadbrush-parity-phase-3a §3.5; spec #137). */
+export function rulesFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): StitchRules {
+  const { stitch, drop } = state;
+  const { fringeRows } = state.doc;
+  const { cols, rows } = state.doc.grid;
+  const m = rulesMemo;
+  if (m && m.drop === drop && m.fringeRows === fringeRows && m.rules.stitch === stitch && m.rules.cols === cols && m.rules.rows === rows)
+    return m.rules;
+  const rules = stitchRules({ stitch, cols, rows, drop, fringeRows });
+  rulesMemo = { drop, fringeRows, rules };
+  return rules;
+}
+
+/** Fill's neighbour table for the last (stitch, drop, cols, rows), built once like `rulesMemo` (plan 3a §7, P4). */
+let tableMemo: {
+  stitch: EditorState["stitch"];
+  drop: number;
+  fringeRows: number | undefined;
+  cols: number;
+  rows: number;
+  table: Int32Array | null;
+} | null = null;
 
 /** Peyote and brick: the cached neighbour table for the current grid size; null for loom and stringing. */
-function neighbourTableFor(state: Pick<EditorState, "stitch" | "doc">): Int32Array | null {
-  const { stitch } = state;
+function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">): Int32Array | null {
+  const { stitch, drop } = state;
+  const { fringeRows } = state.doc;
   const { cols, rows } = state.doc.grid;
   const m = tableMemo;
-  if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m.table;
-  tableMemo = { stitch, cols, rows, table: neighbourTable(stitch, cols, rows) };
+  if (m && m.stitch === stitch && m.drop === drop && m.fringeRows === fringeRows && m.cols === cols && m.rows === rows) return m.table;
+  tableMemo = { stitch, drop, fringeRows, cols, rows, table: neighbourTable({ stitch, cols, rows, drop, fringeRows }) };
   return tableMemo.table;
 }
 
@@ -797,17 +838,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { clipboard } = state;
       const { grid, mask } = state.doc;
       if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
-      // Brick: rows moved by an odd distance would flip their stagger.
-      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow)) return state;
-      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard }, { mask }));
+      // Brick: rows moved by an odd distance would flip their stagger, and body rows may not move into the Fringe or back.
+      const moved = { top: clipboard.fromRow, bottom: clipboard.fromRow + clipboard.rows - 1 };
+      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow, moved)) return state;
+      const until = copyLimit(state, action.atRow);
+      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
     }
     case "repeat": {
       const sel = state.selection;
       if (state.stroke || !sel) return state;
-      // Every copy is shifted by a multiple of the selection height h, so h decides.
-      if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1)) return state;
+      // Every copy is shifted by a multiple of the selection height h, so h decides; the copies stop where the selection's side ends.
+      if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1, sel)) return state;
       const { grid, mask } = state.doc;
-      return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times }, { mask }));
+      const until = copyLimit(state, sel.top);
+      return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times, until }, { mask }));
     }
     case "resize": {
       if (state.stroke) return state;
@@ -821,6 +865,30 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         after = {
           ...state.doc,
           grid: resizeGrid(grid, edges),
+          // The bottom edge of a brick design with Fringe moves the Fringe length, so no row changes what it is (ADR 0010).
+          fringeRows: fringeAfterResize({ stitch: state.stitch, rows: grid.rows, fringeRows: state.doc.fringeRows }, edges),
+          mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)),
+        };
+      } catch (e) {
+        if (e instanceof RangeError) return state; // outside the limits
+        throw e;
+      }
+      return commitDoc(state, after, { selection: null });
+    }
+    case "setFringe": {
+      const { rows } = action;
+      const { grid, mask, fringeRows } = state.doc;
+      // Brick only; a whole number, 0 for none; the same length is no change.
+      if (state.stroke || state.stitch !== "brick" || !Number.isInteger(rows) || rows < 0 || rows === fringeRows) return state;
+      // The length is set by adding or removing rows at the bottom, so the body keeps its rows and no body row turns into
+      // Fringe (ADR 0010). The cells that go are the last rows', which undo gives back.
+      const edges: Edges = { top: 0, bottom: rows - fringeRows, left: 0, right: 0 };
+      let after: DocSnapshot;
+      try {
+        after = {
+          ...state.doc,
+          grid: resizeGrid(grid, edges),
+          fringeRows: rows,
           mask: normMask(resizeMask(mask, grid.cols, grid.rows, edges)),
         };
       } catch (e) {

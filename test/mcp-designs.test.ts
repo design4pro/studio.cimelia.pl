@@ -50,6 +50,8 @@ type Listed = {
   name: string;
   stitch: string;
   size: { cols: number; rows: number; beadSize: string };
+  drop: number;
+  fringeRows: number;
   collection: string | null;
   updatedAt: string;
 };
@@ -86,6 +88,8 @@ describe("MCP list_designs", () => {
       name: "Blue cuff",
       stitch: "loom",
       size: { cols: 10, rows: 50, beadSize: d.beadSize },
+      drop: 1,
+      fringeRows: 0,
       collection: "Summer",
       updatedAt: d.updatedAt.toISOString(),
     });
