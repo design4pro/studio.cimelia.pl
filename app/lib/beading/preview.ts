@@ -8,13 +8,26 @@ export type Preview = { cols: number; rows: number; cells: string; colors: strin
 
 export const PREVIEW_MAX = 48;
 
+/** Beads per preview cell on each side: 1 up to `max` on the long side, then the smallest block that fits `max` cells. */
+const previewStep = (cols: number, rows: number, max = PREVIEW_MAX) => Math.max(1, Math.ceil(Math.max(cols, rows) / Math.max(1, max)));
+
+/**
+ * The Drop count of a peyote or brick Design in preview cells, for drawing its Stitch groups (ADR 0010). A cell holds
+ * `step` beads across, so a group is `drop ÷ step` cells wide: exact for a grid that is not downsampled, rounded (never
+ * below 1) for one that is. A preview cell is never narrower than that, so a thumbnail of a large 2- or 3-drop Design
+ * shows the stagger of whole cells, as 1-drop does.
+ */
+export function previewDrop(drop: number, cols: number, rows: number, max = PREVIEW_MAX): number {
+  return Math.max(1, Math.round(drop / previewStep(cols, rows, max)));
+}
+
 /**
  * At most `max` cells on the long side. Each preview cell takes the most common colour of its block
  * (ties: the lower palette index); empty only if the block is all empty.
  */
 export function makePreview(grid: Grid, palette: Pick<PaletteEntry, "hex">[], max = PREVIEW_MAX): Preview {
   const { cols, rows, cells } = grid;
-  const step = Math.max(1, Math.ceil(Math.max(cols, rows) / Math.max(1, max)));
+  const step = previewStep(cols, rows, max);
   const pc = Math.ceil(cols / step);
   const pr = Math.ceil(rows / step);
   const n = palette.length;

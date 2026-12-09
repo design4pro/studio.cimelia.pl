@@ -5,7 +5,7 @@ import { DesignPreview } from "~/components/designer/design-preview";
 import { stitchLabel } from "~/components/designer/stitch-label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { createGrid, decodeGrid } from "~/lib/beading/grid";
-import { makePreview } from "~/lib/beading/preview";
+import { makePreview, previewDrop } from "~/lib/beading/preview";
 import { printChart } from "~/lib/beading/print-chart";
 import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
@@ -124,7 +124,12 @@ function Cover({
       </h1>
       {colourway && <PrintCoverColourway name={colourway.name} />}
       <div className="flex max-w-xl items-center justify-center rounded-md bg-canvas p-4">
-        <DesignPreview preview={preview} stitch={design.stitch} round={design.beadShape === "round"} />
+        <DesignPreview
+          preview={preview}
+          stitch={design.stitch}
+          groupCells={previewDrop(design.drop, grid.cols, grid.rows)}
+          round={design.beadShape === "round"}
+        />
       </div>
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
         <dt className="text-muted-foreground">{t("designs.print.cover.stitch")}</dt>

@@ -23,6 +23,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber } from "~/lib/format";
+import { previewDrop } from "~/lib/beading/preview";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch } from "~/lib/domain";
@@ -65,6 +66,7 @@ export function DesignCard({
         <DesignPreview
           preview={design.preview}
           stitch={stitch}
+          groupCells={previewDrop(design.drop, design.cols, design.rows)}
           round={design.beadShape === "round"}
           warpShown={design.warpShown}
           warpHex={design.warpHex}
