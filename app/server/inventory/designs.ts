@@ -2,6 +2,7 @@
 // scoped by `own`. Server-owned fields (palette copies, preview, beadworkLengthMm, revision) are computed
 // here, never taken from input.
 import { and, asc, count, desc, eq, exists, getTableColumns, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { beadFacts, type BeadFacts } from "~/lib/beading/bead-facts";
 import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode";
 import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
@@ -46,16 +47,18 @@ import { anyPaletteEntry, escapeLike, sameText } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
-  bead: {
-    id: string;
-    name: string;
-    colorHex: string | null;
-    code: string | null;
-    sizeLabel: string | null;
-    archived: boolean;
-    geometry: BeadGeometry;
-    stock: BeadStock | null;
-  } | null;
+  bead:
+    | ({
+        id: string;
+        name: string;
+        colorHex: string | null;
+        code: string | null;
+        sizeLabel: string | null;
+        archived: boolean;
+        geometry: BeadGeometry;
+        stock: BeadStock | null;
+      } & BeadFacts)
+    | null;
 };
 export type DesignMaterials = {
   /** The name of the Current colourway, the one these figures are for; null when it has none. */
@@ -443,6 +446,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           archived: b.archivedAt != null,
           geometry: b.geometry,
           stock: b.stock,
+          ...beadFacts(b),
         },
       } as PaletteView;
     });

@@ -30,6 +30,7 @@ On 2026-12-06 the wiki started.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
 - [Plan 3c multi-drop](2026-12-09-plan-3c-multi-drop.md): 2026-12-09, spec #137, tickets #138-#148, ADRs 0010 and 0011 (design file v2), PR #162 open at `25c907e`; brick keeps four Start corners, Stitch-group zip, Polish terms; load, lint and merge problems.
+- [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
 
 ## User preferences
 
@@ -44,7 +45,7 @@ On 2026-12-06 the wiki started.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
 - [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), builders far over 150k tokens again (2026-12-08, `0cb26a5`), no wake on CI success (2026-12-08, `5e4a461`), a foreign-worktree hook block and more rtk "no verdict" refusals (2026-12-09).
-- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a canvas-size race that sharding exposed (2026-12-08, `abbf703`), a 1 s `check` failure that passed on re-run (2026-12-09).
+- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a canvas-size race that sharding exposed (2026-12-08, `abbf703`), a 1 s `check` failure that passed on re-run (2026-12-09), load average 200-270 making local full runs unusable (2026-12-09, `3817ccf`).
 
 ## Retros
 
@@ -61,6 +62,7 @@ On 2026-12-06 the wiki started.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
 - [Plan 3c retro](../retro/2026-12-09-plan-3c-multi-drop.md): 2026-12-09, hook deps only a warning, full suites skipped under load, duplicate keys after merge, stale optimistic-lock guard, 8 candidates.
+- [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
 
 ## Subsystems
 

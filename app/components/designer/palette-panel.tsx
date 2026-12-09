@@ -18,6 +18,7 @@ import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
 import { normalizeSizeLabel } from "~/lib/beading/geometry";
+import { BeadPreviewButton, BeadPreviewRow } from "./bead-preview";
 import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
 import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
@@ -242,7 +243,9 @@ function PaletteRow({
     .join(" · ");
 
   return (
-    <li
+    <BeadPreviewRow
+      entry={entry}
+      stat={stat}
       className={cn(
         // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
         "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
@@ -290,6 +293,7 @@ function PaletteRow({
         </span>
       </button>
       {symbolPicker}
+      <BeadPreviewButton />
       {menu}
       <Button
         variant="ghost"
@@ -300,7 +304,7 @@ function PaletteRow({
       >
         <XIcon />
       </Button>
-    </li>
+    </BeadPreviewRow>
   );
 }
 

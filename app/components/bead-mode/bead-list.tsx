@@ -1,8 +1,9 @@
 import { InfoIcon, ListIcon } from "lucide-react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "~/components/ui/sheet";
+import { useMinWidthLg } from "~/hooks/use-min-width-lg";
 import type { Unit } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
@@ -138,20 +139,5 @@ function BeadListItem({ row }: { row: MaterialRow }) {
         )}
       </div>
     </li>
-  );
-}
-
-const LG = "(min-width: 64rem)";
-
-/** Whether the `lg` layout (side column) is in use; null on the server and during hydration. */
-function useMinWidthLg(): boolean | null {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(LG);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(LG).matches,
-    () => null,
   );
 }

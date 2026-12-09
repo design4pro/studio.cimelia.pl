@@ -4,6 +4,7 @@ import { Separator } from "~/components/ui/separator";
 import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
+import { BeadPreviewButton, BeadPreviewRow } from "./bead-preview";
 import { PaletteSwatch } from "./palette-swatch";
 import { sizeLabel } from "./size-label";
 import { stitchLabel } from "./stitch-label";
@@ -66,7 +67,7 @@ export function StatsPanel({
               const p = palette[c.index];
               const stock = c.stock ? formatQuantity(c.stock.quantity, c.stock.unit, t(`enums.unit.${c.stock.unit}`), lang) : null;
               return (
-                <li key={c.index} className="flex items-center gap-3 py-2">
+                <BeadPreviewRow key={c.index} entry={p} stat={c} className="group/row flex items-center gap-3 py-2">
                   <PaletteSwatch hex={p.hex} symbol={p.symbol} className="size-7 text-xs" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{p.label}</span>
@@ -86,7 +87,8 @@ export function StatsPanel({
                     )}
                     {stock && <span className="text-muted-foreground">{stock}</span>}
                   </div>
-                </li>
+                  <BeadPreviewButton />
+                </BeadPreviewRow>
               );
             })}
           </ul>
