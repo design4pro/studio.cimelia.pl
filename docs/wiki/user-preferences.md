@@ -85,3 +85,11 @@ On 2026-12-08 (code at `design4pro/studio.cimelia.pl@df3b930`) the user chose "P
 - the Design file stays v1 with the current colourway only;
 - one save with a 256 KiB cap on the design save route;
 - deleting a colourway has no confirm dialog, only Undo.
+
+## Automatic follow-up after a release merge (2026-12-09)
+
+On 2026-12-09 (code at `design4pro/studio.cimelia.pl@dfe6c6f`) the user was annoyed that Matt waited to be told "Deploy finished" and asked for automatic monitoring and follow-up after a release merge. Result: PR #131, see [automatic follow-up](2026-12-09-auto-release-followup.md).
+
+## Design size cap decisions (2026-12-09)
+
+On 2026-12-09, during planning of #119 ([page](2026-12-09-design-size-cap.md)), the user chose to strip control characters rather than refuse them, and a cap per Design with no per-user budget.

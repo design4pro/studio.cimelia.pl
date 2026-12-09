@@ -22,10 +22,12 @@ On 2026-12-06 the wiki started.
 - [MCP tool input bounds](2026-12-08-mcp-schema-bounds.md): 2026-12-08, tool strings bounded and tested at `98fbc3e`; templates and prompts stay empty or get covered; number limits open; #96 merged by the user.
 - [Number input bounds and the stock limit](2026-12-08-mcp-number-bounds.md): 2026-12-08, numbers bounded and an Item's stock capped at 1,000,000 at `fe7904a`; Undo may exceed the cap; four follow-ups open then; update: PR 99 merged (`6b4494d`), and a read-only production count found no rows over the limits (a snapshot; limits not in `main` then).
 - [Stock integrity gaps](2026-12-08-stock-integrity-gaps.md): 2026-12-08, the removal floor, repair of non-finite stock and a minimum package size at `aa676c2`, on PR 99's head; four follow-ups not done then; update: PR 100 merged into `develop` (`4b60ce8`).
+- [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
+- [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions.
+- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions; 2026-12-09 asked for automatic follow-up after a release merge and chose strip-not-refuse and a per-Design cap.
 
 ## Recurring problems
 
@@ -35,8 +37,8 @@ On 2026-12-06 the wiki started.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
-- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08).
-- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load.
+- [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), a foreign-worktree hook block and more rtk "no verdict" refusals (2026-12-09).
+- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a 1 s `check` failure that passed on re-run (2026-12-09).
 
 ## Retros
 
