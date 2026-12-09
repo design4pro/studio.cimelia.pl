@@ -833,9 +833,9 @@ export default {
     },
     // The preview popover of a Palette or Materials row (issue #149).
     preview: {
-      open: "Details of {{name}}",
+      open: "Show details of {{name}}",
       photoAlt: "Photo of {{name}}",
-      hex: "Hex",
+      hex: "Hex code",
       size: "Size and shape",
       beadsPerGram: "Beads per gram",
       openCatalog: "Open in catalog",

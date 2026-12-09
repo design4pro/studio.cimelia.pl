@@ -898,13 +898,13 @@ const pl = {
     },
     // The preview popover of a Palette or Materials row (issue #149).
     preview: {
-      open: "Szczegóły: {{name}}",
+      open: "Pokaż szczegóły: {{name}}",
       photoAlt: "Zdjęcie: {{name}}",
-      hex: "Kolor (hex)",
+      hex: "Kod hex",
       size: "Rozmiar i kształt",
-      beadsPerGram: "Sztuk na gram",
+      beadsPerGram: "Koralików na gram",
       openCatalog: "Otwórz w katalogu",
-      customCaption: "Kolor własny",
+      customCaption: "Własny kolor",
     },
     stats: {
       title: "Materiały",
