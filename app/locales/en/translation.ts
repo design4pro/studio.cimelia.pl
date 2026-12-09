@@ -501,6 +501,7 @@ export default {
       oddGroups: "Odd number of Stitch groups",
       drop: "Drop count",
       dropHint: "How many beads one stitch picks up together. 1 is ordinary peyote.",
+      dropHintBrick: "How many beads one stitch picks up together. 1 is ordinary brick stitch.",
       dropRounded: "The width is rounded to a multiple of {{count}} columns.",
       bead: "Beads",
       beadHint: "Sets the size of each cell. You can still paint with beads of other sizes.",
@@ -590,6 +591,7 @@ export default {
       mirrorH: "Mirror left and right",
       mirrorV: "Mirror top and bottom",
       mirrorOffsetHint: "Mirrored beads sit half a bead off on this grid.",
+      mirrorOffsetHintGroup: "Mirrored beads sit half a Stitch group off on this grid.",
       filled: "Filled shapes",
       secondColor: "Second colour",
       moreTools: "More tools",
@@ -1047,6 +1049,8 @@ export default {
     resize: {
       peyotePairs: "At the left edge, add or remove columns in pairs so the pattern doesn't shift by half a bead.",
       brickPairs: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a bead.",
+      brickPairsGroup: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a Stitch group.",
+      brickStep: "At the left and right edges, add or remove columns in steps of {{count}} so every Stitch group stays whole.",
       countRowPairs: "Number of row pairs (2 peyote rows each)",
       peyoteStepLeft:
         "At the left edge, add or remove columns in steps of {{count}} (two Stitch groups) so the pattern doesn't shift by half a group.",

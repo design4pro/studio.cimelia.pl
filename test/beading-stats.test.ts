@@ -270,6 +270,28 @@ describe("designStats: peyote and brick sizes (3a)", () => {
     expect(stats("peyote", 10, 10).thread.kind).toBe("needle");
     expect(stats("brick", 10, 10).thread.kind).toBe("needle");
   });
+
+  // Spec #137, ticket #142 (story 19, D12): the finished width of a brick design holds the stagger drop·D/2.
+  it("decision D12: a 2-drop brick 10 × 10 is cols·D + 2·D/2 = 17.6 mm wide, a 3-drop one 18.4 mm; the length stays rows·H", () => {
+    const withDrop = (drop: number | undefined, rows = 10) =>
+      designStats({
+        stitch: "brick",
+        cord: null,
+        cols: 10,
+        rows,
+        drop,
+        claspMm: 10,
+        grid: createGrid(10, rows),
+        design: { beadW: 1.3, beadH: 1.6 },
+        palette: [],
+      });
+    expect(withDrop(2).widthMm).toBeCloseTo(17.6, 9);
+    expect(withDrop(3).widthMm).toBeCloseTo(18.4, 9);
+    expect(withDrop(2).beadworkLengthMm).toBeCloseTo(13, 9);
+    // near miss: no Drop count is 1-drop, and one row has no stagger at any Drop count
+    expect(withDrop(undefined).widthMm).toBeCloseTo(16.8, 9);
+    expect(withDrop(3, 1).widthMm).toBeCloseTo(16, 9);
+  });
 });
 
 describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {

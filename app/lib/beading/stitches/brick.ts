@@ -1,5 +1,7 @@
-// Brick stitch, 1-drop, ladder start (plan beadbrush-parity-phase-3a §3.2, §3.3). Pure.
-// Holes run along the work, so a bead box is D wide and H tall; odd rows are drawn half a bead right.
+// Brick stitch, 1-, 2- and 3-drop, ladder or two-row start (plan beadbrush-parity-phase-3a §3.2, §3.3; spec #137, D10, D12). Pure.
+// Holes run along the work, so a bead box is D wide and H tall; odd rows are drawn half a Stitch group (drop·D/2)
+// right. A Stitch group is `drop` neighbouring beads of a row; a brick row is one bead tall at every Drop count, so
+// the Drop count changes the offset and the neighbours, never the height. Corners stay all four (D3) at every Drop count.
 import { minCols } from "./columns";
 import type { ChartRow, Corner, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
@@ -9,23 +11,30 @@ const CORNERS: readonly Corner[] = ["bottom-left", "bottom-right", "top-left", "
 /** D13: the ladder (default) or a two-row start. Both use any corner. */
 const METHODS: readonly StartMethod[] = ["ladder", "two-row"];
 
-/** Cells of grid rows `a` and `b` in pairs, column by column in `dir`: a's bead, then b's bead beside it. */
-function zip(cols: number, a: number, b: number, dir: ChartRow["dir"]): Int32Array {
+/**
+ * Cells of grid rows `a` and `b` in turns, along `dir`: a Stitch group (`drop` beads) of a, then the group of b beside
+ * it, so each run of `drop` beads is one Stitch group. With a Drop count of 1 that is a's bead, then b's bead.
+ */
+function zip(cols: number, a: number, b: number, dir: ChartRow["dir"], drop: number): Int32Array {
   const first = rowCells(cols, a, dir);
   const second = rowCells(cols, b, dir);
   const out = new Int32Array(2 * cols);
-  for (let j = 0; j < cols; j++) {
-    out[2 * j] = first[j];
-    out[2 * j + 1] = second[j];
+  for (let from = 0; from < cols; from += drop) {
+    const n = Math.min(drop, cols - from);
+    out.set(first.subarray(from, from + n), 2 * from);
+    out.set(second.subarray(from, from + n), 2 * from + n);
   }
   return out;
 }
 
-/** `beadW` is H (along the hole), `beadH` is D (diameter), as in DesignBeadGeometry; brick swaps them. */
-export function brickLayout({ cols, rows, beadW, beadH }: StitchLayoutInput): StitchLayout {
+/**
+ * `beadW` is H (along the hole), `beadH` is D (diameter), as in DesignBeadGeometry; brick swaps them. A Stitch group is
+ * `drop` beads of a row, and every other row is drawn half of it, drop·D/2, to the right (D12).
+ */
+export function brickLayout({ cols, rows, drop = 1, beadW, beadH }: StitchLayoutInput): StitchLayout {
   const w = beadH; // D across the work
   const h = beadW; // H along the work
-  const half = w / 2;
+  const half = (drop * w) / 2;
   const width = cols * w + (rows >= 2 ? half : 0);
   const height = rows * h;
   const offset = (k: number) => (k % 2 === 1 ? half : 0);
@@ -70,8 +79,19 @@ export function brickLayout({ cols, rows, beadW, beadH }: StitchLayoutInput): St
   };
 }
 
+/**
+ * Column shifts, from a bead of row `k`, of the beads in the rows above and below that it touches: [near, far], equal
+ * when only one touches. Row 0 is drawn at the left, every other row drop·D/2 to the right (D12).
+ */
+function brickAcross(k: number, drop: number): [near: number, far: number] {
+  const down = Math.floor(drop / 2);
+  const up = Math.ceil(drop / 2);
+  return k % 2 === 0 ? [-down, -up] : [down, up];
+}
+
 export function brickRules(input: StitchInput): StitchRules {
   const { cols, rows } = input;
+  const drop = input.drop ?? 1;
   const n = cols * rows;
   const at = (c: number, k: number) => (c >= 0 && c < cols && k >= 0 && k < rows ? k * cols + c : -1);
   return {
@@ -95,7 +115,7 @@ export function brickRules(input: StitchInput): StitchRules {
       const gridRow = (p: number) => (top ? p - 1 : rows - p);
       const out: ChartRow[] = [];
       const pair = method === "two-row" && rows >= 2;
-      if (pair) out.push({ rows: [1, 2], dir: d0, cells: zip(cols, gridRow(1), gridRow(2), d0) });
+      if (pair) out.push({ rows: [1, 2], dir: d0, cells: zip(cols, gridRow(1), gridRow(2), d0, drop) });
       for (let p = pair ? 3 : 1; p <= rows; p++) {
         const against = pair ? p % 2 === 1 : p % 2 === 0;
         const dir = against ? flip(d0) : d0;
@@ -107,24 +127,30 @@ export function brickRules(input: StitchInput): StitchRules {
       if (!(Number.isInteger(i) && i >= 0 && i < n)) return;
       const c = i % cols;
       const k = Math.floor(i / cols);
-      // Even rows touch the rows above and below at columns c − 1 and c; odd rows at c and c + 1.
-      const other = k % 2 === 0 ? c - 1 : c + 1;
+      // The rows above and below are drawn half a Stitch group (drop·D/2) aside, so a bead touches the beads at
+      // columns c − ⌈drop÷2⌉ and c − ⌊drop÷2⌋ (even rows) or c + ⌊drop÷2⌋ and c + ⌈drop÷2⌉ (odd rows): two beads for
+      // an odd Drop count (1 and 3), one for an even one (the offset is whole beads).
+      const [near, far] = brickAcross(k, drop);
       // Unrolled (no array per call): fill calls this once per visited cell (P4).
       let j = at(c - 1, k);
       if (j >= 0) visit(j);
       j = at(c + 1, k);
       if (j >= 0) visit(j);
-      j = at(c, k - 1);
+      j = at(c + near, k - 1);
       if (j >= 0) visit(j);
-      j = at(c, k + 1);
+      j = at(c + near, k + 1);
       if (j >= 0) visit(j);
-      j = at(other, k - 1);
-      if (j >= 0) visit(j);
-      j = at(other, k + 1);
-      if (j >= 0) visit(j);
+      if (far !== near) {
+        j = at(c + far, k - 1);
+        if (j >= 0) visit(j);
+        j = at(c + far, k + 1);
+        if (j >= 0) visit(j);
+      }
     },
-    // A row added or removed on top would move every bead to the other parity.
-    resizeAllowed: (edges) => edges.top % 2 === 0 && cols + edges.left + edges.right >= minCols(input),
+    // A row added or removed on top would move every bead to the other parity. A column added or removed on the left or
+    // right keeps the stagger and the count a multiple of the Drop count when it is a whole number of Stitch groups.
+    resizeAllowed: (edges) =>
+      edges.top % 2 === 0 && edges.left % drop === 0 && edges.right % drop === 0 && cols + edges.left + edges.right >= minCols(input),
     // Moving whole rows by an odd number of rows would flip their stagger.
     rowShiftAllowed: (shift) => shift % 2 === 0,
   };
@@ -134,20 +160,21 @@ export function brickRules(input: StitchInput): StitchRules {
  * Fill's neighbour table (plan 3a §7 "Performance", P4): `NEIGHBOUR_STRIDE` slots per cell, in the order
  * `forEachNeighbour` visits them, -1 for a slot with no bead. Built in one pass with no callbacks.
  */
-export function brickNeighbourTable({ cols, rows }: StitchInput): Int32Array {
+export function brickNeighbourTable({ cols, rows, drop = 1 }: StitchInput): Int32Array {
   const out = new Int32Array(cols * rows * 6);
   let s = 0;
   for (let k = 0; k < rows; k++) {
+    const [near, far] = brickAcross(k, drop);
     for (let c = 0; c < cols; c++) {
       const i = k * cols + c;
-      const other = k % 2 === 0 ? c - 1 : c + 1;
-      const otherOk = other >= 0 && other < cols;
+      const nearOk = c + near >= 0 && c + near < cols;
+      const farOk = far !== near && c + far >= 0 && c + far < cols;
       out[s++] = c > 0 ? i - 1 : -1;
       out[s++] = c < cols - 1 ? i + 1 : -1;
-      out[s++] = k > 0 ? i - cols : -1;
-      out[s++] = k < rows - 1 ? i + cols : -1;
-      out[s++] = otherOk && k > 0 ? (k - 1) * cols + other : -1;
-      out[s++] = otherOk && k < rows - 1 ? (k + 1) * cols + other : -1;
+      out[s++] = nearOk && k > 0 ? (k - 1) * cols + c + near : -1;
+      out[s++] = nearOk && k < rows - 1 ? (k + 1) * cols + c + near : -1;
+      out[s++] = farOk && k > 0 ? (k - 1) * cols + c + far : -1;
+      out[s++] = farOk && k < rows - 1 ? (k + 1) * cols + c + far : -1;
     }
   }
   return out;

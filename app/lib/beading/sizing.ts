@@ -100,7 +100,7 @@ export function defaultsFor(stitch: Stitch, cord: Cord | null): { easeCm: number
  * target beadwork T = finished − clasp.
  * Loom: rows = round(T / D), cols = round(widthMm / H) or the given cols.
  * Peyote: rows = round((T − D/2) / D), cols = round(widthMm / H) or the given cols.
- * Brick: rows = round(T / H), cols = round((widthMm − D/2) / D) or the given cols.
+ * Brick: rows = round(T / H), cols = round((widthMm − drop·D/2) / D) or the given cols.
  * Stringing: cols = 1, rows = round(T / H).
  * The target picks the rows. The returned lengths and width are what the whole rows give, from
  * `stitchLayout` (lengthMm, widthMm; finished = beadwork + clasp), so /designs/new, the Materials panel and
@@ -129,7 +129,7 @@ export function planSize(input: SizeInput): SizePlan {
       cols = wholeGroups(input.cols != null ? Math.round(input.cols) : Math.round(widthMm / h));
     } else if (input.stitch === "brick") {
       rows = Math.round(target / h);
-      cols = wholeGroups(input.cols != null ? Math.round(input.cols) : Math.round((widthMm - d / 2) / d));
+      cols = wholeGroups(input.cols != null ? Math.round(input.cols) : Math.round((widthMm - (drop * d) / 2) / d));
     } else {
       rows = Math.round(target / d);
       cols = input.cols != null ? Math.round(input.cols) : Math.round(widthMm / h);

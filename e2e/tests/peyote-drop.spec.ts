@@ -25,15 +25,16 @@ async function wordChartText(page: Page): Promise<string> {
   return text;
 }
 
-test("the Drop count choice is there for peyote only, starts at 1 and is at least 44 px high", async ({ page }) => {
+test("the Drop count choice is there for peyote and brick only, starts at 1 and is at least 44 px high", async ({ page }) => {
   await signUp(page);
   await openNew(page);
 
   const choice = page.getByRole("radiogroup", { name: "Drop count" });
   await expect(choice, "loom has no Drop count").toHaveCount(0);
 
+  // Brick has it since #142 (brick-drop.spec.ts checks its own hint and size).
   await page.getByRole("radio", { name: /Brick stitch/ }).click();
-  await expect(choice, "brick is #142, not this ticket").toHaveCount(0);
+  await expect(choice, "brick has a Drop count").toBeVisible();
 
   await page.getByRole("radio", { name: /Peyote stitch/ }).click();
   await expect(choice).toBeVisible();
