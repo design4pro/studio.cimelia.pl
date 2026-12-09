@@ -450,8 +450,8 @@ describe("control characters and lone surrogates in a Bead's name, code and bran
       id: crypto.randomUUID(),
       userId: alice.id,
       name: "Co\u0001balt",
-      brand: "TOHO",
-      manufacturerCode: "TR-1",
+      brand: "TO\u0002HO",
+      manufacturerCode: "TR-\u00011",
       colorHex: "#1a2b3c",
     });
     const colour = (code: string) => ({ kind: "bead", symbol: "A", hex: "#123456", label: "From the file", brand: "TOHO", code });
@@ -606,5 +606,104 @@ describe("Progress never becomes Palette room (the grandfather allowance does no
       revision = (await svc.save(d.id, resize({ revision }, shape, []))).revision;
       expect(designSize(await rowOf(d.id))).toBe(cap);
     }
+  });
+});
+
+// Beads stored before the Bead schemas dropped control characters still hold them, and nothing is backfilled (ADR 0009).
+// A lookup finds such a Bead by its text as stored or without the control characters, so neither an old file nor a new
+// one loses it, and a save of the old Bead that changes neither brand nor code is not a duplicate of its stripped twin.
+describe("Beads stored with control characters (no backfill)", () => {
+  const OLD_CODE = "11\u0001";
+  const oldBead = async (u: U, extra: Record<string, unknown> = {}) => {
+    const id = crypto.randomUUID();
+    await db.insert(beadTable).values({
+      id,
+      userId: u.id,
+      name: "Old",
+      brand: "TOHO",
+      manufacturerCode: OLD_CODE,
+      colorHex: "#1a2b3c",
+      ...extra,
+    });
+    return id;
+  };
+
+  it("ADR 0009 Bead text: findByCode finds a stored code with control characters by its raw text and by its stripped text", async () => {
+    const id = await oldBead(alice);
+
+    expect((await alice.inv.beads.findByCode(OLD_CODE, "TOHO"))?.id).toBe(id);
+    expect((await alice.inv.beads.findByCode("11", "TOHO"))?.id).toBe(id);
+    expect((await alice.inv.beads.findByCode("11"))?.id).toBe(id);
+    // Near misses: another code, another brand, a code that only starts like it.
+    expect(await alice.inv.beads.findByCode("12", "TOHO")).toBeNull();
+    expect(await alice.inv.beads.findByCode("11\u0001", "MIYUKI")).toBeNull();
+    expect(await alice.inv.beads.findByCode("110", "TOHO")).toBeNull();
+    expect(await alice.inv.beads.findByCode("1", "TOHO")).toBeNull();
+  });
+
+  it("ADR 0009 Bead text: findByCode finds a stored brand with control characters, and another user's Bead is never found", async () => {
+    const id = await oldBead(alice, { brand: "TO\u0002HO" });
+    await oldBead(bob);
+
+    expect((await alice.inv.beads.findByCode("11", "TOHO"))?.id).toBe(id);
+    expect((await alice.inv.beads.findByCode(OLD_CODE, "TO\u0002HO"))?.id).toBe(id);
+    expect(await bob.inv.beads.findByCode("11", "MIYUKI")).toBeNull();
+    expect((await bob.inv.beads.findByCode("11", "TOHO"))?.id).not.toBe(id);
+  });
+
+  it("ADR 0009 Bead text: a new Bead 11 is a duplicate of the old one, and a twin made before is no duplicate when the old Bead is renamed", async () => {
+    const id = await oldBead(alice);
+    await expect(alice.inv.beads.create({ name: "New", brand: "TOHO", manufacturerCode: "11" })).rejects.toMatchObject({
+      code: "duplicate",
+    });
+    // The twin of an older lookup, which compared the stripped input with the stored text and found nothing.
+    await oldBead(alice, { name: "Twin", manufacturerCode: "11" });
+
+    const renamed = await alice.inv.beads.update(id, { name: "Old, renamed" });
+
+    expect(renamed).toMatchObject({ id, name: "Old, renamed", manufacturerCode: OLD_CODE });
+    // Near miss: moving the old Bead onto the code of its twin still is a duplicate.
+    await expect(alice.inv.beads.update(id, { manufacturerCode: "11" })).rejects.toMatchObject({ code: "duplicate" });
+  });
+
+  it("ADR 0009 Bead text: a new Item with the old code, as stored, links the old Bead", async () => {
+    const id = await oldBead(alice);
+
+    const raw = await alice.inv.items.create({ name: "Raw", brand: "TOHO", manufacturerCode: OLD_CODE, unit: "g", quantity: 1 });
+    expect(raw.beadId).toBe(id);
+    // Near miss: another code links nothing.
+    const none = await alice.inv.items.create({ name: "None", brand: "TOHO", manufacturerCode: "13", unit: "g", quantity: 1 });
+    expect(none.beadId).toBeNull();
+  });
+
+
+  it("ADR 0009 Bead text: a Design file written from the old Bead finds it again, and so does one with the stripped text", async () => {
+    const id = await oldBead(alice);
+    const d = await newBig(alice);
+    await alice.inv.designs.save(d.id, {
+      revision: d.revision,
+      cols: 2,
+      rows: 1,
+      grid: "00",
+      mask: null,
+      palette: lettered(bead(id)),
+      colorwayName: null,
+      colorways: null,
+    } as never);
+    const file = await alice.inv.designs.exportDesign(d.id);
+
+    // The export holds the code as stored; it goes through JSON like a file does.
+    const written = JSON.parse(JSON.stringify(file));
+    expect(written.palette[0]).toMatchObject({ kind: "bead", brand: "TOHO", code: OLD_CODE });
+    const again = await alice.inv.designs.importDesign(written);
+    expect(again.unmatched).toEqual([]);
+    expect((await alice.inv.designs.get(again.id))!.palette[0]).toMatchObject({ kind: "bead", bead: { id }, code: "11" });
+
+    const stripped = { ...written, palette: [{ ...written.palette[0], code: "11" }] };
+    expect((await alice.inv.designs.importDesign(stripped)).unmatched).toEqual([]);
+    // Near misses: another code, and another user's Bead of the same text.
+    const other = { ...written, palette: [{ ...written.palette[0], code: "12" }] };
+    expect((await alice.inv.designs.importDesign(other)).unmatched).toHaveLength(1);
+    expect((await bob.inv.designs.importDesign(written)).unmatched).toHaveLength(1);
   });
 });

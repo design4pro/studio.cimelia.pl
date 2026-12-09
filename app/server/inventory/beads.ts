@@ -1,8 +1,7 @@
-import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
-import { stripControls } from "~/lib/beading/palette";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
 import type { Db } from "../db/client";
@@ -13,7 +12,7 @@ import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, escapeLike, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -133,16 +132,15 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     return { count: Number(counted[0]?.count ?? 0), names: named.map((r) => r.name) };
   }
 
-  /** The bead with this brand + code, both compared without control characters, as the Bead schemas store them (ADR 0009). */
-  async function findByCode(rawCode: string, rawBrand?: string | null) {
-    const code = stripControls(rawCode);
-    const brand = rawBrand ? stripControls(rawBrand) : rawBrand;
-    const conds = [own, eq(sql`lower(${bead.manufacturerCode})`, code.toLowerCase())];
-    if (brand) conds.push(eq(sql`lower(${bead.brand})`, brand.toLowerCase()));
+  /**
+   * The bead with this brand + code, compared without the control characters the Bead schemas drop, on both sides (a row
+   * from before still holds them; ADR 0009). `exceptId`: not this bead, which a bead being updated is not a twin of.
+   */
+  async function findByCode(rawCode: string, rawBrand?: string | null, exceptId?: string) {
     const [row] = await db
       .select()
       .from(bead)
-      .where(and(...conds))
+      .where(and(own, ...brandAndCode({ brand: bead.brand, code: bead.manufacturerCode }, rawCode, rawBrand), exceptId ? ne(bead.id, exceptId) : undefined))
       .limit(1);
     return row ?? null;
   }
@@ -284,9 +282,12 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const values = pickWritable(input);
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
-    if (code) {
-      const clash = await findByCode(code, brand);
-      if (clash && clash.id !== id) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
+    // Brand and code as they are stay what they are: a Bead stored with control characters, whose stripped twin was made
+    // since, is not a duplicate of it when only its name changes.
+    const moves = (values.manufacturerCode !== undefined && code !== current.manufacturerCode) || (values.brand !== undefined && brand !== current.brand);
+    if (code && moves) {
+      const clash = await findByCode(code, brand, id);
+      if (clash) throw new InventoryError("duplicate", `A bead with code ${code} already exists`);
     }
     if (Object.keys(values).length === 0) return current;
     const [row] = await db

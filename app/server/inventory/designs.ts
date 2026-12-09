@@ -42,7 +42,7 @@ import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, escapeLike } from "./sql";
+import { anyPaletteEntry, escapeLike, sameText } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
@@ -595,13 +595,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const keys = JSON.stringify(
       palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
     );
+    // A Bead stored before ADR 0009 may still hold control characters: `sameText` compares it without them, like the file's text.
     const rows = await db.all<{ idx: number; id: string }>(sql`
       select p.key as idx, b.id as id
       from json_each(${keys}) p
       join ${bead} b
         on b.user_id = ${userId}
-        and lower(b.brand) = lower(json_extract(p.value, '$.brand'))
-        and lower(b.manufacturer_code) = lower(json_extract(p.value, '$.code'))
+        and ${sameText(sql`b.brand`, sql`lower(json_extract(p.value, '$.brand'))`)}
+        and ${sameText(sql`b.manufacturer_code`, sql`lower(json_extract(p.value, '$.code'))`)}
       order by p.key,
         (b.brand = json_extract(p.value, '$.brand')) desc,
         (b.manufacturer_code = json_extract(p.value, '$.code')) desc,
