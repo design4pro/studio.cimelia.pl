@@ -960,6 +960,7 @@ const pl = {
       not_found: "Ten projekt już nie istnieje. Wróć do listy projektów.",
       generic: "Nie udało się. Odśwież stronę i spróbuj ponownie.",
       limit: "Masz już 500 projektów, a to jest limit. Usuń któryś, żeby dodać nowy.",
+      too_large: "Ten projekt jest za duży, żeby go skopiować. Usuń część kolorystyk albo skróć nazwy koralików i spróbuj ponownie.",
     },
     /** Phase 5: Design file import (spec #42). */
     import: {
@@ -980,6 +981,8 @@ const pl = {
         not_json: "Ten plik nie jest poprawnym JSON-em, więc nie jest plikiem projektu Cimelia.",
         too_large: "Ten plik jest za duży jak na plik projektu. Limit to {{kb}} KB.",
         invalid: "Nie zaimportowano tego pliku projektu.",
+        design_too_large:
+          "Projekt z tego pliku byłby za duży, żeby go zapisać. Skróć nazwy pasujących koralików w katalogu i zaimportuj plik jeszcze raz.",
       },
     },
     /** Phase 3a: word chart, start corners, peyote and brick pair rules. */

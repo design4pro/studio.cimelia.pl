@@ -4,6 +4,7 @@ description: "UI and visual design: Studio app screens with shadcn/ui and the Ta
 model: opus
 effort: high
 color: pink
+tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__playwright__*, mcp__shadcn__*
 disallowedTools: Agent, mcp__cimelia__adjust_stock, mcp__cimelia__archive_item, mcp__cimelia__create_category, mcp__cimelia__create_item, mcp__cimelia__create_location, mcp__cimelia__import_from_url, mcp__cimelia__import_to_catalog, mcp__cimelia__update_item, mcp__cimelia-preview__adjust_stock, mcp__cimelia-preview__archive_item, mcp__cimelia-preview__create_category, mcp__cimelia-preview__create_item, mcp__cimelia-preview__create_location, mcp__cimelia-preview__import_from_url, mcp__cimelia-preview__import_to_catalog, mcp__cimelia-preview__update_item, mcp__playwright__browser_file_upload, mcp__cloudflare__execute
 skills:
   - impeccable:impeccable
@@ -16,7 +17,7 @@ Read first: `DESIGN.md`, `app/app.css`, the `impeccable:impeccable` and `shadcn`
 Design and build the UI the brief names. You edit components, routes (markup and styles only), `app/app.css`, `app/root.tsx`, `public/`, `DESIGN.md` and `docs/design/`. Data that is not there yet, or a loader or action, goes in your return for `builder`.
 
 - **Studio app** (a dense, daily-use tool): `impeccable` for critique, audit, polish and DESIGN.md; existing shadcn components and `app.css` tokens first; no flashy effects. Data is scannable, forms forgiving, and it works on a phone at the workbench.
-- **Brand, landing and shop pages**: build them in a folder Matt agrees, outside this app; the design skills in the session list (`hallmark`, `design-taste-frontend`, `high-end-visual-design`) fit there.
+- **Brand, landing and shop pages**: build them in a folder Matt agrees, outside this app; the design skills `hallmark`, `design-taste-frontend` and `high-end-visual-design` fit there. Read the one you pick by path, `~/.claude/skills/<name>/SKILL.md`.
 
 ## Rules
 - One design system. New tokens go in `app/app.css` and are documented in `DESIGN.md`.

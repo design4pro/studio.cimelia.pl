@@ -14,6 +14,10 @@ Domain terms of Cimelia Studio, each with where it lives. Tables are in `app/ser
 
 **Design**: a bead pattern (loom, peyote, brick or stringing) with its grid and one to ten **Colourways** of catalog beads or custom colours. Table `design`, module `designs.ts`.
 
+**Design size**:
+The UTF-8 bytes of a **Design**'s stored grid, mask, **Palette**, **Colourways**, preview, **Progress** and **Reference image** fields, measured as written; at most 256 KiB per **Design** (ADR 0009). It is a bound on one **Design**, not on a user.
+_Avoid_: design limit, size limit, quota, storage budget, account size
+
 **Core schema**: the one zod schema per entity that an inventory module parses its input with, also given to MCP as the tool `inputSchema`. Plain types only, no string coercion. `app/lib/schemas.ts`.
 
 **Form adapter**: turns form strings into values for a core schema (empty string to null, `"2,5"` to 2.5, comma-separated tags) before the module parses them; used only by UI routes. `app/lib/form-input.ts` (planned in `docs/plans/2026-12-06-service-input-parsing.md`).

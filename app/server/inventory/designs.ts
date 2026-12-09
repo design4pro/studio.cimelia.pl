@@ -6,7 +6,7 @@ import { beadMode, type BeadMode, type Progress } from "~/lib/beading/bead-mode"
 import { readDesignFile, shortLabel, toDesignFile, type DesignFile } from "~/lib/beading/design-file";
 import type { BeadGeometry } from "~/lib/beading/geometry";
 import { countColors, createGrid, decodeGrid, decodeMask, emptyGridText, encodeMask, type Grid } from "~/lib/beading/grid";
-import { colorwayNameKey, NO_COLOR_HEX, type PaletteEntry } from "~/lib/beading/palette";
+import { colorwayNameKey, NO_COLOR_HEX, stripControls, type PaletteEntry } from "~/lib/beading/palette";
 import { makePreview, type Preview } from "~/lib/beading/preview";
 import {
   clampReference,
@@ -18,6 +18,7 @@ import {
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
   designCreateSchema,
@@ -41,7 +42,7 @@ import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, escapeLike } from "./sql";
+import { anyPaletteEntry, escapeLike, sameText } from "./sql";
 
 /** A palette entry plus the current data of its bead (null for a custom colour). */
 export type PaletteView = PaletteEntry & {
@@ -127,7 +128,10 @@ export type DesignSummary = Pick<
   hasReferenceImage: boolean;
 };
 
-/** Bead entries get their current hex, code and label from the bead row. */
+/**
+ * Bead entries get their current hex, code and label from the bead row, with control characters and lone surrogates
+ * dropped (ADR 0009): a Bead stored before the Bead schemas dropped them still gives a Palette entry without them.
+ */
 function beadEntry(
   entry: { beadId: string; symbol: string },
   b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">,
@@ -137,8 +141,8 @@ function beadEntry(
     beadId: entry.beadId,
     symbol: entry.symbol,
     hex: b.colorHex ?? NO_COLOR_HEX,
-    code: b.manufacturerCode,
-    label: b.name,
+    code: b.manufacturerCode === null ? null : stripControls(b.manufacturerCode),
+    label: stripControls(b.name),
   };
 }
 
@@ -205,13 +209,42 @@ export type UnmatchedColour = { symbol: string; label: string; hex: string; bran
 /** The most designs one user can have; `create` and `duplicate` refuse the next one with InventoryError("limit"). */
 export const MAX_DESIGNS_PER_USER = 500;
 
+/** The most bytes one Design may hold (ADR 0009): its `designSize`. A write over it is refused with InventoryError("too_large"). */
+export const MAX_DESIGN_BYTES = 256 * 1024;
+
+/** The columns of a design row that count toward its Design size. */
+export type SizedFields = Pick<Design, "grid" | "mask" | "palette" | "colorways" | "preview" | "trackerState" | "referenceImage">;
+
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/**
+ * The Design size (ADR 0009): the UTF-8 bytes of the grid, mask, Palette, Colourways, preview, Progress and Reference
+ * image columns as they are written, the JSON ones as `JSON.stringify` writes them. A null column is nothing. A control
+ * character or a lone surrogate takes six bytes there, which is why the text of a Bead is stripped of them.
+ */
+export function designSize(row: Partial<SizedFields>): number {
+  const json = (value: unknown) => (value == null ? 0 : utf8Bytes(JSON.stringify(value)));
+  return (
+    utf8Bytes(row.grid ?? "") +
+    (row.mask == null ? 0 : utf8Bytes(row.mask)) +
+    json(row.palette) +
+    json(row.colorways) +
+    json(row.preview) +
+    json(row.trackerState) +
+    json(row.referenceImage)
+  );
+}
+
 /**
  * What designService works through, each defaulting to the user's own. Tests pass a bead lookup to reach the SQL-level
- * ownership check in `save`, or an image store to make R2 fail.
+ * ownership check in `save`, an image store to make R2 fail, or a smaller cap where the real one cannot be reached
+ * through the schemas (`create` and `importDesign` hold one Palette of at most 62 entries).
  */
 export type DesignDeps = {
   getMany: (ids: string[]) => Promise<BeadWithStock[]>;
   images: ImageStore;
+  /** The cap of one Design's size, in bytes; `MAX_DESIGN_BYTES`. */
+  maxDesignBytes: number;
 };
 
 /** The stored Reference image as the editor gets it: a URL in place of the key. */
@@ -225,8 +258,33 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   const deps: DesignDeps = {
     getMany: given.getMany ?? beadService(db, userId).getMany,
     images: given.images ?? images(userId),
+    maxDesignBytes: given.maxDesignBytes ?? MAX_DESIGN_BYTES,
   };
   const own = eq(design.userId, userId);
+
+  /**
+   * The one check of the Design size (ADR 0009), run before every write that sets the stored fields: `too_large` when
+   * `next` is over the larger of the cap and `stored`'s own size, `stored` being the row it replaces. So a Design that
+   * was over the cap before (nothing is backfilled) can be edited and can shrink, never grow. A new row has no `stored`.
+   * The size `stored` excuses is that of the columns a save writes (grid, mask, Palette, Colourways, preview) alone:
+   * Progress and the Reference image count toward the cap but are never room for more of those. Progress is saved
+   * without this check, so counting it would let a resize, which clears it, turn its bytes into Palette, round after
+   * round. For `next` they count as they are in the row, whether or not the save writes them.
+   */
+  function assertFits(next: Partial<SizedFields>, stored?: SizedFields) {
+    const others = designSize({ trackerState: next.trackerState, referenceImage: next.referenceImage });
+    const allowed = Math.max(
+      deps.maxDesignBytes,
+      stored ? designSize({ ...stored, trackerState: null, referenceImage: null }) + others : 0,
+    );
+    if (designSize(next) > allowed) {
+      throw new InventoryError(
+        "too_large",
+        "This design is too large to save. Use fewer colourways or shorter bead names.",
+        DESIGN_SIZE_FIELD,
+      );
+    }
+  }
 
   /** SQL: the Palette entry `p.value` is a bead entry whose Bead is not this user's. */
   const missingEntry = sql`json_extract(p.value, '$.kind') = 'bead'
@@ -254,6 +312,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * is there a delete is refused (`in_use`), so one check after the insert closes the gap: the row is taken back.
    */
   async function insertDesign(values: typeof design.$inferInsert & { palette: PaletteEntry[] }): Promise<Design> {
+    // The one place `create` and `importDesign` write a new row, so the Design size (ADR 0009) is checked here, first.
+    assertFits(values);
     const [row] = await db.insert(design).values(values).returning();
     const named = namesMissingBead(JSON.stringify(values.palette), JSON.stringify(values.colorways ?? null));
     const [{ gone }] = await db.all<{ gone: number }>(sql`select ${named} as gone`);
@@ -481,6 +541,20 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // covers a resize racing this one, so the comparison against `current` cannot go stale unseen.
     const trackerState = v.cols !== current.cols || v.rows !== current.rows ? null : undefined;
 
+    // The Design size of the row this save leaves (ADR 0009): a column the update leaves out keeps its stored value.
+    assertFits(
+      {
+        ...current,
+        grid: v.grid,
+        mask,
+        palette,
+        colorways: colorways === undefined ? current.colorways : colorways,
+        preview,
+        trackerState: trackerState === undefined ? current.trackerState : trackerState,
+      },
+      current,
+    );
+
     // 4. One statement: the revision check and the bead ownership check run with the write (probes R1, R2).
     const stays = sql`not ${namesMissingBead(JSON.stringify(palette), colorways ? JSON.stringify(colorways) : null)}`;
     const next = crypto.randomUUID();
@@ -528,13 +602,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const keys = JSON.stringify(
       palette.map((entry) => (entry.kind === "bead" && entry.brand && entry.code ? { brand: entry.brand, code: entry.code } : null)),
     );
+    // A Bead stored before ADR 0009 may still hold control characters: `sameText` compares it without them, like the file's text.
     const rows = await db.all<{ idx: number; id: string }>(sql`
       select p.key as idx, b.id as id
       from json_each(${keys}) p
       join ${bead} b
         on b.user_id = ${userId}
-        and lower(b.brand) = lower(json_extract(p.value, '$.brand'))
-        and lower(b.manufacturer_code) = lower(json_extract(p.value, '$.code'))
+        and ${sameText(sql`b.brand`, sql`lower(json_extract(p.value, '$.brand'))`)}
+        and ${sameText(sql`b.manufacturer_code`, sql`lower(json_extract(p.value, '$.code'))`)}
       order by p.key,
         (b.brand = json_extract(p.value, '$.brand')) desc,
         (b.manufacturer_code = json_extract(p.value, '$.code')) desc,
@@ -654,6 +729,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const source = await getRow(id);
     if (!source) throw new InventoryError("not_found", "Design not found");
     await assertRoom();
+    // The copy is a new row, so it is held to the cap even when its source is not (ADR 0009). It has no Progress, and
+    // its Reference image key is a copy of the same length. Checked before the object is copied, so a refusal leaves none.
+    assertFits({ ...source, trackerState: null });
     // Copied before the insert and written by it, so the two designs never share a key, not even for a moment.
     const reference = await copyReference(source.referenceImage);
     // Drizzle 0.45 needs every column, in table order (probe R20): copy them all, then override the new ones.
