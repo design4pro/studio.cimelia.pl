@@ -599,6 +599,7 @@ export default {
       mirrorV: "Mirror top and bottom",
       mirrorOffsetHint: "Mirrored beads sit half a bead off on this grid.",
       mirrorOffsetHintGroup: "Mirrored beads sit half a Stitch group off on this grid.",
+      fringeGapHint: "Beads below an empty cell in a Fringe strand are not read. They still count in the Palette and the materials.",
       filled: "Filled shapes",
       secondColor: "Second colour",
       moreTools: "More tools",

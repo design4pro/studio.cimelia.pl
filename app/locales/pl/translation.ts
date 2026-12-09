@@ -652,6 +652,7 @@ const pl = {
       mirrorV: "Odbicie góra–dół",
       mirrorOffsetHint: "Na tej siatce odbite koraliki są przesunięte o pół koralika.",
       mirrorOffsetHintGroup: "Na tej siatce odbite koraliki są przesunięte o pół grupy koralików.",
+      fringeGapHint: "Koraliki pod pustym polem w nitce frędzli nie są odczytywane, ale nadal liczą się w palecie i w materiałach.",
       filled: "Wypełnione kształty",
       secondColor: "Drugi kolor",
       moreTools: "Więcej narzędzi",

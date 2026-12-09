@@ -13,9 +13,11 @@
 import { describe, expect, it } from "vitest";
 import {
   fringeAfterResize,
+  fringeGapStrands,
   mirrorHalfBeadOff,
   NEIGHBOUR_STRIDE,
   neighbourTable,
+  readCells,
   stitchLayout,
   stitchRules,
   type ChartRow,
@@ -547,6 +549,50 @@ describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves t
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, top: 2 })).toBe(true);
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 2 })).toBe(false);
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 3 })).toBe(true);
+  });
+});
+
+// Review of plan 3c, ADR 0010 / D14: a Fringe strand ends at its first empty cell, but the beads below such a gap are still
+// counted (legend, stats, materials). The editor warns that they are not read, so it asks which strands have one.
+describe("D14: Fringe strands with beads below an empty cell", () => {
+  // 4 columns, 5 rows, 3 of them Fringe (rows 2-4). Column c of the Fringe is the strand under body bead c. -1 is empty.
+  const E = -1;
+  const input = { stitch: "brick", cols: 4, rows: 5, fringeRows: 3 } as const;
+  const cells = (body: number, fringe: number[][]) => Int8Array.from([...Array(8).fill(body), ...fringe.flat()]);
+  // Fringe rows listed row by row: strand 0 is column 0 of each row.
+  const strands = (...cols: number[][]) => Array.from({ length: 3 }, (_, j) => cols.map((strand) => strand[j]));
+
+  it("counts a strand with a bead after an empty cell, wherever the gap is", () => {
+    const grid = cells(0, strands([0, E, 0], [0, 0, E], [E, E, E], [E, 0, 0]));
+    expect(fringeGapStrands(input, grid)).toBe(2); // strands 0 and 3
+  });
+
+  it("near miss: a full strand, a strand that only ends early and an empty strand have no gap", () => {
+    const grid = cells(0, strands([0, 0, 0], [0, E, E], [E, E, E], [0, 0, E]));
+    expect(fringeGapStrands(input, grid)).toBe(0);
+  });
+
+  it("the body is not a strand: an empty body cell above a Fringe bead is no gap", () => {
+    const grid = cells(E, strands([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]));
+    expect(fringeGapStrands(input, grid)).toBe(0);
+  });
+
+  it("no Fringe, or another stitch, has no strands", () => {
+    const grid = cells(0, strands([0, E, 0], [0, E, 0], [0, E, 0], [0, E, 0]));
+    expect(fringeGapStrands({ ...input, fringeRows: 0 }, grid)).toBe(0);
+    expect(fringeGapStrands({ stitch: "peyote", cols: 4, rows: 5, fringeRows: 3 }, grid)).toBe(0);
+    expect(fringeGapStrands({ stitch: "loom", cols: 4, rows: 5 }, grid)).toBe(0);
+  });
+
+  it("agrees with what is read: a strand has a gap exactly when readCells stops before its last bead", () => {
+    const grid = cells(0, strands([0, E, 0], [0, 0, E], [E, 0, 0], [E, E, E]));
+    const lines = stitchRules(input).chart("bottom-left");
+    const gapped = lines.filter((line) => {
+      if (line.strand === undefined) return false;
+      const lastBead = Math.max(-1, ...Array.from(line.cells, (cell, j) => (grid[cell] === E ? -1 : j)));
+      return readCells(line, grid).length <= lastBead;
+    });
+    expect(gapped).toHaveLength(fringeGapStrands(input, grid));
   });
 });
 

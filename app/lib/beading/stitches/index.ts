@@ -203,5 +203,5 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
 }
 
 export { colsProblems, dropOf, MAX_DROP, minCols } from "./columns";
-export { fringeAfterResize, fringeRowsOf, readCells } from "./fringe";
+export { fringeAfterResize, fringeGapStrands, fringeRowsOf, readCells } from "./fringe";
 export { stitchGroup } from "./group";

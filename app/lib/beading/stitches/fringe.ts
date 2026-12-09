@@ -28,6 +28,27 @@ export function fringeAfterResize(input: { stitch: DesignStitch; rows: number; f
 }
 
 /**
+ * How many Fringe strands have a bead below an empty cell (`cells[i]` is -1 for an empty cell). Such beads are counted
+ * (Palette, stats, materials) but never read (`readCells`), so the editor says so. A strand that only ends early has none.
+ */
+export function fringeGapStrands(input: { stitch: DesignStitch; cols: number; rows: number; fringeRows?: number }, cells: ArrayLike<number>): number {
+  const fringe = fringeRowsOf(input);
+  const { cols, rows } = input;
+  let strands = 0;
+  for (let c = 0; fringe > 0 && c < cols; c++) {
+    let gap = false;
+    for (let k = rows - fringe; k < rows; k++) {
+      if (cells[k * cols + c] < 0) gap = true;
+      else if (gap) {
+        strands++;
+        break;
+      }
+    }
+  }
+  return strands;
+}
+
+/**
  * The cells of `line` that are read, in pick-up order, given which cells hold a bead (`cells[i]` is -1 for an empty
  * cell). A Fringe strand ends at its first empty cell, so the beads below a gap are not read; every other Line is read
  * whole, empty cells included.

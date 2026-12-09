@@ -62,7 +62,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
-import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
+import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
@@ -313,6 +313,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         palette: statsPalette(deferred.palette, geometry),
       }),
     [deferred.grid, deferred.palette, stitch, drop, deferred.fringeRows, design.cord, design.claspMm, geometry],
+  );
+  // Beads below an empty cell of a Fringe strand are counted but never read: say so while there are any.
+  const fringeGaps = useMemo(
+    () => fringeGapStrands({ stitch, cols: deferred.grid.cols, rows: deferred.grid.rows, fringeRows: deferred.fringeRows }, deferred.grid.cells),
+    [stitch, deferred.grid, deferred.fringeRows],
   );
 
   const onStroke = useCallback(
@@ -1119,7 +1124,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty || mirrorOffset) && (
+          {(selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
               {mirrorOffset && (
@@ -1129,6 +1134,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 >
                   {/* A brick row is drawn half a Stitch group (drop·D/2) aside, so with a Drop count above 1 the copy is that far off. */}
                   {t(stitch === "brick" && drop > 1 ? "designs.editor.mirrorOffsetHintGroup" : "designs.editor.mirrorOffsetHint")}
+                </p>
+              )}
+              {fringeGaps > 0 && (
+                <p
+                  role="status"
+                  className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
+                >
+                  {t("designs.editor.fringeGapHint")}
                 </p>
               )}
               {selection && (
