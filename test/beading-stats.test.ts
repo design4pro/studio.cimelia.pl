@@ -11,12 +11,16 @@ import { threadEstimate } from "~/lib/beading/thread";
 
 function gridOf(cols: number, rows: number, cells: number[]): Grid {
   const g = createGrid(cols, rows);
-  cells.forEach((v, i) => (g.cells[i] = v));
+  cells.forEach((v, i) => {
+    g.cells[i] = v;
+  });
   return g;
 }
 const filled = (cols: number, rows: number, counts: number[]) => {
   const cells: number[] = [];
-  counts.forEach((n, color) => cells.push(...new Array(n).fill(color)));
+  counts.forEach((n, color) => {
+    cells.push(...new Array(n).fill(color));
+  });
   while (cells.length < cols * rows) cells.push(-1);
   return gridOf(cols, rows, cells);
 };
