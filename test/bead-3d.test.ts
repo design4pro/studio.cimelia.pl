@@ -14,6 +14,7 @@ import {
   buildBeadMesh,
   DRAG_SPEED,
   dragTurning,
+  drawPasses,
   FINISH_MATERIAL,
   keyTurning,
   MAX_HOLE_SHARE,
@@ -460,5 +461,32 @@ describe("buildBeadMesh", () => {
     };
 
     expect(flat("cylinder")).toBeGreaterThan(flat("round") + 0.1);
+  });
+});
+
+describe("drawPasses: how a material is drawn (ADR 0013, Q1)", () => {
+  it("an opaque material is one pass over the front faces with depth writes on", () => {
+    expect(drawPasses(FINISH_MATERIAL.opaque)).toEqual([{ cull: "back", blend: false, depthWrite: true }]);
+  });
+
+  it("a see-through material draws its back faces first, then its front faces, blended, with depth writes off", () => {
+    expect(drawPasses(FINISH_MATERIAL.transparent)).toEqual([
+      { cull: "front", blend: true, depthWrite: false },
+      { cull: "back", blend: true, depthWrite: false },
+    ]);
+  });
+
+  it("near misses: opacity of exactly 1 is opaque, a hair under 1 is see-through", () => {
+    expect(drawPasses({ ...FINISH_MATERIAL.opaque, opacity: 1 })).toHaveLength(1);
+    expect(drawPasses({ ...FINISH_MATERIAL.opaque, opacity: 0.99 })).toHaveLength(2);
+  });
+
+  it("every Finish gets passes that agree with its opacity: the lined ones are opaque, so they need no blending", () => {
+    for (const finish of FINISHES) {
+      const passes = drawPasses(FINISH_MATERIAL[finish]);
+      expect(passes.length, finish).toBe(FINISH_MATERIAL[finish].opacity < 1 ? 2 : 1);
+    }
+    expect(drawPasses(FINISH_MATERIAL["silver-lined"])).toHaveLength(1);
+    expect(drawPasses(FINISH_MATERIAL["color-lined"])).toHaveLength(1);
   });
 });

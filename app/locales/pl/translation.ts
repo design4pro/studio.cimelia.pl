@@ -940,6 +940,11 @@ const pl = {
       beadsPerGram: "Koralików na gram",
       openCatalog: "Otwórz w katalogu",
       customCaption: "Własny kolor",
+      toggle3d: "3D",
+      view3d: "Widok 3D",
+      loading3d: "Wczytuję widok 3D",
+      canvas3d: "Widok 3D: {{name}}, wykończenie: {{finish}}",
+      canvas3dPlain: "Widok 3D: {{name}}",
     },
     stats: {
       title: "Materiały",

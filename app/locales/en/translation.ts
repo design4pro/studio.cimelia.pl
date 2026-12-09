@@ -876,6 +876,11 @@ export default {
       beadsPerGram: "Beads per gram",
       openCatalog: "Open in catalog",
       customCaption: "Custom colour",
+      toggle3d: "3D",
+      view3d: "3D view",
+      loading3d: "Loading 3D view",
+      canvas3d: "3D view of {{name}}, finish: {{finish}}",
+      canvas3dPlain: "3D view of {{name}}",
     },
     stats: {
       title: "Materials",

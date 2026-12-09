@@ -538,6 +538,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             stats={stats.colors}
             active={state.color}
             designSize={design.beadSize}
+            designShape={design.beadShape}
             onSelect={(index) => dispatch({ type: "setColor", index })}
             onRemove={(index) => dispatch({ type: "removeColor", index })}
             onAddBead={() => setPickerOpen(true)}
@@ -571,6 +572,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       deferred.grid.rows,
       deferred.fringeRows,
       design.beadSize,
+      design.beadShape,
       stitch,
       drop,
       dispatch,

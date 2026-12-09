@@ -14,6 +14,7 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
+import type { BeadShapeForDesign } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
@@ -32,6 +33,8 @@ export type PalettePanelProps = {
   active: number;
   /** The design's bead size, e.g. "11/0", for the "other size" hint. */
   designSize: string;
+  /** The design's bead shape, for the 3D view of a bead preview whose own shape is neither round nor cylinder. */
+  designShape: BeadShapeForDesign;
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
   onAddBead: () => void;
@@ -52,6 +55,7 @@ export function PalettePanel({
   stats,
   active,
   designSize,
+  designShape,
   onSelect,
   onRemove,
   onAddBead,
@@ -132,6 +136,7 @@ export function PalettePanel({
             stat={stats[i]}
             active={i === active}
             designSize={designSize}
+            designShape={designShape}
             onSelect={() => onSelect(i)}
             onRemove={() => askRemove(i)}
             symbolPicker={onSymbol && <SymbolPicker palette={palette} index={i} onPick={(symbol) => onSymbol(i, symbol)} />}
@@ -208,6 +213,7 @@ function PaletteRow({
   stat,
   active,
   designSize,
+  designShape,
   onSelect,
   onRemove,
   symbolPicker,
@@ -219,6 +225,7 @@ function PaletteRow({
   stat: ColorStat | undefined;
   active: boolean;
   designSize: string;
+  designShape: BeadShapeForDesign;
   onSelect: () => void;
   onRemove: () => void;
   /** Sits between the row's radio and its remove button (a button can't hold another button). */
@@ -246,6 +253,7 @@ function PaletteRow({
     <BeadPreviewRow
       entry={entry}
       stat={stat}
+      design={{ beadSize: designSize, beadShape: designShape }}
       className={cn(
         // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
         "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",

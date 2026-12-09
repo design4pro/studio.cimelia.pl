@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -17,7 +18,9 @@ import { ItemThumb } from "~/components/item-thumb";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "~/components/ui/popover";
 import { useMinWidthLg } from "~/hooks/use-min-width-lg";
+import { type Bead3dDesign, bead3dSpec } from "~/lib/beading/bead-3d";
 import { cn } from "~/lib/utils";
+import { Bead3dView } from "./bead-3d-view";
 import { previewFacts } from "./bead-preview-facts";
 import { PaletteSwatch } from "./palette-swatch";
 import type { ColorStat, PaletteView } from "./types";
@@ -52,11 +55,14 @@ const Preview = createContext<PreviewContext | null>(null);
 export function BeadPreviewRow({
   entry,
   stat,
+  design,
   className,
   children,
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
+  /** The Design's bead size and shape: what the 3D view draws a Bead of an unknown shape or size in. Without it, no 3D toggle. */
+  design?: Bead3dDesign;
   className?: string;
   children: ReactNode;
 }) {
@@ -119,6 +125,12 @@ export function BeadPreviewRow({
     }
   };
 
+  /** The 3D toggle pins the preview as the info button does, so it cannot close under the user while the 3D view loads. */
+  const pin = () => {
+    cancel();
+    if (open) via.current = "button";
+  };
+
   const onPointerEnter = (e: PointerEvent) => {
     // Touch has no hover; a held button means a drag is going on, over rows it passes.
     if (e.pointerType === "touch" || e.buttons !== 0 || pinned()) return;
@@ -176,9 +188,11 @@ export function BeadPreviewRow({
           onPointerLeave={(e) => {
             if (e.pointerType !== "touch" && !pinned()) scheduleOpen(false, PREVIEW_CLOSE_DELAY_MS);
           }}
-          // Hover and focus opened it without taking the focus; the info button moves it in and back.
+          // Hover and focus opened it without taking the focus; the info button moves it in and back. To the card itself, not
+          // to the first control in it (the 3D toggle, which Radix would pick), so the way in reads the card first.
           onOpenAutoFocus={(e) => {
-            if (!pinned()) e.preventDefault();
+            e.preventDefault();
+            if (pinned()) contentRef.current?.focus();
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -194,7 +208,7 @@ export function BeadPreviewRow({
             if (!pinned() && e.target instanceof Node && rowRef.current?.contains(e.target)) e.preventDefault();
           }}
         >
-          <PreviewBody entry={entry} stat={stat} textId={textId} />
+          <PreviewBody entry={entry} stat={stat} textId={textId} design={design} onPin={pin} />
         </PopoverContent>
       </Popover>
     </Preview.Provider>
@@ -225,32 +239,72 @@ export function BeadPreviewButton() {
   );
 }
 
-function PreviewBody({ entry, stat, textId }: { entry: PaletteView; stat: ColorStat | undefined; textId: string }) {
+function PreviewBody({
+  entry,
+  stat,
+  textId,
+  design,
+  onPin,
+}: {
+  entry: PaletteView;
+  stat: ColorStat | undefined;
+  textId: string;
+  design: Bead3dDesign | undefined;
+  onPin: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const bead = entry.bead;
   const facts = previewFacts(entry, stat, t, i18n.language);
   const code = entry.kind === "bead" ? entry.code : null;
+  // Off on every opening: this body is unmounted when the preview closes, so the state starts afresh.
+  const [show3d, setShow3d] = useState(false);
+  const beadSize = design?.beadSize;
+  const beadShape = design?.beadShape;
+  // Without the Design's size and shape there is no 3D (the Materials tab, until it passes them), and a Custom colour has none.
+  const spec = useMemo(() => (beadSize && beadShape ? bead3dSpec(entry, { beadSize, beadShape }) : null), [entry, beadSize, beadShape]);
+  const failed3d = useCallback(() => setShow3d(false), []);
 
   return (
     <>
       {bead ? (
-        // A fixed box, so the photo arriving never moves the text under it.
-        bead.imageKey ? (
-          <ItemThumb
-            imageKey={bead.imageKey}
-            alt={t("designs.preview.photoAlt", { name: bead.name })}
-            className="aspect-4/3 w-full shrink-0 rounded-none"
-          />
-        ) : (
-          <div
-            aria-hidden
-            data-preview-swatch
-            className="relative aspect-4/3 w-full shrink-0"
-            style={{ backgroundColor: bead.colorHex ?? entry.hex }}
-          >
-            <span className="pointer-events-none absolute inset-0 ring-1 ring-swatch-edge ring-inset" />
-          </div>
-        )
+        // A fixed box, so neither the photo arriving nor the 3D view replacing it moves the text under it.
+        <div data-preview-box className="relative w-full shrink-0">
+          {show3d && spec ? (
+            <Bead3dView spec={spec} onFailed={failed3d} />
+          ) : bead.imageKey ? (
+            <ItemThumb
+              imageKey={bead.imageKey}
+              alt={t("designs.preview.photoAlt", { name: bead.name })}
+              className="aspect-4/3 w-full shrink-0 rounded-none"
+            />
+          ) : (
+            <div
+              aria-hidden
+              data-preview-swatch
+              className="relative aspect-4/3 w-full shrink-0"
+              style={{ backgroundColor: bead.colorHex ?? entry.hex }}
+            >
+              <span className="pointer-events-none absolute inset-0 ring-1 ring-swatch-edge ring-inset" />
+            </div>
+          )}
+          {spec && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              className="absolute top-2 right-2 shadow-sm"
+              aria-label={t("designs.preview.view3d")}
+              aria-pressed={show3d}
+              onClick={() => {
+                // Pin first: the press must keep a hover preview open while the chunk loads.
+                onPin();
+                setShow3d((on) => !on);
+              }}
+            >
+              {t("designs.preview.toggle3d")}
+            </Button>
+          )}
+        </div>
       ) : null}
       <div id={textId} className="flex flex-col gap-3 p-3">
         <div className="flex items-start gap-3">

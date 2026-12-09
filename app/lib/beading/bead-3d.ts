@@ -104,6 +104,22 @@ export function bead3dSpec(entry: Bead3dEntry, design: Bead3dDesign): Bead3dSpec
   };
 }
 
+/** One draw of the bead: which faces it culls, whether it blends with what is behind it, and whether it writes depth. */
+export type DrawPass = { cull: "front" | "back"; blend: boolean; depthWrite: boolean };
+
+/**
+ * The passes a renderer draws for a material, in order (ADR 0013, Q1). An opaque bead is one pass over its front faces.
+ * A see-through bead draws its back faces first, then its front faces, both blended with depth writes off, so the far
+ * wall shows through the near one in a fixed order instead of the order the triangles happen to be in.
+ */
+export function drawPasses(material: Pick<FinishMaterial, "opacity">): DrawPass[] {
+  if (material.opacity >= 1) return [{ cull: "back", blend: false, depthWrite: true }];
+  return [
+    { cull: "front", blend: true, depthWrite: false },
+    { cull: "back", blend: true, depthWrite: false },
+  ];
+}
+
 /**
  * How the bead turns around its upright axis: `angle` in radians, in [0, 2 pi); `auto` while it turns on its own;
  * `step` the angle one arrow key adds. Each function returns a new state.
