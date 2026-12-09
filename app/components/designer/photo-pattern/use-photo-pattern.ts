@@ -12,7 +12,7 @@ import {
   type CropShape,
   type Framing,
 } from "~/lib/beading/photo-frame";
-import type { PhotoPattern, PhotoStitch } from "~/lib/beading/photo-pattern";
+import type { PatternInput, PhotoPattern, PhotoStitch } from "~/lib/beading/photo-pattern";
 import { designBeadGeometry } from "~/lib/beading/sizing";
 import { stitchLayout } from "~/lib/beading/stitches";
 import type { BeadShapeForDesign } from "~/lib/domain";
@@ -63,7 +63,7 @@ export function parsePaletteLimit(text: string): number | null {
   return isWholeNumber(text) && n >= 1 && n <= MAX_COLORS ? n : null;
 }
 
-type Request = Omit<PatternTarget, "size"> & {
+export type Request = Omit<PatternTarget, "size"> & {
   photo: Pixels;
   framing: Framing;
   cols: number;
@@ -73,14 +73,28 @@ type Request = Omit<PatternTarget, "size"> & {
   dithering: boolean;
 };
 
-async function makePattern({ photo, framing, ...rest }: Request): Promise<PhotoPattern<PhotoBead>> {
+/** The request for one pattern run: the target's stitch, Drop count and Fringe length travel with the photo, so the engine samples the drawing the Design has. */
+export function patternRequest(
+  target: Omit<PatternTarget, "size">,
+  run: { photo: Pixels; framing: Framing; cols: number; rows: number; candidates: PhotoBead[]; paletteLimit: number; dithering: boolean },
+): Request {
+  const { stitch, drop, fringeRows, beadSize, beadShape } = target;
+  return { ...run, stitch, drop, fringeRows, beadSize, beadShape };
+}
+
+/** What the engine is given for a request: the picture framed and fitted to the shape of the drawing (with its Fringe), the bead and the seed. */
+export function engineInput({ photo, framing, ...rest }: Request): PatternInput<PhotoBead> {
   const { cols, rows, stitch, drop, fringeRows, beadSize, beadShape } = rest;
   const bead = { beadSize, beadShape };
   const { beadW, beadH } = designBeadGeometry(bead);
   const { width, height } = stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW, beadH });
-  const { runPhotoToPattern } = await import("~/lib/beading/photo-pattern.client");
   // The engine stretches the picture over the grid's drawing, so it is fitted to the drawing's shape first.
-  return runPhotoToPattern({ ...rest, bead, image: fitPhoto(framePhoto(photo, framing), width / height), seed: SEED });
+  return { ...rest, bead, image: fitPhoto(framePhoto(photo, framing), width / height), seed: SEED };
+}
+
+async function makePattern(request: Request): Promise<PhotoPattern<PhotoBead>> {
+  const { runPhotoToPattern } = await import("~/lib/beading/photo-pattern.client");
+  return runPhotoToPattern(engineInput(request));
 }
 
 /**
@@ -147,14 +161,17 @@ export function usePhotoPattern<Size extends GridSize>({
   const shownHeight = photo ? (sideways ? photo.width : photo.height) : 1;
   const size = target.size((shownWidth * framing.crop.w) / (shownHeight * framing.crop.h));
   const { cols, rows } = size;
-  const { stitch, drop, beadSize, beadShape } = target;
+  const { stitch, drop, fringeRows, beadSize, beadShape } = target;
 
   const request = useMemo<Request | null>(
     () =>
       photo && candidates?.length && paletteLimit
-        ? { photo, framing, stitch, drop, beadSize, beadShape, cols, rows, candidates, paletteLimit, dithering }
+        ? patternRequest(
+            { stitch, drop, fringeRows, beadSize, beadShape },
+            { photo, framing, cols, rows, candidates, paletteLimit, dithering },
+          )
         : null,
-    [photo, framing, stitch, drop, beadSize, beadShape, cols, rows, candidates, paletteLimit, dithering],
+    [photo, framing, stitch, drop, fringeRows, beadSize, beadShape, cols, rows, candidates, paletteLimit, dithering],
   );
 
   const [made, setMade] = useState<{ request: Request; pattern: PhotoPattern<PhotoBead> | null } | null>(null);
