@@ -2,7 +2,7 @@
 // Pure. Holes across the work like loom (box H × D). A Stitch group is `drop` neighbouring beads of a row (group
 // g = ⌊column ÷ drop⌋); odd groups are drawn half a bead lower. Drop 1 is the 1-drop peyote of 3a: every column a group.
 import { minCols } from "./columns";
-import type { ChartRow, Corner, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
+import type { ChartRow, Corner, RowDir, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
 /** D1, D10: an even number of Stitch groups in a row starts bottom-left or top-right; an odd number top-left or top-right. */
@@ -15,7 +15,7 @@ const METHODS: readonly StartMethod[] = ["rows-1-2", "starter-strip"];
 const oddColumnsBefore = (x: number, drop: number) => Math.floor(x / (2 * drop)) * drop + Math.max(0, (x % (2 * drop)) - drop);
 
 /** Cells of grid row k in pick-up order whose Stitch group has parity `parity` (0 even, 1 odd), as `rowCells` does for 1-drop columns. */
-function groupCells(cols: number, k: number, dir: ChartRow["dir"], parity: number, drop: number): Int32Array {
+function groupCells(cols: number, k: number, dir: RowDir, parity: number, drop: number): Int32Array {
   const picked: number[] = [];
   for (let c = 0; c < cols; c++) if (Math.floor(c / drop) % 2 === parity) picked.push(k * cols + c);
   if (dir === "rtl") picked.reverse();
@@ -84,6 +84,7 @@ export function peyoteRules(input: StitchInput): StitchRules {
     cols,
     rows,
     chartRowCount: 2 * rows,
+    fringeStrands: 0,
     canAutoTurn: true,
     startCorners: corners,
     startMethods: METHODS,

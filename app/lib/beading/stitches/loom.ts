@@ -45,6 +45,7 @@ export function loomRules({ cols, rows }: StitchInput): StitchRules {
     cols,
     rows,
     chartRowCount: rows,
+    fringeStrands: 0,
     canAutoTurn: false,
     startCorners: CORNERS,
     startMethods: [],

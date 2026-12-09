@@ -17,6 +17,8 @@ const words: WordChartWords = {
   row: (n) => `Row ${n}`,
   rows: (from, to) => `Rows ${from}–${to}`,
   strand: "Strand",
+  strandN: (n) => `Strand ${n}`,
+  strands: (from, to) => `Strands ${from}–${to}`,
   empty: "_ = empty cell",
 };
 
@@ -197,7 +199,14 @@ describe("formatWordChart: text", () => {
   });
 
   it("uses the words it is given (pl)", () => {
-    const pl: WordChartWords = { row: (n) => `Rząd ${n}`, rows: (a, b) => `Rzędy ${a}–${b}`, strand: "Sznur", empty: "_ = puste" };
+    const pl: WordChartWords = {
+      row: (n) => `Rząd ${n}`,
+      rows: (a, b) => `Rzędy ${a}–${b}`,
+      strand: "Sznur",
+      strandN: (n) => `Nitka ${n}`,
+      strands: (a, b) => `Nitki ${a}–${b}`,
+      empty: "_ = puste",
+    };
     const text = formatWordChart(
       {
         title: "T",
@@ -481,5 +490,136 @@ describe("formatWordChart: Start method labels", () => {
     const cells = Array.from({ length: 15 }, (_, i) => Math.floor(i / 5));
     const chart = stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart("bottom-left", "ladder");
     expect(text("Ladder", ["A", "B", "C"], chart, cells).slice(5)).toEqual(["Row 1 (→): 5C", "Row 2 (←): 5B", "Row 3 (→): 5A", ""]);
+  });
+});
+
+// ─── Brick Fringe (spec #137 ticket #147, claim D14) ─────────────────────────────────────────────────
+// A 4 × 5 brick with 2 Fringe rows: the body is grid rows 0-2, the Fringe rows 3 and 4, one strand per column.
+describe("decision D14: the word chart labels Fringe strands and merges identical neighbours (text only)", () => {
+  const FRINGE_SYMBOLS = ["A", "B", "C"];
+  /** `rows` as strings of A, B, C and `.` (empty), top row first, all the same width. */
+  const grid = (rows: string[]) =>
+    Int8Array.from(
+      rows
+        .join("")
+        .split("")
+        .map((ch) => (ch === "." ? E : ch.charCodeAt(0) - 65)),
+    );
+  const body = ["AAAA", "AAAA", "AAAA"];
+  const chartOf = (fringe: string[], corner: "top-left" | "top-right" = "top-left") => {
+    const rows = [...body, ...fringe];
+    const cols = rows[0].length;
+    return { cells: grid(rows), chart: stitchRules({ stitch: "brick", cols, rows: rows.length, fringeRows: fringe.length }).chart(corner) };
+  };
+  const text = (fringe: string[], corner: "top-left" | "top-right" = "top-left") => {
+    const { cells, chart } = chartOf(fringe, corner);
+    return formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, words)
+      .split("\n")
+      .slice(2, -1);
+  };
+
+  it("wordChart gives one line per strand, numbered, read top to bottom: runs along the strand", () => {
+    // columns: c0 B B, c1 B B, c2 B C, c3 C A
+    const { cells, chart } = chartOf(["BBBC", "BBCA"]);
+    const strands = wordChart(chart, cells, FRINGE_SYMBOLS).filter((l) => l.strands !== undefined);
+    expect(strands.map((l) => l.strands)).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+    ]);
+    expect(strands.map((l) => [l.dir, l.rows.length])).toEqual([
+      ["down", 0],
+      ["down", 0],
+      ["down", 0],
+      ["down", 0],
+    ]);
+    expect(strands.map(runs)).toEqual([
+      [[2, "B"]],
+      [[2, "B"]],
+      [
+        [1, "B"],
+        [1, "C"],
+      ],
+      [
+        [1, "C"],
+        [1, "A"],
+      ],
+    ]);
+  });
+
+  it("identical neighbouring strands merge into 'Strands a–b'; the body lines come first", () => {
+    expect(text(["BBBC", "BBCA"])).toEqual([
+      "Row 1 (→): 4A",
+      "Row 2 (←): 4A",
+      "Row 3 (→): 4A",
+      "Strands 1–2 (↓): 2B",
+      "Strand 3 (↓): 1B, 1C",
+      "Strand 4 (↓): 1C, 1A",
+    ]);
+  });
+
+  it("near miss: strands that differ in one bead do not merge (2B beside 1B, 1C; and 3B beside 2B)", () => {
+    // c0 B B B, c1 B B B, c2 B B ., c3 B B .  → strands 3 and 4 are one bead shorter than 1 and 2 (the empty cell ends them)
+    expect(text(["BBBB", "BBBB", "BB.."]).slice(3)).toEqual(["Strands 1–2 (↓): 3B", "Strands 3–4 (↓): 2B"]);
+    // c0 B B, c1 B B, c2 B C: strand 2 and 3 share their first bead only
+    expect(text(["BBB.", "BBC."]).slice(3)).toEqual(["Strands 1–2 (↓): 2B", "Strand 3 (↓): 1B, 1C", "Strand 4 (↓):"]);
+  });
+
+  it("near miss: equal strands that are not neighbours stay apart (B, C, B)", () => {
+    expect(text(["BCBB", "BCBB"]).slice(3)).toEqual(["Strand 1 (↓): 2B", "Strand 2 (↓): 2C", "Strands 3–4 (↓): 2B"]);
+  });
+
+  it("near miss: the same colours in another order are another strand (B then C, C then B)", () => {
+    expect(text(["BCBC", "CBCB"]).slice(3)).toEqual([
+      "Strand 1 (↓): 1B, 1C",
+      "Strand 2 (↓): 1C, 1B",
+      "Strand 3 (↓): 1B, 1C",
+      "Strand 4 (↓): 1C, 1B",
+    ]);
+  });
+
+  it("an empty cell ends a strand: the beads below the gap are not read, and the gap itself is not a run", () => {
+    // c0 B . B: reads 1B only; c1 B B B; c2 . . B: no bead at all; c3 B B .
+    expect(text(["BB.B", ".BBB", "BBB."]).slice(3)).toEqual(["Strand 1 (↓): 1B", "Strand 2 (↓): 3B", "Strand 3 (↓):", "Strand 4 (↓): 2B"]);
+  });
+
+  it("an empty cell inside the body is still a '_' run, as ever (only strands end at a gap)", () => {
+    const rows = ["A.AA", "AAAA", "AAAA", "BBBB"];
+    const chart = stitchRules({ stitch: "brick", cols: 4, rows: 4, fringeRows: 1 }).chart("top-left");
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, grid(rows), FRINGE_SYMBOLS) }, words).split("\n");
+    expect(out).toContain("Row 1 (→): 1A, 1_, 2A");
+    expect(out).toContain("_ = empty cell");
+  });
+
+  it("from a right corner strands are numbered from the right and merged in that order", () => {
+    // columns left to right: c0 B, c1 B, c2 C, c3 C → from top-right: strand 1 = c3 (C), 2 = c2 (C), 3 = c1 (B), 4 = c0 (B)
+    expect(text(["BBCC"], "top-right").slice(3)).toEqual(["Strands 1–2 (↓): 1C", "Strands 3–4 (↓): 1B"]);
+  });
+
+  it("the empty-cell legend line is not added by a strand that ended at a gap", () => {
+    const { cells, chart } = chartOf(["B.BB", "BBBB"]);
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, words);
+    expect(out).not.toContain("_ = empty cell");
+  });
+
+  it("uses the words it is given (pl): Nitka 3, Nitki 1–2", () => {
+    const pl: WordChartWords = {
+      row: (n) => `Rząd ${n}`,
+      rows: (a, b) => `Rzędy ${a}–${b}`,
+      strand: "Sznur",
+      strandN: (n) => `Nitka ${n}`,
+      strands: (a, b) => `Nitki ${a}–${b}`,
+      empty: "_ = puste",
+    };
+    const { cells, chart } = chartOf(["BBCC", "BBCC"]);
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, pl);
+    expect(out).toContain("Nitki 1–2 (↓): 2B\n");
+    expect(out).toContain("Nitki 3–4 (↓): 2C\n");
+  });
+
+  it("a stringing strand keeps its own label 'Strand' (no number)", () => {
+    const text = formatWordChart({ title: "S", legend: [], lines: [{ rows: [], dir: "ltr", runs: [{ count: 2, symbol: "A" }] }] }, words);
+    expect(text.split("\n")).toContain("Strand (→): 2A");
   });
 });

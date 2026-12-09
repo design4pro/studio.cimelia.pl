@@ -53,6 +53,8 @@ export function designStats(input: {
   rows: number;
   /** Peyote and brick: the Drop count (default 1); it shapes the layout (a brick design's width holds the stagger drop·D/2), never the bead count or the thread. */
   drop?: number;
+  /** Brick: the Fringe rows (default 0). Its beads are grid cells, counted with the rest; its rows are part of the length. */
+  fringeRows?: number;
   claspMm: number | null;
   grid: Grid;
   design: { beadW: number; beadH: number };
@@ -90,7 +92,15 @@ export function designStats(input: {
     return { index, count, grams, stock, stockState };
   });
 
-  const layout = stitchLayout({ stitch, cols: input.cols, rows: input.rows, drop: input.drop, beadW: design.beadW, beadH: design.beadH });
+  const layout = stitchLayout({
+    stitch,
+    cols: input.cols,
+    rows: input.rows,
+    drop: input.drop,
+    fringeRows: input.fringeRows,
+    beadW: design.beadW,
+    beadH: design.beadH,
+  });
   const beadworkLengthMm = layout.kind === "grid" ? layout.lengthMm : stringLength;
   const widthMm = layout.widthMm;
   return {

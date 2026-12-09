@@ -15,7 +15,7 @@ import { beadMode, type Progress } from "~/lib/beading/bead-mode";
 import { screenDirection } from "~/lib/beading/bead-view";
 import { countColors, createGrid, decodeGrid, EMPTY } from "~/lib/beading/grid";
 import { designBeadGeometry } from "~/lib/beading/sizing";
-import { stitchGroup, stitchLayout, stitchRules } from "~/lib/beading/stitches";
+import { readCells, stitchGroup, stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { strandWrap } from "~/lib/beading/strand-wrap";
 import { wordChart } from "~/lib/beading/word-chart";
 import { toDesignStitch } from "~/lib/domain";
@@ -99,7 +99,7 @@ function BeadModeScreen({
     () => decodeGrid(design.grid, cols, rows, design.palette.length) ?? createGrid(cols, rows),
     [design.grid, cols, rows, design.palette.length],
   );
-  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop }), [stitch, cols, rows, drop]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop, fringeRows }), [stitch, cols, rows, drop, fringeRows]);
   const mode = useMemo(() => beadMode(rules, grid), [rules, grid]);
 
   // A strand is drawn like text; its line length follows the width of the frame it is drawn in (the chart reports it).
@@ -107,13 +107,18 @@ function BeadModeScreen({
   const layout = useMemo(() => {
     const { beadW, beadH } = designBeadGeometry({ beadSize: design.beadSize, beadShape: design.beadShape });
     const wrap = stitch === "stringing" ? strandWrap(frameWidth, beadW, beadH) : undefined;
-    return stitchLayout({ stitch, cols, rows, drop, beadW, beadH, wrap });
-  }, [stitch, cols, rows, drop, design.beadSize, design.beadShape, frameWidth]);
+    return stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW, beadH, wrap });
+  }, [stitch, cols, rows, drop, fringeRows, design.beadSize, design.beadShape, frameWidth]);
 
   const { progress, dispatch, status } = useBeadProgress({ designId: design.id, mode, saved });
 
   const lines = useMemo(() => rules.chart(progress.corner, progress.method), [rules, progress.corner, progress.method]);
-  const filled = useMemo(() => lines.flatMap((line, i) => (line.cells.some((c) => grid.cells[c] !== EMPTY) ? [i] : [])), [lines, grid]);
+  // A Fringe strand ends at its first empty cell: the chart draws and counts only the beads it reads (D14).
+  const readLines = useMemo(() => lines.map((line) => ({ ...line, cells: readCells(line, grid.cells) })), [lines, grid]);
+  const filled = useMemo(
+    () => readLines.flatMap((line, i) => (line.cells.some((c) => grid.cells[c] !== EMPTY) ? [i] : [])),
+    [readLines, grid],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the Lines change.
   const doneLines = useMemo(() => lines.map((_, i) => mode.isDone(progress, i)), [lines, mode, progress.done]);
   const where = mode.where(progress);
@@ -151,9 +156,12 @@ function BeadModeScreen({
           lineNumber: progress.line + 1,
           lineCount: lines.length,
           rows: where.rows,
+          strandNumber: where.strand,
           beadNumber: where.beadNumber,
           beadCount: where.beadCount,
-          direction: screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
+          // A Fringe strand runs down the page whichever way it is turned (a strand ignores rotate and flip).
+          direction:
+            where.dir === "down" ? ("down" as const) : screenDirection(where.dir === "ltr" ? "right" : "left", shown.rotate, shown.flip),
           showDirection: rules.canAutoTurn,
           lineDone: where.lineDone,
           firstLine: progress.line === filled[0],
@@ -171,7 +179,7 @@ function BeadModeScreen({
         shape: design.beadShape,
         cells: grid.cells,
         colors,
-        lines,
+        lines: readLines,
         doneLines,
         currentLine: progress.line,
         currentCell: where.cell,

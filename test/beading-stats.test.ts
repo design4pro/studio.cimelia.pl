@@ -371,3 +371,47 @@ describe("designStats: N-drop peyote (decision 19, ADR 0010)", () => {
     expect(nDrop(2, 12, 20).thread.totalCm).toBeGreaterThan(nDrop(2).thread.totalCm);
   });
 });
+
+// ─── Brick Fringe (spec #137 ticket #147, claim D14) ─────────────────────────────────────────────────
+// A Fringe bead is a grid cell: it counts in the bead list and the grams, and the finished length includes its rows.
+describe("decision D14: stats include the Fringe", () => {
+  const brick = (grid: Grid, fringeRows: number | undefined, claspMm: number | null = 10) =>
+    designStats({
+      stitch: "brick",
+      cord: null,
+      cols: grid.cols,
+      rows: grid.rows,
+      fringeRows,
+      claspMm,
+      grid,
+      design: { beadW: 1.3, beadH: 1.6 },
+      palette: [entry({ beadsPerGram: 100 }), entry({ beadsPerGram: 50 })],
+    });
+
+  it("4 × 5 with 2 Fringe rows, 12 body beads of colour 0 and 8 Fringe beads of colour 1: counts, grams and the length of all 5 rows", () => {
+    const grid = gridOf(4, 5, [...new Array(12).fill(0), ...new Array(8).fill(1)]);
+    const s = brick(grid, 2);
+    expect(s.colors.map((c) => c.count)).toEqual([12, 8]);
+    expect(s.totalBeads).toBe(20);
+    expect(s.colors[1].grams).toBeCloseTo(0.2, 9); // 8 beads at 50 per gram = 0.16 g, rounded to 0.1 g
+    expect(s.colors[0].grams).toBeCloseTo(0.1, 9); // 12 beads at 100 per gram = 0.12 g
+    expect(s.totalGrams).toBeCloseTo(0.3, 9);
+    expect(s.beadworkLengthMm).toBeCloseTo(6.5, 9);
+    expect(s.finishedLengthMm).toBeCloseTo(16.5, 9);
+    expect(s.widthMm).toBeCloseTo(7.2, 9);
+  });
+
+  it("a Fringe is length: the same grid read as no Fringe is the same length, and the width carries the body's offset either way", () => {
+    const grid = gridOf(4, 5, new Array(20).fill(0));
+    expect(brick(grid, 0).beadworkLengthMm).toBeCloseTo(brick(grid, 2).beadworkLengthMm, 9);
+    expect(brick(grid, undefined).widthMm).toBeCloseTo(7.2, 9);
+  });
+
+  it("near miss: a body of one row has no offset row, so the width is cols · D only (6.4 mm), while the length still counts every row", () => {
+    const grid = gridOf(4, 3, new Array(12).fill(0));
+    expect(brick(grid, 2).widthMm).toBeCloseTo(6.4, 9);
+    expect(brick(grid, 2).beadworkLengthMm).toBeCloseTo(3.9, 9);
+    // one row fewer of Fringe gives the body its second row, and the offset is back
+    expect(brick(grid, 1).widthMm).toBeCloseTo(7.2, 9);
+  });
+});

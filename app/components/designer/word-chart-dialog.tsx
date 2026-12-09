@@ -31,6 +31,8 @@ export type WordChartDialogProps = {
   stitch: Stitch;
   /** The design's Drop count (1 for every stitch but a multi-drop peyote or brick). */
   drop: number;
+  /** The design's Fringe rows (brick only, 0 for none): its strands are read after the body, one Line each (D14). */
+  fringeRows?: number;
   /** The current grid (`state.doc.grid`), unsaved edits included. */
   cols: number;
   rows: number;
@@ -65,6 +67,7 @@ export function WordChartDialog({
   name,
   stitch,
   drop,
+  fringeRows,
   cols,
   rows,
   cells,
@@ -79,7 +82,7 @@ export function WordChartDialog({
   const legendId = useId();
   const chartId = useId();
 
-  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop }), [stitch, cols, rows, drop]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop, fringeRows }), [stitch, cols, rows, drop, fringeRows]);
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
   // The Start method is kept for the session, here: nothing outside the dialog reads it yet (#146 stores it in
   // Progress). A stitch with none (loom, stringing) reads with no method; a pick the stitch does not have is today's start.
@@ -91,6 +94,8 @@ export function WordChartDialog({
       row: (n) => t("designs.wordChart.row", { n }),
       rows: (from, to) => t("designs.wordChart.rows", { from, to }),
       strand: t("designs.wordChart.strand"),
+      strandN: (n) => t("designs.wordChart.strandN", { n }),
+      strands: (from, to) => t("designs.wordChart.strands", { from, to }),
       empty: t("designs.wordChart.empty"),
     }),
     [t],

@@ -1,0 +1,28 @@
+// The Fringe of a brick design (spec #137, ticket #147; ADR 0010, claim D14). Pure.
+//
+// The last `fringeRows` grid rows of a brick design are its Fringe: one straight, unstaggered Fringe strand under each bead
+// of the body's bottom row (one per column, at every Drop count), read top to bottom, an empty cell ending it early. The
+// rows above are the body. Loom, peyote and stringing have no Fringe.
+import type { DesignStitch } from "~/lib/domain";
+import type { ChartRow } from "./index";
+
+/**
+ * How many of the last grid rows are Fringe: the stored count for a brick design, whole and at least 0, and at most
+ * rows − 1 (a body row always stays; the schemas refuse the rest). 0 for every other stitch and for an absent count.
+ */
+export function fringeRowsOf(input: { stitch: DesignStitch; rows: number; fringeRows?: number }): number {
+  if (input.stitch !== "brick") return 0;
+  const fringe = Math.trunc(input.fringeRows ?? 0);
+  return Number.isFinite(fringe) ? Math.max(0, Math.min(fringe, input.rows - 1)) : 0;
+}
+
+/**
+ * The cells of `line` that are read, in pick-up order, given which cells hold a bead (`cells[i]` is -1 for an empty
+ * cell). A Fringe strand ends at its first empty cell, so the beads below a gap are not read; every other Line is read
+ * whole, empty cells included.
+ */
+export function readCells(line: ChartRow, cells: ArrayLike<number>): Int32Array {
+  if (line.strand === undefined) return line.cells;
+  const end = line.cells.findIndex((cell) => cells[cell] < 0);
+  return end < 0 ? line.cells : line.cells.subarray(0, end);
+}

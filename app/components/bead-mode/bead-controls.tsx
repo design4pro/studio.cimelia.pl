@@ -29,6 +29,8 @@ export type BeadPlace = {
   lineCount: number;
   /** The chart's row numbers for the Line (`where().rows`): [12], [1, 2] for peyote's first Line, [] for a strand. */
   rows: readonly number[];
+  /** The 1-based number of the Fringe strand when the Line is one (ADR 0010). */
+  strandNumber?: number;
   beadNumber: number;
   beadCount: number;
   /** Reading direction of the Line as shown on screen, after rotate, flip and auto-turn (`screenDirection`). */
@@ -78,11 +80,13 @@ export function BeadControls({
   const { t, i18n } = useTranslation();
   const n = (value: number) => formatNumber(value, i18n.language, 0);
   const rowsText =
-    place.rows.length === 0
-      ? t("beadMode.line.strand")
-      : place.rows.length === 1
-        ? t("beadMode.line.row", { n: n(place.rows[0]) })
-        : t("beadMode.line.rows", { from: n(place.rows[0]), to: n(place.rows[place.rows.length - 1]) });
+    place.strandNumber !== undefined
+      ? t("beadMode.line.strandN", { n: n(place.strandNumber) })
+      : place.rows.length === 0
+        ? t("beadMode.line.strand")
+        : place.rows.length === 1
+          ? t("beadMode.line.row", { n: n(place.rows[0]) })
+          : t("beadMode.line.rows", { from: n(place.rows[0]), to: n(place.rows[place.rows.length - 1]) });
   const DirectionIcon = DIRECTION_ICON[place.direction];
   const endText = place.atEnd ? t("beadMode.ends.end") : place.atStart ? t("beadMode.ends.start") : null;
 

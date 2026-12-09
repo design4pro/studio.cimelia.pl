@@ -720,3 +720,151 @@ describe("2- and 3-drop designs step one bead at a time (ticket #144, ADR 0010)"
     expect(bm.where(ok(bm, stored))).toMatchObject({ rows: [4], beadNumber: 2, lineDone: false });
   });
 });
+
+// ─── Brick Fringe (spec #137 ticket #147, claim D14) ───────────────────────────────────────────────
+// A brick design from a picture whose last `fringeRows` rows are the Fringe. Cell i: column i % cols, grid row ⌊i / cols⌋.
+function fringeDesign(picture: string[], fringeRows: number, drop = 1): BeadMode {
+  const cols = picture[0].length;
+  const grid = decodeGrid(picture.join(""), cols, picture.length, 10);
+  if (!grid) throw new Error("bad picture");
+  return beadMode(stitchRules({ stitch: "brick", cols, rows: picture.length, drop, fringeRows }), grid);
+}
+/** Cells of the beads stepped over, in order, from the start of the top-left corner (a brick's default is bottom-left) to the end. */
+function walk(bm: BeadMode, from: Progress = at(bm, {}, "top-left")): number[] {
+  const cells = [bm.where(from).cell];
+  let p = from;
+  for (let guard = 0; guard < 500; guard++) {
+    const next = bm.reduce(p, { type: "nextBead" });
+    if (pos(next).join() === pos(p).join()) break;
+    p = next;
+    cells.push(bm.where(p).cell);
+  }
+  return cells;
+}
+
+describe("decision D14: Bead Mode walks the Fringe strand by strand, after the body", () => {
+  // 4 × 5, 2 Fringe rows: body rows 0-2 (cells 0-11), Fringe rows 3-4 (cells 12-19), one strand per column.
+  const full4x5 = full(4, 5);
+
+  it("from top-left one nextBead at a time: the body rows, then strand 1 top to bottom (12, 16), strand 2 (13, 17), and so on", () => {
+    const bm = fringeDesign(full4x5, 2);
+    expect(walk(bm)).toEqual([0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 12, 16, 13, 17, 14, 18, 15, 19]);
+  });
+
+  it("from top-right the strands start at the right: 15, 19, then 14, 18, ...", () => {
+    const bm = fringeDesign(full4x5, 2);
+    const start = at(bm, {}, "top-right");
+    expect(walk(bm, start).slice(-8)).toEqual([15, 19, 14, 18, 13, 17, 12, 16]);
+  });
+
+  it("a Fringe strand is one Line: where() says so (no rows, running down), with its beads counted", () => {
+    const bm = fringeDesign(full4x5, 2);
+    const p = at(bm, { line: 4, bead: 1 });
+    expect(bm.where(p)).toMatchObject({ cell: 17, rows: [], dir: "down", beadNumber: 2, beadCount: 2 });
+    // near miss: the last body line is a row, read across
+    expect(bm.where(at(bm, { line: 2, bead: 0 }))).toMatchObject({ cell: 0, rows: [3], dir: "ltr", beadCount: 4 });
+  });
+
+  it("nextLine and prevLine go from strand to strand, and from the last body Line to strand 1", () => {
+    const bm = fringeDesign(full4x5, 2);
+    const lastBody = at(bm, { line: 2, bead: 2 });
+    expect(pos(run(bm, lastBody, { type: "nextLine" }))).toEqual([3, 0]);
+    expect(pos(run(bm, lastBody, { type: "nextLine" }, { type: "nextLine" }))).toEqual([4, 0]);
+    expect(pos(run(bm, at(bm, { line: 3, bead: 1 }), { type: "prevLine" }))).toEqual([2, 0]);
+    // the last strand is the end
+    expect(pos(run(bm, at(bm, { line: 6, bead: 0 }), { type: "nextLine" }))).toEqual([6, 0]);
+  });
+
+  it("an empty cell ends a strand early: a strand that is shorter has fewer beads, and one that starts with a gap is skipped", () => {
+    // 2 Fringe rows. c0: bead then gap (1 bead); c1: two beads; c2: gap then a bead (none read); c3: two beads
+    const bm = fringeDesign(["0000", "0000", "0000", "00.0", ".000"], 2);
+    expect(walk(bm)).toEqual([0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 12, 13, 17, 15, 19]);
+    expect(bm.where(at(bm, { line: 3, bead: 0 }))).toMatchObject({ cell: 12, beadCount: 1 });
+  });
+
+  it("the beads below a gap are never stepped to, and every step is one bead", () => {
+    // 3 Fringe rows under a body of 2: c1 has a gap in its second Fringe row, so its third bead (cell 17) is not read
+    const bm = fringeDesign(["0000", "0000", "0000", "0.00", "0000"], 3);
+    expect(walk(bm)).toEqual([0, 1, 2, 3, 7, 6, 5, 4, 8, 12, 16, 9, 10, 14, 18, 11, 15, 19]);
+    expect(walk(bm)).not.toContain(17);
+  });
+
+  it("near miss: an empty cell in a body row still just skips that cell (the Line goes on)", () => {
+    const bm = fringeDesign(["0.00", "0000", "0000", "0000", "0000"], 2);
+    expect(walk(bm).slice(0, 5)).toEqual([0, 2, 3, 7, 6]);
+  });
+
+  it("Done lines mark strands one by one (each strand has its own bit), and a design of 150 strands stays within the Done lines cap", () => {
+    const bm = fringeDesign(full4x5, 2);
+    let p = at(bm, { line: 4, bead: 0 });
+    p = run(bm, p, { type: "setDone", done: true });
+    expect([0, 1, 2, 3, 4, 5, 6].map((line) => bm.isDone(p, line))).toEqual([false, false, false, false, true, false, false]);
+    // 150 strands + a body of 1 row = 151 Lines, far below MAX_DONE_LINES
+    const wide = fringeDesign(["0".repeat(150), "0".repeat(150), "0".repeat(150)], 2);
+    const r = wide.normalise({ corner: "top-left", line: 150, bead: 1, done: "A".repeat(26) });
+    expect(r.ok).toBe(true);
+    expect(MAX_DONE_LINES).toBeGreaterThan(151);
+  });
+
+  it("the Start method works with Fringe: a two-row start pairs body rows 1 and 2, then strands follow (3 Lines fewer)", () => {
+    const bm = fringeDesign(full4x5, 2);
+    const p = run(bm, at(bm, {}, "top-left"), { type: "setMethod", method: "two-row" });
+    expect(p.method).toBe("two-row");
+    expect(walk(bm, p).slice(0, 8)).toEqual([0, 4, 1, 5, 2, 6, 3, 7]);
+    // 1 pair + 1 row + 4 strands = 6 Lines: line index 5 is the last strand (cells 15, 19)
+    expect(bm.where(at(bm, { method: "two-row", line: 5, bead: 1 }))).toMatchObject({ cell: 19, rows: [], dir: "down", beadCount: 2 });
+  });
+
+  it("2- and 3-drop Fringe: one strand per bead, each one Line", () => {
+    const bm = fringeDesign(["000000", "000000", "000000", "000000"], 2, 3);
+    expect(walk(bm).slice(-12)).toEqual([12, 18, 13, 19, 14, 20, 15, 21, 16, 22, 17, 23]);
+  });
+});
+
+describe("decision D14: auto-turn is off on Fringe strands", () => {
+  const bm = fringeDesign(full(4, 5), 2);
+
+  it("on a body row that reads against the first Line, auto-turn adds the half turn, as ever", () => {
+    const p = at(bm, { autoTurn: true, rotate: 0, line: 1, bead: 0 });
+    expect(bm.effectiveView(p)).toEqual({ rotate: 180, flip: "none" });
+  });
+
+  it("on a strand the view is the one the user set: no half turn, whatever the rotation", () => {
+    for (const rotate of ROTATIONS) {
+      const p = at(bm, { autoTurn: true, rotate, line: 4, bead: 0 });
+      expect(bm.effectiveView(p), `rotate ${rotate}`).toEqual({ rotate, flip: "none" });
+    }
+  });
+
+  it("near miss: a body row that reads the first Line's way is not turned either, before or after the strands", () => {
+    expect(bm.effectiveView(at(bm, { autoTurn: true, line: 2, bead: 0 }))).toEqual({ rotate: 0, flip: "none" });
+  });
+});
+
+describe("decision D14: keys on a Fringe strand", () => {
+  const bm = fringeDesign(full(4, 5), 2);
+  const onStrand = (over: Partial<Progress> = {}, corner?: Corner) => at(bm, { line: 4, bead: 0, ...over }, corner);
+
+  it("down is the next bead and up the previous one, as the strand runs down the screen", () => {
+    expect(pos(run(bm, onStrand(), { type: "move", dir: "down" }))).toEqual([4, 1]);
+    expect(pos(run(bm, onStrand({ bead: 1 }), { type: "move", dir: "up" }))).toEqual([4, 0]);
+  });
+
+  it("right is the next strand and left the previous one from a left corner, and the other way from a right corner", () => {
+    expect(pos(run(bm, onStrand(), { type: "move", dir: "right" }))).toEqual([5, 0]);
+    expect(pos(run(bm, onStrand(), { type: "move", dir: "left" }))).toEqual([3, 0]);
+    const right = onStrand({}, "top-right");
+    expect(pos(run(bm, right, { type: "move", dir: "left" }))).toEqual([5, 0]);
+    expect(pos(run(bm, right, { type: "move", dir: "right" }))).toEqual([3, 0]);
+  });
+
+  it("the view maps the keys first: rotated a quarter turn, the screen's right is down the chart", () => {
+    // rotate 90 clockwise: chart down appears as screen left, so the screen key left is the next bead
+    expect(pos(run(bm, onStrand({ rotate: 90 }), { type: "move", dir: "left" }))).toEqual([4, 1]);
+  });
+
+  it("near miss: on a body row the keys are what they were (right is the next bead of a left-to-right Line, up the next row from a bottom corner)", () => {
+    expect(pos(run(bm, at(bm, { line: 0, bead: 0 }), { type: "move", dir: "right" }))).toEqual([0, 1]);
+    expect(pos(run(bm, at(bm, { line: 0, bead: 0 }), { type: "move", dir: "up" }))).toEqual([1, 0]);
+  });
+});
