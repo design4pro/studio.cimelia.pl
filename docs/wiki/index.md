@@ -29,7 +29,11 @@ On 2026-12-06 the wiki started.
 - [Trimming subagent starting context](2026-12-09-context-trim.md): 2026-12-09, allowlists for 18 agents (PR 123, `2583c0d`) and the argent and translator trim (PR 126, `bab79fa`); bug-hunter 20.5k and stylist 30.8k against 67-77k; agent files freeze at session start; Cloudflare write tools still open.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
+<<<<<<< HEAD
 - [Palette row preview popover](2026-12-09-palette-row-preview-popover.md): 2026-12-09, #149 built and merged into develop (PR #161, `e02ea93`); Radix Popover not hover-card, info button for touch, `PickerBead` widened; touch, screen reader and phone not verified; #150 and four follow-ups open.
+=======
+- [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
+>>>>>>> f64ce58e89d504f01e84d4cff044dfe509fcc870
 
 ## User preferences
 
@@ -44,7 +48,7 @@ On 2026-12-06 the wiki started.
 - [Stale worktree base](stale-worktree-base.md): 2026-12-07, session and builder worktrees started at an old commit, twice running; again in Phase 3b, Phase 6 planning and the Phase 6a build.
 - [List L missing from the merge rules](2026-12-06-auto-push-and-merge-rules.md#recurring-problem-the-list-l-exception-is-missing-from-the-merge-rules): 2026-12-07, `.github/list-l.txt` reserves some `develop` merges for the user; `CLAUDE.md` and `matt.md` did not say so, and the wrapper script was absent. 2026-12-08: the exception was written in `910fcdd`.
 - [Agent tooling friction](agent-tooling-friction.md): 2026-12-07, rtk rewrites (including a false "No issues found" from lint, 2026-12-08), isolation refusals (including edits to another agent's worktree), classifier denials, context overflow, auto compaction (2026-12-08), `gh event listen` 403 (2026-12-08), a retrospector run stopped on a "no verdict" (2026-12-08), builders far over 150k tokens again (2026-12-08, `0cb26a5`), no wake on CI success (2026-12-08, `5e4a461`), a foreign-worktree hook block and more rtk "no verdict" refusals (2026-12-09).
-- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a canvas-size race that sharding exposed (2026-12-08, `abbf703`), a 1 s `check` failure that passed on re-run (2026-12-09).
+- [CI and test failures](ci-and-test-failures.md): 2026-12-07, 15-minute cancel hid an e2e race, one unexplained test failure, a truncated merge resolution, timeouts under machine load, a canvas-size race that sharding exposed (2026-12-08, `abbf703`), a 1 s `check` failure that passed on re-run (2026-12-09), load average 200-270 making local full runs unusable (2026-12-09, `3817ccf`).
 
 ## Retros
 
@@ -60,7 +64,11 @@ On 2026-12-06 the wiki started.
 - [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
+<<<<<<< HEAD
 - [Palette preview popover retro](../retro/2026-12-09-palette-row-preview-popover.md): 2026-12-09, shard limit headroom, builder size, no browser, data clumps, detached check chain, 5 candidates.
+=======
+- [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
+>>>>>>> f64ce58e89d504f01e84d4cff044dfe509fcc870
 
 ## Subsystems
 

@@ -36,6 +36,8 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 ## Done when
 `pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. Send the full suite to a file and read the verdict from it: `pnpm test > "$TMPDIR/test-<ticket>.log" 2>&1; echo "exit $?"`, then `grep -E "FAIL|Test Files|Tests  "` on that file. A failure you cannot explain is a finding with its test name, never "flaky".
 
+Run `uptime` before a full `pnpm test` or `pnpm test:e2e`. Above load 30, run only the files and specs the diff touches, say in the hand-off that CI does the full run, and never report load timeouts as code failures.
+
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.
 - `CLAUDE.md` applies: secrets files are off limits, and a denial means stop and report it.
