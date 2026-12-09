@@ -155,3 +155,131 @@ describe("decision D11: Locked cells, paste and repeat work on a 2-drop design a
     expect(cells(s)[0]).toBe(0);
   });
 });
+
+// Spec #137, ticket #142 (ADR 0010; D10, D12): the editor reducer on a 2- and 3-drop brick Design.
+const brick = (drop: number, cols: number, rows: number, grid = ".".repeat(cols * rows)) =>
+  initEditor(makeDoc({ stitch: "brick", drop, cols, rows, grid, palette }));
+
+describe("initEditor keeps the stored Drop count of a brick design", () => {
+  it("a 2-drop and a 3-drop brick open with their Drop count; one without opens as 1; an out-of-range value as 1 (near miss)", () => {
+    expect(brick(2, 4, 2).drop).toBe(2);
+    expect(brick(3, 6, 2).drop).toBe(3);
+    expect(initEditor(makeDoc({ stitch: "brick", cols: 4, rows: 2 })).drop).toBe(1);
+    for (const drop of [0, 4, 1.5]) expect(initEditor(makeDoc({ stitch: "brick", cols: 4, rows: 2, drop })).drop, String(drop)).toBe(1);
+  });
+});
+
+describe("decision D12: fill spreads only to beads that touch (brick)", () => {
+  // 4 × 3 cells: row 0 = 0..3, row 1 = 4..7 (drawn one bead right at 2-drop), row 2 = 8..11.
+  const filled = (drop: number, cols: number, grid: string, from: number) =>
+    stroke(run(brick(drop, cols, grid.length / cols, grid), A({ type: "setTool", tool: "fill" }), A({ type: "setColor", index: 1 })), [
+      from,
+    ]);
+
+  it("2-drop: from 5 the fill reaches 2 (the bead right above it) and as one undo step", () => {
+    const s = filled(2, 4, "..0..0......", 5);
+    expect(cells(s)).toEqual([-1, -1, 1, -1, -1, 1, -1, -1, -1, -1, -1, -1]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("near miss: 2-drop does not join 1 to 5 (they share only a corner), 1-drop does", () => {
+    expect(cells(filled(2, 4, ".0...0......", 5))).toEqual([-1, 0, -1, -1, -1, 1, -1, -1, -1, -1, -1, -1]);
+    expect(cells(filled(1, 4, ".0...0......", 5))).toEqual([-1, 1, -1, -1, -1, 1, -1, -1, -1, -1, -1, -1]);
+  });
+
+  it("3-drop 6 × 3: from 7 the fill reaches 3, the far one of its two upper beads; 1-drop does not", () => {
+    const grid = "...0...0..........";
+    expect(cells(filled(3, 6, grid, 7)).filter((v) => v === 1)).toHaveLength(2);
+    expect(cells(filled(3, 6, grid, 7))[3]).toBe(1);
+    expect(cells(filled(1, 6, grid, 7))[3]).toBe(0);
+  });
+
+  it("the memo does not carry a 1-drop answer to a 3-drop design of the same size (the key holds the Drop count)", () => {
+    const one = filled(1, 6, "...0...0..........", 7);
+    const three = filled(3, 6, "...0...0..........", 7);
+    const again = filled(1, 6, "...0...0..........", 7);
+    expect(cells(one)).not.toEqual(cells(three));
+    expect(cells(again)).toEqual(cells(one));
+  });
+
+  it("rulesFor answers per Drop count for the same size: all four corners at every Drop count, the neighbours differ", () => {
+    for (const drop of [1, 2, 3]) expect(rulesFor(brick(drop, 6, 2)).startCorners, `${drop}-drop`).toHaveLength(4);
+    const seen = (drop: number) => {
+      const out: number[] = [];
+      rulesFor(brick(drop, 6, 3)).forEachNeighbour(7, (j) => out.push(j));
+      return out.sort((a, b) => a - b);
+    };
+    expect(seen(1)).toEqual([1, 2, 6, 8, 13, 14]);
+    expect(seen(2)).toEqual([2, 6, 8, 14]);
+    expect(seen(3)).toEqual([2, 3, 6, 8, 14, 15]);
+  });
+});
+
+describe("decision D12: resize keeps the stagger (brick: left and right in steps of the Drop count, top in pairs)", () => {
+  const size = (s: EditorState) => [s.doc.grid.cols, s.doc.grid.rows];
+  /** 2-drop 8 × 4 with colour A at cell 9 (row 1, column 1). */
+  const doc = () => brick(2, 8, 4, `${".".repeat(9)}0${".".repeat(22)}`);
+
+  it("a left or right change that is not a multiple of 2 is refused: same state, no history", () => {
+    for (const edge of ["left", "right"] as const) {
+      for (const n of [1, -1, 3]) {
+        const before = doc();
+        const s = run(before, A({ type: "resize", edges: edges({ [edge]: n }) }));
+        expect(s, `${edge} ${n}`).toBe(before);
+        expect(s.undo).toHaveLength(0);
+      }
+    }
+  });
+
+  it("left +2 and −2 are allowed and keep the bead's row: (1,1) moves to (3,1), still in the offset row", () => {
+    const s = run(doc(), A({ type: "resize", edges: edges({ left: 2 }) }));
+    expect(size(s)).toEqual([10, 4]);
+    expect(cells(s).flatMap((v, i) => (v === 0 ? [i] : []))).toEqual([10 + 3]);
+    expect(s.undo).toHaveLength(1);
+    expect(size(run(doc(), A({ type: "resize", edges: edges({ left: -2 }) })))).toEqual([6, 4]);
+    expect(size(run(doc(), A({ type: "resize", edges: edges({ right: 2 }) })))).toEqual([10, 4]);
+  });
+
+  it("3-drop: left and right in steps of 3; a top change of one row is refused, two is allowed; the bottom moves by one", () => {
+    const d = () => brick(3, 9, 4);
+    expect(size(run(d(), A({ type: "resize", edges: edges({ left: 3 }) })))).toEqual([12, 4]);
+    expect(size(run(d(), A({ type: "resize", edges: edges({ right: -3 }) })))).toEqual([6, 4]);
+    const before = d();
+    expect(run(before, A({ type: "resize", edges: edges({ left: 2 }) }))).toBe(before);
+    expect(run(before, A({ type: "resize", edges: edges({ top: 1 }) }))).toBe(before);
+    expect(size(run(d(), A({ type: "resize", edges: edges({ top: 2 }) })))).toEqual([9, 6]);
+    expect(size(run(d(), A({ type: "resize", edges: edges({ bottom: 1 }) })))).toEqual([9, 5]);
+  });
+
+  it("a resize that leaves one Stitch group is refused; near miss: two groups is allowed", () => {
+    const before = doc();
+    expect(run(before, A({ type: "resize", edges: edges({ right: -6 }) }))).toBe(before);
+    expect(size(run(doc(), A({ type: "resize", edges: edges({ right: -4 }) })))).toEqual([4, 4]);
+  });
+});
+
+describe("decision D12: paste and repeat refuse a row shift that would flip the stagger, at every Drop count", () => {
+  const six = (drop: number) => brick(drop, drop * 2, 6, "0".repeat(drop * 2) + ".".repeat(drop * 2 * 5));
+
+  it("paste of row 0 at row 1 or 3 (an odd distance) is refused: same state, no history; at row 2 it is allowed", () => {
+    for (const drop of [2, 3]) {
+      const copied = run(six(drop), A({ type: "select", rows: { top: 0, bottom: 0 } }), A({ type: "copy" }));
+      for (const atRow of [1, 3]) {
+        const s = run(copied, A({ type: "paste", atRow }));
+        expect(s, `${drop}-drop at ${atRow}`).toBe(copied);
+        expect(s.undo).toHaveLength(0);
+      }
+      const ok = run(copied, A({ type: "paste", atRow: 2 }));
+      expect(cells(ok).slice(drop * 4, drop * 6), `${drop}-drop at 2`).toEqual(new Array(drop * 2).fill(0));
+      expect(ok.undo).toHaveLength(1);
+    }
+  });
+
+  it("repeat of a 1-row selection is refused, of a 2-row selection is allowed", () => {
+    const before = run(six(3), A({ type: "select", rows: { top: 0, bottom: 0 } }));
+    expect(run(before, A({ type: "repeat", times: 1 }))).toBe(before);
+    const two = run(six(3), A({ type: "select", rows: { top: 0, bottom: 1 } }), A({ type: "repeat", times: 1 }));
+    expect(two.undo).toHaveLength(1);
+    expect(cells(two).slice(12, 18)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});

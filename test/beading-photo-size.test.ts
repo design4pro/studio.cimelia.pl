@@ -165,3 +165,51 @@ describe("decision D10: the width is a multiple of the Drop count", () => {
     expect(plan(3, { cols: 200 })).toMatchObject({ cols: 150, clamped: "too_wide" });
   });
 });
+
+// Spec #137, ticket #142 (story 6, D10, D12): the same for a brick design, whose stagger is drop·D/2 wide.
+describe("decision D12: Photo to pattern from /designs/new gives whole Stitch groups of a brick design", () => {
+  const plan = (drop: number, choice: Parameters<typeof planPatternSize>[0]["choice"], aspect = 1) =>
+    planPatternSize({ aspect, stitch: "brick", bead: "cyl-11", choice, drop });
+
+  it("a typed width rounds to the nearest multiple, a tie going up, without a message", () => {
+    expect(plan(2, { cols: 41 })).toMatchObject({ cols: 42, clamped: null });
+    expect(plan(3, { cols: 40 })).toMatchObject({ cols: 39, clamped: null });
+    expect(plan(3, { cols: 41 })).toMatchObject({ cols: 42, clamped: null });
+    // near miss: a drop of 1 keeps the typed width
+    expect(plan(1, { cols: 41 }).cols).toBe(41);
+  });
+
+  it("fewer than two Stitch groups gives the fewest columns, 2 × Drop count, and says too small", () => {
+    expect(plan(2, { cols: 2 })).toMatchObject({ cols: 4, clamped: "too_small" });
+    expect(plan(3, { cols: 3 })).toMatchObject({ cols: 6, clamped: "too_small" });
+    expect(plan(3, { cols: 6 })).toMatchObject({ cols: 6, clamped: null });
+  });
+
+  it("every preset gives a multiple of the Drop count of at least two groups, inside the limits", () => {
+    for (const drop of [1, 2, 3]) {
+      for (const choice of ["simple", "balanced", "detailed", "maximum"] as const) {
+        for (const aspect of [3, 1, 1 / 3]) {
+          const p = plan(drop, choice, aspect);
+          expect(p.cols % drop, `${drop}-drop ${choice} ${aspect}`).toBe(0);
+          expect(p.cols).toBeGreaterThanOrEqual(2 * drop);
+          expect(p.cols).toBeLessThanOrEqual(150);
+          expect(p.problem).toBeNull();
+        }
+      }
+    }
+  });
+
+  it("a width over 150 columns is cut to 150 and says too wide", () => {
+    expect(plan(2, { cols: 155 })).toMatchObject({ cols: 150, clamped: "too_wide" });
+    expect(plan(3, { cols: 200 })).toMatchObject({ cols: 150, clamped: "too_wide" });
+  });
+
+  it("the rows count the stagger: a 3-drop brick of the same width and aspect is not shorter than the 1-drop one by the stagger difference", () => {
+    // Width 24 columns: 1-drop 24·1.6 + 0.8 = 39.2 mm, 3-drop 24·1.6 + 2.4 = 40.8 mm; a square photo needs width ÷ H rows.
+    const one = plan(1, { cols: 24 });
+    const three = plan(3, { cols: 24 });
+    expect(three.rows).toBeGreaterThanOrEqual(one.rows);
+    expect(three.rows).toBe(Math.round(40.8 / 1.3));
+    expect(one.rows).toBe(Math.round(39.2 / 1.3));
+  });
+});

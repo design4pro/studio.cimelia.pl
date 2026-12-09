@@ -29,7 +29,7 @@ export type ResizeDialogProps = {
 /**
  * "Resize grid" (plan §3.15.7, B6): pick an edge (stringing: start or end), add or remove, and how many. The new
  * size shows live, with the limit message instead when it is out of range; "Resize" is disabled until it fits.
- * Peyote's left edge and brick's top edge change only in pairs, and a multi-drop peyote keeps whole Stitch groups
+ * Peyote's left edge and brick's top edge change only in pairs, and a multi-drop peyote or brick keeps whole Stitch groups
  * (`resizeStep`, `stitchRules(…).resizeAllowed`, plan 3a §3.2, ADR 0010): on such an edge the steppers move by the
  * edge's step, a count that is not a multiple of it is shown as the reason, and the step is noted under the size.
  * The size reads "columns × rows" with rows as a beader counts them (peyote: 2 per grid row).
@@ -56,10 +56,12 @@ export function ResizeDialog({ open, onOpenChange, stitch, drop, cols, rows, onA
   const step = resizeStep(stitch, drop, edge);
   const stepped = step > 1;
   // What the edge's step is for: peyote's left edge keeps the stagger, its right edge keeps whole Stitch groups, and
-  // brick's top edge keeps the row pairs.
+  // brick's top edge keeps the row pairs while its left and right edges keep whole Stitch groups.
   const stepHint =
     stitch === "brick"
-      ? t("designs.resize.brickPairs")
+      ? edge === "top"
+        ? t(drop > 1 ? "designs.resize.brickPairsGroup" : "designs.resize.brickPairs")
+        : t("designs.resize.brickStep", { count: step })
       : drop === 1
         ? t("designs.resize.peyotePairs")
         : edge === "left"
