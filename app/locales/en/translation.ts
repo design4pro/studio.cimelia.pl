@@ -1070,6 +1070,7 @@ export default {
       region: "Chart",
       label: "Chart, {{cols}} by {{rows}}. Line {{line}} is outlined, the current bead has a ring, Done lines are faded.",
       strandLabel: "Strand of {{count}} beads. The current bead has a ring.",
+      groupLabel: "The beads of the current Stitch group have a dashed outline.",
     },
     line: {
       counter: "Line {{n}} of {{total}}",

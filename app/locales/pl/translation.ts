@@ -1146,6 +1146,7 @@ const pl = {
       region: "Schemat",
       label: "Schemat, {{cols}} na {{rows}}. Linia {{line}} jest obrysowana, bieżący koralik ma obwódkę, ukończone linie są przygaszone.",
       strandLabel: "Sznur z {{count}} koralików. Bieżący koralik ma obwódkę.",
+      groupLabel: "Koraliki bieżącej grupy ściegu są obrysowane linią przerywaną.",
     },
     line: {
       counter: "Linia {{n}} z {{total}}",
