@@ -997,7 +997,14 @@ const pl = {
       title: "Opis słowny",
       description: "Każdy rząd rozpisany na koraliki w kolejności, w jakiej je nabierasz.",
       start: "Róg początkowy",
-      peyoteStartHint: "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+      method: "Sposób rozpoczęcia",
+      /** Under the Start method choice: what the selected start does to the first Lines. */
+      methodHint: {
+        "rows-1-2": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+        "starter-strip": "Rząd 1 to osobna linia. Rząd 2 wraca w drugą stronę jako kolejna, osobna linia.",
+        ladder: "Rząd 1 to drabinka. Każdy następny rząd to osobna linia.",
+        "two-row": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+      },
       row: "Rząd {{n}}",
       rows: "Rzędy {{from}}–{{to}}",
       strand: "Sznur",
@@ -1106,6 +1113,13 @@ const pl = {
       "bottom-left": "Lewy dolny róg",
       "bottom-right": "Prawy dolny róg",
     },
+    /** The Start methods (#145): peyote "Rows 1–2" or a starter strip, brick a ladder or a two-row start. */
+    startMethod: {
+      "rows-1-2": "Rzędy 1–2",
+      "starter-strip": "Pasek startowy",
+      ladder: "Drabinka",
+      "two-row": "Dwa rzędy na start",
+    },
     resize: {
       peyotePairs: "Przy lewej krawędzi dodajesz i usuwasz kolumny parami, żeby wzór nie przesunął się o pół koralika.",
       brickPairs: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół koralika.",
@@ -1186,11 +1200,12 @@ const pl = {
       title: "Od którego rogu zaczynasz?",
       description: "Tryb nawlekania czyta schemat od tego rogu. Tu zaczyna się linia 1.",
       legend: "Róg początkowy",
-      peyoteHint: "W peyote rzędy 1 i 2 nabierasz razem, jako jedną linię.",
+      /** Peyote and brick: the Start method choice (its names are `designs.startMethod`, its hints `designs.wordChart.methodHint`). */
+      methodLegend: "Sposób rozpoczęcia",
       resetTitle: "Zaczniesz od początku",
       resetDescription: "Miejsce, w którym jesteś, i ukończone linie wrócą do początku. Obrót i odbicie zostaną bez zmian.",
       start: "Zacznij nawlekać",
-      change: "Zmień róg",
+      change: "Zmień start",
       changeAndReset: "Zmień i zacznij od nowa",
       cancel: "Anuluj",
     },

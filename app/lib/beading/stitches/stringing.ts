@@ -1,7 +1,7 @@
 // Stringing (plan beadbrush-parity-phase-3a §3.2, §3.3; moved from layout.ts, unchanged). Pure.
 // One strand, drawn left to right in lines of `wrap` beads, like text. Cell order follows the strand.
 import type { StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
-import { checkCorner, overlapRange } from "./shared";
+import { checkCorner, checkMethod, overlapRange } from "./shared";
 
 /** Stringing: the gap between two drawn lines of beads, as a share of the bead height (D). */
 export const STRINGING_LINE_GAP = 0.6;
@@ -57,8 +57,10 @@ export function stringingRules({ cols, rows }: StitchInput): StitchRules {
     chartRowCount: 1,
     canAutoTurn: false,
     startCorners: corners,
-    chart(corner) {
+    startMethods: [],
+    chart(corner, method) {
       checkCorner(corner, corners, "stringing");
+      checkMethod(method, [], "stringing");
       const cells = new Int32Array(Math.max(0, n));
       for (let i = 0; i < cells.length; i++) cells[i] = i;
       return [{ rows: [], dir: "ltr", cells }];

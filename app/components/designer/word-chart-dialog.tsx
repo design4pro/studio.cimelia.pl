@@ -1,12 +1,12 @@
 import { ArrowDownLeftIcon, ArrowDownRightIcon, ArrowUpLeftIcon, ArrowUpRightIcon, CopyIcon } from "lucide-react";
-import { useId, useMemo, useRef, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { FieldDescription, FieldLegend, FieldSet } from "~/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { stitchRules, type Corner } from "~/lib/beading/stitches";
+import { stitchRules, type Corner, type StartMethod } from "~/lib/beading/stitches";
 import { formatWordChart, wordChart, type WordChartWords } from "~/lib/beading/word-chart";
 import type { Stitch } from "~/lib/domain";
 import { formatNumber } from "~/lib/format";
@@ -52,7 +52,8 @@ export type WordChartDialogProps = {
 
 /**
  * Word chart (plan beadbrush-parity-phase-3a §3.8): the bead list row by row, read from a start corner.
- * Start-corner picker (only the valid corners; none for a strand), a hint for peyote's two-row start, the legend
+ * Start-corner picker (only the valid corners; none for a strand), a Start-method picker with a hint (peyote and
+ * brick only; today's start is selected first, #145), the legend
  * with swatches, then the exact text Copy puts on the clipboard, in a `<pre>` that scrolls inside the dialog
  * (never wider than the dialog at 375 px). Built only while open, from the editor's current grid.
  * Copy: `navigator.clipboard.writeText`; on success a toast, on refusal an error toast and the text is selected
@@ -80,6 +81,10 @@ export function WordChartDialog({
 
   const rules = useMemo(() => stitchRules({ stitch, cols, rows, drop }), [stitch, cols, rows, drop]);
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
+  // The Start method is kept for the session, here: nothing outside the dialog reads it yet (#146 stores it in
+  // Progress). A stitch with none (loom, stringing) reads with no method; a pick the stitch does not have is today's start.
+  const [pickedMethod, setPickedMethod] = useState<StartMethod | undefined>(undefined);
+  const method = pickedMethod !== undefined && rules.startMethods.includes(pickedMethod) ? pickedMethod : rules.startMethods[0];
 
   const words: WordChartWords = useMemo(
     () => ({
@@ -102,13 +107,13 @@ export function WordChartDialog({
       .map((p, index) => ({ symbol: p.symbol, code: p.code ?? null, label: p.label, count: counts[index], hex: p.hex }))
       .filter((l) => l.count > 0);
     const lines = wordChart(
-      rules.chart(start),
+      rules.chart(start, method),
       cells,
       palette.map((p) => p.symbol),
     );
     const text = formatWordChart({ title: name, legend, lines }, words);
     return { legend, text };
-  }, [open, rules, start, cells, palette, name, words]);
+  }, [open, rules, start, method, cells, palette, name, words]);
 
   const selectText = () => {
     const pre = preRef.current;
@@ -172,7 +177,28 @@ export function WordChartDialog({
                 );
               })}
             </ToggleGroup>
-            {stitch === "peyote" && <FieldDescription className="text-xs">{t("designs.wordChart.peyoteStartHint")}</FieldDescription>}
+          </FieldSet>
+        )}
+
+        {method && rules.startMethods.length > 1 && (
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label">{t("designs.wordChart.method")}</FieldLegend>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={1}
+              value={method}
+              onValueChange={(v) => v && setPickedMethod(v as StartMethod)}
+              aria-label={t("designs.wordChart.method")}
+              className="grid w-full grid-cols-2"
+            >
+              {rules.startMethods.map((m) => (
+                <ToggleGroupItem key={m} value={m} className="w-full min-w-0 justify-start pointer-coarse:min-h-11">
+                  <span className="truncate">{t(`designs.startMethod.${m}`)}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <FieldDescription className="text-xs">{t(`designs.wordChart.methodHint.${method}`)}</FieldDescription>
           </FieldSet>
         )}
 

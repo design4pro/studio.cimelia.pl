@@ -7,12 +7,12 @@ Plan 3c adds 2- and 3-drop peyote and brick, a second **Start method** for each,
 - One cell per **Stitch group**: rejected. A **Stitch group** may hold beads of different colours, so palette, **Colourways**, **Locked cells**, stats, the **Deduction**, the **Design size** and **Photo to pattern** would all need a second cell shape.
 - Stitch values such as `peyote-2` instead of a column: rejected. It would multiply `DESIGN_STITCHES` and the MCP `stitch` values, and every stitch check would have to parse the value.
 - A separate `fringe` text column with its own cells: rejected. It doubles every grid path (draw, fill, undo, mask, **Palette** counts, materials, **Design size**), while **Fringe** rows in the grid get all of these for free.
-- Adding `drop` and `fringeRows` to **Design file** version 1: rejected. `designFileSchema` drops unknown keys, so an older reader would silently lose them and import a 2-drop pattern as 1-drop, the half-read file ADR 0004 refuses.
+- Adding `drop` and `fringeRows` to **Design file** version 1: rejected. `designFileSchema` drops unknown keys, so an older reader would silently lose them and import a 2-drop pattern as 1-drop, the half-read file the **Design file** format refuses (ADR 0011).
 
 ## Consequences
 
 - The column count of a peyote or brick **Design** must be a multiple of its **Drop count**; the valid **Start corners** follow the parity of the number of **Stitch groups** in a row (claim D10, `docs/plans/beadbrush-parity-probes.md`).
-- ADR 0004's rule "only version 1 is accepted" is replaced by "versions 1 and 2 are accepted, 1 migrated forward in code", as ADR 0004 itself foresaw. Its other rules (no ids, brand + code matching, no **Progress** or **Deduction**) stand.
+- The old rule "only version 1 is accepted" is replaced by "versions 1 and 2 are accepted, 1 moved forward in code", as the first **Design file** ADR itself foresaw. ADR 0011 holds the format and replaces that ADR, keeping its other rules (no ids, brand + code matching, no **Progress** or **Deduction**).
 - `MAX_DONE_LINES` (`app/lib/beading/bead-mode.ts`) rises from 2000 to 4000: a peyote starter strip on 1000 rows already gives 2000 **Lines**, and **Fringe strands** add more.
 - Out of 3c: a project type (ring, necklace, earrings); it stays a Later item of the parity index.
 

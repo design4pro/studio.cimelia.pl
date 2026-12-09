@@ -930,7 +930,14 @@ export default {
       title: "Word chart",
       description: "Every row as a list of beads, in the order you pick them up.",
       start: "Start from",
-      peyoteStartHint: "You pick up rows 1 and 2 together, in one pass.",
+      method: "Start method",
+      /** Under the Start method choice: what the selected start does to the first Lines. */
+      methodHint: {
+        "rows-1-2": "You pick up rows 1 and 2 together, in one pass.",
+        "starter-strip": "Row 1 is one line. Row 2 comes back the other way as its own line.",
+        ladder: "Row 1 is the ladder. Every row after it is its own line.",
+        "two-row": "You pick up rows 1 and 2 together, in one pass.",
+      },
       row: "Row {{n}}",
       rows: "Rows {{from}}–{{to}}",
       strand: "Strand",
@@ -1030,6 +1037,13 @@ export default {
       "bottom-left": "Bottom left",
       "bottom-right": "Bottom right",
     },
+    /** The Start methods (#145): peyote "Rows 1–2" or a starter strip, brick a ladder or a two-row start. */
+    startMethod: {
+      "rows-1-2": "Rows 1–2",
+      "starter-strip": "Starter strip",
+      ladder: "Ladder",
+      "two-row": "Two-row start",
+    },
     resize: {
       peyotePairs: "At the left edge, add or remove columns in pairs so the pattern doesn't shift by half a bead.",
       brickPairs: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a bead.",
@@ -1109,11 +1123,12 @@ export default {
       title: "Where do you start?",
       description: "Bead Mode reads the chart from this corner. Line 1 starts there.",
       legend: "Start corner",
-      peyoteHint: "Peyote starts with Rows 1 and 2 picked up together, as one line.",
+      /** Peyote and brick: the Start method choice (its names are `designs.startMethod`, its hints `designs.wordChart.methodHint`). */
+      methodLegend: "Start method",
       resetTitle: "This starts the design again",
       resetDescription: "Your place and Done lines go back to the start. Rotate and flip stay as they are.",
       start: "Start beading",
-      change: "Change corner",
+      change: "Change start",
       changeAndReset: "Change and reset",
       cancel: "Cancel",
     },

@@ -2,7 +2,7 @@
 // Holes across the bracelet: cell width = H, cell height = D. Row 0 at the top.
 import type { Edges } from "../grid";
 import type { ChartRow, Corner, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
-import { checkCorner, firstDir, isTop, overlapRange, rowCells } from "./shared";
+import { checkCorner, checkMethod, firstDir, isTop, overlapRange, rowCells } from "./shared";
 
 const CORNERS: readonly Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
@@ -47,9 +47,11 @@ export function loomRules({ cols, rows }: StitchInput): StitchRules {
     chartRowCount: rows,
     canAutoTurn: false,
     startCorners: CORNERS,
+    startMethods: [],
     // D4: every row is picked up from the same side.
-    chart(corner) {
+    chart(corner, method) {
       checkCorner(corner, CORNERS, "loom");
+      checkMethod(method, [], "loom");
       const top = isTop(corner);
       const dir = firstDir(corner);
       const out: ChartRow[] = [];

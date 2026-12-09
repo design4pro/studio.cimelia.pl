@@ -9,7 +9,7 @@ import { printChart } from "~/lib/beading/print-chart";
 import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { stitchLayout, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { type Corner, type StartMethod, stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { wordChart } from "~/lib/beading/word-chart";
 import { countParams, formatNumber } from "~/lib/format";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
@@ -22,6 +22,8 @@ type SheetProps = {
   design: PrintDesign;
   legend: readonly LegendRow[];
   corner: Corner;
+  /** The Start method the word chart is read as; null for a stitch with none. */
+  method: StartMethod | null;
   /** Which sections are on, from the URL. */
   sections: Record<PrintSection, boolean>;
   /** The paper from the URL: it sets how many rows a chart block holds. */
@@ -35,7 +37,7 @@ type SheetProps = {
  * estimate, each when its toggle is on. The sheet keeps the light palette in both themes (`.print-sheet` in app.css). Every size is the same estimate the
  * editor's Materials panel shows.
  */
-export function PrintSheet({ design, legend, corner, sections, paper, colourway }: SheetProps) {
+export function PrintSheet({ design, legend, corner, method, sections, paper, colourway }: SheetProps) {
   const { i18n } = useTranslation();
   const n = (v: number, d = 1) => formatNumber(v, i18n.language, d);
 
@@ -82,7 +84,7 @@ export function PrintSheet({ design, legend, corner, sections, paper, colourway 
           <Legend rows={legend} />
         </div>
       )}
-      {sections.words && <Words design={design} grid={grid} corner={corner} />}
+      {sections.words && <Words design={design} grid={grid} corner={corner} method={method} />}
       {sections.thread && <Thread stats={stats} size={size} />}
     </article>
   );
@@ -177,8 +179,21 @@ function Legend({ rows }: { rows: readonly LegendRow[] }) {
 
 const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon } as const;
 
-/** The word chart read from the saved Start corner (a corner this stitch does not have reads from its first one). */
-function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType<typeof createGrid>; corner: Corner }) {
+/**
+ * The word chart read from the saved Start corner and Start method (a corner or method this stitch does not have reads
+ * from its first one).
+ */
+function Words({
+  design,
+  grid,
+  corner,
+  method,
+}: {
+  design: PrintDesign;
+  grid: ReturnType<typeof createGrid>;
+  corner: Corner;
+  method: StartMethod | null;
+}) {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language, 0);
   const rules = useMemo(
@@ -186,14 +201,15 @@ function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType
     [design.stitch, design.cols, design.rows, design.drop],
   );
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
+  const read = method !== null && rules.startMethods.includes(method) ? method : rules.startMethods[0];
   const lines = useMemo(
     () =>
       wordChart(
-        rules.chart(start),
+        rules.chart(start, read),
         grid.cells,
         design.palette.map((p) => p.symbol),
       ),
-    [rules, start, grid, design.palette],
+    [rules, start, read, grid, design.palette],
   );
   const label = (rows: readonly number[]) =>
     rows.length === 0
