@@ -93,3 +93,9 @@ On 2026-12-09 (code at `design4pro/studio.cimelia.pl@dfe6c6f`) the user was anno
 ## Design size cap decisions (2026-12-09)
 
 On 2026-12-09, during planning of #119 ([page](2026-12-09-design-size-cap.md)), the user chose to strip control characters rather than refuse them, and a cap per Design with no per-user budget.
+
+## No attribution lines (2026-12-09)
+
+
+
+On 2026-12-09 (code at `design4pro/studio.cimelia.pl@eb71f90`, as relayed, [Bead 3D build](2026-12-09-bead-3d-build.md)) the user wanted no attribution lines in commits and PR bodies. Polish chat and English repo text were already in `CLAUDE.local.md`.

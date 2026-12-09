@@ -30,10 +30,11 @@ On 2026-12-06 the wiki started.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
+- [Bead 3D build](2026-12-09-bead-3d-build.md): 2026-12-09, spec #170, PR #192 (`eb71f90`, open, List L): OGL 1.0.11, lazy chunk at most 30 kB gzip checked in CI, lined Finishes opaque, a module split the budget check missed until a marker was added; six process problems.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions; 2026-12-09 asked for automatic follow-up after a release merge and chose strip-not-refuse and a per-Design cap.
+- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions; 2026-12-09 asked for automatic follow-up after a release merge and chose strip-not-refuse and a per-Design cap; 2026-12-09 no attribution lines in commits and PR bodies.
 
 ## Recurring problems
 
@@ -61,6 +62,7 @@ On 2026-12-06 the wiki started.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
 - [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
+- [Bead 3D retro](../retro/2026-12-09-bead-3d-build.md): 2026-12-09, budget markers, worktree base again, repeated hand-backs, early CI wait loop, ticking by line number, 7 candidates.
 
 ## Subsystems
 
