@@ -353,19 +353,20 @@ describe("Done lines", () => {
     expect(bm.normalise({ done: 5 })).toEqual({ ok: false, reason: "done" });
   });
 
-  it("refuse more than 2 000 Lines, and take exactly 2 000", () => {
+  it("story 35 (ticket #139): refuse more than 4 000 Lines, and take exactly 4 000", () => {
     const loomLines = (n: number) => {
       const grid = { cols: 1, rows: n, cells: new Int8Array(n) };
       return beadMode(stitchRules({ stitch: "loom", cols: 1, rows: n }), grid);
     };
     const exact = loomLines(MAX_DONE_LINES);
     expect(exact.normalise({})).toMatchObject({ ok: true });
-    expect(exact.initial().done).toHaveLength(334);
+    expect(MAX_DONE_LINES).toBe(4000);
+    expect(exact.initial().done).toHaveLength(667);
     expect(isMaskText(exact.initial().done, MAX_DONE_LINES)).toBe(true);
     expect(loomLines(MAX_DONE_LINES + 1).normalise({})).toEqual({ ok: false, reason: "lines" });
-    // A text longer than 2 000 Lines can encode is refused before it is read.
-    expect(exact.normalise({ done: "A".repeat(335) })).toEqual({ ok: false, reason: "lines" });
-    expect(exact.normalise({ done: "A".repeat(333) })).toEqual({ ok: false, reason: "done" });
+    // A text longer than 4 000 Lines can encode is refused before it is read.
+    expect(exact.normalise({ done: "A".repeat(668) })).toEqual({ ok: false, reason: "lines" });
+    expect(exact.normalise({ done: "A".repeat(666) })).toEqual({ ok: false, reason: "done" });
   });
 
   it("the tallest peyote the editor allows (1 000 rows) is 1 999 Lines and fits", () => {

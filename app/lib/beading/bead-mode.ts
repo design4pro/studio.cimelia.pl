@@ -13,8 +13,11 @@ import { EMPTY, type Grid, isMaskText, MASK_ALPHABET, maskLength } from "./grid"
 import type { ChartRow, Corner, StitchRules } from "./stitches";
 import { isTop } from "./stitches/shared";
 
-/** Done lines over this many Lines are refused (peyote has at most 2 × 1 000 − 1). */
-export const MAX_DONE_LINES = 2000;
+/**
+ * Done lines over this many Lines are refused. Peyote on 1 000 rows has 1 999 with "Rows 1–2" and 2 000 with a starter
+ * strip, and the Fringe strands of a brick Design come on top (ADR 0010).
+ */
+export const MAX_DONE_LINES = 4000;
 
 export const ROTATIONS = [0, 90, 180, 270] as const;
 export type Rotate = (typeof ROTATIONS)[number];

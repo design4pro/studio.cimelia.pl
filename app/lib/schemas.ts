@@ -3,7 +3,7 @@ import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
-import { colsProblems } from "./beading/stitches";
+import { colsProblems, MAX_DROP } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
@@ -319,9 +319,15 @@ const designSettingsFields = {
   collection: optText(MAX_COLLECTION),
 };
 
-/** The column rule of the stitch geometry (`colsProblems`): stringing one column, the other stitches their smallest width. */
-function checkStitchCols(stitch: DesignStitch, cols: number, ctx: z.RefinementCtx) {
-  for (const message of colsProblems({ stitch, cols })) ctx.addIssue({ code: "custom", path: ["cols"], message });
+/**
+ * The column rule of the stitch geometry (`colsProblems`): stringing one column, peyote and brick two Stitch groups of
+ * `drop` beads. Only peyote and brick have a Drop count above 1 (ADR 0010).
+ */
+function checkStitchCols(stitch: DesignStitch, cols: number, drop: number | undefined, ctx: z.RefinementCtx) {
+  if (drop !== undefined && drop > 1 && stitch !== "peyote" && stitch !== "brick") {
+    ctx.addIssue({ code: "custom", path: ["drop"], message: "Only peyote and brick have a Drop count above 1" });
+  }
+  for (const message of colsProblems({ stitch, cols, drop })) ctx.addIssue({ code: "custom", path: ["cols"], message });
 }
 
 /** The size cap of a design, in cells. */
@@ -537,11 +543,13 @@ export const designCreateSchema = z
     bead: z.enum(DESIGN_BEAD_KEYS),
     cols: intIn(1, MAX_COLS),
     rows: intIn(1, MAX_ROWS),
+    /** The Drop count (ADR 0010), 1 to 3, 1 when absent. Set here and never again: no other schema has it. */
+    drop: intIn(1, MAX_DROP).optional(),
     grid: patternFields.grid.optional(),
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS).optional(),
   })
   .superRefine((v, ctx) => {
-    checkStitchCols(v.stitch, v.cols, ctx);
+    checkStitchCols(v.stitch, v.cols, v.drop, ctx);
     const grid = v.grid ?? emptyGridText(v.cols, v.rows);
     checkDesignPattern({ ...v, grid, mask: null, palette: v.palette ?? [] }, ctx);
   });
@@ -609,7 +617,8 @@ export const designFileSchema = z
       .nullable(),
   })
   .superRefine((v, ctx) => {
-    checkStitchCols(v.stitch, v.cols, ctx);
+    // A file carries no Drop count until version 2 (a later ticket): it is read as Drop count 1.
+    checkStitchCols(v.stitch, v.cols, undefined, ctx);
     checkPattern(v, v.palette.length, ctx);
     checkSymbols(v.palette, ctx);
   });

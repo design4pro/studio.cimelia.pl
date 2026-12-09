@@ -6,6 +6,9 @@
 // `drop` is 1, which gives today's limits (peyote and brick 2).
 import type { DesignStitch } from "~/lib/domain";
 
+/** The largest Drop count (ADR 0010); the smallest is 1. */
+export const MAX_DROP = 3;
+
 /** Smallest column count: stringing 1 (and exactly 1), loom 1, peyote and brick two Stitch groups (2 × Drop count). */
 export function minCols(input: { stitch: DesignStitch; drop?: number }): number {
   return input.stitch === "peyote" || input.stitch === "brick" ? 2 * (input.drop ?? 1) : 1;

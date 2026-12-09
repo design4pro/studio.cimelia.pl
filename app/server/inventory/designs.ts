@@ -117,7 +117,7 @@ export type DesignDoc = Omit<Design, "palette" | "colorways" | "preview" | "refe
 };
 export type DesignSummary = Pick<
   Design,
-  "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "collection" | "updatedAt"
+  "id" | "name" | "stitch" | "beadSize" | "beadShape" | "cols" | "rows" | "drop" | "fringeRows" | "collection" | "updatedAt"
 > & {
   preview: Preview;
   /** beadworkLengthMm + (claspMm ?? 0). Computed when the row is read, so a clasp change in settings shows at once. */
@@ -365,6 +365,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
           beadShape: design.beadShape,
           cols: design.cols,
           rows: design.rows,
+          drop: design.drop,
+          fringeRows: design.fringeRows,
           collection: design.collection,
           updatedAt: design.updatedAt,
           preview: design.preview,
@@ -471,6 +473,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       beadShape,
       cols: v.cols,
       rows: v.rows,
+      // The Drop count is set here and nowhere else (ADR 0010); a new design has no Fringe.
+      drop: v.drop ?? 1,
       grid: gridText,
       mask: null,
       palette,
@@ -495,9 +499,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const v = parseInput(designSaveSchema, input);
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Design not found");
-    // The stitch comes from the stored row, never from input: a save cannot change it.
+    // The stitch and the Drop count come from the stored row, never from input: a save cannot change them.
     const stitch = toDesignStitch(current.stitch);
-    const [colsProblem] = colsProblems({ stitch, cols: v.cols });
+    const [colsProblem] = colsProblems({ stitch, cols: v.cols, drop: current.drop });
     if (colsProblem) throw new InventoryError("invalid", colsProblem, "cols");
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
     // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
