@@ -303,3 +303,45 @@ describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {
     });
   });
 });
+
+// Spec #137, ticket #143: the Drop count changes how a design is drawn and read, not what it is made of or how big it is.
+describe("designStats: N-drop peyote (decision 19, ADR 0010)", () => {
+  // Cylinder 11/0 (H 1.3 mm, D 1.6 mm), 12 × 10, 70 red and 30 blue beads, 100 beads per gram.
+  const nDrop = (drop: number, cols = 12, rows = 10) =>
+    designStats({
+      stitch: "peyote",
+      drop,
+      cord: null,
+      cols,
+      rows,
+      claspMm: 10,
+      grid: filled(cols, rows, [Math.min(70, cols * rows), 30]),
+      design: { beadW: 1.3, beadH: 1.6 },
+      palette: [entry({ beadsPerGram: 100 }), entry({ beadsPerGram: 100 })],
+    });
+
+  it("decision 19: finished size, bead count and grams of a 2- and 3-drop design are the 1-drop numbers", () => {
+    for (const drop of [1, 2, 3]) {
+      const s = nDrop(drop);
+      expect(s.beadworkLengthMm, `${drop}-drop length`).toBeCloseTo(16.8, 9);
+      expect(s.widthMm, `${drop}-drop width`).toBeCloseTo(15.6, 9);
+      expect(s.finishedLengthMm, `${drop}-drop finished`).toBeCloseTo(26.8, 9);
+      expect(s.totalBeads, `${drop}-drop beads`).toBe(100);
+      expect(s.totalGrams, `${drop}-drop grams`).toBe(1);
+      expect(s.colors.map((c) => c.count)).toEqual([70, 30]);
+    }
+  });
+
+  it("decision 19: the thread estimate does not change with the Drop count", () => {
+    const one = nDrop(1).thread;
+    expect(one.kind).toBe("needle");
+    expect(nDrop(2).thread).toEqual(one);
+    expect(nDrop(3).thread).toEqual(one);
+  });
+
+  it("near miss: a bigger grid still changes the numbers, so the equality above is not a constant", () => {
+    expect(nDrop(2, 12, 20).beadworkLengthMm).toBeCloseTo(32.8, 9);
+    expect(nDrop(2, 18, 10).widthMm).toBeCloseTo(23.4, 9);
+    expect(nDrop(2, 12, 20).thread.totalCm).toBeGreaterThan(nDrop(2).thread.totalCm);
+  });
+});

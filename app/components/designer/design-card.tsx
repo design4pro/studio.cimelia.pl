@@ -28,6 +28,7 @@ import { stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch } from "~/lib/domain";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { DesignPreview } from "./design-preview";
+import { stitchLabel } from "./stitch-label";
 import type { DesignListItem } from "./types";
 
 /**
@@ -52,7 +53,7 @@ export function DesignCard({
   const bead = beadKey ? t(`designs.bead.${beadKey}`) : design.beadSize;
   const stitch = toDesignStitch(design.stitch);
   // Rows as a beader counts them (peyote: 2 per grid row); null for a strand, which shows no size.
-  const rules = stitchRules({ stitch, cols: design.cols, rows: design.rows });
+  const rules = stitchRules({ stitch, cols: design.cols, rows: design.rows, drop: design.drop });
   const chartRows = rules.kind === "grid" ? rules.chartRowCount : null;
   const length = formatNumber(design.finishedLengthMm / 10, i18n.language, 1);
 
@@ -71,7 +72,7 @@ export function DesignCard({
             {design.name}
           </Link>
           <span className="truncate text-xs text-muted-foreground">
-            {t(`designs.stitch.${stitch}`)} · {bead}
+            {stitchLabel(t, stitch, design.drop)} · {bead}
           </span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">
             {chartRows != null && <>{t("designs.list.size", { cols: design.cols, rows: chartRows })} · </>}

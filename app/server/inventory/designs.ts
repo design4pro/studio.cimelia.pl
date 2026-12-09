@@ -166,7 +166,7 @@ const beadNotFound = () => new InventoryError("invalid", "A palette bead was not
 
 /** Stored length of the beadwork, from the same function the stats panel uses. */
 function beadworkLength(
-  d: { stitch: Stitch; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
+  d: { stitch: Stitch; drop: number; cord: Cord | null; cols: number; rows: number; beadSize: string; beadShape: Design["beadShape"] },
   grid: Grid,
   palette: PaletteEntry[],
   beads: Map<string, BeadWithStock>,
@@ -178,6 +178,7 @@ function beadworkLength(
   });
   return designStats({
     stitch: toDesignStitch(d.stitch),
+    drop: d.drop,
     cord: d.cord,
     cols: d.cols,
     rows: d.rows,
@@ -467,7 +468,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const { beadSize, beadShape } = DESIGN_BEADS[v.bead];
     const cord = v.stitch === "stringing" ? (v.cord ?? null) : null;
     const defaults = defaultsFor(v.stitch, cord);
-    const shape = { stitch: v.stitch, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
+    const shape = { stitch: v.stitch, drop: v.drop ?? 1, cord, cols: v.cols, rows: v.rows, beadSize, beadShape };
     return insertDesign({
       id: crypto.randomUUID(),
       userId,
@@ -655,7 +656,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (!grid) throw new InventoryError("invalid", "Invalid grid", "grid");
     const { beadSize, beadShape } = DESIGN_BEADS[file.bead];
     const cord = file.stitch === "stringing" ? file.cord : null;
-    const shape = { stitch: file.stitch, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
+    const shape = { stitch: file.stitch, drop: file.drop, cord, cols: file.cols, rows: file.rows, beadSize, beadShape };
     const { id } = await insertDesign({
       id: crypto.randomUUID(),
       userId,

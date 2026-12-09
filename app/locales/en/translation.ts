@@ -474,6 +474,8 @@ export default {
       peyote: "Peyote stitch",
       brick: "Brick stitch",
     },
+    // The stitch with its Drop count, shown when the count is above 1 (card, editor, Materials, Print cover).
+    stitchDrop: "{{stitch}}, {{count}}-drop",
     bead: {
       "round-15": "Round 15/0",
       "round-11": "Round 11/0",
@@ -841,6 +843,7 @@ export default {
     stats: {
       title: "Materials",
       size: "Size",
+      stitch: "Stitch",
       dimensions: "Columns × rows",
       finishedLength: "Finished length",
       beadworkLength: "Beadwork",

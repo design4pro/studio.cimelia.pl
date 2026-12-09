@@ -2,6 +2,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignPreview } from "~/components/designer/design-preview";
+import { stitchLabel } from "~/components/designer/stitch-label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { createGrid, decodeGrid } from "~/lib/beading/grid";
 import { makePreview } from "~/lib/beading/preview";
@@ -50,6 +51,7 @@ export function PrintSheet({ design, legend, corner, method, sections, paper, co
     const palette: StatsPaletteEntry[] = design.palette.map((p) => ({ beadsPerGram: p.beadsPerGram, lengthMm: p.lengthMm, stock: null }));
     return designStats({
       stitch: design.stitch,
+      drop: design.drop,
       cord: design.cord,
       cols: design.cols,
       rows: design.rows,
@@ -117,7 +119,7 @@ function Cover({
       </div>
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
         <dt className="text-muted-foreground">{t("designs.print.cover.stitch")}</dt>
-        <dd>{t(`designs.stitch.${design.stitch}`)}</dd>
+        <dd>{stitchLabel(t, design.stitch, design.drop)}</dd>
         <dt className="text-muted-foreground">{t("designs.print.cover.bead")}</dt>
         <dd>{key ? t(`designs.bead.${key}`) : design.beadSize}</dd>
         <dt className="text-muted-foreground">{t("designs.print.cover.size")}</dt>

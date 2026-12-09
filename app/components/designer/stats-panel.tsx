@@ -5,6 +5,7 @@ import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { PaletteSwatch } from "./palette-swatch";
+import { stitchLabel } from "./stitch-label";
 import type { DesignStats, PaletteView } from "./types";
 
 /**
@@ -17,6 +18,7 @@ export function StatsPanel({
   stats,
   palette,
   stitch,
+  drop = 1,
   cols,
   rows,
 }: {
@@ -24,6 +26,8 @@ export function StatsPanel({
   palette: PaletteView[];
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
+  /** The design's Drop count; above 1 the stitch is named with it. */
+  drop?: number;
   cols: number;
   rows: number;
 }) {
@@ -31,11 +35,12 @@ export function StatsPanel({
   const lang = i18n.language;
   const n = (v: number, d = 1) => formatNumber(v, lang, d);
   const used = stats.colors.filter((c) => c.count > 0);
-  const rules = stitchRules({ stitch, cols, rows });
+  const rules = stitchRules({ stitch, cols, rows, drop });
 
   return (
     <div className="flex flex-col gap-5 text-sm">
       <Section title={t("designs.stats.size")}>
+        {drop > 1 && <Row label={t("designs.stats.stitch")} value={stitchLabel(t, stitch, drop)} />}
         {rules.kind === "grid" && (
           <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows: rules.chartRowCount })} />
         )}

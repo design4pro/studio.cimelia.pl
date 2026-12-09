@@ -102,6 +102,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
+import { stitchLabel } from "./stitch-label";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useColourways } from "./use-colourways";
 import { useReferenceImage } from "./use-reference-image";
@@ -295,6 +296,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     () =>
       designStats({
         stitch,
+        drop,
         cord: design.cord,
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,
@@ -303,7 +305,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         design: geometry,
         palette: statsPalette(deferred.palette, geometry),
       }),
-    [deferred.grid, deferred.palette, stitch, design.cord, design.claspMm, geometry],
+    [deferred.grid, deferred.palette, stitch, drop, design.cord, design.claspMm, geometry],
   );
 
   const onStroke = useCallback(
@@ -508,7 +510,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           />
         </TabsContent>
         <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={deferred.grid.cols} rows={deferred.grid.rows} />
+          <StatsPanel
+            stats={stats}
+            palette={deferred.palette}
+            stitch={stitch}
+            drop={drop}
+            cols={deferred.grid.cols}
+            rows={deferred.grid.rows}
+          />
         </TabsContent>
       </Tabs>
     ),
@@ -554,7 +563,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             >
               <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
               <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
-                {t(`designs.stitch.${stitch}`)} · {beadLabel}
+                {stitchLabel(t, stitch, drop)} · {beadLabel}
                 {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
               </span>
             </button>

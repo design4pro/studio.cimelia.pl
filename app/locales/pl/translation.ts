@@ -521,6 +521,8 @@ const pl = {
       peyote: "Ścieg peyote",
       brick: "Ścieg ceglany",
     },
+    // The stitch with its Drop count, shown when the count is above 1 (card, editor, Materials, Print cover).
+    stitchDrop: "{{stitch}}, nabieranie po {{count}}",
     bead: {
       "round-15": "Okrągłe 15/0",
       "round-11": "Okrągłe 11/0",
@@ -906,6 +908,7 @@ const pl = {
     stats: {
       title: "Materiały",
       size: "Rozmiar",
+      stitch: "Technika",
       dimensions: "Kolumny × rzędy",
       finishedLength: "Długość gotowej bransoletki",
       beadworkLength: "Część z koralików",

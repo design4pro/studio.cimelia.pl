@@ -98,3 +98,41 @@ test("a 2-drop peyote design is created, painted, reloaded and the bead is where
   await dialog.getByRole("radio", { name: "Right" }).click();
   await expect(dialog.getByText(/steps of 2/)).toBeVisible();
 });
+
+// Ticket #143 (story 8): the Drop count is read off the design card, the editor and the Print page cover. The text
+// itself is proved in designer-drop-label.test.ts; this is where it is wired.
+test("decision 8: a 2-drop design says so on its card, in the editor and on the Print page cover; a 1-drop one does not", async ({
+  page,
+}) => {
+  await signUp(page);
+  const make = async (name: string, drop: string) => {
+    await openNew(page);
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByRole("radio", { name: /Peyote stitch/ }).click();
+    await page.getByRole("radiogroup", { name: "Drop count" }).getByRole("radio", { name: drop }).click();
+    await page.getByRole("tab", { name: "By bead count" }).click();
+    await page.getByLabel("Columns", { exact: true }).fill("8");
+    await page.getByLabel("Peyote rows", { exact: true }).fill("8");
+    await page.getByRole("button", { name: "Create design" }).click();
+    await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+    return page.url().split("/").pop() ?? "";
+  };
+  const two = `Two ${uid()}`;
+  const one = `One ${uid()}`;
+  const twoId = await make(two, "2");
+  await expect(page.getByText(/Peyote stitch, 2-drop/).first(), "the editor header").toBeVisible();
+  const oneId = await make(one, "1");
+  await expect(page.getByText(/Peyote stitch ·/).first()).toBeVisible();
+  await expect(page.getByText(/-drop/)).toHaveCount(0);
+
+  await page.goto("/designs", { waitUntil: "networkidle" });
+  const cardOf = (name: string) => page.locator("[data-slot=card]").filter({ hasText: name });
+  await expect(cardOf(two)).toContainText("Peyote stitch, 2-drop");
+  await expect(cardOf(one)).toContainText("Peyote stitch");
+  await expect(cardOf(one)).not.toContainText("-drop");
+
+  await page.goto(`/designs/${twoId}/print`, { waitUntil: "networkidle" });
+  await expect(page.locator("[data-slot=print-sheet]")).toContainText("Peyote stitch, 2-drop");
+  await page.goto(`/designs/${oneId}/print`, { waitUntil: "networkidle" });
+  await expect(page.locator("[data-slot=print-sheet]")).not.toContainText("-drop");
+});
