@@ -98,7 +98,7 @@ A subagent starts with no context. Each brief holds:
 Give browser agents their own dev-server port from 5180 up (the user's `:5173` stays free) and a context label. Pass `effort: low` only for a one-line change. Continue a returned agent with SendMessage when its next task follows from the last; start fresh after about 150k tokens or on a new task.
 
 ## Close-out for every code change
-1. Checks green: `pnpm typecheck` and `pnpm test` (plus `pnpm lint` and `pnpm test:e2e` where `package.json` defines them).
+1. Checks green: `pnpm typecheck` and `pnpm test` (plus `pnpm lint` and `pnpm test:e2e` where `package.json` defines them). Run a long check (typecheck, full tests, e2e) with Bash `run_in_background` as one command, never as a detached subshell `( ... ) &`: the chain dies when its shell ends and leaves no result.
 2. `standards-reviewer` and `spec-reviewer` in parallel, given only the fixed point and the spec path, never the builder's summary.
 3. Report their findings under two headings, `## Standards` and `## Spec`, unmerged.
 4. One fresh `builder` fixes the findings. If the fix adds or changes UI strings, resume `translator` before the PR.
