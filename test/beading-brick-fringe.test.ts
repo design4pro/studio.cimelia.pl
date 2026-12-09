@@ -496,7 +496,7 @@ describe("decision D14: the mirror hint follows the Fringe", () => {
 // the Fringe length, never below 0, so a body row never turns into Fringe and a Fringe row never into body.
 describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves the Fringe length", () => {
   const none = { top: 0, bottom: 0, left: 0, right: 0 };
-  const after = (
+  const fringeAfter = (
     rows: number,
     fringeRows: number | undefined,
     edges: Partial<typeof none>,
@@ -504,28 +504,28 @@ describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves t
   ) => fringeAfterResize({ stitch, rows, fringeRows }, { ...none, ...edges });
 
   it("rows added at the bottom lengthen the Fringe, rows removed there shorten it", () => {
-    expect(after(7, 2, { bottom: 3 })).toBe(5);
-    expect(after(7, 2, { bottom: -1 })).toBe(1);
+    expect(fringeAfter(7, 2, { bottom: 3 })).toBe(5);
+    expect(fringeAfter(7, 2, { bottom: -1 })).toBe(1);
   });
 
   it("never below 0: removing more than the Fringe cuts into the body and leaves no Fringe", () => {
-    expect(after(7, 2, { bottom: -2 })).toBe(0);
-    expect(after(7, 2, { bottom: -5 })).toBe(0);
+    expect(fringeAfter(7, 2, { bottom: -2 })).toBe(0);
+    expect(fringeAfter(7, 2, { bottom: -5 })).toBe(0);
   });
 
   it("the other edges leave the Fringe length alone", () => {
-    expect(after(7, 2, { top: 2 })).toBe(2);
-    expect(after(7, 2, { top: -2, left: 1, right: -1 })).toBe(2);
+    expect(fringeAfter(7, 2, { top: 2 })).toBe(2);
+    expect(fringeAfter(7, 2, { top: -2, left: 1, right: -1 })).toBe(2);
   });
 
   it("a brick design with no Fringe stays with none: its bottom rows are body rows (near miss)", () => {
-    expect(after(7, 0, { bottom: 3 })).toBe(0);
-    expect(after(7, undefined, { bottom: 3 })).toBe(0);
+    expect(fringeAfter(7, 0, { bottom: 3 })).toBe(0);
+    expect(fringeAfter(7, undefined, { bottom: 3 })).toBe(0);
   });
 
   it("peyote and loom have no Fringe at any edge (near miss)", () => {
-    expect(after(7, 2, { bottom: 3 }, "peyote")).toBe(0);
-    expect(after(7, 2, { bottom: 3 }, "loom")).toBe(0);
+    expect(fringeAfter(7, 2, { bottom: 3 }, "peyote")).toBe(0);
+    expect(fringeAfter(7, 2, { bottom: 3 }, "loom")).toBe(0);
   });
 
   it("a resize that would leave no body row is not allowed: the top edge may not eat into the body", () => {
