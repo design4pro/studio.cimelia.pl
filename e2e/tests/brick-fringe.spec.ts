@@ -44,11 +44,14 @@ async function importFringe(page: Page): Promise<string> {
 /** The word chart opens from the bar, or from the More menu on a narrow screen. */
 async function openWordChart(page: Page): Promise<Locator> {
   const button = page.getByRole("button", { name: "Word chart", exact: true });
+  // `isVisible` does not wait: right after the import changes the URL the editor may not be drawn yet, and on a wide screen
+  // the More menu has no Word chart item. So the bar is waited for first (Undo is in it at every width).
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(async () => {
     if (await button.isVisible()) await button.click();
     else {
       await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: "Word chart" }).click();
+      await page.getByRole("menuitem", { name: "Word chart" }).click({ timeout: 3_000 });
     }
     await expect(page.getByRole("dialog", { name: "Word chart" })).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
