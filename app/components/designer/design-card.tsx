@@ -23,6 +23,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useFormatDate } from "~/hooks/use-format-date";
 import { formatNumber } from "~/lib/format";
+import { previewDrop } from "~/lib/beading/preview";
 import { designBeadKey } from "~/lib/beading/sizing";
 import { stitchRules } from "~/lib/beading/stitches";
 import { toDesignStitch } from "~/lib/domain";
@@ -62,7 +63,12 @@ export function DesignCard({
   return (
     <Card className="relative h-full gap-0 overflow-hidden py-0 transition-shadow has-[[data-card-link]:hover]:ring-foreground/25">
       <div className="flex aspect-[2/1] items-center justify-center bg-canvas p-4">
-        <DesignPreview preview={design.preview} stitch={stitch} round={design.beadShape === "round"} />
+        <DesignPreview
+          preview={design.preview}
+          stitch={stitch}
+          groupCells={previewDrop(design.drop, design.cols, design.rows)}
+          round={design.beadShape === "round"}
+        />
       </div>
       <div className="flex flex-1 items-start gap-2 p-3 pr-1.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
