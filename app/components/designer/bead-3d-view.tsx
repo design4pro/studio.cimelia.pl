@@ -43,7 +43,12 @@ export function Bead3dView({ spec, onFailed }: { spec: Bead3dSpec; onFailed: () 
 
   return (
     <div className="relative aspect-4/3 w-full shrink-0 bg-muted">
-      <div ref={host} className="absolute inset-0" />
+      {/* The canvas's keyboard focus: a 2 px inset ring in the text colour, so it reads on the muted box in both themes (the
+          browser's own ring at `outline-ring/50` measured under 3:1 there). The canvas sets the inset offset itself. */}
+      <div
+        ref={host}
+        className="absolute inset-0 [&>canvas:focus-visible]:outline-2 [&>canvas:focus-visible]:outline-foreground [&>canvas:focus-visible]:outline-solid"
+      />
       {!ready && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <Spinner aria-label={t("designs.preview.loading3d")} className="size-6 text-muted-foreground" />

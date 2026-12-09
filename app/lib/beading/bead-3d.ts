@@ -16,7 +16,7 @@ export type Bead3dDesign = { beadSize: string; beadShape: BeadShapeForDesign };
 
 export type BeadShape3d = BeadShapeForDesign;
 
-/** How a Finish takes light, 0 to 1 each (opacity above 0). From prototype/bead-3d; the stylist tunes the values. */
+/** How a Finish takes light, 0 to 1 each (opacity above 0). Tuned against royal-stone.pl shop photos (issue #182). */
 export type FinishMaterial = {
   roughness: number;
   metalness: number;
@@ -27,34 +27,49 @@ export type FinishMaterial = {
   tint: number;
 };
 
-const material = (roughness: number, metalness = 0, clearcoat = 0, iridescence = 0, opacity = 1): FinishMaterial => ({
+const material = (roughness: number, metalness = 0, clearcoat = 0, iridescence = 0, opacity = 1, tint = metalness): FinishMaterial => ({
   roughness,
   metalness,
   clearcoat,
   iridescence,
   opacity,
-  tint: metalness,
+  tint,
 });
 
-/** One material per Finish: the compiler asks for every Finish, so a new one fails the build until it has a look. */
+/**
+ * One material per Finish: the compiler asks for every Finish, so a new one fails the build until it has a look. Each line
+ * says what the shop photo of that Finish shows (royal-stone.pl, TOHO and Miyuki 11/0, issue #182).
+ */
 export const FINISH_MATERIAL: Record<Finish, FinishMaterial> = {
-  transparent: material(0.12, 0, 0.6, 0, 0.62),
-  opaque: material(0.45),
-  matte: material(0.92),
-  metallic: material(0.28, 1),
-  galvanized: material(0.38, 0.85),
-  "permanent-finish": material(0.5, 0.55, 0.2),
-  "silver-lined": material(0.18, 0.15, 0.8),
-  "gold-lined": material(0.18, 0.15, 0.8),
-  "color-lined": material(0.18, 0, 0.8),
-  "inside-color": material(0.2, 0, 0.7),
-  ab: material(0.2, 0, 0.9, 1),
-  luster: material(0.15, 0, 1),
-  ceylon: material(0.3, 0, 0.5),
-  rainbow: material(0.25, 0, 0.6, 1),
-  frosted: material(0.85, 0, 0),
-  "gilt-lined": material(0.18, 0.2, 0.8),
-  other: material(0.5),
+  // Deep, saturated glass with small sharp highlights; the colour is densest at the rim.
+  transparent: material(0.08, 0, 0.7, 0, 0.8),
+  // Glossy glass you cannot see through: a clear soft-box highlight over a flat, strong colour.
+  opaque: material(0.3, 0, 0.45),
+  // Etched: no highlight at all, only a wide, dull sheen.
+  matte: material(0.95),
+  // Mirror-like plating in the bead's own colour, tinted highlights, never grey.
+  metallic: material(0.22, 1),
+  // Bright plating, a little softer than metallic.
+  galvanized: material(0.32, 0.9),
+  // Galvanized under a hard clear coat (TOHO PermaFinish): metal with a glassy top highlight.
+  "permanent-finish": material(0.3, 0.85, 0.35),
+  // Glass over a mirror lining: brilliant, the lining's sparkle in the glass colour.
+  "silver-lined": material(0.1, 0.45, 0.9, 0, 1, 0.9),
+  "gold-lined": material(0.1, 0.4, 0.9, 0, 1, 0.6),
+  "gilt-lined": material(0.1, 0.4, 0.9, 0, 1, 0.6),
+  // Clear or tinted glass with the colour in the hole: glassy, but the lining hides the far wall, so drawn opaque.
+  "color-lined": material(0.12, 0, 0.85),
+  "inside-color": material(0.12, 0, 0.8),
+  // A thin-film coat on glass: rainbow glints in the highlights and at the rim, the body keeps its colour.
+  ab: material(0.15, 0, 0.9, 0.8),
+  rainbow: material(0.18, 0, 0.75, 0.8),
+  // A pearly coat: very glossy, a faint sheen of colour.
+  luster: material(0.12, 0, 1, 0.12),
+  // Milky, pearl-like glass: soft gloss with a faint sheen.
+  ceylon: material(0.35, 0, 0.6, 0.1),
+  // Frosted glass: as rough as matte, with no gloss.
+  frosted: material(0.88),
+  other: material(0.45, 0, 0.3),
 };
 
 export type Bead3dSpec = {

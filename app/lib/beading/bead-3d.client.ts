@@ -35,14 +35,23 @@ uniform float metal;
 uniform float coat;
 uniform float irid;
 uniform float opacity;
+uniform float tint;
 out vec4 outColor;
-vec3 env(vec3 r, float rg) {
-  vec3 sky = mix(vec3(0.16, 0.16, 0.18), vec3(0.95, 0.96, 1.0), clamp(r.z * 0.5 + 0.5, 0.0, 1.0));
-  vec3 box = normalize(vec3(0.4, 0.6, 1.0));
-  float sp = pow(max(dot(r, box), 0.0), mix(180.0, 6.0, rg)) * mix(6.0, 0.6, rg);
-  vec3 box2 = normalize(vec3(-0.7, -0.2, 0.8));
-  float sp2 = pow(max(dot(r, box2), 0.0), mix(90.0, 5.0, rg)) * mix(2.5, 0.4, rg);
-  return mix(sky, vec3(0.55), rg * 0.5) + vec3(sp + sp2);
+// A studio of two soft boxes over a grey sky, the sky scaled by \`skyAmt\`. The boxes are energy-normalised, so a glossy Finish
+// gets a small, near-white highlight and a rough one a wide, faint sheen (tuned against shop photos, issue #182).
+vec3 env(vec3 r, float rg, float skyAmt) {
+  vec3 sky = mix(vec3(0.20, 0.20, 0.22), vec3(0.92, 0.93, 0.96), clamp(r.z * 0.5 + 0.5, 0.0, 1.0));
+  float n1 = mix(240.0, 4.0, rg);
+  float sp = pow(max(dot(r, normalize(vec3(0.4, 0.6, 1.0))), 0.0), n1) * (n1 + 2.0) / 8.0;
+  float n2 = mix(120.0, 4.0, rg);
+  float sp2 = pow(max(dot(r, normalize(vec3(-0.7, -0.2, 0.8))), 0.0), n2) * (n2 + 2.0) / 24.0;
+  return mix(sky, vec3(0.5), rg * 0.6) * skyAmt + vec3(sp + sp2);
+}
+// Exposure: the colour as it is up to 0.75, then a soft roll to white, so the body keeps the swatch's value and chroma and only
+// highlights are compressed (a shoulder over the whole range washed every colour pale).
+vec3 shoulder(vec3 x) {
+  const float k = 0.75;
+  return mix(x, k + (1.0 - k) * (1.0 - exp(-(x - k) / (1.0 - k))), step(k, x));
 }
 void main() {
   vec3 N = normalize(vN);
@@ -50,17 +59,37 @@ void main() {
   if (dot(N, V) < 0.0) N = -N; // the far wall of a see-through bead is lit as seen from the inside
   vec3 col = pow(uColor, vec3(2.2));
   float nv = max(dot(N, V), 0.0);
+  float fres = pow(1.0 - nv, 5.0);
   vec3 L = normalize(vec3(0.4, 0.6, 1.0));
-  vec3 F0 = mix(vec3(0.04), col, metal);
-  vec3 F = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
+  // A metal reflects its own colour: lifted so its average over the studio matches the swatch, and kept at grazing angles by
+  // \`tint\` instead of going white, so a dark metallic bead stays its colour, not grey.
+  vec3 F0 = mix(vec3(0.04), min(col * 1.6, vec3(1.0)), metal);
+  vec3 F = F0 + (1.0 - F0) * fres * (1.0 - 0.8 * tint);
   vec3 r = reflect(-V, N);
-  vec3 diff = (1.0 - metal) * col * (vec3(0.30) + max(dot(N, L), 0.0) * 0.9);
-  vec3 spec = F * env(r, rough);
-  vec3 cc = vec3(0.04 + 0.96 * pow(1.0 - nv, 5.0)) * env(r, 0.05) * coat;
-  vec3 rgb = diff + spec + cc;
-  if (irid > 0.0) rgb *= mix(vec3(1.0), 0.75 + 0.5 * cos(6.2831 * (nv * 1.2 + vec3(0.0, 0.33, 0.67))), irid * 0.6);
-  rgb = rgb / (rgb + 0.9) * 1.55; // soft shoulder, not full tone mapping
-  outColor = vec4(pow(rgb, vec3(1.0 / 2.2)) * opacity, opacity);
+  // Wrapped diffuse with a little sky from above: the form reads, and the lit side sits at the swatch colour.
+  float lit = max(dot(N, L) * 0.8 + 0.2, 0.0);
+  float sky = 0.12 + 0.10 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 body = col * (sky + lit * 0.95);
+  // Glass lets the light through: the bead glows in its own colour, densest at the rim, never shaded to a dark side.
+  float glass = 1.0 - opacity;
+  body = mix(body, col * (0.45 + 0.55 * nv), clamp(glass * 2.5, 0.0, 1.0));
+  vec3 diff = (1.0 - metal) * body;
+  // Glass mirrors the grey sky only faintly: at full strength it greys every deep colour (a cobalt read as lavender).
+  vec3 spec = F * env(r, rough, mix(0.35, 1.0, metal));
+  vec3 cc = vec3(0.04 + 0.96 * fres) * env(r, 0.04, 0.35) * coat;
+  // AB and rainbow: a thin-film sheen on the reflections and the rim; the body keeps the bead's own colour.
+  if (irid > 0.0) {
+    vec3 film = 0.5 + 0.5 * cos(6.2831 * (nv * 1.6 + vec3(0.0, 0.33, 0.67)));
+    spec *= mix(vec3(1.0), film * 1.8, irid);
+    cc *= mix(vec3(1.0), film * 1.8, irid);
+    diff += irid * 0.22 * film * (1.0 - nv) * (0.4 + col);
+  }
+  vec3 refl = spec + cc;
+  vec3 rgb = shoulder(diff + refl);
+  // A see-through bead is thicker at its rim, and a highlight on glass is as bright as on anything else: both raise coverage.
+  float a = mix(opacity, 1.0, glass > 0.0 ? 0.6 * (1.0 - nv) + clamp(max(refl.r, max(refl.g, refl.b)), 0.0, 1.0) : 0.0);
+  a = clamp(a, opacity, 1.0);
+  outColor = vec4(pow(rgb, vec3(1.0 / 2.2)) * a, a);
 }`;
 
 /** Vertical field of view in degrees, and how far the camera sits beyond the bead's bounding sphere. */
@@ -144,6 +173,7 @@ function mountGl(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }, o
         coat: { value: m.clearcoat },
         irid: { value: m.iridescence },
         opacity: { value: m.opacity },
+        tint: { value: m.tint },
       },
     });
     new Mesh(gl, { geometry, program, renderOrder: order }).setParent(scene);
