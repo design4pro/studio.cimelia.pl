@@ -55,7 +55,6 @@ export function PrintSheet({ design, legend, corner, method, sections, paper, co
       cord: design.cord,
       cols: design.cols,
       rows: design.rows,
-      drop: design.drop,
       fringeRows: design.fringeRows,
       claspMm: design.claspMm,
       grid,
