@@ -127,7 +127,7 @@ function Cover({
         <DesignPreview
           preview={preview}
           stitch={design.stitch}
-          drop={previewDrop(design.drop, grid.cols, grid.rows)}
+          groupCells={previewDrop(design.drop, grid.cols, grid.rows)}
           round={design.beadShape === "round"}
         />
       </div>

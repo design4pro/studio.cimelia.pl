@@ -66,7 +66,7 @@ export function DesignCard({
         <DesignPreview
           preview={design.preview}
           stitch={stitch}
-          drop={previewDrop(design.drop, design.cols, design.rows)}
+          groupCells={previewDrop(design.drop, design.cols, design.rows)}
           round={design.beadShape === "round"}
         />
       </div>
