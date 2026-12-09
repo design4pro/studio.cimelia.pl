@@ -26,6 +26,7 @@ On 2026-12-06 the wiki started.
 - [CI e2e shards](2026-12-08-ci-e2e-shards.md): 2026-12-08, four shards, `fail-fast: false`, 15 minutes per shard at `5e4a461`; PR 121 open for the user to merge then; shard times not measured and the matrix verdict behind `check` unverified; update: shards 5.7 to 6.9 minutes, the verdict proven, limit 12 (`3de1b6a`), green run not yet seen then.
 - [Bash-only versus standard tools](2026-12-08-bash-only-comparison.md): 2026-12-08, one part of #119 at `5c848d6`; less tool output with Bash, both Bash runs stopped by the worktree guard, no quality comparison; the lead's recommendation not decided by the user.
 - [Subagent starting context](2026-12-08-subagent-starting-context.md): 2026-12-08, a separate session's untested estimates (role agents 73-89k; allowlists taking a builder from about 78k to 28k); main checkout 181 commits behind, then updated to `5c848d6`; update: one probe `integrator` with an allowlist used 19k against 77k, a full merge not tried.
+- [Trimming subagent starting context](2026-12-09-context-trim.md): 2026-12-09, allowlists for 18 agents (PR 123, `2583c0d`) and the argent and translator trim (PR 126, `bab79fa`); bug-hunter 20.5k and stylist 30.8k against 67-77k; agent files freeze at session start; Cloudflare write tools still open.
 
 ## User preferences
 
@@ -55,6 +56,7 @@ On 2026-12-06 the wiki started.
 - [Stock integrity gaps retro](../retro/2026-12-08-stock-integrity-gaps.md): 2026-12-08, unreported refused calls, a new limit missing from some readers, stock write rule still unwritten, 4 candidates.
 - [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
+- [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
 
 ## Subsystems
 
