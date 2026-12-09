@@ -296,7 +296,6 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     () =>
       designStats({
         stitch,
-        drop,
         cord: design.cord,
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,

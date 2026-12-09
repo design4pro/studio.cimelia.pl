@@ -48,12 +48,10 @@ export type StatsPaletteEntry = {
  */
 export function designStats(input: {
   stitch: Stitch;
-  /** The Drop count (peyote and brick; absent is 1): it shapes the layout, never the bead count or the thread. */
-  drop?: number;
   cord: Cord | null;
   cols: number;
   rows: number;
-  /** Peyote and brick: the Drop count (default 1); a brick design's width holds the stagger drop·D/2. */
+  /** Peyote and brick: the Drop count (default 1); it shapes the layout (a brick design's width holds the stagger drop·D/2), never the bead count or the thread. */
   drop?: number;
   claspMm: number | null;
   grid: Grid;

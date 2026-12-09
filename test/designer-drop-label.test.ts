@@ -91,6 +91,13 @@ describe("decision 8: the Drop count shows with the stitch on the design card", 
     expect(await card(ids.d3)).toContain(EN.drop3);
   });
 
+  it("a 2-drop brick design names its Drop count after the stitch as well", async () => {
+    const made = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Card brick", stitch: "brick", bead: "cyl-11", cols: 12, rows: 10, drop: 2 }),
+    );
+    expect(await card(made.id)).toContain("Brick stitch, 2-drop");
+  });
+
   it("near miss: a 1-drop design reads as before, with no Drop count, and so does a loom design", async () => {
     const one = await card(ids.d1);
     expect(one).toContain(`${EN.plain} ·`);
