@@ -6,6 +6,8 @@ import { checkBodySize } from "~/server/body-limit";
 import { getHostConfig, hostRedirect } from "~/server/hosts";
 import { handleMcp } from "~/server/mcp/handler";
 import { refuseCrossOriginWrite } from "~/server/origin-check";
+import { Program } from "ogl";
+console.log(Program);
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
 
