@@ -17,7 +17,7 @@ import {
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { colsProblems, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { colsProblems, type Corner, type StartMethod, stitchRules } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
@@ -104,6 +104,8 @@ export type DesignLegend = {
   design: PrintDesign;
   rows: LegendRow[];
   corner: Corner;
+  /** The Start method the word chart is read as: the saved one, else the stitch's default; null for a stitch with none. */
+  method: StartMethod | null;
   colorways: { name: string | null; swatches: string[] }[];
   colorwayName: string | null;
 };
@@ -853,7 +855,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * order (never summed per Bead, as each entry has its own symbol), cut down to what a printout may show: the chart
    * symbol, code, name, swatch hex, count and ≈ grams.
    * Stock, the linked item, the Shortfall and the need are dropped here, so no caller can print them (Q21). The corner
-   * is the saved Progress's, else the stitch's first Start corner (Q9). The design and the Legend come from the same
+   * is the saved Progress's, else the stitch's first Start corner (Q9); the Start method likewise (ticket #146). The design and the Legend come from the same
    * row and the same beads, so a delete that lands during the load is `not_found` here, never a half page. Reads only.
    * `not_found` when the design is not the user's.
    */
@@ -874,7 +876,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
     });
-    const { startCorners } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows });
+    const { startCorners, startMethods } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows });
+    const saved = storedProgress(row);
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
       id: row.id,
@@ -899,7 +902,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     return {
       design: printed,
       rows,
-      corner: storedProgress(row)?.corner ?? startCorners[0],
+      corner: saved?.corner ?? startCorners[0],
+      method: saved?.method ?? startMethods[0] ?? null,
       colorways,
       colorwayName: asked ? asked.name : stored.colorwayName,
     };
@@ -935,7 +939,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
 
   /**
    * Saves Bead Mode Progress (ADR 0003): normalised through the reducer against the stored stitch, size and grid
-   * (the corner and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
+   * (the corner, the Start method and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
    * bead that exists). Last write wins: no revision check, and the design's revision and `updatedAt` stay as they
    * are, so a Progress write never conflicts with the editor's autosave. Returns what was stored. The write is
    * guarded by the size it was checked against: `conflict` when the design was resized in between.
@@ -946,7 +950,11 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (!row) throw new InventoryError("not_found", "Design not found");
     const result = beadModeOf(row).normalise(v);
     if (!result.ok) {
-      throw new InventoryError("invalid", "Invalid Progress", result.reason === "corner" ? "corner" : "done");
+      throw new InventoryError(
+        "invalid",
+        "Invalid Progress",
+        result.reason === "corner" || result.reason === "method" ? result.reason : "done",
+      );
     }
     const written = await db
       .update(design)
