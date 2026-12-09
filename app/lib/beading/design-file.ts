@@ -1,7 +1,7 @@
 // The Design file (spec #42, ADR 0011): a design as a compact JSON file that holds the pattern and nothing of one user's
 // database. Pure. `toDesignFile` writes it, `readDesignFile` checks any parsed JSON; the service layer and the routes
 // call these two and know nothing of the format, the version, the bead key or the palette mapping.
-import type { Cord, Stitch } from "~/lib/domain";
+import type { Cord, LoomEnding, Stitch } from "~/lib/domain";
 import { DESIGN_FILE_FORMAT as FORMAT, DESIGN_FILE_VERSION as VERSION, designFileSchema, MAX_LABEL, type DesignFile } from "~/lib/schemas";
 import type { PaletteEntry } from "./palette";
 import { designBeadKey } from "./sizing";
@@ -27,6 +27,10 @@ export type DesignFileSource = {
   easeCm: number | null;
   claspMm: number | null;
   cord: Cord | null;
+  /** The loom look (ADR 0012): the Ending, whether the Warps are shown and their colour (null for black). Only a loom's are written. */
+  loomEnding: LoomEnding;
+  warpShown: boolean;
+  warpHex: string | null;
   collection: string | null;
 };
 
@@ -50,6 +54,7 @@ export function shortLabel(label: string): string {
 export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<string, DesignFileBead>): DesignFile {
   const bead = designBeadKey(design.beadSize, design.beadShape);
   if (!bead) throw new RangeError(`Bead ${design.beadSize} ${design.beadShape} is not a design bead`);
+  const loom = design.stitch === "loom";
   return {
     format: FORMAT,
     version: VERSION,
@@ -79,6 +84,9 @@ export function toDesignFile(design: DesignFileSource, beadsById: ReadonlyMap<st
     ease: design.easeCm,
     clasp: design.claspMm,
     cord: design.cord,
+    ending: loom ? design.loomEnding : "square",
+    warpShown: loom ? design.warpShown : false,
+    warpHex: loom ? design.warpHex : null,
     collection: design.collection,
   };
 }
@@ -87,22 +95,25 @@ export type ReadDesignFileResult = { ok: true; file: DesignFile } | { ok: false;
 
 const refuse = (message: string): ReadDesignFileResult => ({ ok: false, message });
 
-const READS = "versions 1 and 2";
+const READS = "versions 1 to 3";
 
 /**
  * The place an older version is brought forward to the current one: a file of version n becomes a file of version n + 1
  * here, step by step, before the schema reads it. Version 1 had no Drop count and no Fringe, so it becomes version 2
- * with Drop count 1 and no Fringe, whatever `drop` or `fringeRows` it carried (version 1 never had them). Any other
- * version is refused, with the `version` field named.
+ * with Drop count 1 and no Fringe, whatever `drop` or `fringeRows` it carried (version 1 never had them). Version 2 had
+ * no Ending and no Warps, so it becomes version 3 with a Square ending, Warps off and no Warp colour, whatever
+ * `ending`, `warpShown` or `warpHex` it carried. Any other version is refused, with the `version` field named.
  */
 function migrateForward(file: Record<string, unknown>): Record<string, unknown> | string {
   const version = file.version;
   if (typeof version !== "number" || !Number.isInteger(version)) {
     return `version: The design file has no version number (this Studio reads ${READS})`;
   }
-  if (version === 1) return { ...file, version: 2, drop: 1, fringeRows: 0 };
-  if (version !== VERSION) return `version: This design file is version ${version}; this Studio reads ${READS}`;
-  return file;
+  let migrated = file;
+  if (version === 1) migrated = { ...migrated, version: 2, drop: 1, fringeRows: 0 };
+  if (version === 1 || version === 2) migrated = { ...migrated, version: 3, ending: "square", warpShown: false, warpHex: null };
+  if (migrated.version !== VERSION) return `version: This design file is version ${version}; this Studio reads ${READS}`;
+  return migrated;
 }
 
 /**

@@ -144,10 +144,10 @@ test("a file Studio cannot read stays on the list and says why", async ({ page }
   await expect(page.getByText("This file is not valid JSON, so it is not a Cimelia design file.")).toBeVisible();
 
   await input.setInputFiles(
-    asUpload(designFile("Future", [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { version: 3, grid: "000000000000" })),
+    asUpload(designFile("Future", [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { version: 4, grid: "000000000000" })),
   );
   await expect(page.getByText("This design file was not imported.")).toBeVisible();
-  await expect(page.getByText(/version 3/)).toBeVisible();
+  await expect(page.getByText(/version 4/)).toBeVisible();
 
   await expect(page).toHaveURL(/\/designs$/);
   await expect(page.getByText("Future", { exact: true })).toHaveCount(0);
@@ -182,7 +182,7 @@ test("a version 2 file: export a Design file, import it, and its Drop count and 
   const saved = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(saved);
   const exported = JSON.parse(readFileSync(saved, "utf8")) as Record<string, unknown>;
-  expect(exported).toMatchObject({ version: 2, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
+  expect(exported).toMatchObject({ version: 3, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
 
   // Import the downloaded file: a new design with the same Drop count and Fringe.
   await openList(page);
@@ -192,5 +192,59 @@ test("a version 2 file: export a Design file, import it, and its Drop count and 
   expect(copyId).not.toBe(sourceId);
   const again = await page.request.get(`/designs/${copyId}/export`);
   expect(again.status()).toBe(200);
-  expect(await again.json()).toMatchObject({ version: 2, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
+  expect(await again.json()).toMatchObject({ version: 3, stitch: "brick", cols: 4, rows: 4, drop: 2, fringeRows: 1 });
+});
+
+test("a version 3 file: a Cone loom Design with Warps is exported and imported with its Ending and Warps (spec #153, ticket #156)", async ({
+  page,
+}, testInfo) => {
+  await signUp(page);
+  const name = `Cone ${uid()}`;
+  const cone = { ending: "cone", warpShown: true, warpHex: "#c0392b" };
+  // The settings dialog has no Ending control yet, so the Cone Design comes from a file.
+  const written = designFile(name, [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], {
+    version: 3,
+    drop: 1,
+    fringeRows: 0,
+    grid: "0".repeat(12),
+    ...cone,
+  });
+  await openList(page);
+  await page.locator('input[type="file"]').setInputFiles(asUpload(written));
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  const sourceId = page.url().split("/").pop()!;
+  expect(await (await page.request.get(`/designs/${sourceId}/export`)).json()).toMatchObject({ version: 3, ...cone });
+
+  // Export it from the editor menu and import the downloaded file: a new design, still Cone, with its Warps.
+  await page.getByRole("button", { name: "More actions" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export design file" }).click();
+  const download = await downloading;
+  const saved = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(saved);
+  expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({ version: 3, ...cone });
+  await openList(page);
+  await page.locator('input[type="file"]').setInputFiles(saved);
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  const copyId = page.url().split("/").pop()!;
+  expect(copyId).not.toBe(sourceId);
+  expect(await (await page.request.get(`/designs/${copyId}/export`)).json()).toMatchObject({ version: 3, ...cone });
+});
+
+test("a version 1 file imports as Square with Warps off (spec #153, ticket #156)", async ({ page }) => {
+  await signUp(page);
+  await openList(page);
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(
+      asUpload(designFile(`Old ${uid()}`, [{ kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" }], { grid: "0".repeat(12) })),
+    );
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  const id = page.url().split("/").pop()!;
+  expect(await (await page.request.get(`/designs/${id}/export`)).json()).toMatchObject({
+    version: 3,
+    ending: "square",
+    warpShown: false,
+    warpHex: null,
+  });
 });

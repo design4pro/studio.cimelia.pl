@@ -674,7 +674,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * becomes a custom colour with the file's hex and label, listed in `unmatched`. Two colours may match the same
    * Bead (spec #105). Bead ids are never read from the file. The row is built as `create` and `save` build one: the
    * hex, code and label of a matched colour come from the Bead row, the preview and the length are worked out, and
-   * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not.
+   * the revision is new. It has no Progress and no Deduction, and it keeps the file's name, taken or not. A loom file
+   * brings its Ending, Warps shown and Warp colour; a file of another stitch makes a Design with their defaults.
    */
   async function importDesign(json: unknown): Promise<{ id: string; unmatched: UnmatchedColour[] }> {
     const read = readDesignFile(json);
@@ -722,6 +723,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       easeCm: file.ease,
       claspMm: file.clasp,
       cord,
+      // The loom look (ADR 0012) is a loom's, like `cord` is stringing's: a file of another stitch keeps the column defaults.
+      ...(file.stitch === "loom" ? { loomEnding: file.ending, warpShown: file.warpShown, warpHex: file.warpHex } : {}),
       collection: file.collection,
     });
     return { id, unmatched };
