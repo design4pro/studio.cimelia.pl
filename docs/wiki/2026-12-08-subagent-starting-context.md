@@ -30,6 +30,10 @@ That session's measurement from one probe, after it had finished. This supersede
 - On 2026-12-08 the main checkout was 181 commits behind `develop` (confirmed by the lead). The user then updated it to `design4pro/studio.cimelia.pl@5c848d6`.
 - That session's claim, unverified: agent files load from the main checkout, not from the session's worktree, so agent-file edits made on `develop` had not reached recent runs. See [stale worktree base](stale-worktree-base.md).
 
+## Update (2026-12-09)
+
+Allowlists for all 18 agents merged (`2583c0d`) and measured at 20.5k (bug-hunter) and 30.8k (stylist) in a fresh session; the claim that agent files load from the main checkout held. See [trimming subagent starting context](2026-12-09-context-trim.md).
+
 ## Related
 
 - On 2026-12-08 [the Bash-only comparison](2026-12-08-bash-only-comparison.md) measured general-purpose agents starting at about 58.5k tokens in their first request.
