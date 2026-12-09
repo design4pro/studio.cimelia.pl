@@ -60,6 +60,8 @@ describe("story 36: the design card shows a brick Design's body rows and its Fri
       ["plain", 5, 0],
       ["twelve", 12, 3],
       ["four", 4, 3],
+      ["twentyOne", 21, 1],
+      ["twentyTwo", 22, 1],
     ] as const) {
       const made = await alice.inv.designs.create(designCreateSchema.parse({ name: key, stitch: "brick", bead: "cyl-11", cols, rows: 6 }));
       if (fringeRows) {
@@ -103,17 +105,28 @@ describe("story 36: the design card shows a brick Design's body rows and its Fri
     expect(plain).not.toMatch(/strand/i);
   });
 
-  it("pl: the strands take the Polish plural of the count (5 nitek, 4 nitki, 12 nitek)", async () => {
-    expect(await card(ids.fringe, "pl")).toContain("5 × 4 + 5 nitek");
-    expect(await card(ids.four, "pl")).toContain("4 × 3 + 4 nitki");
-    expect(await card(ids.twelve, "pl")).toContain("12 × 3 + 12 nitek");
+  it("pl: the strands take the Polish plural of the count (2-4 frędzle, 5 and more frędzli; 1 frędzel is in the panel test)", async () => {
+    expect(await card(ids.four, "pl")).toContain("4 × 3 + 4 frędzle");
+    expect(await card(ids.fringe, "pl")).toContain("5 × 4 + 5 frędzli");
+    expect(await card(ids.twelve, "pl")).toContain("12 × 3 + 12 frędzli");
+  });
+
+  it("pl near miss: 21 is many (21 frędzli, not frędzel) and 22 is few (22 frędzle), 4 is not 5", async () => {
+    const twentyOne = await card(ids.twentyOne, "pl");
+    const twentyTwo = await card(ids.twentyTwo, "pl");
+
+    expect(twentyOne).toContain("21 × 5 + 21 frędzli");
+    expect(twentyOne).not.toContain("frędzel");
+    expect(twentyTwo).toContain("22 × 5 + 22 frędzle");
+    expect(twentyTwo).not.toContain("frędzli");
+    expect(await card(ids.four, "pl")).not.toContain("frędzli");
+    expect(await card(ids.fringe, "pl")).not.toContain("frędzle ");
   });
 });
 
 describe("story 36: the Materials panel shows the same size", () => {
-  async function materials(fringeRows: number, lng: "en" | "pl" = "en") {
+  async function materials(fringeRows: number, lng: "en" | "pl" = "en", cols = 5) {
     const i18n = await i18nFor(lng);
-    const cols = 5;
     const rows = 6;
     const stats = designStats({
       stitch: "brick",
@@ -139,7 +152,15 @@ describe("story 36: the Materials panel shows the same size", () => {
 
   it("shows the body rows and the strands", async () => {
     expect(await materials(2)).toContain("5 × 4 + 5 strands");
-    expect(await materials(2, "pl")).toContain("5 × 4 + 5 nitek");
+    expect(await materials(2, "pl")).toContain("5 × 4 + 5 frędzli");
+  });
+
+  it("pl: the panel takes the Polish plural of the count (1 frędzel, 2 and 4 frędzle, 5 frędzli)", async () => {
+    expect(await materials(2, "pl", 1)).toContain("1 × 4 + 1 frędzel");
+    expect(await materials(2, "pl", 2)).toContain("2 × 4 + 2 frędzle");
+    expect(await materials(2, "pl", 4)).toContain("4 × 4 + 4 frędzle");
+    expect(await materials(2, "pl", 5)).toContain("5 × 4 + 5 frędzli");
+    expect(await materials(2, "pl", 4)).not.toContain("frędzli");
   });
 
   it("near miss: with no Fringe it shows the rows alone", async () => {
