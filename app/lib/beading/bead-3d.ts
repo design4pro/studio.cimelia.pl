@@ -164,9 +164,9 @@ export type MeshData = { position: Float32Array; normal: Float32Array; index: Ui
 /**
  * The half section of the bead as [x, radius] polylines for a lathe around the X (hole) axis: the outside, walked from
  * the -x face over the top to the +x face, and the bore, walked back from +x to -x. The corner radius is as large as the
- * wall allows for a round bead (a barrel) and small for a cylinder (flat faces).
+ * wall allows for a round bead (a barrel) and small for a cylinder (flat faces). The still sprite draws the same outline.
  */
-function beadProfile(shape: BeadShape3d, length: number, diameter: number, hole: number, arcSteps: number) {
+export function beadProfile(shape: BeadShape3d, length: number, diameter: number, hole: number, arcSteps: number) {
   const hl = length / 2;
   const R = diameter / 2;
   const r = Math.min(hole / 2, R * MAX_HOLE_SHARE);

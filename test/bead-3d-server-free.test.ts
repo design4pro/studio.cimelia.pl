@@ -16,10 +16,10 @@ function staticSpecifiers(source: string): string[] {
   return found;
 }
 
-/** A specifier of the 3D code: OGL itself, the pure model or the browser module. */
-const is3d = (specifier: string) => /(?:^|\/)bead-3d(?:\.client)?$/.test(specifier) || /^ogl(?:\/|$)/.test(specifier);
-/** A specifier of the browser-only part: OGL itself or the `.client` module. */
-const isBrowserOnly = (specifier: string) => /(?:^|\/)bead-3d\.client$/.test(specifier) || /^ogl(?:\/|$)/.test(specifier);
+/** A specifier of the 3D code: OGL itself, the pure model, the still sprite (pure and painter) or the browser module. */
+const is3d = (specifier: string) => /(?:^|\/)bead-3d(?:-sprite)?(?:\.client)?$/.test(specifier) || /^ogl(?:\/|$)/.test(specifier);
+/** A specifier of the browser-only part: OGL itself or a `.client` module. */
+const isBrowserOnly = (specifier: string) => /(?:^|\/)bead-3d(?:-sprite)?\.client$/.test(specifier) || /^ogl(?:\/|$)/.test(specifier);
 
 describe("the matchers of this guard", () => {
   it("staticSpecifiers reads static imports and exports, not dynamic ones", () => {
@@ -35,11 +35,21 @@ describe("the matchers of this guard", () => {
   });
 
   it("is3d matches the 3D modules and OGL, and near misses do not match", () => {
-    for (const hit of ["~/lib/beading/bead-3d", "~/lib/beading/bead-3d.client", "./bead-3d", "ogl", "ogl/src/core/Mesh"])
+    for (const hit of [
+      "~/lib/beading/bead-3d",
+      "~/lib/beading/bead-3d.client",
+      "~/lib/beading/bead-3d-sprite",
+      "./bead-3d-sprite.client",
+      "./bead-3d",
+      "ogl",
+      "ogl/src/core/Mesh",
+    ])
       expect(is3d(hit), hit).toBe(true);
     for (const miss of [
       "~/lib/beading/bead-view",
       "~/lib/beading/bead-3d-notes",
+      "~/lib/beading/bead-3d-sprites",
+      "~/lib/beading/bead-3d-sprite.test",
       "~/lib/beading/not-bead-3d",
       "oglow",
       "ogl-extra",
@@ -52,7 +62,9 @@ describe("the matchers of this guard", () => {
   it("isBrowserOnly matches the .client module and OGL, not the pure model", () => {
     expect(isBrowserOnly("~/lib/beading/bead-3d.client")).toBe(true);
     expect(isBrowserOnly("ogl")).toBe(true);
+    expect(isBrowserOnly("~/lib/beading/bead-3d-sprite.client")).toBe(true);
     expect(isBrowserOnly("~/lib/beading/bead-3d")).toBe(false);
+    expect(isBrowserOnly("~/lib/beading/bead-3d-sprite")).toBe(false);
     expect(isBrowserOnly("~/lib/beading/bead-3d.client.test")).toBe(false);
   });
 });

@@ -7,9 +7,9 @@ import type { Bead3dSpec } from "~/lib/beading/bead-3d";
  * The Bead 3D view (ADR 0013): the 4:3 picture box of a Bead preview, drawing one bead from its Bead 3D spec in an OGL canvas
  * (`role="img"`, named by the bead's name and Finish). The 3D code is a separate chunk, `bead-3d.client`, imported here when
  * the view mounts, so a preview nobody turns 3D on for never loads it, and the Worker never sees it. A spinner fills the box
- * until the bead is drawn. Unmounting stops the drawing, loses the GL context and removes the canvas. `onFailed` is called
- * when the chunk does not load or no WebGL2 context can be made (the fallback of a later ticket replaces what the caller
- * does then).
+ * until the bead is drawn. Unmounting stops the drawing, loses the GL context and removes the canvas. Without WebGL2, or when
+ * the GL context is lost, the chunk draws a still sprite in the same canvas slot instead (ADR 0013, Q5). `onFailed` is
+ * called only when nothing can be drawn: the chunk does not load, or neither WebGL2 nor Canvas 2D is there.
  */
 export function Bead3dView({ spec, onFailed }: { spec: Bead3dSpec; onFailed: () => void }) {
   const { t } = useTranslation();

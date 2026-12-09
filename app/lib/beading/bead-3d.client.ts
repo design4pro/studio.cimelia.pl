@@ -3,6 +3,7 @@
 // (ADR 0013, guarded by test/bead-3d-server-free.test.ts). It draws one bead from the Bead 3D spec of `bead-3d.ts`.
 import { Camera, Geometry, Mesh, Program, Renderer, Transform } from "ogl";
 import { type Bead3dSpec, buildBeadMesh, drawPasses } from "./bead-3d";
+import { mountBeadSprite } from "./bead-3d-sprite.client";
 
 // The prototype's "PBR-lite" (prototype/bead-3d): Fresnel, a roughness-widened soft-box highlight, a clear-coat lobe,
 // fake iridescence and a soft tone shoulder. No environment map. The colour leaves premultiplied by the opacity, which
@@ -82,9 +83,9 @@ export type Bead3dHandle = {
 
 /**
  * Draws the bead of `spec` in a canvas appended to `host` (which sets the size: the canvas fills it), labelled for a screen
- * reader as an image. Throws when WebGL2 is not available (the sprite fallback is a later ticket).
+ * reader as an image. Throws when WebGL2 is not available; `onLost` is called when the GL context is lost afterwards.
  */
-export function mountBead3d(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }): Bead3dHandle {
+function mountGl(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }, onLost: () => void): Bead3dHandle {
   const renderer = new Renderer({ dpr: Math.min(window.devicePixelRatio || 1, 2), antialias: true, alpha: true, premultipliedAlpha: true });
   const gl = renderer.gl;
   const canvas = gl.canvas as HTMLCanvasElement;
@@ -94,7 +95,7 @@ export function mountBead3d(host: HTMLElement, spec: Bead3dSpec, opts: { label: 
     if (disposed) return;
     disposed = true;
     observer?.disconnect();
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
     canvas.remove();
   };
   if (!renderer.isWebgl2) {
@@ -105,6 +106,12 @@ export function mountBead3d(host: HTMLElement, spec: Bead3dSpec, opts: { label: 
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", opts.label);
   host.appendChild(canvas);
+  // Our own `dispose` loses the context too, and that fires this event as well: only a loss nobody asked for is a fallback.
+  canvas.addEventListener("webglcontextlost", (event) => {
+    if (disposed) return;
+    event.preventDefault();
+    onLost();
+  });
 
   const camera = new Camera(gl, { fov: FOV, near: 0.05, far: 100 });
   // Finer than the model's default: one bead fills the box, so a coarse silhouette would show its facets.
@@ -161,4 +168,22 @@ export function mountBead3d(host: HTMLElement, spec: Bead3dSpec, opts: { label: 
   observer.observe(host);
 
   return { dispose };
+}
+
+/**
+ * The picture of `spec` in `host`: the WebGL bead when the browser can make a WebGL2 context, else, or when that context
+ * is lost later, the still Canvas 2D sprite (ADR 0013, Q5), so the box never ends empty. Throws only when neither can be made.
+ */
+export function mountBead3d(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }): Bead3dHandle {
+  let current: Bead3dHandle | undefined;
+  const toSprite = () => {
+    current?.dispose();
+    current = mountBeadSprite(host, spec, opts);
+  };
+  try {
+    current = mountGl(host, spec, opts, toSprite);
+  } catch {
+    toSprite();
+  }
+  return { dispose: () => current?.dispose() };
 }

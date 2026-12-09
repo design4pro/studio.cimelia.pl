@@ -555,6 +555,132 @@ test("a Bead without a photo gets the toggle too, and off brings its colour bloc
   await expect(card.locator("[data-preview-swatch]")).toBeVisible();
 });
 
+// The fallbacks (issue #178, ADR 0013 Q5): the box never ends empty. The still sprite is the only canvas with `data-view="sprite"`.
+const spriteIn = (card: Locator) => card.locator("canvas[data-view=sprite]");
+const CHUNK_FAILED = "The 3D view could not be loaded.";
+
+/** Makes `getContext` answer null for the given context types, as a browser without them would (a string: no DOM types here). */
+async function withoutContexts(page: Page, types: string[]) {
+  await page.addInitScript(`(() => {
+    const blocked = ${JSON.stringify(types)};
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return blocked.includes(type) ? null : getContext.call(this, type, ...rest);
+    };
+  })()`);
+}
+
+/** Opens the preview of the seeded Bead, presses 3D, and returns the card. */
+async function open3d(page: Page) {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  await page.getByRole("button", { name: `Details of ${bead}` }).click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await toggle3d(card).click();
+  return { card, bead };
+}
+
+test("stories 22, 25: a browser with no WebGL2 context gets the still sprite in the same 4:3 box, with the same label", async ({
+  page,
+}) => {
+  await withoutContexts(page, ["webgl2"]);
+  const { card, bead } = await open3d(page);
+
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(spriteIn(card)).toHaveCount(1);
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("status")).toHaveCount(0);
+  await expect(card.getByText(CHUNK_FAILED)).toHaveCount(0);
+  // Something is drawn: an empty canvas is one flat colour, which a PNG squeezes to a few hundred bytes.
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "sprite picture size" }).toBeGreaterThan(3_000);
+  const box = (await card.locator("[data-preview-box]").boundingBox())!;
+  expect(Math.abs(box.width / box.height - 4 / 3), "4:3").toBeLessThan(0.02);
+});
+
+test("story 25: a failed context creation (no WebGL at all) also gets the sprite, and turning 3D off and on again still works", async ({
+  page,
+}) => {
+  await withoutContexts(page, ["webgl2", "webgl", "experimental-webgl"]);
+  const { card, bead } = await open3d(page);
+
+  await expect(spriteIn(card)).toBeVisible();
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await toggle3d(card).click();
+  await expect(spriteIn(card)).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(1);
+});
+
+test("stories 26, 30: a lost GL context (WEBGL_lose_context) switches the box to the still sprite and frees the context", async ({
+  page,
+}) => {
+  const gl = await recordGlContexts(page);
+  const { card, bead } = await open3d(page);
+
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  // Near miss: with WebGL working it is the turning canvas, not the sprite.
+  await expect(spriteIn(card)).toHaveCount(0);
+  expect(await gl.live()).toBe(1);
+
+  await page.evaluate(`window.__gl[0].getExtension("WEBGL_lose_context").loseContext()`);
+  await expect(spriteIn(card)).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(1);
+  await expect(canvas).toBeVisible();
+  expect(await gl.live()).toBe(0);
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "sprite picture size" }).toBeGreaterThan(3_000);
+
+  // Off removes the sprite; the photo is back.
+  await toggle3d(card).click();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+});
+
+test("story 30: closing the preview frees the GL context on purpose and does not mount a sprite when that fires webglcontextlost", async ({
+  page,
+}) => {
+  // The host is gone once the preview closes, so a stray sprite could not be seen in the page: count the canvases made instead.
+  await page.addInitScript(`(() => {
+    window.__sprites = 0;
+    const appendChild = Node.prototype.appendChild;
+    Node.prototype.appendChild = function (node) {
+      if (node.tagName === "CANVAS" && node.dataset.view === "sprite") window.__sprites += 1;
+      return appendChild.call(this, node);
+    };
+  })()`);
+  const gl = await recordGlContexts(page);
+  const { card, bead } = await open3d(page);
+  await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect.poll(gl.live, { message: "live GL contexts after close" }).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate<number>("window.__sprites"), "sprites mounted after close").toBe(0);
+});
+
+test("story 27: an aborted chunk request brings the photo back with a short message, and the toggle is off again", async ({ page }) => {
+  await page.route(REQUEST_3D, (route) => route.abort());
+  const { card, bead } = await open3d(page);
+
+  await expect(card.getByText(CHUNK_FAILED)).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await expect(card.getByRole("status", { name: "Loading 3D view" })).toHaveCount(0);
+
+  // The message belongs to that attempt: pressing again clears it, and with the network back the 3D view loads.
+  await page.unroute(REQUEST_3D);
+  await toggle3d(card).click();
+  await expect(card.getByText(CHUNK_FAILED)).toHaveCount(0);
+  await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+});
+
 test.describe("3D on touch", () => {
   test.use({ hasTouch: true });
 

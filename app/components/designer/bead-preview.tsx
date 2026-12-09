@@ -262,7 +262,12 @@ function PreviewBody({
   const beadShape = design?.beadShape;
   // Without the Design's size and shape there is no 3D (the Materials tab, until it passes them), and a Custom colour has none.
   const spec = useMemo(() => (beadSize && beadShape ? bead3dSpec(entry, { beadSize, beadShape }) : null), [entry, beadSize, beadShape]);
-  const failed3d = useCallback(() => setShow3d(false), []);
+  // Set when the 3D chunk fails to load: the photo or colour block is back, the toggle is off, and a message says why.
+  const [failed3dMessage, setFailed3dMessage] = useState(false);
+  const failed3d = useCallback(() => {
+    setShow3d(false);
+    setFailed3dMessage(true);
+  }, []);
 
   return (
     <>
@@ -298,6 +303,7 @@ function PreviewBody({
               onClick={() => {
                 // Pin first: the press must keep a hover preview open while the chunk loads.
                 onPin();
+                setFailed3dMessage(false);
                 setShow3d((on) => !on);
               }}
             >
@@ -306,6 +312,11 @@ function PreviewBody({
           )}
         </div>
       ) : null}
+      {failed3dMessage && (
+        <p role="status" className="px-3 pt-2 text-xs text-warning">
+          {t("designs.preview.view3dFailed")}
+        </p>
+      )}
       <div id={textId} className="flex flex-col gap-3 p-3">
         <div className="flex items-start gap-3">
           {!bead && <PaletteSwatch hex={entry.hex} symbol={entry.symbol} className="size-10" />}
