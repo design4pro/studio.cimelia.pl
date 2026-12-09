@@ -1,12 +1,12 @@
 // Loom (plan beadbrush-parity-phase-3a §3.2, §3.3; moved from layout.ts, unchanged). Pure.
 // Holes across the bracelet: cell width = H, cell height = D. Row 0 at the top.
 import type { Edges } from "../grid";
-import type { ChartRow, Corner, StitchLayout, StitchRules } from "./index";
-import { checkCorner, firstDir, isTop, overlapRange, rowCells } from "./shared";
+import type { ChartRow, Corner, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
+import { checkCorner, checkMethod, firstDir, isTop, overlapRange, rowCells } from "./shared";
 
 const CORNERS: readonly Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
-export function loomLayout(cols: number, rows: number, beadW: number, beadH: number): StitchLayout {
+export function loomLayout({ cols, rows, beadW, beadH }: StitchLayoutInput): StitchLayout {
   const width = cols * beadW;
   const height = rows * beadH;
   return {
@@ -37,7 +37,7 @@ export function loomLayout(cols: number, rows: number, beadW: number, beadH: num
   };
 }
 
-export function loomRules(cols: number, rows: number): StitchRules {
+export function loomRules({ cols, rows }: StitchInput): StitchRules {
   const n = cols * rows;
   return {
     stitch: "loom",
@@ -45,11 +45,14 @@ export function loomRules(cols: number, rows: number): StitchRules {
     cols,
     rows,
     chartRowCount: rows,
+    fringeStrands: 0,
     canAutoTurn: false,
     startCorners: CORNERS,
+    startMethods: [],
     // D4: every row is picked up from the same side.
-    chart(corner) {
+    chart(corner, method) {
       checkCorner(corner, CORNERS, "loom");
+      checkMethod(method, [], "loom");
       const top = isTop(corner);
       const dir = firstDir(corner);
       const out: ChartRow[] = [];

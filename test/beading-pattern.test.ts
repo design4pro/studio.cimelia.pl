@@ -555,7 +555,7 @@ describe("eyedropper", () => {
 describe("fill with `neighbours` (peyote and brick, 3a)", () => {
   const filled = (p: Patch) => [...p.index].sort((a, b) => a - b);
   const nb = (stitch: "peyote" | "brick", cols: number, rows: number): PaintOptions => ({
-    neighbours: stitchRules(stitch, cols, rows).forEachNeighbour,
+    neighbours: stitchRules({ stitch, cols, rows }).forEachNeighbour,
   });
 
   // Peyote 4 × 3, cells k·4 + c. Odd columns sit half a bead lower, so cell 5 (c1 k1) touches cell 8 (c0 k2).

@@ -1,7 +1,7 @@
 // Bead Mode: Progress and its reducer (spec #26 seam B, ticket #28, ADR 0003). Pure; the UI and the server
 // (`designs.saveTracker`) both use it, so the two never disagree about a Line, a Bead step or a Done line.
 //
-// The reading order is `rules.chart(corner)`: Lines, each a list of cells in pick-up order. Progress is stored in
+// The reading order is `rules.chart(corner, method)`: Lines, each a list of cells in pick-up order. Progress is stored in
 // chart terms only: a Line index into that chart, a Bead step counted over the beads of the Line (empty cells
 // skipped), Done lines as a mask over the Lines. Rotate, flip, auto-turn and the view are display settings: they
 // never change where the place is, only how a key or swipe direction on screen maps to a step.
@@ -10,11 +10,14 @@
 // bottom, in chart space), then rotate clockwise by `rotate` degrees. Auto-turn adds a 180° turn on every Line whose
 // reading direction differs from the first Line's, so the chart is always read the way Line 1 is read.
 import { EMPTY, type Grid, isMaskText, MASK_ALPHABET, maskLength } from "./grid";
-import type { ChartRow, Corner, StitchRules } from "./stitches";
-import { isTop } from "./stitches/shared";
+import { type ChartRow, type Corner, readCells, type StartMethod, type StitchRules } from "./stitches";
+import { firstDir, isTop } from "./stitches/shared";
 
-/** Done lines over this many Lines are refused (peyote has at most 2 × 1 000 − 1). */
-export const MAX_DONE_LINES = 2000;
+/**
+ * Done lines over this many Lines are refused. Peyote on 1 000 rows has 1 999 with "Rows 1–2" and 2 000 with a starter
+ * strip, and the Fringe strands of a brick Design come on top (ADR 0010).
+ */
+export const MAX_DONE_LINES = 4000;
 
 export const ROTATIONS = [0, 90, 180, 270] as const;
 export type Rotate = (typeof ROTATIONS)[number];
@@ -27,11 +30,16 @@ export type ScreenDir = (typeof SCREEN_DIRS)[number];
 
 export type Progress = {
   corner: Corner;
-  /** Index into `chart(corner)`. Always a Line that holds a bead (or 0 when the grid has none). */
+  /**
+   * The Start method (ADR 0010), kept next to the Start corner. Absent is the stitch's default (today's start), so
+   * Progress stored before the Start method existed reads as it always did; loom and stringing never have one.
+   */
+  method?: StartMethod;
+  /** Index into `chart(corner, method)`. Always a Line that holds a bead (or 0 when the grid has none). */
   line: number;
   /** Index of the bead within the Line, empty cells not counted. */
   bead: number;
-  /** Done lines: the mask encoding of the grid module (6 per character), one bit per Line of `chart(corner)`. */
+  /** Done lines: the mask encoding of the grid module (6 per character), one bit per Line of `chart(corner, method)`. */
   done: string;
   rotate: Rotate;
   flip: Flip;
@@ -52,13 +60,18 @@ export type ProgressAction =
   | { type: "reset" }
   /** Another valid corner resets the place and the Done lines and keeps the view; anything else changes nothing. */
   | { type: "setCorner"; corner: Corner }
+  /** Another valid Start method (one of the stitch's `startMethods`) resets as `setCorner` does; anything else changes nothing. */
+  | { type: "setMethod"; method: StartMethod }
   /** Display settings only. A strand ignores rotate, flip and auto-turn. */
   | { type: "setView"; rotate?: Rotate; flip?: Flip; autoTurn?: boolean; view?: BeadView };
 
 export type NormaliseResult =
   | { ok: true; progress: Progress }
-  /** corner: not a Start corner of this stitch; done: not a well-formed mask of the Lines; lines: more than MAX_DONE_LINES. */
-  | { ok: false; reason: "corner" | "done" | "lines" };
+  /**
+   * corner: not a Start corner of this stitch; method: not a Start method of this stitch; done: not a well-formed
+   * mask of the Lines; lines: more than MAX_DONE_LINES.
+   */
+  | { ok: false; reason: "corner" | "method" | "done" | "lines" };
 
 /** Where the place is, for counters and highlighting. */
 export type Where = {
@@ -67,6 +80,8 @@ export type Where = {
   /** The chart's numbers for this Line ([3], [1, 2] for peyote's first Line, [] for a strand). */
   rows: readonly number[];
   dir: ChartRow["dir"];
+  /** 1-based number of the Fringe strand when the Line is one (ADR 0010); absent on a body Line. */
+  strand?: number;
   /** 1-based; 0 when the grid holds no bead. */
   beadNumber: number;
   /** Beads in this Line. */
@@ -77,6 +92,8 @@ export type Where = {
 export type BeadMode = {
   /** Valid Start corners; [0] is the default. */
   corners: readonly Corner[];
+  /** Valid Start methods; [0] is the default (today's start). Empty for loom and stringing. */
+  methods: readonly StartMethod[];
   /** First Line with a bead, first bead, nothing done, default view. */
   initial(): Progress;
   /**
@@ -142,22 +159,27 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
   if (rules.cols !== grid.cols || rules.rows !== grid.rows)
     throw new RangeError(`Grid ${grid.cols} × ${grid.rows} does not match rules ${rules.cols} × ${rules.rows}`);
   const strand = rules.kind === "strand";
-  const courses = new Map<Corner, Course>();
+  const courses = new Map<string, Course>();
 
-  function course(corner: Corner): Course {
-    let c = courses.get(corner);
+  function course(corner: Corner, method: StartMethod | undefined): Course {
+    // An absent method is the stitch's default, which `chart` reads as `startMethods[0]`.
+    const key = `${corner}/${method ?? ""}`;
+    let c = courses.get(key);
     if (!c) {
-      const lines = rules.chart(corner);
-      const beads = lines.map((line) => line.cells.filter((cell) => grid.cells[cell] !== EMPTY));
+      const lines = rules.chart(corner, method);
+      // A Fringe strand ends at its first empty cell, so the beads below a gap are not part of its Line (D14).
+      const beads = lines.map((line) => readCells(line, grid.cells).filter((cell) => grid.cells[cell] !== EMPTY));
       const filled: number[] = [];
       beads.forEach((b, i) => {
         if (b.length > 0) filled.push(i);
       });
       c = { lines, beads, filled };
-      courses.set(corner, c);
+      courses.set(key, c);
     }
     return c;
   }
+
+  const courseOf = (p: Progress) => course(p.corner, p.method);
 
   /** The nearest bead at or after (line, bead): a Line without beads moves to the next one that has, else the last. */
   function snap(c: Course, lineIn: number, beadIn: number): { line: number; bead: number } {
@@ -172,20 +194,24 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
 
   const initialView = { rotate: 0 as Rotate, flip: "none" as Flip, autoTurn: false, view: "chart" as BeadView };
 
-  function fresh(corner: Corner, view: Pick<Progress, "rotate" | "flip" | "autoTurn" | "view">): Progress {
-    const c = course(corner);
+  function fresh(corner: Corner, method: StartMethod | undefined, view: Pick<Progress, "rotate" | "flip" | "autoTurn" | "view">): Progress {
+    const c = course(corner, method);
     const { line, bead } = snap(c, 0, 0);
-    return { corner, line, bead, done: "A".repeat(maskLength(c.lines.length)), ...view };
+    // The key is left out when there is no method, so Progress without one stays as it was stored.
+    return { corner, ...(method === undefined ? {} : { method }), line, bead, done: "A".repeat(maskLength(c.lines.length)), ...view };
   }
 
   const viewOf = (p: Progress) => ({ rotate: p.rotate, flip: p.flip, autoTurn: p.autoTurn, view: p.view });
+
+  /** The method Progress reads as: the one it holds, else the stitch's default. */
+  const methodOf = (p: Progress): StartMethod | undefined => p.method ?? rules.startMethods[0];
 
   function moveTo(p: Progress, line: number, bead: number): Progress {
     return p.line === line && p.bead === bead ? p : { ...p, line, bead };
   }
 
   function nextBead(p: Progress): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const at = snap(c, p.line, p.bead);
     if (c.filled.length === 0) return p;
     if (at.bead + 1 < c.beads[at.line].length) return moveTo(p, at.line, at.bead + 1);
@@ -194,7 +220,7 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
   }
 
   function prevBead(p: Progress): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const at = snap(c, p.line, p.bead);
     if (c.filled.length === 0) return p;
     if (at.bead > 0) return moveTo(p, at.line, at.bead - 1);
@@ -204,14 +230,14 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
   }
 
   function nextLine(p: Progress): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const at = snap(c, p.line, p.bead);
     const next = c.filled.find((i) => i > at.line);
     return next === undefined ? moveTo(p, at.line, at.bead) : moveTo(p, next, 0);
   }
 
   function prevLine(p: Progress): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const at = snap(c, p.line, p.bead);
     const before = c.filled.filter((i) => i < at.line);
     const prev = before[before.length - 1];
@@ -220,18 +246,31 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
 
   function effectiveView(p: Progress): { rotate: Rotate; flip: Flip } {
     if (strand) return { rotate: 0, flip: "none" };
-    const c = course(p.corner);
+    const c = courseOf(p);
     const line = snap(c, p.line, p.bead).line;
-    const turned = rules.canAutoTurn && p.autoTurn && c.lines[line] !== undefined && c.lines[line].dir !== c.lines[0].dir;
+    // A Fringe strand runs down whichever way the body was read, so auto-turn leaves it alone (D14).
+    const turned =
+      rules.canAutoTurn &&
+      p.autoTurn &&
+      c.lines[line] !== undefined &&
+      c.lines[line].strand === undefined &&
+      c.lines[line].dir !== c.lines[0].dir;
     return { rotate: turned ? (((p.rotate + 180) % 360) as Rotate) : p.rotate, flip: p.flip };
   }
 
   function move(p: Progress, dir: ScreenDir): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const line = c.lines[snap(c, p.line, p.bead).line];
     if (!line) return p;
     const view = effectiveView(p);
     const chartDir = chartDirection(dir, view.rotate, view.flip);
+    if (line.strand !== undefined) {
+      // A Fringe strand runs down the chart: the vertical keys step its beads. The strands lie side by side, left to right
+      // from a left corner and right to left from a right one, so the sideways keys step to the next or previous strand.
+      if (chartDir === "down") return nextBead(p);
+      if (chartDir === "up") return prevBead(p);
+      return (chartDir === "right") === (firstDir(p.corner) === "ltr") ? nextLine(p) : prevLine(p);
+    }
     if (chartDir === "left" || chartDir === "right") return (chartDir === "right") === (line.dir === "ltr") ? nextBead(p) : prevBead(p);
     if (strand) return p; // one Line: vertical keys have nowhere to go
     // Lines advance down the grid from a top corner and up from a bottom one.
@@ -239,7 +278,7 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
   }
 
   function setDone(p: Progress, done: boolean, lineIn: number | undefined): Progress {
-    const c = course(p.corner);
+    const c = courseOf(p);
     const line = lineIn === undefined ? snap(c, p.line, p.bead).line : lineIn;
     if (!Number.isInteger(line) || line < 0 || line >= c.lines.length || lineBit(p.done, line) === done) return p;
     return { ...p, done: withLineBit(p.done, line, done) };
@@ -260,13 +299,17 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
 
   return {
     corners: rules.startCorners,
-    initial: () => fresh(defaultCorner, initialView),
+    methods: rules.startMethods,
+    initial: () => fresh(defaultCorner, undefined, initialView),
     normalise(raw) {
-      if (typeof raw !== "object" || raw === null) return { ok: true, progress: fresh(defaultCorner, initialView) };
+      if (typeof raw !== "object" || raw === null) return { ok: true, progress: fresh(defaultCorner, undefined, initialView) };
       const r = raw as Record<string, unknown>;
       const corner = r.corner === undefined ? defaultCorner : rules.startCorners.find((k) => k === r.corner);
       if (corner === undefined) return { ok: false, reason: "corner" };
-      const c = course(corner);
+      // Absent stays absent (the default start); a method the stitch does not have is refused like a foreign corner.
+      const method = r.method === undefined ? undefined : rules.startMethods.find((m) => m === r.method);
+      if (r.method !== undefined && method === undefined) return { ok: false, reason: "method" };
+      const c = course(corner, method);
       if (c.lines.length > MAX_DONE_LINES) return { ok: false, reason: "lines" };
       const done = r.done === undefined ? "A".repeat(maskLength(c.lines.length)) : r.done;
       if (typeof done !== "string") return { ok: false, reason: "done" };
@@ -281,7 +324,7 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
             autoTurn: r.autoTurn === true,
             view: asEnum(BEAD_VIEWS, r.view, initialView.view),
           };
-      return { ok: true, progress: { corner, line, bead, done, ...view } };
+      return { ok: true, progress: { corner, ...(method === undefined ? {} : { method }), line, bead, done, ...view } };
     },
     reduce(p, a) {
       switch (a.type) {
@@ -298,15 +341,17 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
         case "setDone":
           return setDone(p, a.done, a.line);
         case "reset":
-          return fresh(p.corner, viewOf(p));
+          return fresh(p.corner, p.method, viewOf(p));
         case "setCorner":
-          return a.corner === p.corner || !rules.startCorners.includes(a.corner) ? p : fresh(a.corner, viewOf(p));
+          return a.corner === p.corner || !rules.startCorners.includes(a.corner) ? p : fresh(a.corner, p.method, viewOf(p));
+        case "setMethod":
+          return a.method === methodOf(p) || !rules.startMethods.includes(a.method) ? p : fresh(p.corner, a.method, viewOf(p));
         case "setView":
           return setView(p, a);
       }
     },
     where(p) {
-      const c = course(p.corner);
+      const c = courseOf(p);
       const at = snap(c, p.line, p.bead);
       const line = c.lines[at.line];
       const beads = c.beads[at.line];
@@ -315,12 +360,13 @@ export function beadMode(rules: StitchRules, grid: Grid): BeadMode {
         cell: beads.length > 0 ? beads[at.bead] : -1,
         rows: line.rows,
         dir: line.dir,
+        ...(line.strand !== undefined ? { strand: line.strand } : {}),
         beadNumber: beads.length > 0 ? at.bead + 1 : 0,
         beadCount: beads.length,
         lineDone: lineBit(p.done, at.line),
       };
     },
     effectiveView,
-    isDone: (p, line) => Number.isInteger(line) && line >= 0 && line < course(p.corner).lines.length && lineBit(p.done, line),
+    isDone: (p, line) => Number.isInteger(line) && line >= 0 && line < courseOf(p).lines.length && lineBit(p.done, line),
   };
 }

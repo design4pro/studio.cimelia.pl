@@ -19,7 +19,7 @@ Issue #119 (the security review that ADR 0008 asked for) found that a stored **D
 - **Bead** rows stored before this change may still hold control characters in brand or code, and are not backfilled. Brand + code matching compares the stripped text on both sides: a stored value is read without its control characters when it holds any (`sameText`, `app/server/inventory/sql.ts`), so those rows are found by the stripped text and by the raw text, and a **Design file** written from one still matches it. A **Bead** update that changes neither brand nor code skips the duplicate check, so an old **Bead** is not refused for a stripped twin made before.
 - **Items** are not stripped: an **Item** whose stored brand or code has control characters does not link to a stripped **Bead**, and the **Item** lookups still compare the input as it is. Stripping **Item** brand and code is a possible follow-up; it would change what the **Item** lookups match.
 - No migration: no new column or table.
-- ADR 0008's open item ("The raised cap needs a security review") is resolved by this decision. ADR 0004 stands: the **Design file** format does not change.
+- ADR 0008's open item ("The raised cap needs a security review") is resolved by this decision. The **Design file** format (ADR 0011, which replaced ADR 0004) does not change for it.
 - Out of scope, for a separate follow-up issue: open-signup abuse in general. Sign-up needs no email verification, no rate limit is set, and **Beads**, **Items**, **Stock movements** and R2 images have no cap per user.
 
 ## Decisions accepted automatically (2026-12-09, the user may overrule)

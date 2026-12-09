@@ -464,6 +464,9 @@ export default {
         "“{{name}}” will be deleted for good. Your beads and stock stay as they are. The design's reference image is deleted too.",
       updated: "Edited {{date}}",
       size: "{{cols}} × {{rows}}",
+      /** A brick Design with Fringe: its body's rows, then one strand per column ("5 × 4 + 5 strands"). */
+      sizeFringe_one: "{{cols}} × {{rows}} + {{number}} strand",
+      sizeFringe_other: "{{cols}} × {{rows}} + {{number}} strands",
       length: "≈ {{length}} cm",
       collection: "Collection",
       allCollections: "All collections",
@@ -474,6 +477,8 @@ export default {
       peyote: "Peyote stitch",
       brick: "Brick stitch",
     },
+    // The stitch with its Drop count, shown when the count is above 1 (card, editor, Materials, Print cover).
+    stitchDrop: "{{stitch}}, {{count}}-drop",
     bead: {
       "round-15": "Round 15/0",
       "round-11": "Round 11/0",
@@ -497,6 +502,12 @@ export default {
       peyoteRowsEven: "Peyote rows must be an even number.",
       evenCount: "Even count",
       oddCount: "Odd count",
+      evenGroups: "Even number of Stitch groups",
+      oddGroups: "Odd number of Stitch groups",
+      drop: "Drop count",
+      dropHint: "How many beads one stitch picks up together. 1 is ordinary peyote.",
+      dropHintBrick: "How many beads one stitch picks up together. 1 is ordinary brick stitch.",
+      dropRounded: "The width is rounded to a multiple of {{count}} columns.",
       bead: "Beads",
       beadHint: "Sets the size of each cell. You can still paint with beads of other sizes.",
       cord: "Cord",
@@ -536,6 +547,8 @@ export default {
         too_wide: "Too wide: a design can have at most 150 columns.",
         too_big: "Too big: a design can have at most 30,000 beads.",
         too_small: "Too small: check the wrist size and the clasp.",
+        too_small_drop:
+          "Too small: with a Drop count of {{count}} the design needs at least {{cols}} columns. Check the wrist size and the clasp.",
       },
     },
     editor: {
@@ -569,6 +582,8 @@ export default {
       stats: "Materials",
       panels: "Palette and materials",
       canvas: "Bead grid, {{cols}} columns by {{rows}} rows",
+      /** A brick design with Fringe: the rows are the body's, the Fringe hangs below them. */
+      canvasFringe: "Bead grid, {{cols}} columns by {{rows}} rows, with Fringe",
       canvasStrand: "Bead strand, {{rows}} beads",
       gridRegion: "Bead grid",
       gridSummary: "{{beads}} in {{colors}}, {{empty}}",
@@ -583,6 +598,8 @@ export default {
       mirrorH: "Mirror left and right",
       mirrorV: "Mirror top and bottom",
       mirrorOffsetHint: "Mirrored beads sit half a bead off on this grid.",
+      mirrorOffsetHintGroup: "Mirrored beads sit half a Stitch group off on this grid.",
+      fringeGapHint: "Beads below an empty cell in a Fringe strand are not read. They still count in the Palette and the materials.",
       filled: "Filled shapes",
       secondColor: "Second colour",
       moreTools: "More tools",
@@ -661,6 +678,20 @@ export default {
         tooBigStrand: "Too long. A strand can have at most 1,000 beads.",
         tooSmall: "Too small. At least one row and one column must stay.",
         tooSmallStrand: "Too short. At least one bead must stay.",
+      },
+      /** The Fringe length of a brick design (ADR 0010, ticket #148): a dialog from the More menu. */
+      fringe: {
+        menu: "Fringe length",
+        title: "Fringe length",
+        description:
+          "The Fringe hangs below the body, one strand under each bead of its bottom row. Rows are added or removed at the bottom, so the body stays as it is. You can undo this.",
+        count: "Length in beads per strand (0 for none)",
+        decrease: "Make the Fringe shorter",
+        increase: "Make the Fringe longer",
+        countInvalid: "Enter a whole number, 0 or more.",
+        summary: "New size",
+        apply: "Set length",
+        tooBig: "Too long. A design can have at most 1,000 rows and 30,000 beads.",
       },
       shortcuts: {
         title: "Keyboard shortcuts",
@@ -849,6 +880,7 @@ export default {
     stats: {
       title: "Materials",
       size: "Size",
+      stitch: "Stitch",
       dimensions: "Columns × rows",
       finishedLength: "Finished length",
       beadworkLength: "Beadwork",
@@ -938,10 +970,20 @@ export default {
       title: "Word chart",
       description: "Every row as a list of beads, in the order you pick them up.",
       start: "Start from",
-      peyoteStartHint: "You pick up rows 1 and 2 together, in one pass.",
+      method: "Start method",
+      /** Under the Start method choice: what the selected start does to the first Lines. */
+      methodHint: {
+        "rows-1-2": "You pick up rows 1 and 2 together, in one pass.",
+        "starter-strip": "Row 1 is one line. Row 2 comes back the other way as its own line.",
+        ladder: "Row 1 is the ladder. Every row after it is its own line.",
+        "two-row": "You pick up rows 1 and 2 together, in one pass.",
+      },
       row: "Row {{n}}",
       rows: "Rows {{from}}–{{to}}",
       strand: "Strand",
+      /** One Fringe strand of a brick Design, and a run of strands with identical beads. */
+      strandN: "Strand {{n}}",
+      strands: "Strands {{from}}–{{to}}",
       empty: "_ = empty cell",
       legend: "Legend",
       copy: "Copy",
@@ -1038,14 +1080,31 @@ export default {
       "bottom-left": "Bottom left",
       "bottom-right": "Bottom right",
     },
+    /** The Start methods (#145): peyote "Rows 1–2" or a starter strip, brick a ladder or a two-row start. */
+    startMethod: {
+      "rows-1-2": "Rows 1–2",
+      "starter-strip": "Starter strip",
+      ladder: "Ladder",
+      "two-row": "Two-row start",
+    },
     resize: {
       peyotePairs: "At the left edge, add or remove columns in pairs so the pattern doesn't shift by half a bead.",
       brickPairs: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a bead.",
+      brickPairsGroup: "At the top edge, add or remove rows in pairs so the pattern doesn't shift by half a Stitch group.",
+      brickStep: "At the left and right edges, add or remove columns in steps of {{count}} so every Stitch group stays whole.",
       countRowPairs: "Number of row pairs (2 peyote rows each)",
+      peyoteStepLeft:
+        "At the left edge, add or remove columns in steps of {{count}} (two Stitch groups) so the pattern doesn't shift by half a group.",
+      peyoteStepRight: "At the right edge, add or remove columns in steps of {{count}} so every Stitch group stays whole.",
+      tooSmallGroups: "With a Drop count of {{count}}, the design needs at least two Stitch groups, {{count}} × 2 columns.",
+      fringeBottom: "At the bottom edge the rows are Fringe rows: this changes the Fringe length, and the body stays as it is.",
+      noBody: "At least one body row must stay above the Fringe.",
     },
     selection: {
       brickRowPairs:
         "In brick stitch, paste an even number of rows away from the original and repeat an even number of rows. Otherwise the pattern shifts by half a bead.",
+      brickFringeRows:
+        "Paste and repeat do not move rows from the body into the Fringe or from the Fringe into the body, and the selection must not hold both.",
     },
   },
   /** Bead Mode (spec #26, ticket #30): the full-screen view for following a design bead by bead. */
@@ -1060,12 +1119,15 @@ export default {
       region: "Chart",
       label: "Chart, {{cols}} by {{rows}}. Line {{line}} is outlined, the current bead has a ring, Done lines are faded.",
       strandLabel: "Strand of {{count}} beads. The current bead has a ring.",
+      groupLabel: "The beads of the current Stitch group have a dashed outline.",
     },
     line: {
       counter: "Line {{n}} of {{total}}",
       row: "Row {{n}}",
       rows: "Rows {{from}}–{{to}}",
       strand: "Whole strand",
+      /** A Fringe strand of a brick Design: one Line each, read top to bottom. */
+      strandN: "Strand {{n}}",
       prev: "Previous line",
       next: "Next line",
     },
@@ -1113,11 +1175,12 @@ export default {
       title: "Where do you start?",
       description: "Bead Mode reads the chart from this corner. Line 1 starts there.",
       legend: "Start corner",
-      peyoteHint: "Peyote starts with Rows 1 and 2 picked up together, as one line.",
+      /** Peyote and brick: the Start method choice (its names are `designs.startMethod`, its hints `designs.wordChart.methodHint`). */
+      methodLegend: "Start method",
       resetTitle: "This starts the design again",
       resetDescription: "Your place and Done lines go back to the start. Rotate and flip stay as they are.",
       start: "Start beading",
-      change: "Change corner",
+      change: "Change start",
       changeAndReset: "Change and reset",
       cancel: "Cancel",
     },

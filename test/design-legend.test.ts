@@ -222,6 +222,38 @@ describe("designs.legend: the Start corner", () => {
     expect((await alice.inv.designs.legend(d.id)).corner).toBe("top-left");
   });
 
+  it("story 30: the Start method is the saved one, else the stitch's default, else none", async () => {
+    const red = { kind: "custom", hex: "#c0392b", label: "Red" } as const;
+    const loom = await makeDesign(alice, [red], [10]);
+    expect((await alice.inv.designs.legend(loom.id)).method).toBeNull(); // loom has no Start method
+
+    const peyote = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Peyote", stitch: "peyote", bead: "round-11", cols: 4, rows: 4 }),
+    );
+    expect((await alice.inv.designs.legend(peyote.id)).method).toBe("rows-1-2");
+    await alice.inv.designs.saveTracker(peyote.id, { method: "starter-strip" });
+    expect((await alice.inv.designs.legend(peyote.id)).method).toBe("starter-strip");
+
+    const brick = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Brick", stitch: "brick", bead: "round-11", cols: 4, rows: 4 }),
+    );
+    expect((await alice.inv.designs.legend(brick.id)).method).toBe("ladder");
+    await alice.inv.designs.saveTracker(brick.id, { method: "two-row" });
+    expect((await alice.inv.designs.legend(brick.id)).method).toBe("two-row");
+  });
+
+  it("story 30: a stored method the stitch does not have falls back to the default, like a foreign corner", async () => {
+    const d = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Peyote", stitch: "peyote", bead: "round-11", cols: 4, rows: 4 }),
+    );
+    await db
+      .update(design)
+      .set({ trackerState: { corner: "bottom-left", method: "ladder", line: 0, bead: 0, done: "AA" } })
+      .where(eq(design.id, d.id));
+    const legend = await alice.inv.designs.legend(d.id);
+    expect([legend.corner, legend.method]).toEqual(["bottom-left", "rows-1-2"]);
+  });
+
   it("story 44: reading it writes nothing: no Progress appears, revision and updatedAt stay", async () => {
     const d = await makeDesign(alice, [{ kind: "custom", hex: "#c0392b", label: "Red" }], [10]);
     const before = await alice.inv.designs.get(d.id);
@@ -231,6 +263,35 @@ describe("designs.legend: the Start corner", () => {
     const after = await alice.inv.designs.get(d.id);
     expect(await alice.inv.designs.tracker(d.id)).toBeNull();
     expect([after?.revision, after?.updatedAt]).toEqual([before?.revision, before?.updatedAt]);
+  });
+
+  it("decision D10: a 2-drop peyote reads its corners by the parity of the Stitch groups, not of the columns", async () => {
+    const make = (drop: number) =>
+      alice.inv.designs.create(
+        designCreateSchema.parse({ name: `Peyote ${drop}`, stitch: "peyote", bead: "cyl-11", cols: 6, rows: 4, drop }),
+      );
+    const one = await make(1); // 6 columns: even, so bottom-left
+    const two = await make(2); // 3 groups: odd, so top-left
+
+    const printed = await alice.inv.designs.legend(two.id);
+    expect(printed.design.drop).toBe(2);
+    expect(printed.corner).toBe("top-left");
+    expect((await alice.inv.designs.legend(one.id)).corner).toBe("bottom-left");
+
+    // The tracker checks a corner against the same rules: bottom-left is a 1-drop corner here, not a 2-drop one.
+    await alice.inv.designs.saveTracker(two.id, { corner: "top-right" });
+    expect((await alice.inv.designs.legend(two.id)).corner).toBe("top-right");
+    const refused = (await errorOf(alice.inv.designs.saveTracker(two.id, { corner: "bottom-left" }))) as InventoryError;
+    expect([refused.code, refused.field]).toEqual(["invalid", "corner"]);
+    await alice.inv.designs.saveTracker(one.id, { corner: "bottom-left" });
+  });
+
+  it("decision D10: user B never reads a 2-drop design's legend", async () => {
+    const two = await alice.inv.designs.create(
+      designCreateSchema.parse({ name: "Peyote 2", stitch: "peyote", bead: "cyl-11", cols: 6, rows: 4, drop: 2 }),
+    );
+    expect(((await errorOf(bob.inv.designs.legend(two.id))) as InventoryError).code).toBe("not_found");
+    expect(((await errorOf(bob.inv.designs.saveTracker(two.id, { corner: "top-left" }))) as InventoryError).code).toBe("not_found");
   });
 });
 

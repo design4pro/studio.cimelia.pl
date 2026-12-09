@@ -382,3 +382,152 @@ describe("designs.saveTracker and designs.tracker are scoped by user", () => {
     expect(await bob.inv.designs.tracker(b.id)).toMatchObject({ line: 1 });
   });
 });
+
+describe("designs.saveTracker and the Start method (ticket #146, ADR 0010)", () => {
+  /** An even peyote 4 × 4 with a bead in every cell: 7 Lines with "Rows 1–2", 8 with the starter strip. */
+  async function createPeyote(u: U) {
+    const d = await create(u, { stitch: "peyote", cols: 4, rows: 4 });
+    await paint(u, d.id, "0".repeat(16));
+    return d;
+  }
+
+  it("story 28: stores the method next to the corner and reads it back", async () => {
+    const d = await createPeyote(alice);
+    const saved = await alice.inv.designs.saveTracker(d.id, { corner: "top-right", method: "starter-strip", line: 1, bead: 1 });
+    expect(saved).toMatchObject({ corner: "top-right", method: "starter-strip", line: 1, bead: 1 });
+    expect(await alice.inv.designs.tracker(d.id)).toEqual(saved);
+  });
+
+  it("story 26: a save without a method stores none, so the default start stays the default", async () => {
+    const d = await createPeyote(alice);
+    const saved = await alice.inv.designs.saveTracker(d.id, { line: 2 });
+    expect(saved).not.toHaveProperty("method");
+    expect(Object.keys((await alice.inv.designs.get(d.id))?.trackerState ?? {})).not.toContain("method");
+  });
+
+  it("normalises it: a method the stitch does not have is refused with the field named, and nothing is stored", async () => {
+    const d = await createPeyote(alice);
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { method: "ladder" }), "method"); // brick's
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { method: "starter-strip " }), "method");
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { method: "nonsense" }), "method");
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { method: 3 as never }), "method");
+    expect(await alice.inv.designs.tracker(d.id)).toBeNull();
+  });
+
+  it("near miss: each stitch accepts its own methods, and loom and stringing accept none", async () => {
+    const peyote = await createPeyote(alice);
+    expect(await alice.inv.designs.saveTracker(peyote.id, { method: "rows-1-2" })).toMatchObject({ method: "rows-1-2" });
+    const brick = await create(alice, { stitch: "brick", cols: 4, rows: 4 });
+    expect(await alice.inv.designs.saveTracker(brick.id, { method: "two-row" })).toMatchObject({ method: "two-row" });
+    expect(await alice.inv.designs.saveTracker(brick.id, { method: "ladder" })).toMatchObject({ method: "ladder" });
+    await expectInvalid(alice.inv.designs.saveTracker(brick.id, { method: "starter-strip" }), "method");
+    const loom = await create(alice);
+    await expectInvalid(alice.inv.designs.saveTracker(loom.id, { method: "starter-strip" }), "method");
+    const strand = await create(alice, { stitch: "stringing", cols: 1, rows: 10, cord: "wire" });
+    await expectInvalid(alice.inv.designs.saveTracker(strand.id, { method: "ladder" }), "method");
+  });
+
+  it("checks the Done lines against the Lines of the method it is saved with", async () => {
+    const d = await createPeyote(alice);
+    // "AC" marks Line 8 done: the starter strip has 8 Lines, "Rows 1–2" only 7.
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { done: "AC" }), "done");
+    await expectInvalid(alice.inv.designs.saveTracker(d.id, { method: "rows-1-2", done: "AC" }), "done");
+    expect(await alice.inv.designs.saveTracker(d.id, { method: "starter-strip", done: "AC" })).toMatchObject({ done: "AC" });
+  });
+
+  it("a stored method the design no longer has reads as no Progress", async () => {
+    const d = await createPeyote(alice);
+    await db
+      .update(design)
+      .set({ trackerState: { corner: "bottom-left", method: "ladder", line: 0, bead: 0, done: "AA" } })
+      .where(eq(design.id, d.id));
+    expect(await alice.inv.designs.tracker(d.id)).toBeNull();
+  });
+
+  it("user B cannot save a method on user A's design, and A's method stays", async () => {
+    const d = await createPeyote(alice);
+    await alice.inv.designs.saveTracker(d.id, { method: "starter-strip" });
+    const e = await errorOf(bob.inv.designs.saveTracker(d.id, { method: "rows-1-2" }));
+    expect(e).toBeInstanceOf(InventoryError);
+    expect((e as InventoryError).code).toBe("not_found");
+    expect(await alice.inv.designs.tracker(d.id)).toMatchObject({ method: "starter-strip" });
+    expect(await errorOf(bob.inv.designs.tracker(d.id))).toBeInstanceOf(InventoryError);
+  });
+});
+
+describe("designs.saveTracker and a Fringe change (review of plan 3c, ADR 0010)", () => {
+  /**
+   * The database as the service sees it, with `change` landing just before a Progress update is sent: the reading order
+   * of a brick design depends on its Fringe, so a Fringe change with the same cols and rows must stop that write too.
+   */
+  function racingAgainst(change: () => Promise<void>) {
+    const beforeSend = <T extends object>(builder: T): T =>
+      new Proxy(builder, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target);
+          if (typeof value !== "function") return value;
+          if (prop === "get")
+            return async (...args: unknown[]) => {
+              await change();
+              return value.apply(target, args);
+            };
+          return (...args: unknown[]) => {
+            const next = value.apply(target, args);
+            return next && typeof next === "object" ? beforeSend(next) : next;
+          };
+        },
+      });
+    return new Proxy(db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (prop === "update" && typeof value === "function") return (...args: unknown[]) => beforeSend(value.apply(target, args));
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
+  it("conflict: a Fringe change with the same cols and rows between the check and the write stops the write", async () => {
+    const d = await create(alice, { stitch: "brick", cols: 4, rows: 6 });
+    await paint(alice, d.id, "0".repeat(24));
+    let changed = false;
+    const changeFringe = async () => {
+      changed = true;
+      const fresh = (await alice.inv.designs.get(d.id))!;
+      await alice.inv.designs.save(d.id, {
+        revision: fresh.revision,
+        cols: 4,
+        rows: 6,
+        fringeRows: 2,
+        grid: fresh.grid,
+        mask: null,
+        palette: fresh.palette,
+      } as never);
+    };
+    const e = await errorOf(designService(racingAgainst(changeFringe), alice.id).saveTracker(d.id, { line: 3 }));
+    expect(changed).toBe(true);
+    expect(e).toBeInstanceOf(InventoryError);
+    expect((e as InventoryError).code).toBe("conflict");
+    expect((await alice.inv.designs.get(d.id))?.fringeRows).toBe(2);
+    expect(await alice.inv.designs.tracker(d.id)).toBeNull();
+    expect((await alice.inv.designs.get(d.id))?.trackerState).toBeNull();
+  });
+
+  it("near miss: a save that changes nothing about the size or the Fringe does not stop the write", async () => {
+    const d = await create(alice, { stitch: "brick", cols: 4, rows: 6 });
+    await paint(alice, d.id, "0".repeat(24));
+    const sameSize = async () => {
+      const fresh = (await alice.inv.designs.get(d.id))!;
+      await alice.inv.designs.save(d.id, {
+        revision: fresh.revision,
+        cols: 4,
+        rows: 6,
+        grid: fresh.grid,
+        mask: null,
+        palette: fresh.palette,
+      } as never);
+    };
+    const saved = await designService(racingAgainst(sameSize), alice.id).saveTracker(d.id, { line: 3 });
+    expect(saved).toMatchObject({ line: 3 });
+    expect(await alice.inv.designs.tracker(d.id)).toMatchObject({ line: 3 });
+  });
+});

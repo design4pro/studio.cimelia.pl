@@ -28,6 +28,8 @@ export type SelectionBarProps = {
   pasteBlocked?: boolean;
   /** Brick only: the selection is an odd number of rows high (`!rules.rowShiftAllowed(height)`). Same effect on Repeat. */
   repeatBlocked?: boolean;
+  /** Brick with Fringe: a blocked Paste or Repeat is blocked because it would move rows between the body and the Fringe; the hint says so (`designs.selection.brickFringeRows`). */
+  fringeBlocked?: boolean;
   onCopy: () => void;
   /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
   onPaste: () => void;
@@ -49,6 +51,7 @@ export function SelectionBar({
   canPaste,
   pasteBlocked = false,
   repeatBlocked = false,
+  fringeBlocked = false,
   onCopy,
   onPaste,
   onRepeat,
@@ -74,7 +77,7 @@ export function SelectionBar({
     >
       {blocked && (
         <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
-          {t("designs.selection.brickRowPairs")}
+          {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
         </p>
       )}
       <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">

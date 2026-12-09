@@ -29,6 +29,7 @@ On 2026-12-06 the wiki started.
 - [Trimming subagent starting context](2026-12-09-context-trim.md): 2026-12-09, allowlists for 18 agents (PR 123, `2583c0d`) and the argent and translator trim (PR 126, `bab79fa`); bug-hunter 20.5k and stylist 30.8k against 67-77k; agent files freeze at session start; Cloudflare write tools still open.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
+- [Plan 3c multi-drop](2026-12-09-plan-3c-multi-drop.md): 2026-12-09, spec #137, tickets #138-#148, ADRs 0010 and 0011 (design file v2), PR #162 open at `25c907e`; brick keeps four Start corners, Stitch-group zip, Polish terms; load, lint and merge problems.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
 
 ## User preferences
@@ -60,6 +61,7 @@ On 2026-12-06 the wiki started.
 - [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
+- [Plan 3c retro](../retro/2026-12-09-plan-3c-multi-drop.md): 2026-12-09, hook deps only a warning, full suites skipped under load, duplicate keys after merge, stale optimistic-lock guard, 8 candidates.
 - [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
 
 ## Subsystems

@@ -21,6 +21,10 @@ export type PatternInput<B extends CandidateBead = CandidateBead> = {
   cols: number;
   rows: number;
   stitch: PhotoStitch;
+  /** The Design's Drop count (peyote and brick; default 1): the stagger the cells are sampled at. */
+  drop?: number;
+  /** A brick Design's Fringe length (default 0): its Fringe rows are drawn straight under the body, and sampled there. */
+  fringeRows?: number;
   bead: DesignBead;
   candidates: readonly B[];
   paletteLimit: number;
@@ -53,9 +57,9 @@ const OPAQUE_ALPHA = 128;
  * The average Lab colour of the opaque pixels under each cell's box; null for a cell that is mostly transparent
  * (more than half of its pixels), which stays empty.
  */
-function cellColors({ image, cols, rows, stitch, bead }: PatternInput): (Lab | null)[] {
+function cellColors({ image, cols, rows, stitch, drop, fringeRows, bead }: PatternInput): (Lab | null)[] {
   const { beadW, beadH } = designBeadGeometry(bead);
-  const layout = stitchLayout({ stitch, cols, rows, beadW, beadH });
+  const layout = stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW, beadH });
   const scaleX = image.width / layout.width;
   const scaleY = image.height / layout.height;
   const { data, width } = image;
