@@ -559,7 +559,7 @@ test("a Bead without a photo gets the toggle too, and off brings its colour bloc
 
 // The fallbacks (issue #178, ADR 0013 Q5): the box never ends empty. The still sprite is the only canvas with `data-view="sprite"`.
 const spriteIn = (card: Locator) => card.locator("canvas[data-view=sprite]");
-const CHUNK_FAILED = "The 3D view could not be loaded.";
+const CHUNK_FAILED = "The 3D view could not be loaded. Turn 3D off and on to try again.";
 
 /** Makes `getContext` answer null for the given context types, as a browser without them would (a string: no DOM types here). */
 async function withoutContexts(page: Page, types: string[]) {

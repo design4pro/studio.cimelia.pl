@@ -879,7 +879,7 @@ export default {
       toggle3d: "3D",
       view3d: "3D view",
       loading3d: "Loading 3D view",
-      view3dFailed: "The 3D view could not be loaded.",
+      view3dFailed: "The 3D view could not be loaded. Turn 3D off and on to try again.",
       canvas3d: "3D view of {{name}}, finish: {{finish}}",
       canvas3dPlain: "3D view of {{name}}",
     },
