@@ -130,7 +130,21 @@ describe("decision 8: the Drop count shows with the stitch in the Materials pane
       palette: [],
     });
     return text(
-      renderToString(createElement(I18nextProvider, { i18n }, createElement(StatsPanel, { stats, palette: [], stitch, drop, cols, rows }))),
+      renderToString(
+        createElement(
+          I18nextProvider,
+          { i18n },
+          createElement(StatsPanel, {
+            stats,
+            palette: [],
+            stitch,
+            drop,
+            cols,
+            rows,
+            design: { beadSize: "11/0", beadShape: "cylinder" },
+          }),
+        ),
+      ),
     );
   }
 
