@@ -11,21 +11,24 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemThumb } from "~/components/item-thumb";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "~/components/ui/popover";
+import { useMinWidthLg } from "~/hooks/use-min-width-lg";
 import { cn } from "~/lib/utils";
 import { previewFacts } from "./bead-preview-facts";
 import { PaletteSwatch } from "./palette-swatch";
 import type { ColorStat, PaletteView } from "./types";
 
 /** How long the pointer rests on a row before its preview opens: shorter feels twitchy while moving down the list. */
-export const PREVIEW_OPEN_DELAY_MS = 400;
+const PREVIEW_OPEN_DELAY_MS = 400;
 /** The grace to cross from the row to the preview without it closing. */
-export const PREVIEW_CLOSE_DELAY_MS = 150;
+const PREVIEW_CLOSE_DELAY_MS = 150;
+
+/** Both links of the preview: plain text with an underline on hover and on keyboard focus. */
+const LINK_CLASS = "inline-flex items-center gap-1 underline-offset-4 hover:underline focus-visible:underline";
 
 type Via = "hover" | "button";
 
@@ -61,12 +64,30 @@ export function BeadPreviewRow({
   const via = useRef<Via | null>(null);
   const closedVia = useRef<Via | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rowRef = useRef<HTMLLIElement | null>(null);
   const infoRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const contentId = useId();
+  // The text of the preview, not the dialog: the dialog has an `aria-label`, which would be all a description of it said.
+  const textId = `${contentId}-text`;
+  // The control of the row the keyboard has focused: the one the open preview describes (it never takes the focus).
+  const [described, setDescribed] = useState<HTMLElement | null>(null);
 
   const cancel = useCallback(() => clearTimeout(timer.current), []);
   useEffect(() => cancel, [cancel]);
+
+  // A preview opened by focus is not announced by itself: the focus stays where it is. `aria-describedby` makes a screen
+  // reader read the preview after the control's name, and is taken off again when it closes or the focus moves on.
+  useEffect(() => {
+    if (!open || !described) return;
+    const ids = () => (described.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+    described.setAttribute("aria-describedby", [...ids(), textId].join(" "));
+    return () => {
+      const rest = ids().filter((id) => id !== textId);
+      if (rest.length) described.setAttribute("aria-describedby", rest.join(" "));
+      else described.removeAttribute("aria-describedby");
+    };
+  }, [open, described, textId]);
 
   const setOpen = useCallback((next: boolean, how: Via | null = null) => {
     if (!next) {
@@ -78,7 +99,7 @@ export function BeadPreviewRow({
     setOpenState(next);
   }, []);
 
-  const later = (next: boolean, delay: number) => {
+  const scheduleOpen = (next: boolean, delay: number) => {
     cancel();
     timer.current = setTimeout(() => setOpen(next, "hover"), delay);
   };
@@ -87,7 +108,7 @@ export function BeadPreviewRow({
 
   const toggle = () => {
     cancel();
-    if (open && via.current === "button") {
+    if (open && pinned()) {
       setOpen(false);
     } else if (open) {
       // Opened by hover: the click pins it, and the focus goes in, as for a preview opened from the button.
@@ -101,11 +122,11 @@ export function BeadPreviewRow({
   const onPointerEnter = (e: PointerEvent) => {
     // Touch has no hover; a held button means a drag is going on, over rows it passes.
     if (e.pointerType === "touch" || e.buttons !== 0 || pinned()) return;
-    later(true, PREVIEW_OPEN_DELAY_MS);
+    scheduleOpen(true, PREVIEW_OPEN_DELAY_MS);
   };
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === "touch" || pinned()) return;
-    later(false, PREVIEW_CLOSE_DELAY_MS);
+    scheduleOpen(false, PREVIEW_CLOSE_DELAY_MS);
   };
   const onPointerDown = (e: PointerEvent) => {
     if (pinned() || (e.target as Element).closest("[data-preview-trigger]")) return;
@@ -114,20 +135,24 @@ export function BeadPreviewRow({
   };
   const onFocus = (e: FocusEvent) => {
     if (pinned() || !isKeyboardFocus(e.target)) return;
-    later(true, PREVIEW_OPEN_DELAY_MS);
+    setDescribed(e.target as HTMLElement);
+    scheduleOpen(true, PREVIEW_OPEN_DELAY_MS);
   };
   const onBlur = (e: FocusEvent<HTMLLIElement>) => {
-    if (pinned() || e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-    later(false, PREVIEW_CLOSE_DELAY_MS);
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDescribed(null);
+    if (!pinned()) scheduleOpen(false, PREVIEW_CLOSE_DELAY_MS);
   };
 
-  const side = usePreviewSide();
+  // To the left of the side column on `lg` (never over the rows), above the row in the bottom sheet below it.
+  const side = useMinWidthLg() === false ? "top" : "left";
 
   return (
     <Preview.Provider value={{ open, contentId, infoRef, toggle, name: entry.label }}>
       <Popover open={open} onOpenChange={(next) => setOpen(next)}>
         <PopoverAnchor asChild>
           <li
+            ref={rowRef}
             className={className}
             onPointerEnter={onPointerEnter}
             onPointerLeave={onPointerLeave}
@@ -149,11 +174,11 @@ export function BeadPreviewRow({
           className="max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-1rem)] gap-0 overflow-y-auto p-0"
           onPointerEnter={cancel}
           onPointerLeave={(e) => {
-            if (e.pointerType !== "touch" && !pinned()) later(false, PREVIEW_CLOSE_DELAY_MS);
+            if (e.pointerType !== "touch" && !pinned()) scheduleOpen(false, PREVIEW_CLOSE_DELAY_MS);
           }}
           // Hover and focus opened it without taking the focus; the info button moves it in and back.
           onOpenAutoFocus={(e) => {
-            if (via.current !== "button") e.preventDefault();
+            if (!pinned()) e.preventDefault();
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -166,11 +191,10 @@ export function BeadPreviewRow({
           }}
           onFocusOutside={(e) => {
             // A hover preview stays while the focus is in the row it belongs to.
-            if (via.current !== "button" && e.target instanceof Node && infoRef.current?.closest("li")?.contains(e.target))
-              e.preventDefault();
+            if (!pinned() && e.target instanceof Node && rowRef.current?.contains(e.target)) e.preventDefault();
           }}
         >
-          <PreviewBody entry={entry} stat={stat} />
+          <PreviewBody entry={entry} stat={stat} textId={textId} />
         </PopoverContent>
       </Popover>
     </Preview.Provider>
@@ -178,7 +202,7 @@ export function BeadPreviewRow({
 }
 
 /** The row's info button: opens the preview and keeps it open, for touch and for a screen reader. */
-export function BeadPreviewButton({ className }: { className?: string }) {
+export function BeadPreviewButton() {
   const { t } = useTranslation();
   const preview = useContext(Preview);
   if (!preview) return null;
@@ -189,10 +213,7 @@ export function BeadPreviewButton({ className }: { className?: string }) {
       variant="ghost"
       size="icon-sm"
       data-preview-trigger
-      className={cn(
-        "shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground aria-expanded:opacity-100",
-        className,
-      )}
+      className="shrink-0 text-muted-foreground opacity-70 group-hover/row:opacity-100 hover:text-foreground aria-expanded:opacity-100"
       aria-label={t("designs.preview.open", { name: preview.name })}
       aria-haspopup="dialog"
       aria-expanded={preview.open}
@@ -204,7 +225,7 @@ export function BeadPreviewButton({ className }: { className?: string }) {
   );
 }
 
-function PreviewBody({ entry, stat }: { entry: PaletteView; stat: ColorStat | undefined }) {
+function PreviewBody({ entry, stat, textId }: { entry: PaletteView; stat: ColorStat | undefined; textId: string }) {
   const { t, i18n } = useTranslation();
   const bead = entry.bead;
   const facts = previewFacts(entry, stat, t, i18n.language);
@@ -231,7 +252,7 @@ function PreviewBody({ entry, stat }: { entry: PaletteView; stat: ColorStat | un
           </div>
         )
       ) : null}
-      <div className="flex flex-col gap-3 p-3">
+      <div id={textId} className="flex flex-col gap-3 p-3">
         <div className="flex items-start gap-3">
           {!bead && <PaletteSwatch hex={entry.hex} symbol={entry.symbol} className="size-10" />}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -264,22 +285,13 @@ function PreviewBody({ entry, stat }: { entry: PaletteView; stat: ColorStat | un
         {bead && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {/* New tab: leaving the editor from here would trade the open design for a catalog page. */}
-            <a
-              href={`/catalog/${bead.id}`}
-              target="_blank"
-              rel="noopener"
-              className="inline-flex items-center gap-1 underline-offset-4 hover:underline focus-visible:underline"
-            >
+            <a href={`/catalog/${bead.id}`} target="_blank" rel="noopener" className={LINK_CLASS}>
               <LibraryBigIcon aria-hidden className="size-3.5" />
               {t("designs.preview.openCatalog")}
             </a>
             {bead.sourceUrl && (
-              <a
-                href={bead.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 underline-offset-4 hover:underline focus-visible:underline"
-              >
+              // `sourceUrl` reaches here already limited to http(s) by `httpUrl` in `beadFacts` (app/lib/beading/bead-facts.ts).
+              <a href={bead.sourceUrl} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
                 <ExternalLinkIcon aria-hidden className="size-3.5" />
                 {t("catalog.actions.openSource")}
               </a>
@@ -291,27 +303,11 @@ function PreviewBody({ entry, stat }: { entry: PaletteView; stat: ColorStat | un
   );
 }
 
-/** A focus the keyboard made (`:focus-visible`), not a click on a control. */
+/**
+ * A focus the keyboard made (`:focus-visible`), not a click on a control. `matches(":focus-visible")` throws only in a
+ * browser without the selector (Safari before 15.4); probed in this repo's Playwright chromium, firefox and webkit, none
+ * throws, and Tailwind v4 (`focus-visible:` classes all over `ui/`) already needs a newer browser than that.
+ */
 function isKeyboardFocus(target: EventTarget): boolean {
-  try {
-    return target instanceof Element && target.matches(":focus-visible");
-  } catch {
-    return false;
-  }
-}
-
-const LG = "(min-width: 64rem)";
-
-/** To the left of the side column on `lg` (never over the rows), above the row in the bottom sheet below it. */
-function usePreviewSide(): "left" | "top" {
-  const wide = useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(LG);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(LG).matches,
-    () => true,
-  );
-  return wide ? "left" : "top";
+  return target instanceof Element && target.matches(":focus-visible");
 }

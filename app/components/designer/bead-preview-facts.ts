@@ -37,7 +37,9 @@ export function previewFacts(entry: PaletteView, stat: ColorStat | undefined, t:
 
   const size = bead.sizeLabel ? (normalizeSizeLabel(bead.sizeLabel) ?? bead.sizeLabel) : null;
   const sizeAndShape = [size, bead.shape && t(`enums.shape.${bead.shape}`)].filter(Boolean).join(" · ");
-  const bpg = bead.geometry.beadsPerGram;
+  const beadsPerGram = bead.geometry.beadsPerGram;
+  // Written out as in palette-panel's `StockLine` and the Materials rows: `formatQuantity` with the unit's enum label
+  // is repeated at some ten call sites across the app, so one shared helper is a refactor of its own, not of this popover.
   const stock = stat?.stock ? formatQuantity(stat.stock.quantity, stat.stock.unit, t(`enums.unit.${stat.stock.unit}`), lang) : null;
 
   add("brand", t("item.fields.brand"), bead.brand);
@@ -48,7 +50,7 @@ export function previewFacts(entry: PaletteView, stat: ColorStat | undefined, t:
   add(
     "beadsPerGram",
     t("designs.preview.beadsPerGram"),
-    bpg == null ? null : `${bead.geometry.source.beadsPerGram === "default" ? "≈ " : ""}${formatNumber(bpg, lang, 0)}`,
+    beadsPerGram == null ? null : `${bead.geometry.source.beadsPerGram === "default" ? "≈ " : ""}${formatNumber(beadsPerGram, lang, 0)}`,
   );
   add("need", t("designs.stats.need"), need);
   add("stock", t("designs.stats.inStock"), stock, stat?.stockState === "short" ? "warning" : undefined);

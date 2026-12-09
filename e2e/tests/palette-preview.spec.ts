@@ -236,6 +236,90 @@ test("the Materials tab opens the same preview from its rows", async ({ page }) 
   await expect(card).toContainText("TOHO");
 });
 
+test("a preview opened by keyboard focus is announced: the focused control is described by it, until it closes", async ({ page }) => {
+  await signUp(page);
+  const { id, bead, code } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await page.keyboard.press("Tab");
+  const radio = row(page, bead).getByRole("radio");
+  await radio.focus();
+  await expect(preview(page, bead)).toBeVisible();
+  // The focus stays on the radio, so the description is what a screen reader reads after its name.
+  await expect(radio).toHaveAccessibleDescription(new RegExp(`${bead}.*${code}.*TOHO`));
+
+  await page.keyboard.press("Escape");
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(radio).toHaveAccessibleDescription("");
+
+  // The focus moving on to another control of the row carries the description with it.
+  const handle = row(page, bead).getByRole("button", { name: /^Move / });
+  // Out and in again: the radio still has the focus it had when Escape closed the preview.
+  await page.getByRole("button", { name: "More actions" }).focus();
+  await radio.focus();
+  await expect(preview(page, bead)).toBeVisible();
+  await handle.focus();
+  await expect(preview(page, bead)).toBeVisible();
+  await expect(handle).toHaveAccessibleDescription(new RegExp(`${bead}.*${code}`));
+  await expect(radio).toHaveAccessibleDescription("");
+});
+
+test("a drag still reorders the rows while a hover preview is pending or open", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  const order = page.getByRole("radiogroup", { name: "Palette" }).getByRole("radio");
+  const handle = row(page, bead).getByRole("button", { name: /^Move / });
+  const centre = async (target: ReturnType<typeof row>) => {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  // Open: the press on the handle closes the preview, and no row it passes opens another.
+  await row(page, bead).hover();
+  await expect(preview(page, bead)).toBeVisible();
+  const from = await centre(handle);
+  const last = (await row(page, "Red").boundingBox())!;
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect(preview(page, bead)).toBeHidden();
+  await page.mouse.move(from.x, last.y + last.height - 2, { steps: 8 });
+  await expect(page.locator("[data-drop-line]")).toHaveCount(1);
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(order).toContainText(["Red", bead]);
+
+  // Pending: pressed on the handle before the delay is over, the preview never comes.
+  await page.mouse.move(5, 5);
+  const again = await centre(row(page, "Red").getByRole("button", { name: /^Move / }));
+  await page.mouse.move(again.x, again.y);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.mouse.up();
+});
+
+test("a mouse button held down while entering a row does not open its preview", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  // A press that began outside the rows (a drag of something else) passing over them is not a rest on one.
+  await page.mouse.move(5, 5);
+  await page.mouse.down();
+  const box = (await row(page, bead).boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 });
+  await page.waitForTimeout(700);
+  await expect(preview(page, bead)).toHaveCount(0);
+  await page.mouse.up();
+
+  // Near miss: the same move with the button up does open it.
+  await page.mouse.move(5, 5);
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 });
+  await expect(preview(page, bead)).toBeVisible();
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
@@ -251,5 +335,22 @@ test.describe("touch", () => {
 
     await page.getByRole("button", { name: `Details of ${bead}` }).tap();
     await expect(preview(page, bead)).toBeVisible();
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 375, height: 812 }, isMobile: true });
+
+    test("the info button's hit area is at least 44 px, in the Palette sheet", async ({ page }) => {
+      await signUp(page);
+      const { id, bead } = await seed(page, uid());
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: /^Palette: / }).click();
+
+      // Polled: the sheet is measured while it still slides in.
+      const info = page.getByRole("button", { name: `Details of ${bead}` });
+      for (const side of ["width", "height"] as const) {
+        await expect.poll(async () => (await info.boundingBox())?.[side], { message: side }).toBeGreaterThanOrEqual(44);
+      }
+    });
   });
 });
