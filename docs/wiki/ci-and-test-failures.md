@@ -8,3 +8,7 @@
 - The same day builder #88 (at `db4f178`) had two 5000 ms timeouts at a load of about 10, in `entry-app-env.test.ts` and `cross-origin-writes.test.ts`; both took under 0.5 s alone and later runs passed. That load caused them was an inference.
 - On 2026-12-08 CI run 48149475508 ([CI e2e shards](2026-12-08-ci-e2e-shards.md), as reported) failed on a race in `e2e/tests/design-export.spec.ts`: a click before the server-rendered 0x0 canvas had a size. Sharding exposed it; fixed in `design4pro/studio.cimelia.pl@abbf703`. Open then: other specs may measure and then click the same way (for example `middleOfGrid` in `reference-image.spec.ts`), not checked.
 - On 2026-12-09 (PR #129 era, as relayed) the CI `check` job once failed in 1 s with no log and passed on re-run: a runner glitch. See [Design size cap](2026-12-09-design-size-cap.md).
+
+## Plan 3c build (2026-12-09, `25c907e`)
+
+On 2026-12-09 machine load of 150-290 (Spotlight indexing of worktrees) made builders skip full suites and e2e; `editor-ruler-grid.spec.ts` (phone) failed on develop alone, fixed in `648e93f`; an e2e run under load found a missing memo dependency (`25c907e`). See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).

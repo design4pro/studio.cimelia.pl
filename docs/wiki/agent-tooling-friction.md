@@ -29,3 +29,7 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - On 2026-12-09 (Design size cap, [page](2026-12-09-design-size-cap.md), PR #129 head `design4pro/studio.cimelia.pl@fb1e6f0`, as relayed): a builder resumed in a foreign isolated worktree was blocked by a PreToolUse hook; a fresh builder cannot write another builder's worktree, but continuing the original builder with SendMessage worked.
 - Same day: auto mode gave "no verdict" on Agent and Bash calls when the rtk hook rewrote a command in the same response.
 - Same day: the `gh event listen` 403 led to a polling watcher, see [automatic follow-up](2026-12-09-auto-release-followup.md).
+
+## Plan 3c build (2026-12-09, `25c907e`)
+
+On 2026-12-09 the `rtk` hook rewrote `pnpm exec biome format`; `rtk bypass pnpm exec biome check --write` worked. The classifier twice refused an Agent call sent with other calls in one message. See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).
