@@ -14,6 +14,7 @@ import {
   DESIGN_STITCHES,
   type DesignStitch,
   FINISHES,
+  LOOM_ENDINGS,
   MOVEMENT_REASONS,
   SHAPES,
   UNITS,
@@ -320,6 +321,17 @@ const designSettingsFields = {
 };
 
 /**
+ * What only a loom Design has, set in settings and not at create (ADR 0012); the service drops them on another stitch.
+ * `warpShown` reads "true" from the dialog's hidden field, and anything else as off. An empty `warpHex` clears the Warp
+ * colour back to null (black).
+ */
+const loomLookFields = {
+  loomEnding: z.enum(LOOM_ENDINGS),
+  warpShown: flag(),
+  warpHex: z.preprocess(emptyToNull, hexColor(z.string().trim()).nullable().optional()),
+};
+
+/**
  * The column rule of the stitch geometry (`colsProblems`): stringing one column, peyote and brick two Stitch groups of
  * `drop` beads. Only peyote and brick have a Drop count above 1 (ADR 0010).
  */
@@ -335,8 +347,8 @@ function checkCellCap(cols: number, rows: number, ctx: z.RefinementCtx) {
   if (cols * rows > MAX_CELLS) ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
 }
 
-/** Settings: name, collection, wrist, ease, clasp, cord. All optional; absent fields are not changed. */
-export const designSettingsSchema = z.object(designSettingsFields).partial();
+/** Settings: name, collection, wrist, ease, clasp, cord, and a loom's Ending, Warps shown and Warp colour. All optional; absent fields are not changed. */
+export const designSettingsSchema = z.object({ ...designSettingsFields, ...loomLookFields }).partial();
 export type DesignSettingsInput = z.infer<typeof designSettingsSchema>;
 
 // Every symbol is one character.

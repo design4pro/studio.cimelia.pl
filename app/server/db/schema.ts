@@ -11,6 +11,7 @@ import type {
   Cord,
   Currency,
   Finish,
+  LoomEnding,
   MovementReason,
   Shape,
   Stitch,
@@ -204,6 +205,12 @@ export const design = sqliteTable(
     easeCm: real("ease_cm"),
     claspMm: real("clasp_mm"),
     cord: text("cord").$type<Cord>(),
+    // A loom design's look in its Design thumbnail (ADR 0012): the Ending, whether its Warps are shown, and the one Warp
+    // colour (null = black). Drawing only; no count depends on them. Written only on a loom design; other stitches keep
+    // the defaults. Existing rows read as Square, Warps off.
+    loomEnding: text("loom_ending").$type<LoomEnding>().notNull().default("square"),
+    warpShown: integer("warp_shown", { mode: "boolean" }).notNull().default(false),
+    warpHex: text("warp_hex"),
     collection: text("collection"),
     // Bead Mode Progress (ADR 0003): one nullable JSON document per design, null until the user starts. The shape is
     // owned by the Bead Mode module; a save that changes cols or rows resets it, `duplicate` never copies it.

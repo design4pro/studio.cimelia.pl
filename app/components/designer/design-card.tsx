@@ -68,6 +68,9 @@ export function DesignCard({
           stitch={stitch}
           groupCells={previewDrop(design.drop, design.cols, design.rows)}
           round={design.beadShape === "round"}
+          warpShown={design.warpShown}
+          warpHex={design.warpHex}
+          designCols={design.cols}
         />
       </div>
       <div className="flex flex-1 items-start gap-2 p-3 pr-1.5">

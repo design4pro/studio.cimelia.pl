@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { stripControls } from "~/lib/beading/palette";
 import { formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
+import { HEX, HexInput } from "./hex-input";
 import { returnFocusToPaletteMenu } from "./palette-menu";
 import type { PickerBead } from "./types";
 
@@ -200,8 +201,6 @@ export function BeadPickerDialog({
   );
 }
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
-
 /** "Custom colour": a colour and a name, for a bead that isn't in the catalog yet. */
 export function CustomColorDialog({
   open,
@@ -248,28 +247,7 @@ export function CustomColorDialog({
           <FieldGroup>
             <Field data-invalid={!hexOk}>
               <FieldLabel htmlFor="custom-hex">{t("designs.palette.customHex")}</FieldLabel>
-              <div className="flex items-center gap-3">
-                <label
-                  className="relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-swatch-edge ring-inset"
-                  style={{ backgroundColor: hexOk ? hex : undefined }}
-                >
-                  <span className="sr-only">{t("designs.palette.customHex")}</span>
-                  <input
-                    type="color"
-                    value={hexOk ? hex : "#000000"}
-                    onChange={(e) => setHex(e.target.value)}
-                    className="absolute inset-0 size-full cursor-pointer opacity-0"
-                  />
-                </label>
-                <Input
-                  id="custom-hex"
-                  value={hex}
-                  onChange={(e) => setHex(e.target.value.startsWith("#") ? e.target.value : `#${e.target.value}`)}
-                  aria-invalid={!hexOk}
-                  spellCheck={false}
-                  className="font-mono uppercase pointer-coarse:h-11"
-                />
-              </div>
+              <HexInput id="custom-hex" label={t("designs.palette.customHex")} value={hex} onChange={setHex} valid={hexOk} />
               {!hexOk && <FieldError>{t("errors.invalid")}</FieldError>}
             </Field>
             <Field data-invalid={touched && !labelOk}>

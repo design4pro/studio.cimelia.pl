@@ -218,14 +218,17 @@ _Avoid_: preview, bracelet view
 
 **Warp**:
 One of the lengthwise threads of a loom **Design**; a loom **Design** has its column count + 1 of them, one between each two beads and one at each side (`app/lib/beading/thread.ts`).
+_Polish_: osnowa (a single thread: nić osnowy; the UI says "nici osnowy" for all of them)
 _Avoid_: thread (the word for all thread of a **Design**), string, warp line
 
 **Edge warp**:
 One of the two outer **Warps** of a loom **Design**, drawn thicker than the inner ones by a fixed ratio.
+_Polish_: skrajna nić osnowy
 _Avoid_: border thread, side thread
 
 **Ending**:
 How the **Warps** of a loom **Design** finish beyond its last row: Square (cut straight at the band) or Cone (`design.loom_ending`, Square by default). Loom only.
+_Polish_: wykończenie osnowy ("zakończenia" in Polish shops are end caps, so avoid the bare word)
 _Avoid_: end style, taper, finish
 
 **Cone ending**:
