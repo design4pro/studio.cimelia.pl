@@ -557,6 +557,52 @@ test("a Bead without a photo gets the toggle too, and off brings its colour bloc
   await expect(card.locator("[data-preview-swatch]")).toBeVisible();
 });
 
+test("ticket #179: the Materials tab's preview has the same 3D toggle: off by default, load, off and close, and none on a Custom colour", async ({
+  page,
+}) => {
+  const gl = await recordGlContexts(page);
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await page.getByRole("tab", { name: "Materials" }).click();
+  const materials = page.getByRole("tabpanel");
+  const info = materials.getByRole("button", { name: `Details of ${bead}` });
+  await info.click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle3d(card)).toHaveText("3D");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+
+  // On: the canvas replaces the photo, in the Design's bead size and shape.
+  await toggle3d(card).click();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toHaveCount(0);
+  expect(await gl.count()).toBe(1);
+
+  // Off: the photo is back and the context is freed.
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveCount(0);
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect.poll(gl.live, { message: "live GL contexts after off" }).toBe(0);
+
+  // On again, then close: the canvas goes and the context is freed.
+  await toggle3d(card).click();
+  await expect(canvas).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(canvas).toHaveCount(0);
+  await expect.poll(gl.live, { message: "live GL contexts after close" }).toBe(0);
+
+  // Near miss: a Custom colour's preview has no toggle.
+  await materials.getByRole("button", { name: "Details of Red" }).click();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(toggle3d(preview(page, "Red"))).toHaveCount(0);
+});
+
 test.describe("3D on touch", () => {
   test.use({ hasTouch: true });
 
