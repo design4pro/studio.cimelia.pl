@@ -29,6 +29,7 @@ On 2026-12-06 the wiki started.
 - [Trimming subagent starting context](2026-12-09-context-trim.md): 2026-12-09, allowlists for 18 agents (PR 123, `2583c0d`) and the argent and translator trim (PR 126, `bab79fa`); bug-hunter 20.5k and stylist 30.8k against 67-77k; agent files freeze at session start; Cloudflare write tools still open.
 - [Design size cap](2026-12-09-design-size-cap.md): 2026-12-09, ADR 0009 (256 KiB per Design, strip control characters), PR #129 (`fb1e6f0`) merged into develop, released via PR #124 (`e700077`, no migration); signed-in flows not verified; follow-up #130.
 - [Automatic follow-up after a release merge](2026-12-09-auto-release-followup.md): 2026-12-09, PR #131 `watch-release.sh` polling watcher and rules; not yet run for real; three wait points open.
+- [Palette row preview popover](2026-12-09-palette-row-preview-popover.md): 2026-12-09, #149 built and merged into develop (PR #161, `e02ea93`); Radix Popover not hover-card, info button for touch, `PickerBead` widened; touch, screen reader and phone not verified; #150 and four follow-ups open.
 
 ## User preferences
 
@@ -59,6 +60,7 @@ On 2026-12-06 the wiki started.
 - [Colourways build retro](../retro/2026-12-08-colourways-build.md): 2026-12-08, reissued refusals, builders over 150k, strings that skipped the translator, byte caps and D1 parameter limits, 9 candidates.
 - [CI e2e shards retro](../retro/2026-12-08-ci-e2e-shards.md): 2026-12-08, an unproven claim behind the required check, an unreported refusal, after-times open, a stale checkout, 4 candidates; update: the claim proven and a canvas-size race follow-up added.
 - [Context trim retro](../retro/2026-12-09-context-trim.md): 2026-12-09, Cloudflare write tools on `releaser` and `matt`, a stale README line, agent files frozen at session start, 5 candidates.
+- [Palette preview popover retro](../retro/2026-12-09-palette-row-preview-popover.md): 2026-12-09, shard limit headroom, builder size, no browser, data clumps, detached check chain, 5 candidates.
 
 ## Subsystems
 
