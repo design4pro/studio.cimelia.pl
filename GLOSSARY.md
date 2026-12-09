@@ -175,3 +175,25 @@ _Avoid_: sample, swatch, tested
 **Bulk action**:
 One change applied at once to the **Items** the user selects in the stock list.
 _Avoid_: batch edit, mass edit, bulk edit
+
+## Loom threads and endings
+
+**Design thumbnail**:
+The small drawing of a **Design** on its design card and on the **Print page** cover, made from the stored downsampled preview, never the full grid (`DesignPreview`). "Preview" stays the code's name for the stored field.
+_Avoid_: preview, bracelet view
+
+**Warp**:
+One of the lengthwise threads of a loom **Design**; a loom **Design** has its column count + 1 of them, one between each two beads and one at each side (`app/lib/beading/thread.ts`).
+_Avoid_: thread (the word for all thread of a **Design**), string, warp line
+
+**Edge warp**:
+One of the two outer **Warps** of a loom **Design**, drawn thicker than the inner ones by a fixed ratio.
+_Avoid_: border thread, side thread
+
+**Ending**:
+How the **Warps** of a loom **Design** finish beyond its last row: Square (cut straight at the band) or Cone (`design.loom_ending`, Square by default). Loom only.
+_Avoid_: end style, taper, finish
+
+**Cone ending**:
+An **Ending** where the bare **Warps** gather from the band's width to the cord, drawn beyond the last row; it covers no grid rows, so it changes no bead count, thread length or **Deduction** (ADR 0012). A beaded taper is empty cells the user draws in the grid.
+_Avoid_: taper, cone rows, pointed end
