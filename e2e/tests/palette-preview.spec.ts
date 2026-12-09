@@ -573,7 +573,7 @@ async function withoutContexts(page: Page, types: string[]) {
 }
 
 /** Opens the preview of the seeded Bead, presses 3D, and returns the card. */
-async function open3d(page: Page) {
+async function open3dCard(page: Page) {
   await signUp(page);
   const { id, bead } = await seed(page, uid());
   await openEditor(page, id);
@@ -588,7 +588,7 @@ test("stories 22, 25: a browser with no WebGL2 context gets the still sprite in 
   page,
 }) => {
   await withoutContexts(page, ["webgl2"]);
-  const { card, bead } = await open3d(page);
+  const { card, bead } = await open3dCard(page);
 
   const canvas = card.getByRole("img", { name: label3d(bead) });
   await expect(canvas).toBeVisible();
@@ -606,7 +606,7 @@ test("story 25: a failed context creation (no WebGL at all) also gets the sprite
   page,
 }) => {
   await withoutContexts(page, ["webgl2", "webgl", "experimental-webgl"]);
-  const { card, bead } = await open3d(page);
+  const { card, bead } = await open3dCard(page);
 
   await expect(spriteIn(card)).toBeVisible();
   await toggle3d(card).click();
@@ -622,7 +622,7 @@ test("stories 26, 30: a lost GL context (WEBGL_lose_context) switches the box to
   page,
 }) => {
   const gl = await recordGlContexts(page);
-  const { card, bead } = await open3d(page);
+  const { card, bead } = await open3dCard(page);
 
   const canvas = card.getByRole("img", { name: label3d(bead) });
   await expect(canvas).toBeVisible();
@@ -657,7 +657,7 @@ test("story 30: closing the preview frees the GL context on purpose and does not
     };
   })()`);
   const gl = await recordGlContexts(page);
-  const { card, bead } = await open3d(page);
+  const { card, bead } = await open3dCard(page);
   await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
@@ -668,7 +668,7 @@ test("story 30: closing the preview frees the GL context on purpose and does not
 
 test("story 27: an aborted chunk request brings the photo back with a short message, and the toggle is off again", async ({ page }) => {
   await page.route(REQUEST_3D, (route) => route.abort());
-  const { card, bead } = await open3d(page);
+  const { card, bead } = await open3dCard(page);
 
   await expect(card.getByText(CHUNK_FAILED)).toBeVisible();
   await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
