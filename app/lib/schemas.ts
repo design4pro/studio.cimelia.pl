@@ -61,7 +61,8 @@ const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", 
 // ---------------------------------------------------------------------------------------------
 // Core schemas (plan service-input-parsing §3): the one schema per entity that an inventory module parses
 // its input with, and that MCP gets as the tool `inputSchema`. Plain types, no string coercion: "5" for a
-// number is refused. They only trim, lowercase a hex colour, turn an empty text into null and fill defaults,
+// number is refused. They only trim, lowercase a hex colour, turn an empty text into null, drop control characters and
+// lone surrogates from the text of a Bead and of a design file (`cleanText`, ADR 0009) and fill defaults,
 // so parsing twice (the MCP SDK first, then the module) gives the same result. Strings from a form are
 // turned into values by `formInput` (~/lib/form-input) before the module parses them.
 // A `.describe()` goes before `.default()`: unwrapping a default drops a description set after it.

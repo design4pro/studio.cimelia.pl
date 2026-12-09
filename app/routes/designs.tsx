@@ -4,6 +4,7 @@ import { data, useFetcher } from "react-router";
 import { toast } from "sonner";
 import { DesignListView } from "~/components/designer/design-list-view";
 import type { DesignListItem } from "~/components/designer/types";
+import { designErrorKey } from "~/lib/designer/error-key";
 import { designFilterSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
 import { inventory, InventoryError } from "~/server/inventory";
@@ -63,17 +64,7 @@ export default function Designs({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data || !("error" in fetcher.data)) return;
     const { error } = fetcher.data;
-    toast.error(
-      t(
-        error === "not_found"
-          ? "designs.errors.not_found"
-          : error === "limit"
-            ? "designs.errors.limit"
-            : error === "too_large"
-              ? "designs.errors.too_large"
-              : "designs.errors.generic",
-      ),
-    );
+    toast.error(t(designErrorKey(error)));
   }, [fetcher.state, fetcher.data, t]);
 
   const onDuplicate = (d: DesignListItem) =>

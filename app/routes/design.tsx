@@ -7,6 +7,7 @@ import { DesignEditor } from "~/components/designer/design-editor";
 import { probe } from "~/components/designer/perf-probe";
 import type { PickerBead } from "~/components/designer/types";
 import { designBeadGeometry } from "~/lib/beading/sizing";
+import { designErrorKey } from "~/lib/designer/error-key";
 import { formObject } from "~/lib/format";
 import { designSettingsSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
@@ -130,16 +131,6 @@ function useFetcherError(fetcher: { state: string; data?: unknown }) {
     if (fetcher.state !== "idle") return;
     const error = errorOf(fetcher.data);
     if (!error) return;
-    toast.error(
-      t(
-        error === "not_found"
-          ? "designs.errors.not_found"
-          : error === "limit"
-            ? "designs.errors.limit"
-            : error === "too_large"
-              ? "designs.errors.too_large"
-              : "designs.errors.generic",
-      ),
-    );
+    toast.error(t(designErrorKey(error)));
   }, [fetcher.state, fetcher.data, t]);
 }
