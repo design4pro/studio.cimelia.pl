@@ -2,7 +2,7 @@
 // `import("~/lib/beading/bead-3d.client")` when the user presses the 3D toggle, and nothing else imports it or OGL
 // (ADR 0013, guarded by test/bead-3d-server-free.test.ts). It draws one bead from the Bead 3D spec of `bead-3d.ts`.
 import { Camera, Geometry, Mesh, Program, Renderer, Transform } from "ogl";
-import { type Bead3dSpec, buildBeadMesh, drawPasses } from "./bead-3d";
+import { advanceTurning, type Bead3dSpec, buildBeadMesh, dragTurning, drawPasses, keyTurning, startTurning, type Turning } from "./bead-3d";
 import { mountBeadSprite } from "./bead-3d-sprite.client";
 
 // The prototype's "PBR-lite" (prototype/bead-3d): Fresnel, a roughness-widened soft-box highlight, a clear-coat lobe,
@@ -11,14 +11,17 @@ import { mountBeadSprite } from "./bead-3d-sprite.client";
 const VERTEX = /* glsl */ `#version 300 es
 in vec3 position;
 in vec3 normal;
+uniform mat4 modelMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
 out vec3 vN;
 out vec3 vW;
 void main() {
-  vN = normal;
-  vW = position;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  // The bead turns, the light stays: normals and positions are in world space (a turn keeps lengths, so no normal matrix).
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vN = mat3(modelMatrix) * normal;
+  vW = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const FRAGMENT = /* glsl */ `#version 300 es
@@ -91,9 +94,11 @@ function mountGl(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }, o
   const canvas = gl.canvas as HTMLCanvasElement;
   let observer: ResizeObserver | undefined;
   let disposed = false;
+  let frame = 0;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    cancelAnimationFrame(frame);
     observer?.disconnect();
     if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
     canvas.remove();
@@ -105,6 +110,7 @@ function mountGl(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }, o
 
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", opts.label);
+  canvas.tabIndex = 0;
   host.appendChild(canvas);
   // Our own `dispose` loses the context too, and that fires this event as well: only a loss nobody asked for is a fallback.
   canvas.addEventListener("webglcontextlost", (event) => {
@@ -150,22 +156,66 @@ function mountGl(host: HTMLElement, spec: Bead3dSpec, opts: { label: string }, o
   camera.up.set(0, 1, 0);
   camera.lookAt([0, 0, 0]);
 
+  // Turning (issue #177): the bead turns around the upright axis on its own, until the first drag or arrow key, and never on
+  // its own under reduced motion. Frames are drawn while it turns on its own, and once for each change the user makes.
+  let turning: Turning = startTurning({ reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
   const draw = () => {
     if (disposed) return;
+    scene.rotation.y = turning.angle;
     renderer.render({ scene, camera });
   };
+  let last = 0;
+  const tick = (now: number) => {
+    if (disposed || !turning.auto) return;
+    // A tab brought back after a long while must not jump: at most a tenth of a second per frame.
+    turning = advanceTurning(turning, last ? Math.min((now - last) / 1000, 0.1) : 0);
+    last = now;
+    draw();
+    frame = requestAnimationFrame(tick);
+  };
+  const turn = (next: Turning) => {
+    turning = next;
+    draw();
+  };
+  let dragX: number | null = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    dragX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX;
+    dragX = e.clientX;
+    // Only the sideways part turns the bead; a vertical drag (a scroll, with a finger) leaves it alone.
+    if (dx !== 0) turn(dragTurning(turning, dx));
+  });
+  const endDrag = () => {
+    dragX = null;
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const next = keyTurning(turning, e.key);
+    if (next === turning) return;
+    e.preventDefault();
+    turn(next);
+  });
+
   const size = () => {
     const width = host.clientWidth || 300;
     const height = host.clientHeight || 225;
     renderer.setSize(width, height);
-    // The canvas follows its host in CSS; `setSize` set its pixel size.
-    canvas.style.cssText = "display:block;width:100%;height:100%";
+    // The canvas follows its host in CSS; `setSize` set its pixel size. `pan-y` leaves the vertical swipe to the page.
+    canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;outline-offset:-2px";
     camera.perspective({ aspect: width / height });
     draw();
   };
   size();
   observer = new ResizeObserver(size);
   observer.observe(host);
+  if (turning.auto) frame = requestAnimationFrame(tick);
 
   return { dispose };
 }

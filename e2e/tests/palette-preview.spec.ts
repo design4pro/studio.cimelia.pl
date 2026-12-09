@@ -362,6 +362,8 @@ test.describe("touch", () => {
 const REQUEST_3D = /bead-3d\.client|\/ogl[./?-]/;
 const toggle3d = (card: Locator) => card.getByRole("button", { name: "3D view", exact: true });
 const label3d = (bead: string) => `3D view of ${bead}, finish: AB / Rainbow`;
+// An expression (a string passed to `evaluate` is not called as a function), for the Bead 3D view's canvas by its label.
+const CANVAS_TOUCH_ACTION = `getComputedStyle(document.querySelector("canvas[aria-label^='3D view of']")).touchAction`;
 
 /** Records every WebGL2 context the page creates, so a test can see whether it was lost again. */
 async function recordGlContexts(page: Page) {
@@ -765,5 +767,175 @@ test.describe("3D on touch", () => {
       expect(box.x + box.width, "right edge").toBeLessThanOrEqual(375);
       expect(await page.evaluate<number>("document.documentElement.scrollWidth"), "page scroll width").toBeLessThanOrEqual(375);
     });
+
+    test("story 13: the canvas lets a vertical swipe scroll (touch-action pan-y), and the box sits inside a 375 px screen", async ({
+      page,
+    }) => {
+      await signUp(page);
+      const { id, bead } = await seed(page, uid());
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: /^Palette: / }).click();
+      await page.getByRole("button", { name: `Details of ${bead}` }).tap();
+      const card = preview(page, bead);
+      await toggle3d(card).tap();
+      const canvas = card.getByRole("img", { name: label3d(bead) });
+      await expect(canvas).toBeVisible();
+
+      expect(await page.evaluate<string>(CANVAS_TOUCH_ACTION)).toBe("pan-y");
+      const box = (await canvas.boundingBox())!;
+      expect(box.x, "canvas left edge").toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, "canvas right edge").toBeLessThanOrEqual(375);
+      expect(
+        await page.evaluate<number>("document.documentElement.scrollWidth - window.innerWidth"),
+        "sideways scroll",
+      ).toBeLessThanOrEqual(0);
+    });
   });
+});
+
+// Turning (issue #177): the view turns on its own until the first drag or arrow key, never under reduced motion, a sideways
+// drag and the left and right arrows turn it around its upright axis. Software GL draws slowly, so each case compares
+// pictures of the canvas (a turned bead draws differently, a still one draws the same bytes) rather than reading a frame count.
+async function open3d(page: Page) {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  await page.getByRole("button", { name: `Details of ${bead}` }).click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await toggle3d(card).click();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  return { card, canvas };
+}
+
+/** The canvas, drawn: one picture of it, once it has something on it. */
+async function picture(canvas: Locator) {
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "canvas picture size" }).toBeGreaterThan(3_000);
+  return canvas.screenshot();
+}
+
+/** The picture of a canvas that is not turning, once it has stopped changing (a hover or focus style fades in). */
+async function settled(canvas: Locator) {
+  let last = await picture(canvas);
+  await expect
+    .poll(
+      async () => {
+        const next = await canvas.screenshot();
+        const same = next.equals(last);
+        last = next;
+        return same;
+      },
+      { message: "canvas picture settles" },
+    )
+    .toBe(true);
+  return last;
+}
+
+/** True when the canvas draws a different picture within the time `expect.poll` allows. */
+async function turnsAway(canvas: Locator, from: Buffer) {
+  await expect.poll(async () => (await canvas.screenshot()).equals(from), { message: "canvas still draws the same picture" }).toBe(false);
+}
+
+/** True when the canvas draws the same picture twice, `ms` apart. */
+async function staysStill(canvas: Locator, ms = 900) {
+  const first = await picture(canvas);
+  await canvas.page().waitForTimeout(ms);
+  return first.equals(await canvas.screenshot());
+}
+
+const dragAcross = async (page: Page, canvas: Locator, dx: number, dy: number) => {
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+};
+
+test("story 10: the bead turns on its own when the view opens", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await turnsAway(canvas, await picture(canvas));
+});
+
+test("stories 11, 14: the first arrow key stops the turning for good, and the canvas takes the focus", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await canvas.focus();
+  await expect(canvas).toBeFocused();
+  await canvas.press("ArrowRight");
+  expect(await staysStill(canvas), "still after an arrow key").toBe(true);
+  await canvas.press("ArrowLeft");
+  expect(await staysStill(canvas), "still after a second arrow key").toBe(true);
+});
+
+test("story 14: with reduced motion, right and left arrows turn the bead by one fixed step each way, and other keys do nothing", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  // Focused, and a key pressed, first: the focus ring shows once the keyboard is in use and is part of the picture, so the
+  // picture at the start has it too.
+  await canvas.focus();
+  await canvas.press("Home");
+  const start = await settled(canvas);
+
+  await canvas.press("ArrowRight");
+  await turnsAway(canvas, start);
+  const right = await canvas.screenshot();
+  await canvas.press("ArrowRight");
+  await turnsAway(canvas, right);
+  // Back by the same steps: the same picture as at the start.
+  await canvas.press("ArrowLeft");
+  await canvas.press("ArrowLeft");
+  await expect.poll(async () => (await canvas.screenshot()).equals(start), { message: "back to the first picture" }).toBe(true);
+
+  // Near misses: a key that is not an arrow, and an arrow that is not left or right.
+  for (const key of ["ArrowUp", "ArrowDown", "Home", "a"]) {
+    await canvas.press(key);
+    expect(await canvas.screenshot(), key).toEqual(start);
+  }
+});
+
+test("story 17: under reduced motion the bead never turns on its own", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  expect(await staysStill(canvas, 1_500), "picture over 1.5 s").toBe(true);
+});
+
+test("stories 12, 17: a sideways drag turns the bead, a vertical one does not, and the first drag stops the turning for good", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  // The pointer rests on the canvas first, so a hover style is part of the picture at the start too.
+  const at = (await canvas.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  const start = await settled(canvas);
+
+  // Near miss: straight up and down leaves the bead alone (it turns around its upright axis only).
+  await dragAcross(page, canvas, 0, 60);
+  await dragAcross(page, canvas, 0, -60);
+  expect(await canvas.screenshot(), "after a vertical drag").toEqual(start);
+
+  await dragAcross(page, canvas, 80, 0);
+  await turnsAway(canvas, start);
+  const right = await canvas.screenshot();
+  await dragAcross(page, canvas, -80, 0);
+  await turnsAway(canvas, right);
+  expect(await canvas.screenshot(), "dragged back to the start").toEqual(start);
+});
+
+test("story 11: with the turning on, a drag stops it", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await turnsAway(canvas, await picture(canvas));
+  await dragAcross(page, canvas, 40, 0);
+  expect(await staysStill(canvas), "still after a drag").toBe(true);
+});
+
+test("story 13: the canvas computes touch-action pan-y, and is a tab stop", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  expect(await page.evaluate<string>(CANVAS_TOUCH_ACTION)).toBe("pan-y");
+  await expect(canvas).toHaveAttribute("tabindex", "0");
 });
