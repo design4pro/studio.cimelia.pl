@@ -1,11 +1,13 @@
 // Shared by test/design-import-route.test.ts and test/body-limit.test.ts: the largest Design file there can be.
 import type { DesignFile } from "~/lib/beading/design-file";
 import { SYMBOLS } from "~/lib/beading/palette";
+import { DESIGN_FILE_VERSION } from "~/lib/schemas";
 
 /**
  * 150 × 200 = 30 000 cells (the cap), 62 colours (the cap; each a Bead colour with brand, code and a Polish label of the
  * longest length), every cell set and locked, every setting at its largest. Its compact JSON is about 50 KB: under the
- * 64 KiB body limit (spec #42).
+ * 64 KiB body limit (spec #42). It is the current version (3) with all of its keys: a loom has one Drop and no Fringe,
+ * and its look at the widest the schema takes (the longer Ending, Warps off, a hex Warp colour).
  */
 export function largestDesignFile(): DesignFile {
   const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -13,12 +15,14 @@ export function largestDesignFile(): DesignFile {
   const label = "żółćęśąźń".repeat(9).slice(0, 80);
   return {
     format: "cimelia-design",
-    version: 1,
+    version: DESIGN_FILE_VERSION,
     name: "ł".repeat(120),
     stitch: "loom",
     bead: "round-11",
     cols: 150,
     rows: 200,
+    drop: 1,
+    fringeRows: 0,
     grid,
     mask: "_".repeat(5000),
     palette: SYMBOLS.map((symbol, i): DesignFile["palette"][number] => ({
@@ -33,6 +37,9 @@ export function largestDesignFile(): DesignFile {
     ease: 10,
     clasp: 100,
     cord: null,
+    ending: "square",
+    warpShown: false,
+    warpHex: "#abcdef",
     collection: "ł".repeat(80),
   };
 }

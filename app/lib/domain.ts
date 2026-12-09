@@ -107,9 +107,28 @@ export const DEFAULT_WARP_HEX = "#000000";
 /** What only a loom Design has of how its thumbnail looks: its Ending, whether its Warps are shown, and their colour (#rrggbb, null for the default). */
 export type LoomLook = { loomEnding: LoomEnding; warpShown: boolean; warpHex: string | null };
 
+/** The loom look of a Design that has none of its own: a Square ending, Warps off, no Warp colour (black). What every Design that is not a loom has. */
+export const LOOM_LOOK_DEFAULTS: LoomLook = { loomEnding: "square", warpShown: false, warpHex: null };
+
 /** The loom look of anything that has it (a `design` row, a summary), and nothing else of it. */
 export function loomLookOf({ loomEnding, warpShown, warpHex }: LoomLook): LoomLook {
   return { loomEnding, warpShown, warpHex };
+}
+
+/**
+ * The one rule for "the loom look is a loom's": `look` as it is for a loom, and the defaults for any other stitch (an
+ * unknown stitch is a loom, as `toDesignStitch` has it). A partial `look` gives back the same keys and no others, so a
+ * settings update changes only what it was given.
+ */
+export function loomLookFor(stitch: string, look: LoomLook): LoomLook;
+export function loomLookFor(stitch: string, look: Partial<LoomLook>): Partial<LoomLook>;
+export function loomLookFor(stitch: string, look: Partial<LoomLook>): Partial<LoomLook> {
+  const source: LoomLook = toDesignStitch(stitch) === "loom" ? { ...LOOM_LOOK_DEFAULTS, ...look } : LOOM_LOOK_DEFAULTS;
+  return {
+    ...(look.loomEnding !== undefined ? { loomEnding: source.loomEnding } : {}),
+    ...(look.warpShown !== undefined ? { warpShown: source.warpShown } : {}),
+    ...(look.warpHex !== undefined ? { warpHex: source.warpHex } : {}),
+  };
 }
 
 export const LOCALES = ["en", "pl"] as const;
