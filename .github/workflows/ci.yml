@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests, and the `check` job of deploy.yml (workflow_call). No deploy.
-# `test` (install, lint, typecheck, test) and `e2e` (install, Playwright, in four shards) run in parallel; `check` is
+# `test` (install, lint, typecheck, test, build, Bead 3D budget) and `e2e` (install, Playwright, in four shards) run in parallel; `check` is
 # their verdict.
 # The `check` job id and name stay: the develop ruleset requires that check.
 # Push runs on main were dropped: deploy.yml runs this on every develop and main push.
@@ -51,6 +51,16 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # Bead 3D budget (spec #170, ADR 0013 Q8): no 3D code in the Worker bundle or in a chunk loaded up front, and the lazy
+      # chunk at most 30 kB gzip. The check exits 1 on a breach, which fails this job and so `check`. It runs after Test
+      # because the build writes .wrangler/deploy/config.json, which redirects wrangler's config to build/server. The build
+      # takes about 4 seconds, so it stays in this job rather than a job with its own install.
+      - name: Build
+        run: pnpm build
+
+      - name: Bead 3D budget
+        run: node scripts/check-bead-3d-budget.mjs
 
   e2e:
     runs-on: ubuntu-latest
