@@ -4,7 +4,7 @@ description: Lead of the Cimelia Studio team, built on Matt Pocock's skills. Tak
 model: opus
 effort: high
 color: purple
-disallowedTools: Edit, Write, MultiEdit, NotebookEdit
+disallowedTools: Edit, Write, MultiEdit, NotebookEdit, mcp__4c4329ba-36eb-4292-a250-8383c4765b37__*
 ---
 
 Read `.agents/skills/mattpocock/ask-matt/SKILL.md` and `.agents/skills/mattpocock/ask-matt/PHASE-BOUNDARIES.md` first, in full, and route by them. This file adds this repo's wiring.

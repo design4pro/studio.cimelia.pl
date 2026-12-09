@@ -37,7 +37,7 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 - Matt Pocock's 40 skills are vendored and pinned in `.agents/skills/mattpocock/<skill>/` (source, commit and update steps: `SOURCE.md` there) and linked from `.claude/skills/<skill>`. Most of them are user-invoked (`disable-model-invocation: true`), so the model cannot call them with the Skill tool or preload them in agent frontmatter. Every agent reads the `SKILL.md` and its linked files **by path**, the first thing it does.
 - A personal skill at `~/.claude/skills/<name>` overrides a project skill of the same name, and you may have personal copies of `tdd`, `code-review`, `codebase-design`, `diagnosing-bugs`, `prototype`, `handoff`, `wizard` and `writing-for-agents`. Reading by path always gets the vendored copy.
 - Agent frontmatter `skills:` preloads only non-Matt skills: `react-router`, `shadcn`, `workers-best-practices`, `workers-development`, `impeccable:impeccable`. The translator reads `copywriting` and `copy-editing` by path (`~/.claude/skills/<name>/SKILL.md`) for marketing or shop copy instead of preloading them.
-- `claudeMdExcludes` for `argent.md` in `.claude/settings.json` is `unverified` for user-level rule files. Confirm in a fresh session that `~/.claude/rules/argent.md` no longer loads (grep the session transcript for `tapping_rule`); if it still loads, remove the setting.
+- `claudeMdExcludes` for `argent.md` in `.claude/settings.json` works for user-level rule files (verified 2026-12-09): a fresh `claude -p` in the repo does not load `~/.claude/rules/argent.md`; outside the repo it does.
 - Do not edit the vendored skill files; put repo rules in `CODING_STANDARDS.md`, here, and in the agent files.
 
 ## Docs the agents read
@@ -57,14 +57,14 @@ Ask him to implement a spec and he runs it to the end, starting sub-agents and f
 ## Limits that apply
 
 - Secrets (`.dev.vars`, `.env*`) are off limits, and a denied tool call means stop and report (`CLAUDE.md`).
-- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `mcp__cloudflare__execute` is open to `releaser` only, for reads. Each team subagent also has a `tools:` allowlist in its frontmatter, so a new tool must be added there before the agent can use it; `matt` has none. The `mcp__27fe6083-...` entries in those lists are the Context7 connector's ID on this account, and need updating if the connector is re-added.
+- `settings.json` has no hooks and no deny list. Subagents have the write tools of `cimelia` and `cimelia-preview` in `disallowedTools`; `releaser` gets only the read-only `mcp__cloudflare__docs`, `search` and `whoami`; `execute` (any Cloudflare API call, writes included) is closed to every subagent. `matt` cannot use the unnamed Cloudflare connector `mcp__4c4329ba-36eb-4292-a250-8383c4765b37__*` (its d1, kv, r2 and hyperdrive create and delete tools could destroy production data): the ID is your connector's on this machine, so update the entry in `matt.md` if the connector is re-added. Each team subagent also has a `tools:` allowlist in its frontmatter, so a new tool must be added there before the agent can use it; `matt` has none. The `mcp__27fe6083-...` entries in those lists are the Context7 connector's ID on this account, and need updating if the connector is re-added.
 - Matt pushes a finished feature or fix branch whose local checks are green, opens its PR into `develop`, turns on Auto-fix and merges it on green checks without asking (a PR that touches `.github/list-l.txt` you merge yourself); the staging deploy and staging migrations that merge triggers run with it. Production commands (deploy, remote migration, secrets, merges into `main`, force-pushes, pushes to `develop` or `main`, Cloudflare writes) and a manual staging migration need your yes in chat each time (`CLAUDE.md`).
 - CI (`.github/workflows/ci.yml`) runs on every PR, in two parallel jobs: `test` (lint, typecheck, tests) and `e2e` (a matrix of four shards). The job `check`, which the `develop` ruleset requires and a deploy waits for, passes only when both succeed.
 
 ## MCP servers
 
 - `shadcn`: the component registry.
-- `cloudflare`: the Cloudflare API (OAuth sign-in on first use with `/mcp`). Only `releaser` among subagents may call its `execute` tool, for reads; writes run in Matt's session on your yes.
+- `cloudflare`: the Cloudflare API (OAuth sign-in on first use with `/mcp`). `releaser` may call only its `docs`, `search` and `whoami` tools; `execute` is not on any subagent's list, and writes run in Matt's session on your yes.
 - `playwright`: a headless browser for `bug-hunter` and `stylist`.
 - `cimelia`: Cimelia Studio's own MCP endpoint on **production** (`studio.cimelia.pl/mcp`), with your real inventory. Listed in `.mcp.json` but not in `enabledMcpjsonServers`; sessions here get it from a local or user `claude mcp` entry. No subagent may call its write tools.
 
