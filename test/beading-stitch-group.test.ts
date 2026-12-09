@@ -56,6 +56,25 @@ describe("Stitch group of a bead", () => {
     expect(group(input, 29), "the last Fringe row").toEqual([29]);
   });
 
+  it("an out-of-range fringeRows is clamped as brickRules clamps it: a body row always stays and still groups", () => {
+    // 6 × 4 brick, 2-drop: fringeRows 9 reads as 3 (rows - 1), so grid row 0 is the one body row and rows 1-3 are Fringe.
+    const input = { stitch: "brick", cols: 6, rows: 4, drop: 2, fringeRows: 9 } as const;
+    const body = stitchRules(input).chartRowCount;
+    expect(body).toBe(1);
+    expect(group(input, 0), "the body row groups").toEqual([0, 1]);
+    expect(group(input, 5), "the body row groups").toEqual([4, 5]);
+    expect(group(input, 6), "the first Fringe row stands alone").toEqual([6]);
+    // Every row the rules count as body groups, every row after it stands alone.
+    for (let cell = 0; cell < 24; cell++) expect(group(input, cell).length, `cell ${cell}`).toBe(cell < body * 6 ? 2 : 1);
+  });
+
+  it("near miss: a negative or fractional fringeRows leaves every row of the body grouped", () => {
+    expect(group({ stitch: "brick", cols: 6, rows: 4, drop: 2, fringeRows: -2 }, 18)).toEqual([18, 19]);
+    // 1.9 is truncated to 1: only grid row 3 (cells 18-23) is Fringe.
+    expect(group({ stitch: "brick", cols: 6, rows: 4, drop: 2, fringeRows: 1.9 }, 18)).toEqual([18]);
+    expect(group({ stitch: "brick", cols: 6, rows: 4, drop: 2, fringeRows: 1.9 }, 17)).toEqual([16, 17]);
+  });
+
   it("a 1-drop design has groups of one bead", () => {
     expect(group({ stitch: "peyote", cols: 4, rows: 2 }, 5)).toEqual([5]);
     expect(group({ stitch: "brick", cols: 4, rows: 2, drop: 1 }, 3)).toEqual([3]);
