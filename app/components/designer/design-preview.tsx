@@ -31,8 +31,9 @@ const EDGE = 1.5;
  * Thumbnail of a design, drawn from its downsampled `Preview` (never the full grid).
  * A loom bracelet is drawn lying down: its rows run left to right, so a long, narrow band fills a wide tile.
  * A strand is drawn as a few lines of beads, like a coiled string.
- * Peyote and brick keep their half-bead stagger, by the preview's own column (peyote) or row (brick) parity:
- * odd peyote columns sit half a bead further along the band, odd brick rows half a bead further across it.
+ * Peyote and brick keep their half-bead stagger, by the preview's own column (peyote) or row (brick):
+ * peyote columns are grouped `drop` at a time and odd groups sit half a bead further along the band; odd brick rows
+ * sit half a group (drop × half a bead) further across it. At drop 1 that is every other column or row.
  * Their empty beads are drawn one by one in `--bead-empty` (no outline), so the zig-zag edge shows instead of
  * a filled background rectangle.
  *
@@ -45,18 +46,21 @@ const EDGE = 1.5;
 export function DesignPreview({
   preview,
   stitch,
+  drop = 1,
   round = true,
   className,
 }: {
   preview: Preview;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
+  /** Peyote and brick: the Drop count in preview cells (`previewDrop`), so a 2- or 3-drop design keeps its Stitch groups. */
+  drop?: number;
   /** Round beads get round corners; cylinders stay squarer. */
   round?: boolean;
   className?: string;
 }) {
   const r = round ? RADIUS.round : RADIUS.cylinder;
-  const { width, height, paths, empty } = useMemo(() => buildPaths(preview, stitch, r), [preview, stitch, r]);
+  const { width, height, paths, empty } = useMemo(() => buildPaths(preview, stitch, r, drop), [preview, stitch, r, drop]);
   const beadsId = `design-preview-${useId().replace(/[^\w-]/g, "")}`;
   const edge = { "--bead-fill": "none", "--bead-stroke": "var(--swatch-edge)", "--bead-stroke-width": r * 2 + EDGE * 2 } as CSSProperties;
 
@@ -89,7 +93,8 @@ export function DesignPreview({
   );
 }
 
-function buildPaths(preview: Preview, stitch: Stitch, r: number) {
+/** `drop`: how many neighbouring preview cells make one Stitch group (peyote and brick; see `previewDrop`). */
+export function buildPaths(preview: Preview, stitch: Stitch, r: number, drop = 1) {
   const n = preview.rows * preview.cols;
   // Each bead is drawn as its box shrunk by GAP + r on every side; the stroke (width 2r) adds r back.
   const inset = GAP + r;
@@ -107,19 +112,19 @@ function buildPaths(preview: Preview, stitch: Stitch, r: number) {
     beadH = ALONG;
     place = (i) => [(i % wrap) * ACROSS, Math.floor(i / wrap) * LINE_PITCH];
   } else if (stitch === "peyote") {
-    // Transposed like loom; odd preview columns sit half a bead further along (x).
-    const half = preview.cols > 1 ? STAGGER_D / 2 : 0;
+    // Transposed like loom; the odd Stitch groups (group = column ÷ drop) sit half a bead further along (x).
+    const half = preview.cols > drop ? STAGGER_D / 2 : 0;
     width = Math.max(1, preview.rows) * STAGGER_D + half;
     height = Math.max(1, preview.cols) * ACROSS;
     beadW = STAGGER_D;
     beadH = ACROSS;
     place = (i) => {
       const c = i % preview.cols;
-      return [Math.floor(i / preview.cols) * STAGGER_D + (c % 2 === 1 ? half : 0), c * ACROSS];
+      return [Math.floor(i / preview.cols) * STAGGER_D + (Math.floor(c / drop) % 2 === 1 ? half : 0), c * ACROSS];
     };
   } else if (stitch === "brick") {
-    // Transposed; a brick bead's hole runs along the band. Odd preview rows sit half a bead further across (y).
-    const half = preview.rows > 1 ? STAGGER_D / 2 : 0;
+    // Transposed; a brick bead's hole runs along the band. Odd preview rows sit half a Stitch group further across (y).
+    const half = preview.rows > 1 ? (drop * STAGGER_D) / 2 : 0;
     width = Math.max(1, preview.rows) * ACROSS;
     height = Math.max(1, preview.cols) * STAGGER_D + half;
     beadW = ACROSS;
