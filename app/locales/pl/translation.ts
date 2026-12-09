@@ -644,7 +644,7 @@ const pl = {
       mirrorH: "Odbicie lewo–prawo",
       mirrorV: "Odbicie góra–dół",
       mirrorOffsetHint: "Na tej siatce odbite koraliki są przesunięte o pół koralika.",
-      mirrorOffsetHintGroup: "Na tej siatce odbite koraliki są przesunięte o pół grupy ściegu.",
+      mirrorOffsetHintGroup: "Na tej siatce odbite koraliki są przesunięte o pół grupy koralików.",
       filled: "Wypełnione kształty",
       secondColor: "Drugi kolor",
       moreTools: "Więcej narzędzi",
@@ -1125,8 +1125,8 @@ const pl = {
     resize: {
       peyotePairs: "Przy lewej krawędzi dodajesz i usuwasz kolumny parami, żeby wzór nie przesunął się o pół koralika.",
       brickPairs: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół koralika.",
-      brickPairsGroup: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół grupy ściegu.",
-      brickStep: "Przy lewej i prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa ściegu została cała.",
+      brickPairsGroup: "Przy górnej krawędzi dodajesz i usuwasz rzędy parami, żeby wzór nie przesunął się o pół grupy koralików.",
+      brickStep: "Przy lewej i prawej krawędzi dodajesz i usuwasz kolumny po {{count}}, żeby każda grupa koralików została cała.",
       countRowPairs: "Liczba par rzędów (para = 2 rzędy peyote)",
       peyoteStepLeft:
         "Przy lewej krawędzi dodajesz i usuwasz kolumny po {{count}}, czyli po dwie grupy koralików, żeby wzór nie przesunął się o pół grupy.",
