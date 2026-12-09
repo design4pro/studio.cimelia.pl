@@ -537,8 +537,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             palette={palette}
             stats={stats.colors}
             active={state.color}
-            designSize={design.beadSize}
-            designShape={design.beadShape}
+            design={design}
             onSelect={(index) => dispatch({ type: "setColor", index })}
             onRemove={(index) => dispatch({ type: "removeColor", index })}
             onAddBead={() => setPickerOpen(true)}

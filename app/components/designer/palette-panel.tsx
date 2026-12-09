@@ -14,7 +14,7 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
-import type { BeadShapeForDesign } from "~/lib/domain";
+import type { Bead3dDesign } from "~/lib/beading/bead-3d";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
@@ -31,10 +31,8 @@ export type PalettePanelProps = {
   /** From `designStats`, same order as `palette`. May lag a frame behind while painting (deferred). */
   stats: ColorStat[];
   active: number;
-  /** The design's bead size, e.g. "11/0", for the "other size" hint. */
-  designSize: string;
-  /** The design's bead shape, for the 3D view of a bead preview whose own shape is neither round nor cylinder. */
-  designShape: BeadShapeForDesign;
+  /** The design's bead size, e.g. "11/0", for the "other size" hint, and its shape, for the 3D view of a bead whose own is neither round nor cylinder. */
+  design: Bead3dDesign;
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
   onAddBead: () => void;
@@ -54,8 +52,7 @@ export function PalettePanel({
   palette,
   stats,
   active,
-  designSize,
-  designShape,
+  design,
   onSelect,
   onRemove,
   onAddBead,
@@ -135,8 +132,7 @@ export function PalettePanel({
             entry={entry}
             stat={stats[i]}
             active={i === active}
-            designSize={designSize}
-            designShape={designShape}
+            design={design}
             onSelect={() => onSelect(i)}
             onRemove={() => askRemove(i)}
             symbolPicker={onSymbol && <SymbolPicker palette={palette} index={i} onPick={(symbol) => onSymbol(i, symbol)} />}
@@ -212,8 +208,7 @@ function PaletteRow({
   entry,
   stat,
   active,
-  designSize,
-  designShape,
+  design,
   onSelect,
   onRemove,
   symbolPicker,
@@ -224,8 +219,7 @@ function PaletteRow({
   entry: PaletteView;
   stat: ColorStat | undefined;
   active: boolean;
-  designSize: string;
-  designShape: BeadShapeForDesign;
+  design: Bead3dDesign;
   onSelect: () => void;
   onRemove: () => void;
   /** Sits between the row's radio and its remove button (a button can't hold another button). */
@@ -241,7 +235,7 @@ function PaletteRow({
   const count = stat?.count ?? 0;
   const archived = entry.bead?.archived ?? false;
   const beadSize = entry.bead?.sizeLabel ? (normalizeSizeLabel(entry.bead.sizeLabel) ?? entry.bead.sizeLabel) : null;
-  const otherSize = beadSize && beadSize !== designSize ? beadSize : null;
+  const otherSize = beadSize && beadSize !== design.beadSize ? beadSize : null;
   const meta = [
     entry.kind === "bead" ? entry.code : t("designs.palette.custom"),
     stat?.grams != null && count > 0 ? `≈ ${formatNumber(stat.grams, lang, 1)} g` : null,
@@ -253,7 +247,7 @@ function PaletteRow({
     <BeadPreviewRow
       entry={entry}
       stat={stat}
-      design={{ beadSize: designSize, beadShape: designShape }}
+      design={design}
       className={cn(
         // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
         "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
@@ -288,7 +282,7 @@ function PaletteRow({
             <span className="flex flex-wrap gap-1 pt-0.5">
               {archived && <Badge variant="outline">{t("designs.palette.archived")}</Badge>}
               {otherSize && (
-                <Badge variant="outline" title={t("designs.palette.otherSizeHint", { size: otherSize, design: designSize })}>
+                <Badge variant="outline" title={t("designs.palette.otherSizeHint", { size: otherSize, design: design.beadSize })}>
                   {t("designs.palette.otherSize")} · {otherSize}
                 </Badge>
               )}
