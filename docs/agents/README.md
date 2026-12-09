@@ -52,7 +52,7 @@ No agent shares a name with a skill, so `/code-review` the skill and the reviewe
 
 Matt runs in `Mode: auto-accept` (one line in `.claude/agents/matt.md`): he takes the recommended answer in every grilling round, seam check, ticket quiz and triage question, and shows you the list of accepted answers at the end of each phase so you can overrule any line. Once the ticket quiz or the wayfinder chart is accepted this way, the tracker issues are published without a separate "go"; Matt shows the accepted list and the issue links afterwards. If you say "ask me", he waits for your go before publishing. He still stops for a one-way door: production, deleting data, a schema change on existing data, spending, security or auth design, a change of scope, or conflicting recommendations. Say "ask me" to switch it off. Interactive grilling again is a one-word edit of that line.
 
-Ask him to implement a spec and he runs it to the end, starting sub-agents and further sessions without asking, and keeps the tracker's checkboxes and issues up to date as the work lands (`.claude/agents/matt.md`, `docs/agents/issue-tracker.md`).
+Ask him to implement a spec and he runs it to the end, starting sub-agents and further sessions without asking, and keeps the tracker's checkboxes and issues up to date as the work lands (`.claude/agents/matt.md`, `docs/agents/issue-tracker.md`). Every session ends its turn with a status line, `🟧 Status: <word>. Next: <step>.`, and for GitHub work the issue link, stage and remaining tickets above it; when a task finishes, a prompt for the next planned task, or a note that none is left (`CLAUDE.md`, **End-of-turn status line**). Matt asks with a question box only for a decision that is yours.
 
 ## Limits that apply
 
