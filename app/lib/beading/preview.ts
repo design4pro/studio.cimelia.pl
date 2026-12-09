@@ -8,6 +8,9 @@ export type Preview = { cols: number; rows: number; cells: string; colors: strin
 
 export const PREVIEW_MAX = 48;
 
+/** The `max` at which a preview is not downsampled: step 1, one preview cell per bead. */
+export const fullPreviewMax = (cols: number, rows: number) => Math.max(1, cols, rows);
+
 /** Beads per preview cell on each side: 1 up to `max` on the long side, then the smallest block that fits `max` cells. */
 const previewStep = (cols: number, rows: number, max = PREVIEW_MAX) => Math.max(1, Math.ceil(Math.max(cols, rows) / Math.max(1, max)));
 

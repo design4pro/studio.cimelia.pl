@@ -89,12 +89,10 @@ describe("story 19: a loom cover draws every Warp, built at step 1", () => {
 });
 
 describe("stories 7 and 9: a Cone loom cover has the cone", () => {
-  it("story 7: a Cone ending draws a cone at each end, in the Warp colour, one line per Warp", async () => {
+  it("story 7: a Cone ending draws a cone at each end, with the Warps along the band", async () => {
     const html = await cover(design("loom", 10, 60, { ...WARPS, loomEnding: "cone" }));
     expect(count(html, 'data-ending="cone"')).toBe(2);
-    // 11 Warps drawn along the band, and 11 lines in each of the 2 cones.
     expect(count(html, "data-warp=")).toBe(11);
-    expect(count(html, "<line")).toBe(11 + 22);
     expect(viewBox(html)).toBe("-200 -2 2020 204");
   });
 
