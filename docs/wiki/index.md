@@ -32,10 +32,11 @@ On 2026-12-06 the wiki started.
 - [Palette row preview popover](2026-12-09-palette-row-preview-popover.md): 2026-12-09, #149 built and merged into develop (PR #161, `e02ea93`); Radix Popover not hover-card, info button for touch, `PickerBead` widened; touch, screen reader and phone not verified; #150 and four follow-ups open.
 - [Plan 3c multi-drop](2026-12-09-plan-3c-multi-drop.md): 2026-12-09, spec #137, tickets #138-#148, ADRs 0010 and 0011 (design file v2), PR #162 open at `25c907e`; brick keeps four Start corners, Stitch-group zip, Polish terms; load, lint and merge problems.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
+- [Bead 3D build](2026-12-09-bead-3d-build.md): 2026-12-09, spec #170, PR #192 (`eb71f90`, open, List L): OGL 1.0.11, lazy chunk at most 30 kB gzip checked in CI, lined Finishes opaque, a module split the budget check missed until a marker was added; six process problems.
 
 ## User preferences
 
-- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions; 2026-12-09 asked for automatic follow-up after a release merge and chose strip-not-refuse and a per-Design cap.
+- [User preferences](user-preferences.md): 2026-12-08, auto-accept except hand-confirmed data-deleting rules; Bead Mode tablet first; picks the recommended option on every one-way door; prefers fewer stops, merged #38 themselves; enabled Auto-fix themselves; asked for E2E as its own CI job; confirmed the three Phase 3b one-way doors (remote migration still needs its own yes); ticket issues close after the production release (superseded 2026-12-08); confirmed the Phase 6 decisions; wants spec checkboxes ticked and issues closed as work finishes, and spec runs that start sessions and sub-agents without confirmation; chose to plan colourways and confirmed the recommended option on its four decisions; 2026-12-09 asked for automatic follow-up after a release merge and chose strip-not-refuse and a per-Design cap; 2026-12-09 no attribution lines in commits and PR bodies.
 
 ## Recurring problems
 
@@ -65,6 +66,7 @@ On 2026-12-06 the wiki started.
 - [Palette preview popover retro](../retro/2026-12-09-palette-row-preview-popover.md): 2026-12-09, shard limit headroom, builder size, no browser, data clumps, detached check chain, 5 candidates.
 - [Plan 3c retro](../retro/2026-12-09-plan-3c-multi-drop.md): 2026-12-09, hook deps only a warning, full suites skipped under load, duplicate keys after merge, stale optimistic-lock guard, 8 candidates.
 - [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
+- [Bead 3D retro](../retro/2026-12-09-bead-3d-build.md): 2026-12-09, budget markers, worktree base again, repeated hand-backs, early CI wait loop, ticking by line number, 7 candidates.
 
 ## Subsystems
 
