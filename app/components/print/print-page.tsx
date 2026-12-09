@@ -8,7 +8,7 @@ import { Label } from "~/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { printMetrics } from "~/lib/beading/print-pages";
 import { PAPERS, PRINT_SECTIONS, printSearch, printSections, type Paper } from "~/lib/beading/print-sections";
-import type { Corner } from "~/lib/beading/stitches";
+import type { Corner, StartMethod } from "~/lib/beading/stitches";
 import { orderColourways } from "~/lib/designer/colorways";
 import type { DesignLegend, LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { PrintColourwayChoice } from "./print-colourway";
@@ -26,12 +26,15 @@ export function PrintPage({
   design,
   legend,
   corner,
+  method,
   colorways,
   colorwayName,
 }: {
   design: PrintDesign;
   legend: readonly LegendRow[];
   corner: Corner;
+  /** The saved Start method (else the stitch's default); null for a stitch with none. */
+  method: StartMethod | null;
   /** Every Colourway of the design; `design` and `legend` are the one named `colorwayName`. */
   colorways: DesignLegend["colorways"];
   colorwayName: string | null;
@@ -105,6 +108,7 @@ export function PrintPage({
           design={design}
           legend={legend}
           corner={corner}
+          method={method}
           sections={sections}
           paper={paper}
           // The cover names the Colourway only when there is more than one to tell apart.

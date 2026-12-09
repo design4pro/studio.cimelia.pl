@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   DropletIcon,
   EllipsisVerticalIcon,
+  Grid3x3Icon,
   ImageDownIcon,
   ImageOffIcon,
   ImageUpIcon,
@@ -19,6 +20,7 @@ import {
   PrinterIcon,
   Redo2Icon,
   ReplaceIcon,
+  RulerIcon,
   ScalingIcon,
   SettingsIcon,
   SwatchBookIcon,
@@ -47,6 +49,7 @@ import {
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -61,7 +64,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
-import { mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
+import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
@@ -79,6 +82,7 @@ import {
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
+import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
@@ -94,6 +98,7 @@ import { PhotoPatternDialog } from "./photo-pattern/photo-pattern-dialog";
 import { useSimilarColors } from "./similar-colors";
 import { PHOTO_ACCEPT } from "./photo-pattern/photo-source";
 import { ReferenceBar } from "./reference-bar";
+import { FringeDialog } from "./fringe-dialog";
 import { ResizeDialog } from "./resize-dialog";
 import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status";
 import { SelectionBar } from "./selection-bar";
@@ -102,10 +107,13 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
+import { sizeLabel } from "./size-label";
+import { stitchLabel } from "./stitch-label";
 import { needsMoreColors, ToolBar, TOOLS } from "./tool-bar";
 import { useColourways } from "./use-colourways";
 import { useReferenceImage } from "./use-reference-image";
 import { useReferencePlacement } from "./use-reference-placement";
+import { useViewPrefs } from "./use-view-prefs";
 import { WordChartDialog } from "./word-chart-dialog";
 import type { DesignDoc, EditorTool, PaletteView, PickerBead } from "./types";
 
@@ -161,6 +169,8 @@ type ShortcutContext = {
   /** The row ⌘V pastes at: the cursor's row, else the selection's top row; -1 for none. */
   pasteRow: number;
   openShortcuts: () => void;
+  /** Ruler and Grid keys (issue #151); null where the stitch has no grid to show them on. */
+  viewToggles: { ruler: () => void; grid: () => void } | null;
 };
 
 /**
@@ -175,7 +185,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(KEY_OWNERS)) return;
-      const { state, dispatch, colorCount, pasteRow, openShortcuts } = ref.current;
+      const { state, dispatch, colorCount, pasteRow, openShortcuts, viewToggles } = ref.current;
       const key = e.key.toLowerCase();
       const act = (action: EditorAction) => {
         e.preventDefault();
@@ -208,6 +218,12 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       }
       if (key === "+" || key === "=") return act({ type: "zoom", to: "in" });
       if (key === "-") return act({ type: "zoom", to: "out" });
+      // View helpers, not edits: no action reaches the reducer, so no undo entry and no save.
+      if (viewToggles && (key === RULER_KEY || key === GRID_KEY)) {
+        e.preventDefault();
+        (key === RULER_KEY ? viewToggles.ruler : viewToggles.grid)();
+        return;
+      }
       const tool = TOOL_KEYS.get(key);
       if (tool && !needsMoreColors(tool, colorCount)) act({ type: "setTool", tool });
     };
@@ -240,6 +256,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resizeOpen, setResizeOpen] = useState(false);
+  const [fringeOpen, setFringeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -248,12 +265,17 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<GridView>("color");
+  // Ruler and Grid lines with Centre guides (issue #151): view helpers kept per browser, outside the document.
+  const { ruler, grid: gridOn, toggleRuler, toggleGrid } = useViewPrefs();
 
   // The grid size comes from the state, not the loader: a resize changes it (plan §3.15.7).
   const { cols, rows } = state.doc.grid;
+  const { drop } = state;
+  // The Fringe length is part of the document (one undo step with the grid it goes with, #148).
+  const { fringeRows } = state.doc;
   const layout = useMemo(
-    () => stitchLayout({ stitch, cols, rows, beadW: geometry.beadW, beadH: geometry.beadH }),
-    [stitch, cols, rows, geometry.beadW, geometry.beadH],
+    () => stitchLayout({ stitch, cols, rows, drop, fringeRows, beadW: geometry.beadW, beadH: geometry.beadH }),
+    [stitch, cols, rows, drop, fringeRows, geometry.beadW, geometry.beadH],
   );
   // Grid rules for the current size: the same object the reducer asks (paste, repeat, resize, fill).
   const rules = rulesFor(state);
@@ -276,7 +298,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
   const mirrorOffset =
-    (state.symmetry.h && mirrorHalfBeadOff(stitch, cols, rows, "h")) || (state.symmetry.v && mirrorHalfBeadOff(stitch, cols, rows, "v"));
+    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "h" })) ||
+    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "v" }));
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -296,12 +319,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         cord: design.cord,
         cols: deferred.grid.cols,
         rows: deferred.grid.rows,
+        drop,
+        fringeRows: deferred.fringeRows,
         claspMm: design.claspMm,
         grid: deferred.grid,
         design: geometry,
         palette: statsPalette(deferred.palette, geometry),
       }),
-    [deferred.grid, deferred.palette, stitch, design.cord, design.claspMm, geometry],
+    [deferred.grid, deferred.palette, stitch, drop, deferred.fringeRows, design.cord, design.claspMm, geometry],
+  );
+  // Beads below an empty cell of a Fringe strand are counted but never read: say so while there are any.
+  const fringeGaps = useMemo(
+    () =>
+      fringeGapStrands(
+        { stitch, cols: deferred.grid.cols, rows: deferred.grid.rows, fringeRows: deferred.fringeRows },
+        deferred.grid.cells,
+      ),
+    [stitch, deferred.grid, deferred.fringeRows],
   );
 
   const onStroke = useCallback(
@@ -359,11 +393,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const selection = state.selection;
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
   const buttonPasteRow = pasteRow("button", null, selection);
-  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger (the reducer refuses it too).
-  const pasteBlocked = !!state.clipboard && buttonPasteRow >= 0 && !rules.rowShiftAllowed(buttonPasteRow - state.clipboard.fromRow);
-  const repeatBlocked = !!selection && !rules.rowShiftAllowed(selection.bottom - selection.top + 1);
+  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
+  // and the Fringe (the reducer refuses both too). `fringeBlocked` says the Fringe is the reason, for the hint.
+  const clip = state.clipboard;
+  const pasteShift = clip ? buttonPasteRow - clip.fromRow : 0;
+  const pasteRows = clip ? { top: clip.fromRow, bottom: clip.fromRow + clip.rows - 1 } : undefined;
+  const pasteBlocked = !!clip && buttonPasteRow >= 0 && !rules.rowShiftAllowed(pasteShift, pasteRows);
+  const repeatShift = selection ? selection.bottom - selection.top + 1 : 0;
+  const repeatBlocked = !!selection && !rules.rowShiftAllowed(repeatShift, selection);
+  const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
-  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts });
+  const viewToggles = useMemo(() => (isGrid ? { ruler: toggleRuler, grid: toggleGrid } : null), [isGrid, toggleRuler, toggleGrid]);
+  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts, viewToggles });
 
   // --- Leaving: useAutosave saves before an in-app navigation and opens `leave` if that save failed ---
   useEffect(() => () => probe.r7("unmount", window.location.pathname), []);
@@ -458,7 +499,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     setSheetOpen(true);
   }, []);
 
-  const canvasLabel = isGrid ? t("designs.editor.canvas", { cols, rows: chartRows }) : t("designs.editor.canvasStrand", { rows });
+  const canvasLabel = isGrid
+    ? t(rules.fringeStrands > 0 ? "designs.editor.canvasFringe" : "designs.editor.canvas", { cols, rows: chartRows })
+    : t("designs.editor.canvasStrand", { rows });
   // From the deferred stats, so the summary never delays a painted bead.
   const counted = (count: number) => countParams(count, i18n.language);
   const gridSummary = t("designs.editor.gridSummary", {
@@ -506,7 +549,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           />
         </TabsContent>
         <TabsContent value="stats" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <StatsPanel stats={stats} palette={deferred.palette} stitch={stitch} cols={deferred.grid.cols} rows={deferred.grid.rows} />
+          <StatsPanel
+            stats={stats}
+            palette={deferred.palette}
+            stitch={stitch}
+            drop={drop}
+            fringeRows={deferred.fringeRows}
+            cols={deferred.grid.cols}
+            rows={deferred.grid.rows}
+          />
         </TabsContent>
       </Tabs>
     ),
@@ -518,8 +569,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       deferred.palette,
       deferred.grid.cols,
       deferred.grid.rows,
+      deferred.fringeRows,
       design.beadSize,
       stitch,
+      drop,
       dispatch,
       t,
       moveColor,
@@ -552,8 +605,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             >
               <span className="max-w-full truncate text-sm font-medium">{meta.name}</span>
               <span className="hidden max-w-full truncate text-xs text-muted-foreground md:block">
-                {t(`designs.stitch.${stitch}`)} · {beadLabel}
-                {isGrid && <> · {t("designs.list.size", { cols, rows: chartRows })}</>}
+                {stitchLabel(t, stitch, drop)} · {beadLabel}
+                {isGrid && <> · {sizeLabel(t, i18n.language, rules)}</>}
               </span>
             </button>
             <SaveStatusIndicator status={status} className="shrink" />
@@ -595,6 +648,25 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 <TypeIcon />
               </ViewItem>
             </ToggleGroup>
+            {/* Ruler and Grid: each on its own, so the group takes several pressed items. A strand has no grid. */}
+            {isGrid && (
+              <ToggleGroup
+                type="multiple"
+                value={[...(ruler ? ["ruler"] : []), ...(gridOn ? ["grid"] : [])]}
+                onValueChange={(next) => {
+                  if (next.includes("ruler") !== ruler) toggleRuler();
+                  if (next.includes("grid") !== gridOn) toggleGrid();
+                }}
+                aria-label={t("designs.editor.helpers")}
+              >
+                <ViewItem value="ruler" label={t("designs.editor.ruler")} keys={RULER_KEY}>
+                  <RulerIcon />
+                </ViewItem>
+                <ViewItem value="grid" label={t("designs.editor.gridLines")} keys={GRID_KEY}>
+                  <Grid3x3Icon />
+                </ViewItem>
+              </ToggleGroup>
+            )}
             <IconButton
               label={t("designs.editor.wordChart")}
               onClick={(e) => {
@@ -647,6 +719,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ScalingIcon />
                   {t("designs.editor.resizeGrid")}
                 </DropdownMenuItem>
+                {/* Fringe is brick only (ADR 0010), and is set here, not in the settings. */}
+                {stitch === "brick" && (
+                  <DropdownMenuItem onSelect={() => setFringeOpen(true)}>
+                    <RulerIcon />
+                    {t("designs.editor.fringe.menu")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={duplicate}>
                   <CopyIcon />
                   {t("designs.list.duplicate")}
@@ -701,6 +780,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   {t("designs.editor.viewSymbol")}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
+              {isGrid && (
+                <DropdownMenuGroup className="full-bar:hidden">
+                  <DropdownMenuCheckboxItem checked={ruler} onCheckedChange={toggleRuler}>
+                    <RulerIcon />
+                    {t("designs.editor.ruler")}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem checked={gridOn} onCheckedChange={toggleGrid}>
+                    <Grid3x3Icon />
+                    {t("designs.editor.gridLines")}
+                  </DropdownMenuCheckboxItem>
+                </DropdownMenuGroup>
+              )}
               <DropdownMenuGroup className="full-bar:hidden">
                 <DropdownMenuItem
                   onSelect={() => {
@@ -738,10 +829,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       fitWidth,
       beadLabel,
       stitch,
+      drop,
       isGrid,
-      cols,
-      chartRows,
+      rules,
+      i18n.language,
       view,
+      ruler,
+      gridOn,
+      toggleRuler,
+      toggleGrid,
       openShortcuts,
       duplicate,
       exportFile,
@@ -896,10 +992,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           open={resizeOpen}
           onOpenChange={setResizeOpen}
           stitch={stitch}
+          drop={drop}
           cols={cols}
           rows={rows}
+          fringeRows={fringeRows}
           onApply={(edges) => dispatch({ type: "resize", edges })}
         />
+        {stitch === "brick" && (
+          <FringeDialog
+            open={fringeOpen}
+            onOpenChange={setFringeOpen}
+            drop={drop}
+            cols={cols}
+            rows={rows}
+            fringeRows={fringeRows}
+            onApply={(length) => dispatch({ type: "setFringe", rows: length })}
+          />
+        )}
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <AlertDialogContent>
@@ -934,10 +1043,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       sortOpen,
       settingsOpen,
       resizeOpen,
+      fringeOpen,
       shortcutsOpen,
       stitch,
+      drop,
       cols,
       rows,
+      fringeRows,
       deleteOpen,
       deducted,
       leaveOpen,
@@ -967,6 +1079,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         onOpenChange={setWordChartOpen}
         name={meta.name}
         stitch={stitch}
+        drop={drop}
+        fringeRows={fringeRows}
         cols={cols}
         rows={rows}
         cells={chartCells}
@@ -976,7 +1090,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         returnFocusRef={wordChartOpenerRef}
       />
     ),
-    [wordChartOpen, meta.name, stitch, cols, rows, chartCells, palette, corner],
+    [wordChartOpen, meta.name, stitch, drop, fringeRows, cols, rows, chartCells, palette, corner],
   );
 
   // Share image (#48): opens only from the More menu, so focus goes back to its trigger.
@@ -1041,6 +1155,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             colors={colors}
             pxPerMm={state.zoom}
             guideEvery={isGrid ? 10 : 0}
+            ruler={isGrid && ruler}
+            grid={isGrid && gridOn}
             disabled={needsMoreColors(state.tool, palette.length)}
             onStroke={onStroke}
             label={canvasLabel}
@@ -1066,7 +1182,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty || mirrorOffset) && (
+          {(selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
               {mirrorOffset && (
@@ -1074,7 +1190,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   role="status"
                   className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
                 >
-                  {t("designs.editor.mirrorOffsetHint")}
+                  {/* A brick row is drawn half a Stitch group (drop·D/2) aside, so with a Drop count above 1 the copy is that far off. */}
+                  {t(stitch === "brick" && drop > 1 ? "designs.editor.mirrorOffsetHintGroup" : "designs.editor.mirrorOffsetHint")}
+                </p>
+              )}
+              {fringeGaps > 0 && (
+                <p
+                  role="status"
+                  className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
+                >
+                  {t("designs.editor.fringeGapHint")}
                 </p>
               )}
               {selection && (
@@ -1085,6 +1210,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
                   pasteBlocked={pasteBlocked}
                   repeatBlocked={repeatBlocked}
+                  fringeBlocked={fringeBlocked}
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
@@ -1132,6 +1258,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         <PhotoPatternDialog
           designId={design.id}
           stitch={stitch}
+          drop={drop}
           beadSize={design.beadSize}
           beadShape={design.beadShape}
           referenceUrl={referenceImage?.url ?? null}
@@ -1146,11 +1273,21 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 }
 
 /** One item of the colour/symbol view toggle in the top bar (lg and up). */
-function ViewItem({ value, label, children }: { value: GridView; label: string; children: React.ReactNode }) {
+function ViewItem({
+  value,
+  label,
+  keys,
+  children,
+}: {
+  value: GridView | "ruler" | "grid";
+  label: string;
+  keys?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <ToggleGroupItem value={value} aria-label={label}>
+        <ToggleGroupItem value={value} aria-label={label} aria-keyshortcuts={keys}>
           {children}
         </ToggleGroupItem>
       </TooltipTrigger>

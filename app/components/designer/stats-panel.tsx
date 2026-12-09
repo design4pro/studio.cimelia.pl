@@ -4,7 +4,10 @@ import { Separator } from "~/components/ui/separator";
 import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
+import { BeadPreviewButton, BeadPreviewRow } from "./bead-preview";
 import { PaletteSwatch } from "./palette-swatch";
+import { sizeLabel } from "./size-label";
+import { stitchLabel } from "./stitch-label";
 import type { DesignStats, PaletteView } from "./types";
 
 /**
@@ -17,6 +20,8 @@ export function StatsPanel({
   stats,
   palette,
   stitch,
+  drop = 1,
+  fringeRows = 0,
   cols,
   rows,
 }: {
@@ -24,6 +29,10 @@ export function StatsPanel({
   palette: PaletteView[];
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
+  /** The design's Drop count; above 1 the stitch is named with it. */
+  drop?: number;
+  /** A brick design's Fringe length: its rows are shown as strands, not as rows (ADR 0010). */
+  fringeRows?: number;
   cols: number;
   rows: number;
 }) {
@@ -31,14 +40,13 @@ export function StatsPanel({
   const lang = i18n.language;
   const n = (v: number, d = 1) => formatNumber(v, lang, d);
   const used = stats.colors.filter((c) => c.count > 0);
-  const rules = stitchRules(stitch, cols, rows);
+  const rules = stitchRules({ stitch, cols, rows, drop, fringeRows });
 
   return (
     <div className="flex flex-col gap-5 text-sm">
       <Section title={t("designs.stats.size")}>
-        {rules.kind === "grid" && (
-          <Row label={t("designs.stats.dimensions")} value={t("designs.list.size", { cols, rows: rules.chartRowCount })} />
-        )}
+        {drop > 1 && <Row label={t("designs.stats.stitch")} value={stitchLabel(t, stitch, drop)} />}
+        {rules.kind === "grid" && <Row label={t("designs.stats.dimensions")} value={sizeLabel(t, lang, rules)} />}
         <Row label={t("designs.stats.finishedLength")} value={`≈ ${n(stats.finishedLengthMm / 10)} cm`} strong />
         <Row label={t("designs.stats.beadworkLength")} value={`≈ ${n(stats.beadworkLengthMm / 10)} cm`} />
         <Row label={t("designs.stats.width")} value={`≈ ${n(stats.widthMm)} mm`} />
@@ -59,7 +67,7 @@ export function StatsPanel({
               const p = palette[c.index];
               const stock = c.stock ? formatQuantity(c.stock.quantity, c.stock.unit, t(`enums.unit.${c.stock.unit}`), lang) : null;
               return (
-                <li key={c.index} className="flex items-center gap-3 py-2">
+                <BeadPreviewRow key={c.index} entry={p} stat={c} className="group/row flex items-center gap-3 py-2">
                   <PaletteSwatch hex={p.hex} symbol={p.symbol} className="size-7 text-xs" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{p.label}</span>
@@ -79,7 +87,8 @@ export function StatsPanel({
                     )}
                     {stock && <span className="text-muted-foreground">{stock}</span>}
                   </div>
-                </li>
+                  <BeadPreviewButton />
+                </BeadPreviewRow>
               );
             })}
           </ul>

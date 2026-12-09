@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CircleCheckIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PaletteSwatch } from "~/components/designer/palette-swatch";
@@ -54,12 +54,15 @@ export function BeadWordChart({ lines, doneLines, currentLine, legend, label, cl
     shown.current = true;
   }, [currentLine]);
 
-  const rowsText = (rows: readonly number[]) =>
-    rows.length === 0
-      ? t("beadMode.line.strand")
-      : rows.length === 1
-        ? t("beadMode.line.row", { n: n(rows[0]) })
-        : t("beadMode.line.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
+  // A Fringe strand is one Line each, so Bead Mode's indexes stay one per Line; only the printed chart merges them.
+  const rowsText = (rows: readonly number[], strands?: readonly [number, number]) =>
+    strands
+      ? t("beadMode.line.strandN", { n: n(strands[0]) })
+      : rows.length === 0
+        ? t("beadMode.line.strand")
+        : rows.length === 1
+          ? t("beadMode.line.row", { n: n(rows[0]) })
+          : t("beadMode.line.rows", { from: n(rows[0]), to: n(rows[rows.length - 1]) });
 
   return (
     <section
@@ -90,7 +93,8 @@ export function BeadWordChart({ lines, doneLines, currentLine, legend, label, cl
         {lines.map((line, i) => {
           const current = i === currentLine;
           const done = doneLines[i] === true;
-          const Arrow = line.dir === "ltr" ? ArrowRightIcon : ArrowLeftIcon;
+          const Arrow = line.dir === "ltr" ? ArrowRightIcon : line.dir === "down" ? ArrowDownIcon : ArrowLeftIcon;
+          const dirName = line.dir === "ltr" ? "right" : line.dir === "down" ? "down" : "left";
           const runs = line.runs.map((r) => `${r.count}${r.symbol ?? "_"}`).join(", ");
           return (
             <li
@@ -104,11 +108,8 @@ export function BeadWordChart({ lines, doneLines, currentLine, legend, label, cl
                 done && !current && "text-muted-foreground",
               )}
             >
-              <span className="w-24 shrink-0 text-sm font-medium tabular-nums">{rowsText(line.rows)}</span>
-              <Arrow
-                className="mt-[3px] size-4 shrink-0 self-start"
-                aria-label={t(`beadMode.direction.${line.dir === "ltr" ? "right" : "left"}`)}
-              />
+              <span className="w-24 shrink-0 text-sm font-medium tabular-nums">{rowsText(line.rows, line.strands)}</span>
+              <Arrow className="mt-[3px] size-4 shrink-0 self-start" aria-label={t(`beadMode.direction.${dirName}`)} />
               <span className="min-w-0 flex-1 font-mono text-sm leading-relaxed break-words">{runs || "–"}</span>
               {done && <CircleCheckIcon className="mt-[3px] size-4 shrink-0 self-start" aria-label={t("beadMode.wordChart.done")} />}
             </li>

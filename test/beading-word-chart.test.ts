@@ -17,6 +17,8 @@ const words: WordChartWords = {
   row: (n) => `Row ${n}`,
   rows: (from, to) => `Rows ${from}–${to}`,
   strand: "Strand",
+  strandN: (n) => `Strand ${n}`,
+  strands: (from, to) => `Strands ${from}–${to}`,
   empty: "_ = empty cell",
 };
 
@@ -197,7 +199,14 @@ describe("formatWordChart: text", () => {
   });
 
   it("uses the words it is given (pl)", () => {
-    const pl: WordChartWords = { row: (n) => `Rząd ${n}`, rows: (a, b) => `Rzędy ${a}–${b}`, strand: "Sznur", empty: "_ = puste" };
+    const pl: WordChartWords = {
+      row: (n) => `Rząd ${n}`,
+      rows: (a, b) => `Rzędy ${a}–${b}`,
+      strand: "Sznur",
+      strandN: (n) => `Nitka ${n}`,
+      strands: (a, b) => `Nitki ${a}–${b}`,
+      empty: "_ = puste",
+    };
     const text = formatWordChart(
       {
         title: "T",
@@ -231,7 +240,11 @@ const head = ["E2E peyote 6x4", "A = Black (10)", "B = Red (6)", "C = Blue (7)",
 describe("word chart of the 6 × 4 peyote seed (§3.3 order)", () => {
   const text = (corner: "bottom-left" | "top-right") =>
     formatWordChart(
-      { title: "E2E peyote 6x4", legend: SEED_LEGEND, lines: wordChart(stitchRules("peyote", 6, 4).chart(corner), SEED, SEED_SYMBOLS) },
+      {
+        title: "E2E peyote 6x4",
+        legend: SEED_LEGEND,
+        lines: wordChart(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart(corner), SEED, SEED_SYMBOLS),
+      },
       words,
     );
 
@@ -280,7 +293,7 @@ describe("worst case size (speed is P5, not here)", () => {
     const cells = new Int8Array(cols * rows);
     // Colour by (column + 2·row) % 3: neighbours along any pick-up line always differ.
     for (let i = 0; i < cells.length; i++) cells[i] = ((i % cols) + 2 * Math.floor(i / cols)) % 3;
-    const lines = wordChart(stitchRules("peyote", cols, rows).chart("bottom-left"), cells, ["A", "B", "C"]);
+    const lines = wordChart(stitchRules({ stitch: "peyote", cols, rows }).chart("bottom-left"), cells, ["A", "B", "C"]);
     expect(lines).toHaveLength(1999);
     expect(lines.reduce((n, l) => n + l.runs.length, 0)).toBe(30000);
     const out = formatWordChart({ title: "Big", legend: [], lines }, words);
@@ -414,5 +427,199 @@ describe("formatWordChart: legend labels stay on one line", () => {
 
   it("near miss: a plain one-line label is unchanged", () => {
     expect(fmt([{ symbol: "A", code: null, label: "Złoty połysk", count: 3 }])[1]).toBe("A = Złoty połysk (3)");
+  });
+});
+
+// ─── Start methods (ticket #145, claim D13): the labels of the Lines ──────────────────────────────────
+describe("formatWordChart: Start method labels", () => {
+  const text = (title: string, legend: string[], rows: ChartRow[], cells: number[]) => {
+    const lines = wordChart(rows, Int8Array.from(cells), legend);
+    const entries = legend.map((symbol, v) => ({
+      symbol,
+      code: null,
+      label: `Colour ${symbol}`,
+      count: cells.filter((c) => c === v).length,
+    }));
+    return formatWordChart({ title, legend: entries, lines }, words).split("\n");
+  };
+
+  it("the peyote starter strip labels Row 1 and Row 2 on their own, then Row 3 on", () => {
+    // 6 × 4 peyote, columns 0–2 are A and 3–5 are B.
+    const cells = Array.from({ length: 24 }, (_, i) => (i % 6 < 3 ? 0 : 1));
+    const chart = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left", "starter-strip");
+    expect(text("Strip", ["A", "B"], chart, cells)).toEqual([
+      "Strip",
+      "A = Colour A (12)",
+      "B = Colour B (12)",
+      "",
+      "Row 1 (→): 1A, 2B",
+      "Row 2 (←): 1B, 2A",
+      "Row 3 (→): 1A, 2B",
+      "Row 4 (←): 1B, 2A",
+      "Row 5 (→): 1A, 2B",
+      "Row 6 (←): 1B, 2A",
+      "Row 7 (→): 1A, 2B",
+      "Row 8 (←): 1B, 2A",
+      "",
+    ]);
+  });
+
+  it("near miss: the same peyote without a method still labels 'Rows 1–2' as one line", () => {
+    const cells = Array.from({ length: 24 }, () => 0);
+    const chart = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left");
+    expect(text("Today", ["A"], chart, cells).slice(3, 6)).toEqual(["Rows 1–2 (→): 6A", "Row 3 (←): 3A", "Row 4 (→): 3A"]);
+  });
+
+  it("the brick two-row start labels 'Rows 1–2' as one line, the beads of both rows in pick-up order", () => {
+    // 5 × 3 brick, grid row k is colour k (A, B, C).
+    const cells = Array.from({ length: 15 }, (_, i) => Math.floor(i / 5));
+    const chart = stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart("bottom-left", "two-row");
+    expect(text("Pair", ["A", "B", "C"], chart, cells)).toEqual([
+      "Pair",
+      "A = Colour A (5)",
+      "B = Colour B (5)",
+      "C = Colour C (5)",
+      "",
+      "Rows 1–2 (→): 1C, 1B, 1C, 1B, 1C, 1B, 1C, 1B, 1C, 1B",
+      "Row 3 (←): 5A",
+      "",
+    ]);
+  });
+
+  it("near miss: the brick ladder still labels Row 1, Row 2 and Row 3 separately", () => {
+    const cells = Array.from({ length: 15 }, (_, i) => Math.floor(i / 5));
+    const chart = stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart("bottom-left", "ladder");
+    expect(text("Ladder", ["A", "B", "C"], chart, cells).slice(5)).toEqual(["Row 1 (→): 5C", "Row 2 (←): 5B", "Row 3 (→): 5A", ""]);
+  });
+});
+
+// ─── Brick Fringe (spec #137 ticket #147, claim D14) ─────────────────────────────────────────────────
+// A 4 × 5 brick with 2 Fringe rows: the body is grid rows 0-2, the Fringe rows 3 and 4, one strand per column.
+describe("decision D14: the word chart labels Fringe strands and merges identical neighbours (text only)", () => {
+  const FRINGE_SYMBOLS = ["A", "B", "C"];
+  /** `rows` as strings of A, B, C and `.` (empty), top row first, all the same width. */
+  const grid = (rows: string[]) =>
+    Int8Array.from(
+      rows
+        .join("")
+        .split("")
+        .map((ch) => (ch === "." ? E : ch.charCodeAt(0) - 65)),
+    );
+  const body = ["AAAA", "AAAA", "AAAA"];
+  const chartOf = (fringe: string[], corner: "top-left" | "top-right" = "top-left") => {
+    const rows = [...body, ...fringe];
+    const cols = rows[0].length;
+    return { cells: grid(rows), chart: stitchRules({ stitch: "brick", cols, rows: rows.length, fringeRows: fringe.length }).chart(corner) };
+  };
+  const text = (fringe: string[], corner: "top-left" | "top-right" = "top-left") => {
+    const { cells, chart } = chartOf(fringe, corner);
+    return formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, words)
+      .split("\n")
+      .slice(2, -1);
+  };
+
+  it("wordChart gives one line per strand, numbered, read top to bottom: runs along the strand", () => {
+    // columns: c0 B B, c1 B B, c2 B C, c3 C A
+    const { cells, chart } = chartOf(["BBBC", "BBCA"]);
+    const strands = wordChart(chart, cells, FRINGE_SYMBOLS).filter((l) => l.strands !== undefined);
+    expect(strands.map((l) => l.strands)).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+    ]);
+    expect(strands.map((l) => [l.dir, l.rows.length])).toEqual([
+      ["down", 0],
+      ["down", 0],
+      ["down", 0],
+      ["down", 0],
+    ]);
+    expect(strands.map(runs)).toEqual([
+      [[2, "B"]],
+      [[2, "B"]],
+      [
+        [1, "B"],
+        [1, "C"],
+      ],
+      [
+        [1, "C"],
+        [1, "A"],
+      ],
+    ]);
+  });
+
+  it("identical neighbouring strands merge into 'Strands a–b'; the body lines come first", () => {
+    expect(text(["BBBC", "BBCA"])).toEqual([
+      "Row 1 (→): 4A",
+      "Row 2 (←): 4A",
+      "Row 3 (→): 4A",
+      "Strands 1–2 (↓): 2B",
+      "Strand 3 (↓): 1B, 1C",
+      "Strand 4 (↓): 1C, 1A",
+    ]);
+  });
+
+  it("near miss: strands that differ in one bead do not merge (2B beside 1B, 1C; and 3B beside 2B)", () => {
+    // c0 B B B, c1 B B B, c2 B B ., c3 B B .  → strands 3 and 4 are one bead shorter than 1 and 2 (the empty cell ends them)
+    expect(text(["BBBB", "BBBB", "BB.."]).slice(3)).toEqual(["Strands 1–2 (↓): 3B", "Strands 3–4 (↓): 2B"]);
+    // c0 B B, c1 B B, c2 B C: strand 2 and 3 share their first bead only
+    expect(text(["BBB.", "BBC."]).slice(3)).toEqual(["Strands 1–2 (↓): 2B", "Strand 3 (↓): 1B, 1C", "Strand 4 (↓):"]);
+  });
+
+  it("near miss: equal strands that are not neighbours stay apart (B, C, B)", () => {
+    expect(text(["BCBB", "BCBB"]).slice(3)).toEqual(["Strand 1 (↓): 2B", "Strand 2 (↓): 2C", "Strands 3–4 (↓): 2B"]);
+  });
+
+  it("near miss: the same colours in another order are another strand (B then C, C then B)", () => {
+    expect(text(["BCBC", "CBCB"]).slice(3)).toEqual([
+      "Strand 1 (↓): 1B, 1C",
+      "Strand 2 (↓): 1C, 1B",
+      "Strand 3 (↓): 1B, 1C",
+      "Strand 4 (↓): 1C, 1B",
+    ]);
+  });
+
+  it("an empty cell ends a strand: the beads below the gap are not read, and the gap itself is not a run", () => {
+    // c0 B . B: reads 1B only; c1 B B B; c2 . . B: no bead at all; c3 B B .
+    expect(text(["BB.B", ".BBB", "BBB."]).slice(3)).toEqual(["Strand 1 (↓): 1B", "Strand 2 (↓): 3B", "Strand 3 (↓):", "Strand 4 (↓): 2B"]);
+  });
+
+  it("an empty cell inside the body is still a '_' run, as ever (only strands end at a gap)", () => {
+    const rows = ["A.AA", "AAAA", "AAAA", "BBBB"];
+    const chart = stitchRules({ stitch: "brick", cols: 4, rows: 4, fringeRows: 1 }).chart("top-left");
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, grid(rows), FRINGE_SYMBOLS) }, words).split("\n");
+    expect(out).toContain("Row 1 (→): 1A, 1_, 2A");
+    expect(out).toContain("_ = empty cell");
+  });
+
+  it("from a right corner strands are numbered from the right and merged in that order", () => {
+    // columns left to right: c0 B, c1 B, c2 C, c3 C → from top-right: strand 1 = c3 (C), 2 = c2 (C), 3 = c1 (B), 4 = c0 (B)
+    expect(text(["BBCC"], "top-right").slice(3)).toEqual(["Strands 1–2 (↓): 1C", "Strands 3–4 (↓): 1B"]);
+  });
+
+  it("the empty-cell legend line is not added by a strand that ended at a gap", () => {
+    const { cells, chart } = chartOf(["B.BB", "BBBB"]);
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, words);
+    expect(out).not.toContain("_ = empty cell");
+  });
+
+  it("uses the words it is given (pl): Nitka 3, Nitki 1–2", () => {
+    const pl: WordChartWords = {
+      row: (n) => `Rząd ${n}`,
+      rows: (a, b) => `Rzędy ${a}–${b}`,
+      strand: "Sznur",
+      strandN: (n) => `Nitka ${n}`,
+      strands: (a, b) => `Nitki ${a}–${b}`,
+      empty: "_ = puste",
+    };
+    const { cells, chart } = chartOf(["BBCC", "BBCC"]);
+    const out = formatWordChart({ title: "F", legend: [], lines: wordChart(chart, cells, FRINGE_SYMBOLS) }, pl);
+    expect(out).toContain("Nitki 1–2 (↓): 2B\n");
+    expect(out).toContain("Nitki 3–4 (↓): 2C\n");
+  });
+
+  it("a stringing strand keeps its own label 'Strand' (no number)", () => {
+    const text = formatWordChart({ title: "S", legend: [], lines: [{ rows: [], dir: "ltr", runs: [{ count: 2, symbol: "A" }] }] }, words);
+    expect(text.split("\n")).toContain("Strand (→): 2A");
   });
 });

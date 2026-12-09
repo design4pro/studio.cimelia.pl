@@ -28,3 +28,17 @@ These are derived from first principles in 3a §3.3. Tests pin them, but a test 
 | D2 | Peyote rows after the first line alternate direction; row 3 runs against rows 1–2 | confirmed by the user 2026-12-04 ('Rules OK, start 3a') |
 | D3 | Brick stitch from a ladder: any of the 4 corners is a valid start, and rows alternate direction | confirmed by the user 2026-12-04 ('Rules OK, start 3a'). Research §5 covers increase and decrease starts, which make both ends workable |
 | D4 | Loom: every row is picked up from the same side, so all rows of a loom chart read in one direction | confirmed by the user 2026-12-04 ('Rules OK, start 3a'). BeadBrush's guide says loom rows are "worked from the same side" (research-BB §1.8, Bead Mode auto-turn note) |
+
+## Phase 3c (decisions: `docs/adr/0010-drop-count-and-fringe-in-the-grid.md`)
+
+### Domain claims (a beader confirms)
+
+Proposed in the 3c prep and confirmed by the user on 2026-12-09, as Q1 did for D1–D4. If the user answers otherwise, only `app/lib/beading/stitches/` and its fixtures change.
+
+| # | Claim | Status |
+|---|---|---|
+| D10 | A peyote or brick row with **Drop count** N has a column count that is a multiple of N, and the valid **Start corners** follow the parity of the number of **Stitch groups** in a row (cols ÷ N), as D1 does for 1-drop columns | Confirmed by the user 2026-12-09 |
+| D11 | N-drop peyote keeps the vertical offset of half a bead (D/2) between neighbouring **Stitch groups** | Confirmed by the user 2026-12-09 |
+| D12 | N-drop brick offsets every other row by N·D/2 (half a **Stitch group**) | Confirmed by the user 2026-12-09 |
+| D13 | **Start methods**: the peyote starter strip reads Row 1 as its own **Line**, then Row 2 as its own **Line** in the other direction; the brick two-row start picks up rows 1 and 2 together as one **Line**, like peyote's "Rows 1–2"; the peyote starter strip uses the same **Start corners** as "Rows 1–2"; the bead order within each matches how a beader works them | Confirmed by the user 2026-12-09 |
+| D14 | Brick **Fringe**: one **Fringe strand** hangs under each bead of the body's bottom row and is read top to bottom; an empty cell ends the strand; the **Fringe strands** come after all body **Lines**, starting on the side of the **Start corner** | Confirmed by the user 2026-12-09 |

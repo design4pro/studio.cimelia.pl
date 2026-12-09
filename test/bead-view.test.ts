@@ -91,7 +91,7 @@ describe("screenDirection: where a chart direction points on screen", () => {
 function full(stitch: "loom" | "peyote" | "brick", cols: number, rows: number) {
   const grid = decodeGrid("0".repeat(cols * rows), cols, rows, 1);
   if (!grid) throw new Error("bad grid");
-  return beadMode(stitchRules(stitch, cols, rows), grid);
+  return beadMode(stitchRules({ stitch, cols, rows }), grid);
 }
 
 describe("the drawing and the keys agree under every rotate and flip", () => {
@@ -163,7 +163,7 @@ describe("auto-turn shows every Line reading the same way on screen", () => {
   it("a strand takes no rotate, flip or auto-turn", () => {
     const grid = decodeGrid("0".repeat(12), 1, 12, 1);
     if (!grid) throw new Error("bad grid");
-    const mode = beadMode(stitchRules("stringing", 1, 12), grid);
+    const mode = beadMode(stitchRules({ stitch: "stringing", cols: 1, rows: 12 }), grid);
     const p = mode.reduce(mode.initial(), { type: "setView", rotate: 90, flip: "h", autoTurn: true, view: "word" });
     expect(mode.effectiveView(p)).toEqual({ rotate: 0, flip: "none" });
     expect([p.rotate, p.flip, p.autoTurn, p.view]).toEqual([0, "none", false, "word"]);

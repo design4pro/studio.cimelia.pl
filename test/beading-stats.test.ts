@@ -11,12 +11,16 @@ import { threadEstimate } from "~/lib/beading/thread";
 
 function gridOf(cols: number, rows: number, cells: number[]): Grid {
   const g = createGrid(cols, rows);
-  cells.forEach((v, i) => (g.cells[i] = v));
+  cells.forEach((v, i) => {
+    g.cells[i] = v;
+  });
   return g;
 }
 const filled = (cols: number, rows: number, counts: number[]) => {
   const cells: number[] = [];
-  counts.forEach((n, color) => cells.push(...new Array(n).fill(color)));
+  counts.forEach((n, color) => {
+    cells.push(...new Array(n).fill(color));
+  });
   while (cells.length < cols * rows) cells.push(-1);
   return gridOf(cols, rows, cells);
 };
@@ -270,6 +274,28 @@ describe("designStats: peyote and brick sizes (3a)", () => {
     expect(stats("peyote", 10, 10).thread.kind).toBe("needle");
     expect(stats("brick", 10, 10).thread.kind).toBe("needle");
   });
+
+  // Spec #137, ticket #142 (story 19, D12): the finished width of a brick design holds the stagger drop·D/2.
+  it("decision D12: a 2-drop brick 10 × 10 is cols·D + 2·D/2 = 17.6 mm wide, a 3-drop one 18.4 mm; the length stays rows·H", () => {
+    const withDrop = (drop: number | undefined, rows = 10) =>
+      designStats({
+        stitch: "brick",
+        cord: null,
+        cols: 10,
+        rows,
+        drop,
+        claspMm: 10,
+        grid: createGrid(10, rows),
+        design: { beadW: 1.3, beadH: 1.6 },
+        palette: [],
+      });
+    expect(withDrop(2).widthMm).toBeCloseTo(17.6, 9);
+    expect(withDrop(3).widthMm).toBeCloseTo(18.4, 9);
+    expect(withDrop(2).beadworkLengthMm).toBeCloseTo(13, 9);
+    // near miss: no Drop count is 1-drop, and one row has no stagger at any Drop count
+    expect(withDrop(undefined).widthMm).toBeCloseTo(16.8, 9);
+    expect(withDrop(3, 1).widthMm).toBeCloseTo(16, 9);
+  });
 });
 
 describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {
@@ -301,5 +327,91 @@ describe("threadEstimate: needle (peyote, brick; 3a §3.6 examples)", () => {
       kind: "wire",
       totalCm: 40,
     });
+  });
+});
+
+// Spec #137, ticket #143: the Drop count changes how a design is drawn and read, not what it is made of or how big it is.
+describe("designStats: N-drop peyote (decision 19, ADR 0010)", () => {
+  // Cylinder 11/0 (H 1.3 mm, D 1.6 mm), 12 × 10, 70 red and 30 blue beads, 100 beads per gram.
+  const nDrop = (drop: number, cols = 12, rows = 10) =>
+    designStats({
+      stitch: "peyote",
+      drop,
+      cord: null,
+      cols,
+      rows,
+      claspMm: 10,
+      grid: filled(cols, rows, [Math.min(70, cols * rows), 30]),
+      design: { beadW: 1.3, beadH: 1.6 },
+      palette: [entry({ beadsPerGram: 100 }), entry({ beadsPerGram: 100 })],
+    });
+
+  it("decision 19: finished size, bead count and grams of a 2- and 3-drop design are the 1-drop numbers", () => {
+    for (const drop of [1, 2, 3]) {
+      const s = nDrop(drop);
+      expect(s.beadworkLengthMm, `${drop}-drop length`).toBeCloseTo(16.8, 9);
+      expect(s.widthMm, `${drop}-drop width`).toBeCloseTo(15.6, 9);
+      expect(s.finishedLengthMm, `${drop}-drop finished`).toBeCloseTo(26.8, 9);
+      expect(s.totalBeads, `${drop}-drop beads`).toBe(100);
+      expect(s.totalGrams, `${drop}-drop grams`).toBe(1);
+      expect(s.colors.map((c) => c.count)).toEqual([70, 30]);
+    }
+  });
+
+  it("decision 19: the thread estimate does not change with the Drop count", () => {
+    const one = nDrop(1).thread;
+    expect(one.kind).toBe("needle");
+    expect(nDrop(2).thread).toEqual(one);
+    expect(nDrop(3).thread).toEqual(one);
+  });
+
+  it("near miss: a bigger grid still changes the numbers, so the equality above is not a constant", () => {
+    expect(nDrop(2, 12, 20).beadworkLengthMm).toBeCloseTo(32.8, 9);
+    expect(nDrop(2, 18, 10).widthMm).toBeCloseTo(23.4, 9);
+    expect(nDrop(2, 12, 20).thread.totalCm).toBeGreaterThan(nDrop(2).thread.totalCm);
+  });
+});
+
+// ─── Brick Fringe (spec #137 ticket #147, claim D14) ─────────────────────────────────────────────────
+// A Fringe bead is a grid cell: it counts in the bead list and the grams, and the finished length includes its rows.
+describe("decision D14: stats include the Fringe", () => {
+  const brick = (grid: Grid, fringeRows: number | undefined, claspMm: number | null = 10) =>
+    designStats({
+      stitch: "brick",
+      cord: null,
+      cols: grid.cols,
+      rows: grid.rows,
+      fringeRows,
+      claspMm,
+      grid,
+      design: { beadW: 1.3, beadH: 1.6 },
+      palette: [entry({ beadsPerGram: 100 }), entry({ beadsPerGram: 50 })],
+    });
+
+  it("4 × 5 with 2 Fringe rows, 12 body beads of colour 0 and 8 Fringe beads of colour 1: counts, grams and the length of all 5 rows", () => {
+    const grid = gridOf(4, 5, [...new Array(12).fill(0), ...new Array(8).fill(1)]);
+    const s = brick(grid, 2);
+    expect(s.colors.map((c) => c.count)).toEqual([12, 8]);
+    expect(s.totalBeads).toBe(20);
+    expect(s.colors[1].grams).toBeCloseTo(0.2, 9); // 8 beads at 50 per gram = 0.16 g, rounded to 0.1 g
+    expect(s.colors[0].grams).toBeCloseTo(0.1, 9); // 12 beads at 100 per gram = 0.12 g
+    expect(s.totalGrams).toBeCloseTo(0.3, 9);
+    expect(s.beadworkLengthMm).toBeCloseTo(6.5, 9);
+    expect(s.finishedLengthMm).toBeCloseTo(16.5, 9);
+    expect(s.widthMm).toBeCloseTo(7.2, 9);
+  });
+
+  it("a Fringe is length: the same grid read as no Fringe is the same length, and the width carries the body's offset either way", () => {
+    const grid = gridOf(4, 5, new Array(20).fill(0));
+    expect(brick(grid, 0).beadworkLengthMm).toBeCloseTo(brick(grid, 2).beadworkLengthMm, 9);
+    expect(brick(grid, undefined).widthMm).toBeCloseTo(7.2, 9);
+  });
+
+  it("near miss: a body of one row has no offset row, so the width is cols · D only (6.4 mm), while the length still counts every row", () => {
+    const grid = gridOf(4, 3, new Array(12).fill(0));
+    expect(brick(grid, 2).widthMm).toBeCloseTo(6.4, 9);
+    expect(brick(grid, 2).beadworkLengthMm).toBeCloseTo(3.9, 9);
+    // one row fewer of Fringe gives the body its second row, and the offset is back
+    expect(brick(grid, 1).widthMm).toBeCloseTo(7.2, 9);
   });
 });

@@ -3,7 +3,7 @@ import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
-import { minCols } from "./beading/stitches";
+import { colsProblems, fringeProblem, MAX_DROP } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
@@ -14,6 +14,7 @@ import {
   DESIGN_STITCHES,
   type DesignStitch,
   FINISHES,
+  LOOM_ENDINGS,
   MOVEMENT_REASONS,
   SHAPES,
   UNITS,
@@ -319,15 +320,26 @@ const designSettingsFields = {
   collection: optText(MAX_COLLECTION),
 };
 
-/** A stringing design has one column, the other stitches at least `minCols`. */
-function checkStitchCols(stitch: DesignStitch, cols: number, ctx: z.RefinementCtx) {
-  if (stitch === "stringing" && cols !== 1) {
-    ctx.addIssue({ code: "custom", path: ["cols"], message: "A stringing design has one column" });
+/**
+ * What only a loom Design has, set in settings and not at create (ADR 0012); the service drops them on another stitch.
+ * `warpShown` reads "true" from the dialog's hidden field, and anything else as off. An empty `warpHex` clears the Warp
+ * colour back to null (black).
+ */
+const loomLookFields = {
+  loomEnding: z.enum(LOOM_ENDINGS),
+  warpShown: flag(),
+  warpHex: z.preprocess(emptyToNull, hexColor(z.string().trim()).nullable().optional()),
+};
+
+/**
+ * The column rule of the stitch geometry (`colsProblems`): stringing one column, peyote and brick two Stitch groups of
+ * `drop` beads. Only peyote and brick have a Drop count above 1 (ADR 0010).
+ */
+function checkStitchCols(stitch: DesignStitch, cols: number, drop: number | undefined, ctx: z.RefinementCtx) {
+  if (drop !== undefined && drop > 1 && stitch !== "peyote" && stitch !== "brick") {
+    ctx.addIssue({ code: "custom", path: ["drop"], message: "Only peyote and brick have a Drop count above 1" });
   }
-  const min = minCols(stitch);
-  if (cols < min) {
-    ctx.addIssue({ code: "custom", path: ["cols"], message: `At least ${min} columns` });
-  }
+  for (const message of colsProblems({ stitch, cols, drop })) ctx.addIssue({ code: "custom", path: ["cols"], message });
 }
 
 /** The size cap of a design, in cells. */
@@ -335,8 +347,8 @@ function checkCellCap(cols: number, rows: number, ctx: z.RefinementCtx) {
   if (cols * rows > MAX_CELLS) ctx.addIssue({ code: "custom", path: ["rows"], message: `At most ${MAX_CELLS} cells` });
 }
 
-/** Settings: name, collection, wrist, ease, clasp, cord. All optional; absent fields are not changed. */
-export const designSettingsSchema = z.object(designSettingsFields).partial();
+/** Settings: name, collection, wrist, ease, clasp, cord, and a loom's Ending, Warps shown and Warp colour. All optional; absent fields are not changed. */
+export const designSettingsSchema = z.object({ ...designSettingsFields, ...loomLookFields }).partial();
 export type DesignSettingsInput = z.infer<typeof designSettingsSchema>;
 
 // Every symbol is one character.
@@ -344,9 +356,9 @@ const symbolSchema = z.string().refine(isSymbol, "Unknown symbol").max(1);
 
 /** The longest label of a custom colour (and of a colour in a design file once it is imported). */
 export const MAX_LABEL = 80;
-/** The `format` and `version` of a design file this Studio writes and reads. */
+/** The `format` and `version` of a design file this Studio writes (ADR 0011); it also reads version 1 (`readDesignFile`). */
 export const DESIGN_FILE_FORMAT = "cimelia-design";
-export const DESIGN_FILE_VERSION = 1;
+export const DESIGN_FILE_VERSION = 2;
 
 // A bead entry carries only its bead: hex, code and label are copied from the bead row by the server.
 const saveBeadSchema = z.object({ kind: z.literal("bead"), beadId: z.string().min(1).max(64) });
@@ -481,12 +493,24 @@ function checkColorways(
   });
 }
 
+/** The Fringe length of a save body and of a design file: whole rows, 0 for none (the stitch and body rows are checked apart). */
+const fringeRowsField = z
+  .number("Fringe rows must be a number")
+  .int("Fringe rows must be a whole number")
+  .min(0, "Fringe rows must be 0 or more")
+  .max(MAX_ROWS, `Fringe rows must be at most ${MAX_ROWS}`);
+
 /** JSON body of POST /designs/:id/save. */
 export const designSaveSchema = z
   .object({
     /** The revision the browser started from; only compared. */
     revision: z.string().min(1).max(64),
     ...patternFields,
+    /**
+     * The Fringe length of a brick design (ADR 0010), sent beside cols and rows; a change of it resets Progress. Left out
+     * it stays as stored. Whether the stored stitch may have one, and whether a body row is left, the service checks.
+     */
+    fringeRows: fringeRowsField.optional(),
     /** The Palette of the Current colourway. */
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS),
     /**
@@ -543,11 +567,13 @@ export const designCreateSchema = z
     bead: z.enum(DESIGN_BEAD_KEYS),
     cols: intIn(1, MAX_COLS),
     rows: intIn(1, MAX_ROWS),
+    /** The Drop count (ADR 0010), 1 to 3, 1 when absent. Set here and never again: no other schema has it. */
+    drop: intIn(1, MAX_DROP).optional(),
     grid: patternFields.grid.optional(),
     palette: z.array(savePaletteEntrySchema).max(MAX_COLORS).optional(),
   })
   .superRefine((v, ctx) => {
-    checkStitchCols(v.stitch, v.cols, ctx);
+    checkStitchCols(v.stitch, v.cols, v.drop, ctx);
     const grid = v.grid ?? emptyGridText(v.cols, v.rows);
     checkDesignPattern({ ...v, grid, mask: null, palette: v.palette ?? [] }, ctx);
   });
@@ -557,7 +583,7 @@ const fileHex = hexColor(z.string(), "Colour must be a hex colour like #1a2b3c")
 /** A label longer than a custom colour's own limit (`MAX_LABEL`) is accepted and shortened by the import; this is only a sanity cap. */
 const FILE_LABEL_CAP = 200;
 const fileLabel = () => cleanText().max(FILE_LABEL_CAP).min(1, "Colour label is empty");
-/** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0004). */
+/** A colour of a design file. Brand and code, when the colour was a Bead, are how an import finds the user's own Bead (ADR 0011). */
 const filePaletteEntrySchema = z.discriminatedUnion(
   "kind",
   [
@@ -591,11 +617,17 @@ const fileNumber = (what: string, max: number, { positive = false } = {}) => {
     .nullable();
 };
 
+function checkFringe(stitch: DesignStitch, rows: number, fringeRows: number, ctx: z.RefinementCtx) {
+  const message = fringeProblem(stitch, rows, fringeRows);
+  if (message) ctx.addIssue({ code: "custom", path: ["fringeRows"], message });
+}
+
 /**
- * A design file, version 1 (ADR 0004). The keys are in the order a file is written in. The pattern rules are the
- * save body's (`checkPattern`), the size rules are the create form's (`checkStitchCols`), and the symbols are all
- * different. Nothing here names a row of the database: no ids, no revision, no preview, no Progress, no Deduction.
- * Keys that are not listed are dropped, so a file cannot carry a field of ours. `wrist` and `ease` are in cm, `clasp` in mm.
+ * A design file, version 2 (ADR 0011; `readDesignFile` brings a version 1 file forward first). The keys are in the
+ * order a file is written in. The pattern rules are the save body's (`checkPattern`), the size rules are the create
+ * form's (`checkStitchCols`, with the file's Drop count), and the symbols are all different. Nothing here names a row
+ * of the database: no ids, no revision, no preview, no Progress, no Deduction. Keys that are not listed are dropped, so
+ * a file cannot carry a field of ours. `wrist` and `ease` are in cm, `clasp` in mm.
  */
 export const designFileSchema = z
   .object({
@@ -604,7 +636,16 @@ export const designFileSchema = z
     name: z.string().trim().min(1, "Name is empty").max(120, "Name is longer than 120 characters"),
     stitch: z.enum(DESIGN_STITCHES, { error: `Unknown stitch (one of ${DESIGN_STITCHES.join(", ")})` }),
     bead: z.enum(DESIGN_BEAD_KEYS, { error: `Unknown bead key (one of ${DESIGN_BEAD_KEYS.join(", ")})` }),
-    ...patternFields,
+    cols: patternFields.cols,
+    rows: patternFields.rows,
+    drop: z
+      .number("Drop count must be a number")
+      .int("Drop count must be a whole number")
+      .min(1, `Drop count must be 1 to ${MAX_DROP}`)
+      .max(MAX_DROP, `Drop count must be 1 to ${MAX_DROP}`),
+    fringeRows: fringeRowsField,
+    grid: patternFields.grid,
+    mask: patternFields.mask,
     palette: z.array(filePaletteEntrySchema).max(MAX_COLORS, `At most ${MAX_COLORS} colours`),
     wrist: fileNumber("Wrist", 40, { positive: true }),
     ease: fileNumber("Ease", 10),
@@ -615,7 +656,8 @@ export const designFileSchema = z
       .nullable(),
   })
   .superRefine((v, ctx) => {
-    checkStitchCols(v.stitch, v.cols, ctx);
+    checkStitchCols(v.stitch, v.cols, v.drop, ctx);
+    checkFringe(v.stitch, v.rows, v.fringeRows, ctx);
     checkPattern(v, v.palette.length, ctx);
     checkSymbols(v.palette, ctx);
   });
@@ -623,15 +665,17 @@ export type DesignFile = z.infer<typeof designFileSchema>;
 
 /**
  * JSON body of POST /designs/:id/tracker: Bead Mode Progress (ADR 0003), the fields a user sets and nothing else. Only
- * the shape is checked here; the reducer's `normalise` checks the corner and the Done lines against the stored stitch
+ * the shape is checked here; the reducer's `normalise` checks the corner, the Start method and the Done lines against the stored stitch
  * and size and clamps the Line and the Bead step to a bead that exists. A field left out takes the reducer's default.
  */
 export const designTrackerSchema = z.object({
   corner: z.string().max(20).optional(),
+  /** The Start method (ADR 0010); `normalise` checks it against the stored stitch. Left out is the stitch's default. */
+  method: z.string().max(20).optional(),
   // No Line and no Bead step is past the cells of the largest design.
   line: z.number().finite().max(MAX_CELLS).optional(),
   bead: z.number().finite().max(MAX_CELLS).optional(),
-  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 2 000-Line rule. */
+  /** Done lines, the mask encoding. The cap is the grid's own (a mask of the largest design); `normalise` holds the 4 000-Line rule (`MAX_DONE_LINES`). */
   done: z
     .string()
     .max(maskLength(MAX_CELLS))

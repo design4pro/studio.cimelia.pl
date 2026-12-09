@@ -65,6 +65,7 @@ body {
   --color-swatch-edge: var(--swatch-edge);
   --color-canvas: var(--canvas);
   --color-canvas-guide: var(--canvas-guide);
+  --color-canvas-centre: var(--canvas-centre);
   --color-bead-empty: var(--bead-empty);
   --color-warning: var(--warning);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -115,6 +116,8 @@ body {
   --canvas: oklch(0.965 0 0);
   --bead-empty: oklch(0.905 0 0);
   --canvas-guide: oklch(0 0 0 / 28%);
+  /* The Centre guides (middle column and row): a magenta no neutral grid line has. Drawn over a light casing in --background, so it also reads on dark beads. */
+  --canvas-centre: oklch(0.6 0.26 350);
   /* Needs attention but is not an error: a Shortfall, low stock, saving offline. Text on --background passes AA (≈ 5:1). */
   --warning: oklch(0.5 0.145 47);
 }
@@ -155,6 +158,7 @@ body {
   --canvas: oklch(0.175 0 0);
   --bead-empty: oklch(0.285 0 0);
   --canvas-guide: oklch(1 0 0 / 30%);
+  --canvas-centre: oklch(0.72 0.23 350);
   --warning: oklch(0.828 0.189 84.429);
 }
 

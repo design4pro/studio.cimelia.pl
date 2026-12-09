@@ -30,11 +30,14 @@ Review belongs to Matt's reviewers, so skip the code-review step of the implemen
 - Tests run in workerd: `pnpm exec vitest run <files>`; patterns in `test/inventory.test.ts` (service layer on D1), `test/import-parse.test.ts` (fixtures in `test/fixtures/`, with source URL and date in a comment) and `test/locales.test.ts`. Cover `userId` isolation for new data access (user B never sees user A's data). Unit tests use fixtures, never the network. Each regex or match rule gets a near miss that must not match.
 - A `Request` built in JS carries no `Content-Length` that the network would add. When code depends on framing, set headers explicitly and return the test as "needs an after-deploy check".
 - Weaken or delete no existing test; report one you think is wrong.
+- UI changes: before hand-off, measure every new control at its hit area (`CODING_STANDARDS.md`, Tests: touch targets) and run the perf-probe (`app/components/designer/perf-probe.ts`: open the editor with `?probe=1`, read `window.__designerProbe`; scripts in `e2e/designer-probes/`). Quote the numbers in your return.
 - Read with `Read`, one file per call. Change files with `Edit` and `Write`; to add a test, `Edit` the file's last block; never `cat`, heredocs, Python or `sed -i`. Run git in its own plain Bash call. Send `Edit` and `Write` calls in a response that holds no Bash call: a hook rewrite of one call also refuses the calls beside it.
 - Deploys, remote migrations and secrets are the user's; pushes and merges are Matt's. Never push or merge. Commit only when the brief says so, on a feature branch, with a plain imperative message.
 
 ## Done when
 `pnpm typecheck` and `pnpm test` pass, and `pnpm lint:count` shows no new error (CLAUDE.md has the baseline); paste the last line of each, quoting `lint:count` verbatim. Send the full suite to a file and read the verdict from it: `pnpm test > "$TMPDIR/test-<ticket>.log" 2>&1; echo "exit $?"`, then `grep -E "FAIL|Test Files|Tests  "` on that file. A failure you cannot explain is a finding with its test name, never "flaky".
+
+Run `uptime` before a full `pnpm test` or `pnpm test:e2e`. Above load 30, run only the files and specs the diff touches, say in the hand-off that CI does the full run, and never report load timeouts as code failures.
 
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.

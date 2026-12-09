@@ -300,6 +300,41 @@ test.describe("start a new design from a photo", () => {
     expect(file).toMatchObject({ cols: 150 });
   });
 
+  // Spec #137, ticket #143 (story 6, D10): the width a photo is turned into is a multiple of the Drop count, so a peyote
+  // design made from it has whole Stitch groups. The rounding is proved in beading-photo-size.test.ts; this is the page.
+  for (const [drop, typed, cols] of [
+    [2, "41", 42],
+    [3, "40", 39],
+  ] as const) {
+    test(`decision D10: a ${drop}-drop peyote Design from a photo is ${cols} wide for a typed width of ${typed}`, async ({ page }) => {
+      await signUp(page);
+      await seedBeads(page);
+      const form = await openNewDesign(page);
+      await page.getByLabel("Name", { exact: true }).fill(`Drop ${drop} photo ${uid()}`);
+      await page.getByRole("radio", { name: /Peyote stitch/ }).click();
+      await page
+        .getByRole("radiogroup", { name: "Drop count" })
+        .getByRole("radio", { name: String(drop) })
+        .click();
+      // The seeded beads are round 11/0; peyote starts on the Delica.
+      await page.getByRole("combobox", { name: "Beads", exact: true }).click();
+      await page.getByRole("option", { name: "Round 11/0" }).click();
+      await form.pick();
+      await expect(form.preview).toBeVisible();
+
+      await form.width.fill(typed);
+      await expect(form.width).toHaveValue(typed);
+      await expect(page.getByText(new RegExp(`^${cols} × \\d+ beads`)).first()).toBeVisible();
+      await expect(form.create).toBeEnabled();
+      await form.create.click();
+
+      const { file, rows } = await savedDesign(page);
+      expect(file).toMatchObject({ stitch: "peyote", drop, cols });
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.length === cols)).toBe(true);
+    });
+  }
+
   test("decision 1: stringing does not offer it", async ({ page }) => {
     await signUp(page);
     const form = await openNewDesign(page);
