@@ -18,6 +18,7 @@ import {
   stitchRules,
   type ChartRow,
   type Corner,
+  type StartMethod,
 } from "~/lib/beading/stitches";
 
 const H = 1.3;
@@ -733,5 +734,202 @@ describe("mirrorHalfBeadOff (G10)", () => {
         }
       }
     }
+  });
+});
+
+// ─── Start methods (ticket #145, spec #137, claim D13 confirmed 2026-12-09) ────────────────────────────
+
+describe("stitchRules.chart: Start method (D13)", () => {
+  // Hand-worked from the §3.2 stagger: peyote height level ℓ = 2k + (c odd ? 1 : 0). The starter strip reads Row 1 on
+  // its own, then Row 2 on its own the other way, then every row turns: the thread leaves each row where the next
+  // one begins. Cell i: column i % cols, grid row ⌊i / cols⌋.
+  const strips: [string, number, number, Corner, Line[]][] = [
+    [
+      "peyote 6 × 4, bottom-left",
+      6,
+      4,
+      "bottom-left",
+      [
+        [[1], "ltr", [19, 21, 23]],
+        [[2], "rtl", [22, 20, 18]],
+        [[3], "ltr", [13, 15, 17]],
+        [[4], "rtl", [16, 14, 12]],
+        [[5], "ltr", [7, 9, 11]],
+        [[6], "rtl", [10, 8, 6]],
+        [[7], "ltr", [1, 3, 5]],
+        [[8], "rtl", [4, 2, 0]],
+      ],
+    ],
+    [
+      "peyote 6 × 4, top-right",
+      6,
+      4,
+      "top-right",
+      [
+        [[1], "rtl", [4, 2, 0]],
+        [[2], "ltr", [1, 3, 5]],
+        [[3], "rtl", [10, 8, 6]],
+        [[4], "ltr", [7, 9, 11]],
+        [[5], "rtl", [16, 14, 12]],
+        [[6], "ltr", [13, 15, 17]],
+        [[7], "rtl", [22, 20, 18]],
+        [[8], "ltr", [19, 21, 23]],
+      ],
+    ],
+    [
+      "peyote 7 × 4, top-left",
+      7,
+      4,
+      "top-left",
+      [
+        [[1], "ltr", [0, 2, 4, 6]],
+        [[2], "rtl", [5, 3, 1]],
+        [[3], "ltr", [7, 9, 11, 13]],
+        [[4], "rtl", [12, 10, 8]],
+        [[5], "ltr", [14, 16, 18, 20]],
+        [[6], "rtl", [19, 17, 15]],
+        [[7], "ltr", [21, 23, 25, 27]],
+        [[8], "rtl", [26, 24, 22]],
+      ],
+    ],
+  ];
+  for (const [name, cols, rows, corner, want] of strips) {
+    it(`D13: the starter strip reads ${name}: Row 1, then Row 2 the other way, each its own Line`, () => {
+      expect(plain(stitchRules({ stitch: "peyote", cols, rows }).chart(corner, "starter-strip"))).toEqual(want);
+    });
+  }
+
+  // Brick 5 × 3: grid rows 0 (cells 0–4), 1 (5–9, drawn half a bead right), 2 (10–14). Row 1 is the grid row at the
+  // start corner's side, row 2 the next one. The two-row start picks both up as one Line, column by column: the
+  // corner bead first, then the bead of row 2 beside it, so the Line ends on a row 2 bead, which row 3 attaches to.
+  // Row 3 then turns back, as peyote's does after "Rows 1–2".
+  const twoRows: [Corner, Line[]][] = [
+    [
+      "bottom-left",
+      [
+        [[1, 2], "ltr", [10, 5, 11, 6, 12, 7, 13, 8, 14, 9]],
+        [[3], "rtl", [4, 3, 2, 1, 0]],
+      ],
+    ],
+    [
+      "bottom-right",
+      [
+        [[1, 2], "rtl", [14, 9, 13, 8, 12, 7, 11, 6, 10, 5]],
+        [[3], "ltr", [0, 1, 2, 3, 4]],
+      ],
+    ],
+    [
+      "top-left",
+      [
+        [[1, 2], "ltr", [0, 5, 1, 6, 2, 7, 3, 8, 4, 9]],
+        [[3], "rtl", [14, 13, 12, 11, 10]],
+      ],
+    ],
+    [
+      "top-right",
+      [
+        [[1, 2], "rtl", [4, 9, 3, 8, 2, 7, 1, 6, 0, 5]],
+        [[3], "ltr", [10, 11, 12, 13, 14]],
+      ],
+    ],
+  ];
+  for (const [corner, want] of twoRows) {
+    it(`D13: the two-row start reads brick 5 × 3, ${corner}: rows 1 and 2 as one Line, then row 3 turned back`, () => {
+      expect(plain(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).chart(corner, "two-row"))).toEqual(want);
+    });
+  }
+
+  it("D13: a brick of one row has nothing to pair: the two-row start is Row 1 alone", () => {
+    expect(plain(stitchRules({ stitch: "brick", cols: 3, rows: 1 }).chart("bottom-left", "two-row"))).toEqual([[[1], "ltr", [0, 1, 2]]]);
+  });
+
+  it("D13: a brick of two rows is the pair and nothing else", () => {
+    expect(plain(stitchRules({ stitch: "brick", cols: 2, rows: 2 }).chart("top-left", "two-row"))).toEqual([[[1, 2], "ltr", [0, 2, 1, 3]]]);
+  });
+
+  it("each stitch lists its Start methods, today's start first; loom and stringing have none", () => {
+    expect(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).startMethods).toEqual(["rows-1-2", "starter-strip"]);
+    expect(stitchRules({ stitch: "brick", cols: 5, rows: 3 }).startMethods).toEqual(["ladder", "two-row"]);
+    expect(stitchRules({ stitch: "loom", cols: 3, rows: 2 }).startMethods).toEqual([]);
+    expect(stitchRules({ stitch: "stringing", cols: 1, rows: 5 }).startMethods).toEqual([]);
+  });
+
+  it("existing callers with no method read exactly as before: absent equals the first listed method", () => {
+    for (const stitch of ["loom", "peyote", "brick", "stringing"] as const) {
+      for (const [cols, rows] of [
+        [2, 1],
+        [6, 4],
+        [7, 5],
+      ] as const) {
+        const rules = stitchRules({ stitch, cols: stitch === "stringing" ? 1 : cols, rows });
+        for (const corner of rules.startCorners) {
+          const label = `${stitch} ${cols} × ${rows} ${corner}`;
+          const bare = plain(rules.chart(corner));
+          expect(plain(rules.chart(corner, undefined)), label).toEqual(bare);
+          if (rules.startMethods.length > 0) expect(plain(rules.chart(corner, rules.startMethods[0])), label).toEqual(bare);
+        }
+      }
+    }
+  });
+
+  const refused: [Stitch, number, number, Corner, StartMethod][] = [
+    ["peyote", 6, 4, "bottom-left", "ladder"],
+    ["peyote", 6, 4, "bottom-left", "two-row"],
+    ["brick", 5, 3, "bottom-left", "starter-strip"],
+    ["brick", 5, 3, "bottom-left", "rows-1-2"],
+    ["loom", 3, 2, "top-left", "starter-strip"],
+    ["loom", 3, 2, "top-left", "two-row"],
+    ["stringing", 1, 5, "top-left", "ladder"],
+  ];
+  for (const [stitch, cols, rows, corner, method] of refused) {
+    it(`near miss: ${stitch} has no ${method} start, so it is a RangeError`, () => {
+      expect(() => stitchRules({ stitch, cols, rows }).chart(corner, method)).toThrow(RangeError);
+    });
+  }
+
+  it("near miss: an unknown method, as a stored value could be, is a RangeError, not a quiet default", () => {
+    const rules = stitchRules({ stitch: "peyote", cols: 6, rows: 4 });
+    expect(() => rules.chart("bottom-left", "strip" as StartMethod)).toThrow(RangeError);
+    expect(() => rules.chart("bottom-left", "" as StartMethod)).toThrow(RangeError);
+  });
+
+  it("D13 and D1: the starter strip has the corners of 'Rows 1–2', and a corner that is not one still throws", () => {
+    expect(() => stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("top-left", "starter-strip")).toThrow(RangeError);
+    expect(() => stitchRules({ stitch: "peyote", cols: 7, rows: 4 }).chart("bottom-left", "starter-strip")).toThrow(RangeError);
+  });
+
+  it("every cell exactly once per Start corner × Start method, peyote and brick, cols 2…7, rows 1…5", () => {
+    for (const stitch of ["peyote", "brick"] as const) {
+      for (let cols = 2; cols <= 7; cols++) {
+        for (let rows = 1; rows <= 5; rows++) {
+          const rules = stitchRules({ stitch, cols, rows });
+          for (const corner of rules.startCorners) {
+            for (const method of rules.startMethods) {
+              const label = `${stitch} ${cols} × ${rows} ${corner} ${method}`;
+              const chart = rules.chart(corner, method);
+              expect(
+                chart.flatMap((r) => [...r.cells]).sort((a, b) => a - b),
+                label,
+              ).toEqual(range(0, cols * rows - 1));
+              for (const r of chart) expect(["ltr", "rtl"], label).toContain(r.dir);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("D13: the Lines are numbered as the beader counts them: Row 1, Row 2, Row 3… for the strip; Rows 1–2, Row 3… for the two-row start", () => {
+    const strip = stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart("bottom-left", "starter-strip");
+    expect(strip.map((r) => [...r.rows])).toEqual([[1], [2], [3], [4], [5], [6], [7], [8]]);
+    const pair = stitchRules({ stitch: "brick", cols: 5, rows: 4 }).chart("bottom-left", "two-row");
+    expect(pair.map((r) => [...r.rows])).toEqual([[1, 2], [3], [4]]);
+  });
+
+  it("D13: every Line after the first two alternates direction, so auto-turn has something to turn, for both new methods", () => {
+    const strip = stitchRules({ stitch: "peyote", cols: 7, rows: 4 }).chart("top-right", "starter-strip");
+    expect(strip.map((r) => r.dir)).toEqual(["rtl", "ltr", "rtl", "ltr", "rtl", "ltr", "rtl", "ltr"]);
+    const pair = stitchRules({ stitch: "brick", cols: 4, rows: 5 }).chart("bottom-left", "two-row");
+    expect(pair.map((r) => r.dir)).toEqual(["ltr", "rtl", "ltr", "rtl"]);
   });
 });

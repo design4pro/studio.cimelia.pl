@@ -990,7 +990,14 @@ const pl = {
       title: "Opis słowny",
       description: "Każdy rząd rozpisany na koraliki w kolejności, w jakiej je nabierasz.",
       start: "Róg początkowy",
-      peyoteStartHint: "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+      method: "Sposób rozpoczęcia",
+      /** Under the Start method choice: what the selected start does to the first Lines. */
+      methodHint: {
+        "rows-1-2": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+        "starter-strip": "Rząd 1 to osobna linia. Rząd 2 wraca w drugą stronę jako kolejna, osobna linia.",
+        ladder: "Rząd 1 to drabinka. Każdy następny rząd to osobna linia.",
+        "two-row": "Rzędy 1 i 2 nabierasz razem, jednym ciągiem.",
+      },
       row: "Rząd {{n}}",
       rows: "Rzędy {{from}}–{{to}}",
       strand: "Sznur",
@@ -1098,6 +1105,13 @@ const pl = {
       "top-right": "Prawy górny róg",
       "bottom-left": "Lewy dolny róg",
       "bottom-right": "Prawy dolny róg",
+    },
+    /** The Start methods (#145): peyote "Rows 1–2" or a starter strip, brick a ladder or a two-row start. */
+    startMethod: {
+      "rows-1-2": "Rzędy 1–2",
+      "starter-strip": "Pasek startowy",
+      ladder: "Drabinka",
+      "two-row": "Dwa rzędy na start",
     },
     resize: {
       peyotePairs: "Przy lewej krawędzi dodajesz i usuwasz kolumny parami, żeby wzór nie przesunął się o pół koralika.",
