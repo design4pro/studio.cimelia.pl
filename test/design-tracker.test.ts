@@ -454,3 +454,80 @@ describe("designs.saveTracker and the Start method (ticket #146, ADR 0010)", () 
     expect(await errorOf(bob.inv.designs.tracker(d.id))).toBeInstanceOf(InventoryError);
   });
 });
+
+describe("designs.saveTracker and a Fringe change (review of plan 3c, ADR 0010)", () => {
+  /**
+   * The database as the service sees it, with `change` landing just before a Progress update is sent: the reading order
+   * of a brick design depends on its Fringe, so a Fringe change with the same cols and rows must stop that write too.
+   */
+  function racingAgainst(change: () => Promise<void>) {
+    const beforeSend = <T extends object>(builder: T): T =>
+      new Proxy(builder, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target);
+          if (typeof value !== "function") return value;
+          if (prop === "get")
+            return async (...args: unknown[]) => {
+              await change();
+              return value.apply(target, args);
+            };
+          return (...args: unknown[]) => {
+            const next = value.apply(target, args);
+            return next && typeof next === "object" ? beforeSend(next) : next;
+          };
+        },
+      });
+    return new Proxy(db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (prop === "update" && typeof value === "function") return (...args: unknown[]) => beforeSend(value.apply(target, args));
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
+  it("conflict: a Fringe change with the same cols and rows between the check and the write stops the write", async () => {
+    const d = await create(alice, { stitch: "brick", cols: 4, rows: 6 });
+    await paint(alice, d.id, "0".repeat(24));
+    let changed = false;
+    const changeFringe = async () => {
+      changed = true;
+      const fresh = (await alice.inv.designs.get(d.id))!;
+      await alice.inv.designs.save(d.id, {
+        revision: fresh.revision,
+        cols: 4,
+        rows: 6,
+        fringeRows: 2,
+        grid: fresh.grid,
+        mask: null,
+        palette: fresh.palette,
+      } as never);
+    };
+    const e = await errorOf(designService(racingAgainst(changeFringe), alice.id).saveTracker(d.id, { line: 3 }));
+    expect(changed).toBe(true);
+    expect(e).toBeInstanceOf(InventoryError);
+    expect((e as InventoryError).code).toBe("conflict");
+    expect((await alice.inv.designs.get(d.id))?.fringeRows).toBe(2);
+    expect(await alice.inv.designs.tracker(d.id)).toBeNull();
+    expect((await alice.inv.designs.get(d.id))?.trackerState).toBeNull();
+  });
+
+  it("near miss: a save that changes nothing about the size or the Fringe does not stop the write", async () => {
+    const d = await create(alice, { stitch: "brick", cols: 4, rows: 6 });
+    await paint(alice, d.id, "0".repeat(24));
+    const sameSize = async () => {
+      const fresh = (await alice.inv.designs.get(d.id))!;
+      await alice.inv.designs.save(d.id, {
+        revision: fresh.revision,
+        cols: 4,
+        rows: 6,
+        grid: fresh.grid,
+        mask: null,
+        palette: fresh.palette,
+      } as never);
+    };
+    const saved = await designService(racingAgainst(sameSize), alice.id).saveTracker(d.id, { line: 3 });
+    expect(saved).toMatchObject({ line: 3 });
+    expect(await alice.inv.designs.tracker(d.id)).toMatchObject({ line: 3 });
+  });
+});

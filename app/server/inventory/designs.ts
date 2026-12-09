@@ -971,7 +971,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * (the corner, the Start method and the Done lines are checked and refused as `invalid`; the Line and the Bead step are clamped to a
    * bead that exists). Last write wins: no revision check, and the design's revision and `updatedAt` stay as they
    * are, so a Progress write never conflicts with the editor's autosave. Returns what was stored. The write is
-   * guarded by the size it was checked against: `conflict` when the design was resized in between.
+   * guarded by the size and the Fringe length it was checked against: `conflict` when the design was resized in between.
    */
   async function saveTracker(id: string, input: DesignTrackerInput): Promise<Progress> {
     const v = parseInput(designTrackerSchema, input);
@@ -988,7 +988,16 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const written = await db
       .update(design)
       .set({ trackerState: result.progress, updatedAt: sql`${design.updatedAt}` })
-      .where(and(own, eq(design.id, id), eq(design.cols, row.cols), eq(design.rows, row.rows)))
+      .where(
+        and(
+          own,
+          eq(design.id, id),
+          eq(design.cols, row.cols),
+          eq(design.rows, row.rows),
+          // The reading order of a brick design depends on its Fringe, so a Fringe change is a resize for this guard.
+          eq(design.fringeRows, row.fringeRows),
+        ),
+      )
       .returning({ id: design.id })
       .get();
     if (written) return result.progress;
