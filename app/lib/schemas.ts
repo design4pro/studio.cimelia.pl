@@ -626,11 +626,13 @@ export type DesignFile = z.infer<typeof designFileSchema>;
 
 /**
  * JSON body of POST /designs/:id/tracker: Bead Mode Progress (ADR 0003), the fields a user sets and nothing else. Only
- * the shape is checked here; the reducer's `normalise` checks the corner and the Done lines against the stored stitch
+ * the shape is checked here; the reducer's `normalise` checks the corner, the Start method and the Done lines against the stored stitch
  * and size and clamps the Line and the Bead step to a bead that exists. A field left out takes the reducer's default.
  */
 export const designTrackerSchema = z.object({
   corner: z.string().max(20).optional(),
+  /** The Start method (ADR 0010); `normalise` checks it against the stored stitch. Left out is the stitch's default. */
+  method: z.string().max(20).optional(),
   // No Line and no Bead step is past the cells of the largest design.
   line: z.number().finite().max(MAX_CELLS).optional(),
   bead: z.number().finite().max(MAX_CELLS).optional(),

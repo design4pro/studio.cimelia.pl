@@ -445,6 +445,130 @@ describe("Start corner", () => {
   });
 });
 
+describe("Start method (ticket #146, ADR 0010)", () => {
+  // Peyote 4 × 4: "Rows 1–2" reads 7 Lines, the starter strip 8 (Row 1 and Row 2 each on their own).
+  const peyote = () => design("peyote", full(4, 4));
+  const brick = () => design("brick", full(4, 4));
+
+  it("stories 26 and 34: is absent from today's Progress, so the default start reads and stores as before", () => {
+    const bm = peyote();
+    expect(bm.initial()).not.toHaveProperty("method");
+    expect(ok(bm, { corner: "bottom-left", line: 1, bead: 1 })).not.toHaveProperty("method");
+    expect(bm.where(bm.initial()).rows).toEqual([1, 2]);
+  });
+
+  it("story 27: is kept in Progress next to the Start corner", () => {
+    const bm = peyote();
+    const p = bm.reduce(bm.initial(), { type: "setMethod", method: "starter-strip" });
+    expect(p).toMatchObject({ corner: "bottom-left", method: "starter-strip" });
+    expect(bm.where(p).rows).toEqual([1]);
+    expect(bm.where(bm.reduce(p, { type: "nextLine" })).rows).toEqual([2]);
+  });
+
+  it("story 28: a different valid method resets the place and the Done lines and keeps the view and the corner", () => {
+    const bm = brick();
+    const worked = run(
+      bm,
+      at(bm, {}, "top-right"),
+      { type: "nextLine" },
+      { type: "nextBead" },
+      { type: "setDone", done: true },
+      { type: "setView", rotate: 90, flip: "h", autoTurn: true, view: "split" },
+    );
+    expect(worked.done).not.toBe("A");
+    expect(bm.reduce(worked, { type: "setMethod", method: "two-row" })).toEqual({
+      corner: "top-right",
+      method: "two-row",
+      line: 0,
+      bead: 0,
+      done: "A",
+      rotate: 90,
+      flip: "h",
+      autoTurn: true,
+      view: "split",
+    });
+  });
+
+  it("the method already set changes nothing, and neither does the default named when none is stored", () => {
+    const bm = peyote();
+    const p = run(bm, bm.initial(), { type: "nextLine" });
+    expect(bm.reduce(p, { type: "setMethod", method: "rows-1-2" })).toBe(p); // default, none stored
+    const strip = bm.reduce(p, { type: "setMethod", method: "starter-strip" });
+    const moved = run(bm, strip, { type: "nextLine" });
+    expect(bm.reduce(moved, { type: "setMethod", method: "starter-strip" })).toBe(moved);
+  });
+
+  it("a method the stitch does not have or does not know changes nothing", () => {
+    const bm = peyote();
+    const p = run(bm, bm.initial(), { type: "nextLine" });
+    expect(bm.reduce(p, { type: "setMethod", method: "ladder" })).toBe(p); // brick's
+    expect(bm.reduce(p, { type: "setMethod", method: "starter" as never })).toBe(p);
+    const loom = design("loom", full(3, 3));
+    const q = run(loom, loom.initial(), { type: "nextLine" });
+    expect(loom.reduce(q, { type: "setMethod", method: "starter-strip" })).toBe(q);
+  });
+
+  it("a corner change and a reset keep the method", () => {
+    const bm = peyote();
+    const strip = bm.reduce(bm.initial(), { type: "setMethod", method: "starter-strip" });
+    expect(bm.reduce(strip, { type: "setCorner", corner: "top-right" })).toMatchObject({ corner: "top-right", method: "starter-strip" });
+    expect(bm.reduce(run(bm, strip, { type: "nextLine" }), { type: "reset" })).toMatchObject({ method: "starter-strip", line: 0 });
+  });
+
+  it("steps through the Lines of the method it is set to", () => {
+    const bm = peyote();
+    const strip = bm.reduce(bm.initial(), { type: "setMethod", method: "starter-strip" });
+    const rowsSeen: number[][] = [];
+    let p = strip;
+    for (let i = 0; i < 3; i++) {
+      rowsSeen.push([...bm.where(p).rows]);
+      p = bm.reduce(p, { type: "nextLine" });
+    }
+    expect(rowsSeen).toEqual([[1], [2], [3]]);
+  });
+
+  describe("normalising", () => {
+    it("keeps a method the stitch has, with a near miss on each side", () => {
+      const bm = peyote();
+      expect(ok(bm, { method: "starter-strip" })).toMatchObject({ method: "starter-strip" });
+      expect(ok(bm, { method: "rows-1-2" })).toMatchObject({ method: "rows-1-2" });
+      expect(bm.normalise({ method: "ladder" })).toEqual({ ok: false, reason: "method" }); // brick's
+      expect(bm.normalise({ method: "Starter-Strip" })).toEqual({ ok: false, reason: "method" });
+      expect(bm.normalise({ method: "starter-strip " })).toEqual({ ok: false, reason: "method" });
+      expect(bm.normalise({ method: 3 })).toEqual({ ok: false, reason: "method" });
+      expect(bm.normalise({ method: null })).toEqual({ ok: false, reason: "method" });
+      expect(brickOk({ method: "two-row" })).toMatchObject({ method: "two-row" });
+    });
+
+    function brickOk(raw: unknown) {
+      return ok(brick(), raw);
+    }
+
+    it("refuses any method on a stitch that has none", () => {
+      expect(design("loom", full(3, 3)).normalise({ method: "starter-strip" })).toEqual({ ok: false, reason: "method" });
+      expect(design("stringing", ["012"]).normalise({ method: "ladder" })).toEqual({ ok: false, reason: "method" });
+    });
+
+    it("checks the Done lines against the Lines of the method: the starter strip has one more", () => {
+      const bm = peyote(); // 4 × 4: 7 Lines with "Rows 1–2", 8 with the strip; "AC" marks Line 8 (index 7) done
+      expect(bm.normalise({ done: "AC" })).toEqual({ ok: false, reason: "done" });
+      expect(bm.normalise({ method: "rows-1-2", done: "AC" })).toEqual({ ok: false, reason: "done" });
+      expect(ok(bm, { method: "starter-strip", done: "AC" })).toMatchObject({ method: "starter-strip", done: "AC" });
+    });
+
+    it("returns the same Progress for one that carries a method", () => {
+      const bm = peyote();
+      const p = run(
+        bm,
+        bm.reduce(bm.initial(), { type: "setMethod", method: "starter-strip" }),
+        { type: "nextLine" },
+        { type: "setDone", done: true },
+      );
+      expect(ok(bm, p)).toEqual(p);
+    });
+  });
+});
+
 describe("normalising stored Progress", () => {
   // Line 0: cells 0, 1; Line 1: empty; Line 2: cell 8; Line 3: empty.
   const bm = design("loom", ["01..", "....", "2...", "...."]);

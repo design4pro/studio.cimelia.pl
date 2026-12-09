@@ -110,9 +110,9 @@ function BeadModeScreen({
 
   const { progress, dispatch, status } = useBeadProgress({ designId: design.id, mode, saved });
 
-  const lines = useMemo(() => rules.chart(progress.corner), [rules, progress.corner]);
+  const lines = useMemo(() => rules.chart(progress.corner, progress.method), [rules, progress.corner, progress.method]);
   const filled = useMemo(() => lines.flatMap((line, i) => (line.cells.some((c) => grid.cells[c] !== EMPTY) ? [i] : [])), [lines, grid]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the corner change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed only when the Done lines or the Lines change.
   const doneLines = useMemo(() => lines.map((_, i) => mode.isDone(progress, i)), [lines, mode, progress.done]);
   const where = mode.where(progress);
 
@@ -134,7 +134,7 @@ function BeadModeScreen({
   }, [design.palette, grid]);
   const fullscreen = useFullscreen();
   useKeepAwake();
-  // Progress to confirm before a corner change throws it away: anything but the start of this corner.
+  // Progress to confirm before a corner or method change throws it away: anything but the start of this corner and method.
   const start = mode.reduce(progress, { type: "reset" });
 
   const place =
@@ -189,6 +189,8 @@ function BeadModeScreen({
       place={place}
       corner={progress.corner}
       corners={mode.corners}
+      method={progress.method ?? mode.methods[0]}
+      methods={mode.methods}
       hasProgress={hasProgress}
       firstOpen={saved === null}
       saveStatus={status}
@@ -209,9 +211,10 @@ function BeadModeScreen({
       onNextLine={() => dispatch({ type: "nextLine" })}
       onDoneChange={(done) => dispatch({ type: "setDone", done })}
       onMove={(dir) => dispatch({ type: "move", dir })}
-      onCornerChange={(corner) => {
+      onStartChange={(corner, method) => {
         dispatch({ type: "setCorner", corner });
-        // The first open confirms the corner even when it is the default one: that is a Progress worth saving.
+        if (method !== undefined) dispatch({ type: "setMethod", method });
+        // The first open confirms the start even when it is the default one: that is a Progress worth saving.
         if (saved === null) dispatch({ type: "touch" });
       }}
       onReset={() => dispatch({ type: "reset" })}

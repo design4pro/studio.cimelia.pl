@@ -6,7 +6,7 @@ import type { SaveStatus } from "~/components/designer/types";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
 import type { BeadView, ScreenDir } from "~/lib/beading/bead-mode";
-import type { Corner } from "~/lib/beading/stitches";
+import type { Corner, StartMethod } from "~/lib/beading/stitches";
 import type { DesignStitch } from "~/lib/domain";
 import { formatNumber } from "~/lib/format";
 import { BeadChart, type BeadChartProps } from "./bead-chart";
@@ -36,9 +36,12 @@ export type BeadModeViewProps = {
   /** The Start corner of the Progress, and the stitch's valid corners (`beadMode(...).corners`). */
   corner: Corner;
   corners: readonly Corner[];
-  /** A step taken or a Done line marked: a corner change then asks before it resets them. */
+  /** The Start method Progress reads as and the stitch's valid ones (`beadMode(...).methods`; none for loom and stringing). */
+  method: StartMethod | undefined;
+  methods: readonly StartMethod[];
+  /** A step taken or a Done line marked: a corner or method change then asks before it resets them. */
   hasProgress: boolean;
-  /** No saved Progress yet: the Start-corner setup opens on first render (only when there is a corner to pick). */
+  /** No saved Progress yet: the Start setup opens on first render (only when there is a corner or a method to pick). */
   firstOpen: boolean;
   saveStatus?: SaveStatus;
   /** Ticket #32: rotate, flip and the view switch, shown in the top bar. */
@@ -56,11 +59,11 @@ export type BeadModeViewProps = {
   /** An arrow key, or a swipe on the controls, as a direction on screen (the reducer's `move`). */
   onMove: (dir: ScreenDir) => void;
   /**
-   * The picked Start corner. On first open it is called with the confirmed corner even when it is the default, so
-   * the caller can save Progress and end the setup; otherwise only with a different corner (the reducer's
-   * `setCorner`, which resets the place and the Done lines and keeps the view).
+   * The picked Start corner and Start method. On first open it is called with the confirmed ones even when they are
+   * the defaults, so the caller can save Progress and end the setup; otherwise only when one of them differs (the
+   * reducer's `setCorner` and `setMethod`, which reset the place and the Done lines and keep the view).
    */
-  onCornerChange: (corner: Corner) => void;
+  onStartChange: (corner: Corner, method: StartMethod | undefined) => void;
   /** Confirmed Reset progress (the reducer's `reset`). */
   onReset: () => void;
 };
@@ -78,6 +81,8 @@ export function BeadModeView({
   place,
   corner,
   corners,
+  method,
+  methods,
   hasProgress,
   firstOpen,
   saveStatus,
@@ -89,12 +94,12 @@ export function BeadModeView({
   onNextLine,
   onDoneChange,
   onMove,
-  onCornerChange,
+  onStartChange,
   onReset,
 }: BeadModeViewProps) {
   const { t, i18n } = useTranslation();
   const swipe = useBeadInput(onMove, place !== null);
-  const pickable = corners.length > 1;
+  const pickable = corners.length > 1 || methods.length > 1;
   const [setupOpen, setSetupOpen] = useState(firstOpen && pickable && place !== null);
   const [setupFirst, setSetupFirst] = useState(firstOpen);
   const [resetOpen, setResetOpen] = useState(false);
@@ -180,10 +185,11 @@ export function BeadModeView({
           }}
           corners={corners}
           corner={corner}
+          methods={methods}
+          method={method}
           hasProgress={hasProgress}
           firstOpen={setupFirst}
-          peyote={design.stitch === "peyote"}
-          onConfirm={onCornerChange}
+          onConfirm={onStartChange}
         />
       )}
       <ResetProgressDialog
