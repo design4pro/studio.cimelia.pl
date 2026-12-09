@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deltaE2000,
   hexToRgb,
+  hexToRgbOrGrey,
   type Lab,
   labToRgb,
   nearestColor,
@@ -77,6 +78,17 @@ describe("hexToRgb / rgbToHex", () => {
   it("round trip hex -> rgb -> hex is lowercase", () => {
     expect(rgbToHex(hexToRgb("#ABCDEF")!)).toBe("#abcdef");
     expect(rgbToHex(hexToRgb("#0047ab")!)).toBe("#0047ab");
+  });
+});
+
+describe("hexToRgbOrGrey: what the Bead 3D renderer and its sprite both read a colour with", () => {
+  it("reads a colour as hexToRgb does, in either case", () => {
+    expect(hexToRgbOrGrey("#2980B9")).toEqual([41, 128, 185]);
+    expect(hexToRgbOrGrey("#2980b9")).toEqual([41, 128, 185]);
+  });
+
+  it.each(["", "red", "#12", "#12345", "#gggggg", "2980b9", "#2980b9ff"])("near miss: %j is not a colour, so mid grey rather than NaN", (hex) => {
+    expect(hexToRgbOrGrey(hex)).toEqual([128, 128, 128]);
   });
 });
 

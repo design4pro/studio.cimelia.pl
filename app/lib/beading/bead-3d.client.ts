@@ -6,6 +6,7 @@ import { Camera, Geometry, Mesh, Program, Renderer, Transform } from "ogl";
 import type { Bead3dSpec } from "./bead-3d";
 import { advanceTurning, buildBeadMesh, dragTurning, drawPasses, keyTurning, startTurning, type Turning } from "./bead-3d-render";
 import { mountBeadSprite } from "./bead-3d-sprite.client";
+import { hexToRgbOrGrey } from "./color";
 
 // The prototype's "PBR-lite" (prototype/bead-3d): Fresnel, a roughness-widened soft-box highlight, a clear-coat lobe,
 // fake iridescence and a soft tone shoulder. No environment map. The colour leaves premultiplied by the opacity, which
@@ -104,10 +105,10 @@ const ARC_STEPS = 8;
 const YAW = 1.1;
 const TILT = 0.75;
 
-/** `#rrggbb` as 0 to 1 channels; a value that is not one draws mid grey rather than throwing. */
+/** A colour as 0 to 1 channels; a value that is not one draws mid grey rather than throwing. */
 function rgb(hex: string): [number, number, number] {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
-  return m ? [Number.parseInt(m[1], 16) / 255, Number.parseInt(m[2], 16) / 255, Number.parseInt(m[3], 16) / 255] : [0.5, 0.5, 0.5];
+  const [r, g, b] = hexToRgbOrGrey(hex);
+  return [r / 255, g / 255, b / 255];
 }
 
 export type Bead3dHandle = {

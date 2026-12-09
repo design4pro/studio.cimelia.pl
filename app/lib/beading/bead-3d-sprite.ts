@@ -3,6 +3,7 @@
 // by server code.
 import type { Bead3dSpec, FinishMaterial } from "./bead-3d";
 import { beadProfile } from "./bead-3d-render";
+import { hexToRgbOrGrey } from "./color";
 
 export type Point = { x: number; y: number };
 
@@ -61,12 +62,6 @@ const hex = (n: number) =>
     .padStart(2, "0");
 
 type Rgb = [number, number, number];
-
-/** `#rrggbb` as 0 to 255 channels; anything else is mid grey rather than NaN. */
-function channels(color: string): Rgb {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color.trim());
-  return m ? [Number.parseInt(m[1], 16), Number.parseInt(m[2], 16), Number.parseInt(m[3], 16)] : [128, 128, 128];
-}
 
 /** `from` to `to` by `t` (0 to 1). */
 function mix(from: Rgb, to: Rgb, t: number): Rgb {
@@ -189,7 +184,7 @@ export function beadSprite(spec: Bead3dSpec, size: { width: number; height: numb
     y: size.height / 2 + (p.y - (y0 + y1) / 2) * pxPerMm,
   });
 
-  const base = channels(spec.colorHex);
+  const base = hexToRgbOrGrey(spec.colorHex);
   const ring = (radiusMm: number) => ({
     center: px(mm(hl, 0)),
     rx: radiusMm * pxPerMm,
