@@ -4,24 +4,20 @@
  * toggle are tested in e2e.
  */
 import { describe, expect, it } from "vitest";
+import { type Bead3dDesign, type Bead3dEntry, type Bead3dSpec, bead3dSpec, FINISH_MATERIAL, MAX_HOLE_SHARE } from "~/lib/beading/bead-3d";
 import {
   AUTO_TURN_SPEED,
   advanceTurning,
-  type Bead3dDesign,
-  type Bead3dEntry,
-  type Bead3dSpec,
-  bead3dSpec,
   buildBeadMesh,
   DRAG_SPEED,
   dragTurning,
   drawPasses,
-  FINISH_MATERIAL,
   keyTurning,
-  MAX_HOLE_SHARE,
   type MeshData,
+  RENDER_MARKER,
   startTurning,
   TURN_STEP,
-} from "~/lib/beading/bead-3d";
+} from "~/lib/beading/bead-3d-render";
 import { resolveGeometry } from "~/lib/beading/geometry";
 import { type BeadShapeForDesign, FINISHES, type Finish, type Shape } from "~/lib/domain";
 
@@ -488,5 +484,24 @@ describe("drawPasses: how a material is drawn (ADR 0013, Q1)", () => {
     }
     expect(drawPasses(FINISH_MATERIAL["silver-lined"])).toHaveLength(1);
     expect(drawPasses(FINISH_MATERIAL["color-lined"])).toHaveLength(1);
+  });
+});
+
+describe("buildBeadMesh: steps it cannot build with", () => {
+  const dims: Dims = { shape: "round", lengthMm: 1.43, diameterMm: 2.1, holeMm: 0.725 };
+
+  it("throws RENDER_MARKER, the string the budget check looks for, on too few or fractional steps", () => {
+    for (const [segs, arcSteps] of [
+      [2, 4],
+      [16, 0],
+      [16.5, 4],
+      [16, 2.5],
+      [Number.NaN, 4],
+    ])
+      expect(() => buildBeadMesh(dims, segs, arcSteps), `${segs}/${arcSteps}`).toThrow(RENDER_MARKER);
+  });
+
+  it("near miss: the smallest steps it accepts (3 around, 1 along a corner) build a mesh", () => {
+    expect(buildBeadMesh(dims, 3, 1).index.length).toBeGreaterThan(0);
   });
 });

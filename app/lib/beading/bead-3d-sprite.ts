@@ -1,7 +1,8 @@
 // The still sprite of the Bead 3D view (issue #178, spec #170, ADR 0013): a pure drawing function over the Bead 3D spec.
 // No DOM and no canvas: `beadSprite` returns shapes with their fills, `bead-3d-sprite.client.ts` paints them. Not imported
 // by server code.
-import { type Bead3dSpec, beadProfile, type FinishMaterial } from "./bead-3d";
+import type { Bead3dSpec, FinishMaterial } from "./bead-3d";
+import { beadProfile } from "./bead-3d-render";
 
 export type Point = { x: number; y: number };
 

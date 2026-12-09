@@ -1,8 +1,10 @@
 // Browser only (WebGL). The `.client.ts` suffix keeps it out of the server bundle; the Bead preview loads it lazily with
 // `import("~/lib/beading/bead-3d.client")` when the user presses the 3D toggle, and nothing else imports it or OGL
-// (ADR 0013, guarded by test/bead-3d-server-free.test.ts). It draws one bead from the Bead 3D spec of `bead-3d.ts`.
+// (ADR 0013, guarded by scripts/check-bead-3d-budget.mjs). It draws one bead from the Bead 3D spec of `bead-3d.ts`, with the
+// mesh, passes and turning of `bead-3d-render.ts`.
 import { Camera, Geometry, Mesh, Program, Renderer, Transform } from "ogl";
-import { advanceTurning, type Bead3dSpec, buildBeadMesh, dragTurning, drawPasses, keyTurning, startTurning, type Turning } from "./bead-3d";
+import type { Bead3dSpec } from "./bead-3d";
+import { advanceTurning, buildBeadMesh, dragTurning, drawPasses, keyTurning, startTurning, type Turning } from "./bead-3d-render";
 import { mountBeadSprite } from "./bead-3d-sprite.client";
 
 // The prototype's "PBR-lite" (prototype/bead-3d): Fresnel, a roughness-widened soft-box highlight, a clear-coat lobe,

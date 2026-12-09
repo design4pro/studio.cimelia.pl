@@ -2,7 +2,8 @@
 // Pure, so it runs here on fixtures; `scripts/check-bead-3d-budget.mjs` reads `build/` and feeds it (run after `pnpm build`).
 // The names and sizes below are shaped like the real output of 2026-12-09 (React Router 8.5.3, Vite 8.4.0 / Rolldown).
 import { describe, expect, it } from "vitest";
-import { checkBudget, isLazyChunkName, markersIn, staticImports, staticSetFromManifest } from "../scripts/bead-3d-budget.mjs";
+import { RENDER_MARKER } from "~/lib/beading/bead-3d-render";
+import { checkBudget, isLazyChunkName, MARKERS, markersIn, staticImports, staticSetFromManifest } from "../scripts/bead-3d-budget.mjs";
 
 describe("staticImports (the chunk-discovery edge reader)", () => {
   it("reads `from` edges and the bare side-effect `import` that Rolldown writes", () => {
@@ -48,11 +49,19 @@ describe("markersIn (string literals that survive minification)", () => {
     expect(markersIn("`#version 300 es`;`More than 100 program warnings - stopping logs.`")).toHaveLength(2);
   });
 
+  it("finds the error string of the mesh, passes and turning module, as the app writes it", () => {
+    expect(MARKERS).toContain(RENDER_MARKER); // the copy in the script must not drift from the app's
+    expect(markersIn(`throw new RangeError("${RENDER_MARKER}")`)).toEqual([RENDER_MARKER]);
+  });
+
   it("near misses do not match: another GLSL version, a changed count, the model's own text", () => {
     expect(markersIn("`#version 100\nattribute vec3 p;`")).toEqual([]);
     expect(markersIn("version 300 es")).toEqual([]);
     expect(markersIn("More than 99 program warnings - stopping logs.")).toEqual([]);
     expect(markersIn(`import{n as e}from"./bead-3d-CZRO7X7Q.js";const FINISH_MATERIAL={};`)).toEqual([]);
+    // the spec module's own names and its keys, and a changed render message
+    expect(markersIn(`const bead3dSpec=1;const o={roughness:.3,clearcoat:.4};import"./bead-3d-render-A.js"`)).toEqual([]);
+    expect(markersIn("bead-3d render: segs must be a whole number of at least 4 and arcSteps of at least 1")).toEqual([]);
   });
 });
 
@@ -99,6 +108,7 @@ describe("staticSetFromManifest (what the browser loads up front)", () => {
 
 const GLSL = "#version 300 es";
 const OGL = "More than 100 program warnings - stopping logs.";
+const RENDER = RENDER_MARKER;
 type Chunk = { gzip: number; imports: string[]; markers: string[] };
 type Build = { client: Record<string, Chunk>; staticSet: string[]; server: Record<string, { markers: string[] }> };
 
@@ -111,7 +121,7 @@ function cleanBuild(): Build {
       "design-A.js": { gzip: 9000, imports: ["bead-3d-A.js", "ui-A.js"], markers: [] },
       "bead-3d-A.js": { gzip: 1200, imports: [], markers: [] },
       "ui-A.js": { gzip: 5000, imports: [], markers: [] },
-      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL] },
+      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER] },
     },
     staticSet: ["entry.client-A.js", "runtime-A.js", "design-A.js", "bead-3d-A.js", "ui-A.js"],
     server: {
@@ -146,6 +156,29 @@ describe("checkBudget", () => {
     expect(breaches[0]).toMatchObject({ kind: "marker-in-static", chunk: "ui-A.js", marker: GLSL });
   });
 
+  it("the mesh, passes and turning module in the chunk the editor loads up front is a breach (the spec chunk must hold the spec only)", () => {
+    const build = cleanBuild();
+    build.client["bead-3d-A.js"].markers = [RENDER]; // buildBeadMesh back in the module `bead-preview.tsx` imports statically
+    const { breaches } = checkBudget(build);
+    expect(breaches).toHaveLength(1);
+    expect(breaches[0]).toMatchObject({ kind: "marker-in-static", chunk: "bead-3d-A.js", marker: RENDER });
+  });
+
+  it("near miss: the spec chunk with only the spec and its material table is clean", () => {
+    const build = cleanBuild();
+    build.client["bead-3d-A.js"] = { gzip: 1200, imports: [], markers: markersIn(`const FINISH_MATERIAL={transparent:{roughness:.08}};function bead3dSpec(){}`) };
+    expect(build.client["bead-3d-A.js"].markers).toEqual([]);
+    expect(kinds(build)).toEqual([]);
+  });
+
+  it("the render marker must be in the lazy part too: a check that cannot see the mesh code fails", () => {
+    const build = cleanBuild();
+    build.client["bead-3d.client-A.js"].markers = [GLSL, OGL]; // buildBeadMesh's string gone or renamed
+    const { breaches } = checkBudget(build);
+    expect(breaches).toHaveLength(1);
+    expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: RENDER });
+  });
+
   it("a 3D marker in the Worker bundle is a breach, named with its file", () => {
     const build = cleanBuild();
     build.server["assets/server-build-A.js"].markers = [OGL];
@@ -165,7 +198,7 @@ describe("checkBudget", () => {
 
   it("the budget counts the lazy chunk's own closure (an OGL vendor chunk), not chunks the editor loads anyway", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"] = { gzip: 14_000, imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"], markers: [GLSL] };
+    build.client["bead-3d.client-A.js"] = { gzip: 14_000, imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"], markers: [GLSL, RENDER] };
     build.client["ogl-V.js"] = { gzip: 15_000, imports: ["math-V.js"], markers: [OGL] };
     build.client["math-V.js"] = { gzip: 1_500, imports: ["ui-A.js"], markers: [] };
     const report = checkBudget(build);
@@ -191,7 +224,7 @@ describe("checkBudget", () => {
 
   it("the markers must be found in the lazy part: a check that cannot see the 3D code fails", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"].markers = [GLSL]; // OGL literal gone (e.g. the library changed its message)
+    build.client["bead-3d.client-A.js"].markers = [GLSL, RENDER]; // OGL literal gone (e.g. the library changed its message)
     const { breaches } = checkBudget(build);
     expect(breaches).toHaveLength(1);
     expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: OGL });

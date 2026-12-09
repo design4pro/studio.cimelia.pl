@@ -1,6 +1,6 @@
 // Browser only (Canvas 2D). Paints the still sprite of `bead-3d-sprite.ts` into a canvas: the Bead 3D view's fallback when
 // WebGL2 is not available or its context is lost (ADR 0013, Q5). It lives in the lazy chunk of `bead-3d.client.ts`, which is
-// the only module that imports it (guarded by test/bead-3d-server-free.test.ts).
+// the only module that imports it (guarded by scripts/check-bead-3d-budget.mjs).
 import type { Bead3dSpec } from "./bead-3d";
 import { type BeadSprite, beadSprite, type SpriteFill } from "./bead-3d-sprite";
 
