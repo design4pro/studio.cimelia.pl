@@ -21,6 +21,24 @@ Done = `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` pass.
 
 Secrets (`.dev.vars`, `.env*`) are off limits: never read, copy, list or print them. When a tool call is denied, stop and report what was denied and why you needed it.
 
+## End-of-turn status line
+
+Whenever you stop (done, waiting on the user, blocked, interrupted), your final message to the user ends with this block. A subagent that returns to Matt uses the Return shape of its brief instead.
+
+When the work is tied to a GitHub task, 3 to 5 plain lines come first: the issue or PR with its full link; the stage (spec, tickets, building ticket N of M, review, PR open, merged, deployed); what is done (boxes ticked, tickets closed) and what remains; what happens next without the user (watcher, Auto-fix, next frontier ticket). With no GitHub task, one line says so.
+
+The LAST LINE of the message, nothing after it, is exactly:
+
+`🟧 Status: <one word>. Next: <short next step>.`
+
+The word is one of Finished, Working, Waiting, Blocked, Stopped, Interrupted. Next is one concrete step, or "Nothing in this task". Examples:
+- `🟧 Status: Finished. Next: Nothing in this task.`
+- `🟧 Status: Stopped. Next: Decide if we can start point C or D.`
+- `🟧 Status: Finished. Next: Continue in fresh session.`
+- `🟧 Status: Interrupted. Next: Say continue to restore the process.`
+
+Say merged, deployed or closed only when a tool showed it this turn.
+
 <important if="you need to run commands to build, test, lint, migrate or generate code">
 
 | Command | What it does |
