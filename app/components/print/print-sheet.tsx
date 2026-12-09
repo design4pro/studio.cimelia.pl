@@ -12,6 +12,7 @@ import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { type Corner, type StartMethod, stitchLayout, stitchRules } from "~/lib/beading/stitches";
 import { mergeStrands, wordChart } from "~/lib/beading/word-chart";
+import { loomLookOf } from "~/lib/domain";
 import { countParams, formatNumber } from "~/lib/format";
 import type { LegendRow, PrintDesign } from "~/server/inventory/designs";
 import { ChartSection } from "./print-chart";
@@ -115,7 +116,13 @@ function Cover({
   totalBeads: number;
 }) {
   const { t, i18n } = useTranslation();
-  const preview = useMemo(() => makePreview(grid, design.palette), [grid, design.palette]);
+  // A loom is previewed at step 1 (no downsampling), so the cover draws every Warp; at the 30,000-cell cap its markup can
+  // reach hundreds of KB, which a print-only page accepts (spec #153, ADR 0012). The other stitches keep the card's preview.
+  const loom = design.stitch === "loom";
+  const preview = useMemo(
+    () => makePreview(grid, design.palette, loom ? Math.max(grid.cols, grid.rows) : undefined),
+    [grid, design.palette, loom],
+  );
   const key = designBeadKey(design.beadSize, design.beadShape);
   return (
     <section aria-labelledby="print-cover" className="flex flex-col gap-4">
@@ -129,6 +136,8 @@ function Cover({
           stitch={design.stitch}
           groupCells={previewDrop(design.drop, grid.cols, grid.rows)}
           round={design.beadShape === "round"}
+          look={loomLookOf(design)}
+          designCols={design.cols}
         />
       </div>
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
