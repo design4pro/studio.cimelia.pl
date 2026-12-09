@@ -55,14 +55,15 @@ const GUIDE_EVERY = 10;
  * across the rows would cut beads: columns only. Brick's odd rows are offset half a bead, so a line down the columns
  * would cut beads: rows only. A strand has no columns or rows to count.
  */
-const GUIDE_WAYS = {
+export const GUIDE_WAYS = {
   loom: { columns: true, rows: true },
   peyote: { columns: true, rows: false },
   brick: { columns: false, rows: true },
   stringing: { columns: false, rows: false },
 } as const;
 
-const stepFor = (spacingMm: number, needMm: number) => STEPS.find((s) => s * spacingMm >= needMm) ?? STEPS[STEPS.length - 1];
+/** The editor's Ruler numbers the same way (`~/lib/designer/canvas-guides`), so the step rule is shared. */
+export const stepFor = (spacingMm: number, needMm: number) => STEPS.find((s) => s * spacingMm >= needMm) ?? STEPS[STEPS.length - 1];
 
 export function printChart(input: { layout: StitchLayout; paper: Paper }): PrintChart {
   const { layout, paper } = input;
