@@ -231,7 +231,11 @@ const head = ["E2E peyote 6x4", "A = Black (10)", "B = Red (6)", "C = Blue (7)",
 describe("word chart of the 6 × 4 peyote seed (§3.3 order)", () => {
   const text = (corner: "bottom-left" | "top-right") =>
     formatWordChart(
-      { title: "E2E peyote 6x4", legend: SEED_LEGEND, lines: wordChart(stitchRules("peyote", 6, 4).chart(corner), SEED, SEED_SYMBOLS) },
+      {
+        title: "E2E peyote 6x4",
+        legend: SEED_LEGEND,
+        lines: wordChart(stitchRules({ stitch: "peyote", cols: 6, rows: 4 }).chart(corner), SEED, SEED_SYMBOLS),
+      },
       words,
     );
 
@@ -280,7 +284,7 @@ describe("worst case size (speed is P5, not here)", () => {
     const cells = new Int8Array(cols * rows);
     // Colour by (column + 2·row) % 3: neighbours along any pick-up line always differ.
     for (let i = 0; i < cells.length; i++) cells[i] = ((i % cols) + 2 * Math.floor(i / cols)) % 3;
-    const lines = wordChart(stitchRules("peyote", cols, rows).chart("bottom-left"), cells, ["A", "B", "C"]);
+    const lines = wordChart(stitchRules({ stitch: "peyote", cols, rows }).chart("bottom-left"), cells, ["A", "B", "C"]);
     expect(lines).toHaveLength(1999);
     expect(lines.reduce((n, l) => n + l.runs.length, 0)).toBe(30000);
     const out = formatWordChart({ title: "Big", legend: [], lines }, words);

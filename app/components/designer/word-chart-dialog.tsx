@@ -75,7 +75,7 @@ export function WordChartDialog({
   const legendId = useId();
   const chartId = useId();
 
-  const rules = useMemo(() => stitchRules(stitch, cols, rows), [stitch, cols, rows]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows }), [stitch, cols, rows]);
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
 
   const words: WordChartWords = useMemo(

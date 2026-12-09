@@ -97,7 +97,7 @@ function BeadModeScreen({
     () => decodeGrid(design.grid, cols, rows, design.palette.length) ?? createGrid(cols, rows),
     [design.grid, cols, rows, design.palette.length],
   );
-  const rules = useMemo(() => stitchRules(stitch, cols, rows), [stitch, cols, rows]);
+  const rules = useMemo(() => stitchRules({ stitch, cols, rows }), [stitch, cols, rows]);
   const mode = useMemo(() => beadMode(rules, grid), [rules, grid]);
 
   // A strand is drawn like text; its line length follows the width of the frame it is drawn in (the chart reports it).

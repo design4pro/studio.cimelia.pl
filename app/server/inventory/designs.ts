@@ -17,7 +17,7 @@ import {
 } from "~/lib/beading/reference-image";
 import { DESIGN_BEADS, defaultsFor, designBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
-import { minCols, stitchRules, type Corner } from "~/lib/beading/stitches";
+import { colsProblems, stitchRules, type Corner } from "~/lib/beading/stitches";
 import { DESIGN_SIZE_FIELD } from "~/lib/design-save-limit";
 import { toDesignStitch, type BeadShapeForDesign, type Cord, type DesignStitch, type Stitch } from "~/lib/domain";
 import {
@@ -189,7 +189,7 @@ type TrackedRow = Pick<Design, "stitch" | "cols" | "rows" | "grid" | "trackerSta
 
 function beadModeOf(row: TrackedRow): BeadMode {
   const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length) ?? createGrid(row.cols, row.rows);
-  return beadMode(stitchRules(toDesignStitch(row.stitch), row.cols, row.rows), grid);
+  return beadMode(stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows }), grid);
 }
 
 /**
@@ -497,12 +497,8 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     if (!current) throw new InventoryError("not_found", "Design not found");
     // The stitch comes from the stored row, never from input: a save cannot change it.
     const stitch = toDesignStitch(current.stitch);
-    if (stitch === "stringing" && v.cols !== 1) {
-      throw new InventoryError("invalid", "A stringing design has one column", "cols");
-    }
-    if (v.cols < minCols(stitch)) {
-      throw new InventoryError("invalid", `At least ${minCols(stitch)} columns`, "cols");
-    }
+    const [colsProblem] = colsProblems({ stitch, cols: v.cols });
+    if (colsProblem) throw new InventoryError("invalid", colsProblem, "cols");
     if (v.revision !== current.revision) throw new InventoryError("conflict", "The design changed elsewhere");
     // A body that says nothing of Colourways (a page loaded before them) may have moved or dropped Palette entries
     // that the other Colourways are tied to by place, so it may not write over a design that has any. `conflict`, so
@@ -871,7 +867,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       const m = materialRow(color);
       return { symbol: row.palette[index].symbol, code: m.code, label: m.label, colorHex: m.colorHex, count: m.count, grams: m.grams };
     });
-    const { startCorners } = stitchRules(toDesignStitch(row.stitch), row.cols, row.rows);
+    const { startCorners } = stitchRules({ stitch: toDesignStitch(row.stitch), cols: row.cols, rows: row.rows });
     const designBpg = designBeadGeometry({ beadSize: row.beadSize, beadShape: row.beadShape }).beadsPerGram;
     const printed: PrintDesign = {
       id: row.id,

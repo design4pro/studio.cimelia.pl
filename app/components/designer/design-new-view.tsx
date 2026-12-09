@@ -516,7 +516,7 @@ function SizeSummary({
   const n = (v: number, digits = 1) => formatNumber(v, lang, digits);
   const ok = plan && !plan.problem;
   // Rows as a beader counts them (peyote: 2 per grid row); bead count = every cell (the grid is dense).
-  const rules = ok && stitch !== "stringing" ? stitchRules(stitch, plan.cols, plan.rows) : null;
+  const rules = ok && stitch !== "stringing" ? stitchRules({ stitch, cols: plan.cols, rows: plan.rows }) : null;
   const gridValue = ok
     ? rules
       ? t("designs.new.summaryGridValue", { cols: plan.cols, rows: rules.chartRowCount })

@@ -1,13 +1,14 @@
 // Brick stitch, 1-drop, ladder start (plan beadbrush-parity-phase-3a §3.2, §3.3). Pure.
 // Holes run along the work, so a bead box is D wide and H tall; odd rows are drawn half a bead right.
-import type { ChartRow, Corner, StitchLayout, StitchRules } from "./index";
+import { minCols } from "./columns";
+import type { ChartRow, Corner, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
 import { checkCorner, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
 /** D3: any corner; [0] (bottom-left) is the default. */
 const CORNERS: readonly Corner[] = ["bottom-left", "bottom-right", "top-left", "top-right"];
 
 /** `beadW` is H (along the hole), `beadH` is D (diameter), as in DesignBeadGeometry; brick swaps them. */
-export function brickLayout(cols: number, rows: number, beadW: number, beadH: number): StitchLayout {
+export function brickLayout({ cols, rows, beadW, beadH }: StitchLayoutInput): StitchLayout {
   const w = beadH; // D across the work
   const h = beadW; // H along the work
   const half = w / 2;
@@ -55,7 +56,8 @@ export function brickLayout(cols: number, rows: number, beadW: number, beadH: nu
   };
 }
 
-export function brickRules(cols: number, rows: number): StitchRules {
+export function brickRules(input: StitchInput): StitchRules {
+  const { cols, rows } = input;
   const n = cols * rows;
   const at = (c: number, k: number) => (c >= 0 && c < cols && k >= 0 && k < rows ? k * cols + c : -1);
   return {
@@ -99,7 +101,7 @@ export function brickRules(cols: number, rows: number): StitchRules {
       if (j >= 0) visit(j);
     },
     // A row added or removed on top would move every bead to the other parity.
-    resizeAllowed: (edges) => edges.top % 2 === 0 && cols + edges.left + edges.right >= 2,
+    resizeAllowed: (edges) => edges.top % 2 === 0 && cols + edges.left + edges.right >= minCols(input),
     // Moving whole rows by an odd number of rows would flip their stagger.
     rowShiftAllowed: (shift) => shift % 2 === 0,
   };
@@ -109,7 +111,7 @@ export function brickRules(cols: number, rows: number): StitchRules {
  * Fill's neighbour table (plan 3a §7 "Performance", P4): `NEIGHBOUR_STRIDE` slots per cell, in the order
  * `forEachNeighbour` visits them, -1 for a slot with no bead. Built in one pass with no callbacks.
  */
-export function brickNeighbourTable(cols: number, rows: number): Int32Array {
+export function brickNeighbourTable({ cols, rows }: StitchInput): Int32Array {
   const out = new Int32Array(cols * rows * 6);
   let s = 0;
   for (let k = 0; k < rows; k++) {

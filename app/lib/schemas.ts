@@ -3,7 +3,7 @@ import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
-import { minCols } from "./beading/stitches";
+import { colsProblems } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
@@ -319,15 +319,9 @@ const designSettingsFields = {
   collection: optText(MAX_COLLECTION),
 };
 
-/** A stringing design has one column, the other stitches at least `minCols`. */
+/** The column rule of the stitch geometry (`colsProblems`): stringing one column, the other stitches their smallest width. */
 function checkStitchCols(stitch: DesignStitch, cols: number, ctx: z.RefinementCtx) {
-  if (stitch === "stringing" && cols !== 1) {
-    ctx.addIssue({ code: "custom", path: ["cols"], message: "A stringing design has one column" });
-  }
-  const min = minCols(stitch);
-  if (cols < min) {
-    ctx.addIssue({ code: "custom", path: ["cols"], message: `At least ${min} columns` });
-  }
+  for (const message of colsProblems({ stitch, cols })) ctx.addIssue({ code: "custom", path: ["cols"], message });
 }
 
 /** The size cap of a design, in cells. */

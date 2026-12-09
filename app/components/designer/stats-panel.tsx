@@ -31,7 +31,7 @@ export function StatsPanel({
   const lang = i18n.language;
   const n = (v: number, d = 1) => formatNumber(v, lang, d);
   const used = stats.colors.filter((c) => c.count > 0);
-  const rules = stitchRules(stitch, cols, rows);
+  const rules = stitchRules({ stitch, cols, rows });
 
   return (
     <div className="flex flex-col gap-5 text-sm">

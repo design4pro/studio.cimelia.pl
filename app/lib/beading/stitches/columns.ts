@@ -1,0 +1,24 @@
+// The column rule (spec #137, ADR 0010). Pure. One place for it: the stitch rules read it for the smallest width,
+// the schemas and the design service read it to refuse a width.
+//
+// A stringing design has exactly one column and loom at least one. Peyote and brick count columns in Stitch groups
+// of `drop` beads: the column count is a multiple of the Drop count and holds at least two Stitch groups. An absent
+// `drop` is 1, which gives today's limits (peyote and brick 2).
+import type { DesignStitch } from "~/lib/domain";
+
+/** Smallest column count: stringing 1 (and exactly 1), loom 1, peyote and brick two Stitch groups (2 × Drop count). */
+export function minCols(input: { stitch: DesignStitch; drop?: number }): number {
+  return input.stitch === "peyote" || input.stitch === "brick" ? 2 * (input.drop ?? 1) : 1;
+}
+
+/** Why `cols` is not a column count of this stitch, as messages in the order the schemas report them; [] when it is one. */
+export function colsProblems(input: { stitch: DesignStitch; cols: number; drop?: number }): string[] {
+  const { stitch, cols } = input;
+  const out: string[] = [];
+  if (stitch === "stringing" && cols !== 1) out.push("A stringing design has one column");
+  const min = minCols(input);
+  if (cols < min) out.push(`At least ${min} columns`);
+  const drop = input.drop ?? 1;
+  if ((stitch === "peyote" || stitch === "brick") && cols % drop !== 0) out.push(`Columns must be a multiple of ${drop}`);
+  return out;
+}

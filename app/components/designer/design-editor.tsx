@@ -276,7 +276,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const chartRows = rules.chartRowCount;
   // G10: a mirror axis that is on puts its copy half a bead off the true reflection (peyote, brick).
   const mirrorOffset =
-    (state.symmetry.h && mirrorHalfBeadOff(stitch, cols, rows, "h")) || (state.symmetry.v && mirrorHalfBeadOff(stitch, cols, rows, "v"));
+    (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, axis: "h" })) ||
+    (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, axis: "v" }));
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).

@@ -178,7 +178,10 @@ const ARROW = { ltr: ArrowRightIcon, rtl: ArrowLeftIcon } as const;
 function Words({ design, grid, corner }: { design: PrintDesign; grid: ReturnType<typeof createGrid>; corner: Corner }) {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language, 0);
-  const rules = useMemo(() => stitchRules(design.stitch, design.cols, design.rows), [design.stitch, design.cols, design.rows]);
+  const rules = useMemo(
+    () => stitchRules({ stitch: design.stitch, cols: design.cols, rows: design.rows }),
+    [design.stitch, design.cols, design.rows],
+  );
   const start = rules.startCorners.includes(corner) ? corner : rules.startCorners[0];
   const lines = useMemo(
     () =>

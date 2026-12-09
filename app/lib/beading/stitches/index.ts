@@ -1,4 +1,6 @@
 // Stitch geometry and rules (plan beadbrush-parity-phase-3a §3.2, §3.3). Pure. The only file callers import.
+// Every function takes one input object (`StitchInput`: stitch, cols, rows, optional drop and fringeRows), never
+// positional numbers (spec #137).
 //
 // The stored grid is dense and rectangular for every stitch: cell i is column c = i % cols, grid row
 // k = ⌊i / cols⌋ (k = 0 at the top). The stagger lives here only:
@@ -70,42 +72,55 @@ export type StitchRules = {
   rowShiftAllowed(shift: number): boolean;
 };
 
-export function stitchLayout(input: {
+/**
+ * What every geometry function takes (spec #137): the stitch and the grid size, plus the Drop count and the number
+ * of Fringe rows. An absent `drop` is 1 and an absent `fringeRows` is 0; this step reads only those values, and
+ * loom and stringing will always ignore both.
+ */
+export type StitchInput = {
   stitch: DesignStitch;
   cols: number;
   rows: number;
+  /** Beads picked up together in peyote and brick (1 to 3). Default 1. */
+  drop?: number;
+  /** Rows at the bottom of a brick design read as Fringe strands. Default 0. */
+  fringeRows?: number;
+};
+
+export type StitchLayoutInput = StitchInput & {
   /** H, the bead's length along the hole, in mm. */
   beadW: number;
   /** D, the bead's diameter, in mm. */
   beadH: number;
   /** Stringing only: beads per drawn line (view setting), default DEFAULT_WRAP. */
   wrap?: number;
-}): StitchLayout {
-  const { cols, rows, beadW, beadH } = input;
+};
+
+export function stitchLayout(input: StitchLayoutInput): StitchLayout {
   switch (input.stitch) {
     case "stringing":
-      return stringingLayout(cols, rows, beadW, beadH, input.wrap);
+      return stringingLayout(input);
     case "peyote":
-      return peyoteLayout(cols, rows, beadW, beadH);
+      return peyoteLayout(input);
     case "brick":
-      return brickLayout(cols, rows, beadW, beadH);
+      return brickLayout(input);
     case "loom":
     default:
-      return loomLayout(cols, rows, beadW, beadH);
+      return loomLayout(input);
   }
 }
 
-export function stitchRules(stitch: DesignStitch, cols: number, rows: number): StitchRules {
-  switch (stitch) {
+export function stitchRules(input: StitchInput): StitchRules {
+  switch (input.stitch) {
     case "stringing":
-      return stringingRules(cols, rows);
+      return stringingRules(input);
     case "peyote":
-      return peyoteRules(cols, rows);
+      return peyoteRules(input);
     case "brick":
-      return brickRules(cols, rows);
+      return brickRules(input);
     case "loom":
     default:
-      return loomRules(cols, rows);
+      return loomRules(input);
   }
 }
 
@@ -116,11 +131,11 @@ export const NEIGHBOUR_STRIDE = 6;
  * Peyote and brick: the cells whose bead touches each bead, as a table of `NEIGHBOUR_STRIDE` slots per cell
  * (cell i's slots start at i · NEIGHBOUR_STRIDE), in the order `forEachNeighbour` visits them, -1 for an empty
  * slot. Fill reads it instead of calling `forEachNeighbour` once per visited bead (plan 3a §7 "Performance",
- * P4). Null for loom and stringing, which keep their callback. Build once per (stitch, cols, rows) and reuse.
+ * P4). Null for loom and stringing, which keep their callback. Build once per input and reuse.
  */
-export function neighbourTable(stitch: DesignStitch, cols: number, rows: number): Int32Array | null {
-  if (stitch === "peyote") return peyoteNeighbourTable(cols, rows);
-  if (stitch === "brick") return brickNeighbourTable(cols, rows);
+export function neighbourTable(input: StitchInput): Int32Array | null {
+  if (input.stitch === "peyote") return peyoteNeighbourTable(input);
+  if (input.stitch === "brick") return brickNeighbourTable(input);
   return null;
 }
 
@@ -135,10 +150,11 @@ export function neighbourTable(stitch: DesignStitch, cols: number, rows: number)
  * - brick (odd rows D/2 right, drawing D/2 wider from two rows up): `v` is off when `rows` is even; `h` is off
  *   whenever `rows` ≥ 2 (the row keeps its parity, but reflecting swaps which rows sit right);
  * - loom and stringing have no stagger: never.
- * The editor shows `designs.editor.mirrorOffsetHint` when this is true for a mirror axis that is on (G10).
+ * `input.axis` is the mirror axis. The editor shows `designs.editor.mirrorOffsetHint` when this is true for a mirror axis that is on (G10).
  */
-export function mirrorHalfBeadOff(stitch: DesignStitch, cols: number, rows: number, axis: "h" | "v"): boolean {
-  switch (stitch) {
+export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boolean {
+  const { cols, rows, axis } = input;
+  switch (input.stitch) {
     case "peyote":
       return cols >= 2 && (axis === "v" || cols % 2 === 0);
     case "brick":
@@ -148,7 +164,4 @@ export function mirrorHalfBeadOff(stitch: DesignStitch, cols: number, rows: numb
   }
 }
 
-/** Smallest column count: stringing 1 (and exactly 1), loom 1, peyote 2, brick 2. */
-export function minCols(stitch: DesignStitch): number {
-  return stitch === "peyote" || stitch === "brick" ? 2 : 1;
-}
+export { colsProblems, minCols } from "./columns";

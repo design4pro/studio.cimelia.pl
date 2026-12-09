@@ -130,7 +130,7 @@ export function PhotoStartFields({ start }: { start: ReturnType<typeof usePhotoS
           <FieldDescription role="status">
             {t(`designs.photoPattern.clamped.${size.clamped}`, {
               cols: size.cols,
-              rows: stitchRules(target.stitch, size.cols, size.rows).chartRowCount,
+              rows: stitchRules({ stitch: target.stitch, cols: size.cols, rows: size.rows }).chartRowCount,
             })}
           </FieldDescription>
         )}

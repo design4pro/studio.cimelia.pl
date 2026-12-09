@@ -26,7 +26,7 @@ function design(stitch: Stitch, picture: string[]): BeadMode {
   const cols = picture[0].length;
   const grid = decodeGrid(picture.join(""), cols, picture.length, 10);
   if (!grid) throw new Error("bad picture");
-  return beadMode(stitchRules(stitch, cols, picture.length), grid);
+  return beadMode(stitchRules({ stitch, cols, rows: picture.length }), grid);
 }
 
 const full = (cols: number, rows: number) => new Array<string>(rows).fill("0".repeat(cols));
@@ -69,7 +69,7 @@ describe("starting place", () => {
 
   it("refuses rules and a grid of different sizes", () => {
     const grid = decodeGrid("00000000", 4, 2, 1) as Grid;
-    expect(() => beadMode(stitchRules("loom", 2, 4), grid)).toThrow(RangeError);
+    expect(() => beadMode(stitchRules({ stitch: "loom", cols: 2, rows: 4 }), grid)).toThrow(RangeError);
   });
 });
 
@@ -356,7 +356,7 @@ describe("Done lines", () => {
   it("refuse more than 2 000 Lines, and take exactly 2 000", () => {
     const loomLines = (n: number) => {
       const grid = { cols: 1, rows: n, cells: new Int8Array(n) };
-      return beadMode(stitchRules("loom", 1, n), grid);
+      return beadMode(stitchRules({ stitch: "loom", cols: 1, rows: n }), grid);
     };
     const exact = loomLines(MAX_DONE_LINES);
     expect(exact.normalise({})).toMatchObject({ ok: true });
@@ -370,7 +370,7 @@ describe("Done lines", () => {
 
   it("the tallest peyote the editor allows (1 000 rows) is 1 999 Lines and fits", () => {
     const grid = decodeGrid("0".repeat(2000), 2, 1000, 1) as Grid;
-    const tall = beadMode(stitchRules("peyote", 2, 1000), grid);
+    const tall = beadMode(stitchRules({ stitch: "peyote", cols: 2, rows: 1000 }), grid);
     expect(tall.initial().done).toHaveLength(334);
     expect(tall.normalise({})).toMatchObject({ ok: true });
   });

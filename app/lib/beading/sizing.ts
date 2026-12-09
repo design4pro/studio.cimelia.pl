@@ -81,7 +81,7 @@ export type SizePlan = {
   widthMm: number;
   /**
    * Set when a limit was hit: "too_long" (rows > 1000), "too_wide" (cols > 150), "too_big" (cells > 30 000),
-   * "too_small" (rows < 1, or cols < minCols(stitch)).
+   * "too_small" (rows < 1, or cols < minCols({ stitch })).
    */
   problem: null | SizeProblem;
 };
@@ -137,7 +137,7 @@ export function planSize(input: SizeInput): SizePlan {
   const widthMm = layout.widthMm;
 
   let problem: SizePlan["problem"] = null;
-  if (!Number.isFinite(rows) || !Number.isFinite(cols) || rows < 1 || cols < minCols(input.stitch)) problem = "too_small";
+  if (!Number.isFinite(rows) || !Number.isFinite(cols) || rows < 1 || cols < minCols({ stitch: input.stitch })) problem = "too_small";
   else if (cols > MAX_COLS) problem = "too_wide";
   else if (rows > MAX_ROWS) problem = "too_long";
   else if (cols * rows > MAX_CELLS) problem = "too_big";

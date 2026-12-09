@@ -20,7 +20,7 @@ for (let cols = 2; cols <= 9; cols++) for (let rows = 1; rows <= 8; rows++) SIZE
 
 const fromCallback = (stitch: (typeof STITCHES)[number], cols: number, rows: number, i: number) => {
   const out: number[] = [];
-  stitchRules(stitch, cols, rows).forEachNeighbour(i, (j) => out.push(j));
+  stitchRules({ stitch, cols, rows }).forEachNeighbour(i, (j) => out.push(j));
   return out;
 };
 
@@ -44,7 +44,7 @@ describe("neighbourTable equals forEachNeighbour, in order (peyote and brick, 2 
   for (const stitch of STITCHES) {
     it(`${stitch}: every cell's slots are the callback's visits in order, then -1`, () => {
       for (const [cols, rows] of SIZES) {
-        const table = neighbourTable(stitch, cols, rows)!;
+        const table = neighbourTable({ stitch, cols, rows })!;
         expect(table, `${cols}×${rows}`).toBeInstanceOf(Int32Array);
         expect(table.length, `${cols}×${rows} length`).toBe(cols * rows * NEIGHBOUR_STRIDE);
         for (let i = 0; i < cols * rows; i++) {
@@ -63,7 +63,7 @@ describe("neighbourTable equals forEachNeighbour, in order (peyote and brick, 2 
 
   it("named cells from the plan: peyote 4 × 3 cell 5 → {1, 4, 6, 8, 9, 10}; brick 4 × 3 cell 9 → {4, 5, 8, 10}", () => {
     const cell = (stitch: "peyote" | "brick", i: number) =>
-      Array.from(neighbourTable(stitch, 4, 3)!.subarray(i * 6, i * 6 + 6))
+      Array.from(neighbourTable({ stitch, cols: 4, rows: 3 })!.subarray(i * 6, i * 6 + 6))
         .filter((j) => j >= 0)
         .sort((a, b) => a - b);
     expect(cell("peyote", 5)).toEqual([1, 4, 6, 8, 9, 10]);
@@ -73,8 +73,8 @@ describe("neighbourTable equals forEachNeighbour, in order (peyote and brick, 2 
   });
 
   it("loom and stringing have no table (they keep the callback)", () => {
-    expect(neighbourTable("loom", 4, 3)).toBeNull();
-    expect(neighbourTable("stringing", 1, 10)).toBeNull();
+    expect(neighbourTable({ stitch: "loom", cols: 4, rows: 3 })).toBeNull();
+    expect(neighbourTable({ stitch: "stringing", cols: 1, rows: 10 })).toBeNull();
   });
 });
 
@@ -91,8 +91,8 @@ describe("fill through the table equals fill through the callback (every start c
         [9, 8],
       ] as const) {
         const n = cols * rows;
-        const rules = stitchRules(stitch, cols, rows);
-        const table = { table: neighbourTable(stitch, cols, rows)!, stride: NEIGHBOUR_STRIDE };
+        const rules = stitchRules({ stitch, cols, rows });
+        const table = { table: neighbourTable({ stitch, cols, rows })!, stride: NEIGHBOUR_STRIDE };
         for (let seed = 1; seed <= 3; seed++) {
           const rand = rng(seed * 1000 + cols * 10 + rows);
           // Few colours (2 and empty), so regions are big and join through the offset neighbours.
@@ -124,8 +124,8 @@ describe("fill through the table equals fill through the callback (every start c
     it(`${stitch}: the table alone (no callback given) gives the same patch; near miss: locked start and same colour change nothing`, () => {
       const cols = 6;
       const rows = 5;
-      const rules = stitchRules(stitch, cols, rows);
-      const table = { table: neighbourTable(stitch, cols, rows)!, stride: NEIGHBOUR_STRIDE };
+      const rules = stitchRules({ stitch, cols, rows });
+      const table = { table: neighbourTable({ stitch, cols, rows })!, stride: NEIGHBOUR_STRIDE };
       const cells = new Int8Array(cols * rows).fill(0);
       // A wall of colour 1 down column 3 (peyote) / across row 2 (brick).
       for (let i = 0; i < cols * rows; i++) if (stitch === "peyote" ? i % cols === 3 : Math.floor(i / cols) === 2) cells[i] = 1;

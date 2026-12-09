@@ -52,7 +52,7 @@ export function DesignCard({
   const bead = beadKey ? t(`designs.bead.${beadKey}`) : design.beadSize;
   const stitch = toDesignStitch(design.stitch);
   // Rows as a beader counts them (peyote: 2 per grid row); null for a strand, which shows no size.
-  const rules = stitchRules(stitch, design.cols, design.rows);
+  const rules = stitchRules({ stitch, cols: design.cols, rows: design.rows });
   const chartRows = rules.kind === "grid" ? rules.chartRowCount : null;
   const length = formatNumber(design.finishedLengthMm / 10, i18n.language, 1);
 

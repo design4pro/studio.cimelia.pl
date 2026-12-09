@@ -243,7 +243,7 @@ export function rulesFor(state: Pick<EditorState, "stitch" | "doc">): StitchRule
   const { cols, rows } = state.doc.grid;
   const m = rulesMemo;
   if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m;
-  rulesMemo = stitchRules(stitch, cols, rows);
+  rulesMemo = stitchRules({ stitch, cols, rows });
   return rulesMemo;
 }
 
@@ -256,7 +256,7 @@ function neighbourTableFor(state: Pick<EditorState, "stitch" | "doc">): Int32Arr
   const { cols, rows } = state.doc.grid;
   const m = tableMemo;
   if (m && m.stitch === stitch && m.cols === cols && m.rows === rows) return m.table;
-  tableMemo = { stitch, cols, rows, table: neighbourTable(stitch, cols, rows) };
+  tableMemo = { stitch, cols, rows, table: neighbourTable({ stitch, cols, rows }) };
   return tableMemo.table;
 }
 

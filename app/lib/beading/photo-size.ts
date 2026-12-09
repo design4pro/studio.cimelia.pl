@@ -47,7 +47,7 @@ export function planPatternSize(input: {
   /** The rows the photo's shape asks for are within the row and cell limits. */
   const fits = (cols: number) => rowsFor(cols) <= MAX_ROWS && cols * rowsFor(cols) <= MAX_CELLS;
 
-  const fewest = minCols(stitch);
+  const fewest = minCols({ stitch });
   /** The width whose cell count is nearest the target, among those that hold the photo's shape. */
   const presetCols = (target: number) => {
     let best: number | null = null;

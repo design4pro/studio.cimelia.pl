@@ -34,8 +34,8 @@ function check(stitch: Stitch, cols: number, rows: number, countText: string, ed
   if (!/^\d+$/.test(countText.trim()) || !Number.isInteger(count) || count < 1) return { next: null, problem: "count" as Problem };
   const edges = resizeEdges(edge, change, count);
   const next = { cols: cols + edges.left + edges.right, rows: rows + edges.top + edges.bottom };
-  if (next.cols < minCols(stitch) || next.rows < 1) return { next, problem: "tooSmall" as Problem };
-  if (!stitchRules(stitch, cols, rows).resizeAllowed(edges)) return { next, problem: "pairs" as Problem };
+  if (next.cols < minCols({ stitch }) || next.rows < 1) return { next, problem: "tooSmall" as Problem };
+  if (!stitchRules({ stitch, cols, rows }).resizeAllowed(edges)) return { next, problem: "pairs" as Problem };
   if (next.cols > MAX_COLS || next.rows > MAX_ROWS || next.cols * next.rows > MAX_CELLS) return { next, problem: "tooBig" as Problem };
   return { next, problem: null as Problem };
 }
@@ -102,7 +102,7 @@ export function ResizeDialog({ open, onOpenChange, stitch, cols, rows, onApply }
   const size = (c: number, r: number) =>
     strand
       ? t("designs.palette.beads", countParams(r, lang))
-      : `${formatNumber(c, lang, 0)} × ${formatNumber(stitchRules(stitch, c, r).chartRowCount, lang, 0)}`;
+      : `${formatNumber(c, lang, 0)} × ${formatNumber(stitchRules({ stitch, cols: c, rows: r }).chartRowCount, lang, 0)}`;
   const minCount = pairs ? 2 : 1;
   /** On a paired edge the steppers move by 2 and land on even counts (3 → 4 up, 3 → 2 down). */
   const step = (dir: 1 | -1) => {
