@@ -257,6 +257,13 @@ export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
 }
 
+/** The row (exclusive) a paste or repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
+function copyLimit(state: Pick<EditorState, "stitch" | "doc">, row: number): number {
+  const { rows } = state.doc.grid;
+  const body = rows - fringeRowsOf({ stitch: state.stitch, rows, fringeRows: state.doc.fringeRows });
+  return row < body ? body : rows;
+}
+
 /** The last rules built, reused while stitch, Drop count, cols and rows stay the same (the reducer asks on every fill). */
 let rulesMemo: { drop: number; fringeRows: number | undefined; rules: StitchRules } | null = null;
 
@@ -831,17 +838,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { clipboard } = state;
       const { grid, mask } = state.doc;
       if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
-      // Brick: rows moved by an odd distance would flip their stagger.
-      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow)) return state;
-      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard }, { mask }));
+      // Brick: rows moved by an odd distance would flip their stagger, and body rows may not move into the Fringe or back.
+      const moved = { top: clipboard.fromRow, bottom: clipboard.fromRow + clipboard.rows - 1 };
+      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow, moved)) return state;
+      const until = copyLimit(state, action.atRow);
+      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
     }
     case "repeat": {
       const sel = state.selection;
       if (state.stroke || !sel) return state;
-      // Every copy is shifted by a multiple of the selection height h, so h decides.
-      if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1)) return state;
+      // Every copy is shifted by a multiple of the selection height h, so h decides; the copies stop where the selection's side ends.
+      if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1, sel)) return state;
       const { grid, mask } = state.doc;
-      return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times }, { mask }));
+      const until = copyLimit(state, sel.top);
+      return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times, until }, { mask }));
     }
     case "resize": {
       if (state.stroke) return state;

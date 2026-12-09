@@ -1087,6 +1087,8 @@ export default {
     selection: {
       brickRowPairs:
         "In brick stitch, paste an even number of rows away from the original and repeat an even number of rows. Otherwise the pattern shifts by half a bead.",
+      brickFringeRows:
+        "Paste and repeat do not move rows from the body into the Fringe or from the Fringe into the body, and the selection must not hold both.",
     },
   },
   /** Bead Mode (spec #26, ticket #30): the full-screen view for following a design bead by bead. */

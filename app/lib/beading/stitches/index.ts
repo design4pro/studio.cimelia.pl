@@ -91,8 +91,13 @@ export type StitchRules = {
   forEachNeighbour(i: number, visit: (j: number) => void): void;
   /** False when `edges` would flip the stagger or break the shape. Size limits stay in resizeGrid. */
   resizeAllowed(edges: Edges): boolean;
-  /** False when moving whole rows by `shift` rows would flip the stagger (brick: odd shifts). Paste and repeat use it. */
-  rowShiftAllowed(shift: number): boolean;
+  /**
+   * False when moving whole rows by `shift` rows would flip the stagger (brick: odd shifts). Paste and repeat use it.
+   * Given the rows that move (`rows`, both included, 0-based), a brick design with Fringe also refuses a move that takes
+   * body rows into the Fringe or Fringe rows into the body, or rows of both; the Fringe is straight, so inside it any shift
+   * is fine. Rows moved past the last row are cut off by the caller, which reads the body's end from `chartRowCount`.
+   */
+  rowShiftAllowed(shift: number, rows?: { top: number; bottom: number }): boolean;
 };
 
 /**

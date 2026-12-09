@@ -370,9 +370,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const selection = state.selection;
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
   const buttonPasteRow = pasteRow("button", null, selection);
-  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger (the reducer refuses it too).
-  const pasteBlocked = !!state.clipboard && buttonPasteRow >= 0 && !rules.rowShiftAllowed(buttonPasteRow - state.clipboard.fromRow);
-  const repeatBlocked = !!selection && !rules.rowShiftAllowed(selection.bottom - selection.top + 1);
+  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
+  // and the Fringe (the reducer refuses both too). `fringeBlocked` says the Fringe is the reason, for the hint.
+  const clip = state.clipboard;
+  const pasteShift = clip ? buttonPasteRow - clip.fromRow : 0;
+  const pasteRows = clip ? { top: clip.fromRow, bottom: clip.fromRow + clip.rows - 1 } : undefined;
+  const pasteBlocked = !!clip && buttonPasteRow >= 0 && !rules.rowShiftAllowed(pasteShift, pasteRows);
+  const repeatShift = selection ? selection.bottom - selection.top + 1 : 0;
+  const repeatBlocked = !!selection && !rules.rowShiftAllowed(repeatShift, selection);
+  const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts });
 
@@ -1133,6 +1139,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
                   pasteBlocked={pasteBlocked}
                   repeatBlocked={repeatBlocked}
+                  fringeBlocked={fringeBlocked}
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}

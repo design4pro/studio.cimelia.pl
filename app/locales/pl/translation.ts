@@ -1161,6 +1161,8 @@ const pl = {
     selection: {
       brickRowPairs:
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
+      brickFringeRows:
+        "Wklejanie i powtarzanie nie przenosi rzędów z korpusu do frędzli ani z frędzli do korpusu, a zaznaczenie nie może obejmować jednych i drugich.",
     },
   },
   /** Tryb nawlekania (spec #26, zgłoszenie #30). */

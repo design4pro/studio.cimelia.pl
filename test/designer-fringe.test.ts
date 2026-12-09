@@ -232,3 +232,97 @@ describe("story 36: the save payload carries the Fringe length beside cols and r
     }
   });
 });
+
+// Review of plan 3c, ADR 0010: Paste and Repeat keep body rows in the body (they are staggered) and Fringe rows in the Fringe
+// (they are straight): rows never move from one into the other, and a copy that runs on is cut off where its side ends.
+describe("ADR 0010 paste and repeat with Fringe", () => {
+  // 4 columns, 8 rows, 2 of them Fringe: body rows 0-5, Fringe rows 6-7. Each row holds its own colour so a moved row shows.
+  const rowsText = (rows: string[]) => rows.map((r) => r.repeat(4)).join("");
+  const filled = (first: string[]) => rowsText([...first, ...Array(8 - first.length).fill(".")]);
+  const doc = (rows: string[]) => brick(4, 8, 2, filled(rows));
+  const row = (s: EditorState, k: number) => [...s.doc.grid.cells.slice(k * 4, k * 4 + 4)];
+  const select = (top: number, bottom = top) => A({ type: "select", rows: { top, bottom } });
+
+  it("a body row is pasted into another body row, an even number of rows away", () => {
+    const s = run(doc(["0", "1"]), select(0), A({ type: "copy" }), A({ type: "paste", atRow: 2 }));
+
+    expect(row(s, 2)).toEqual([0, 0, 0, 0]);
+    expect(s.undo).toHaveLength(1);
+  });
+
+  it("a body row is not pasted into a Fringe row: nothing changes and no undo entry is made", () => {
+    const before = run(doc(["0", "1"]), select(0), A({ type: "copy" }));
+
+    for (const atRow of [6, 7]) {
+      const s = run(before, A({ type: "paste", atRow }));
+      expect(s.doc.grid.cells, `at row ${atRow}`).toBe(before.doc.grid.cells);
+      expect(s.undo).toHaveLength(0);
+    }
+  });
+
+  it("a Fringe row is not pasted into a body row (even or odd distance), but into the other Fringe row at any distance", () => {
+    const before = run(doc(["0", "1", "0", "1", "0", "1", "0"]), select(6), A({ type: "copy" }));
+
+    for (const atRow of [0, 3, 5]) {
+      expect(run(before, A({ type: "paste", atRow })).doc.grid.cells, `at row ${atRow}`).toBe(before.doc.grid.cells);
+    }
+    const into = run(before, A({ type: "paste", atRow: 7 })); // one row away: odd, and fine in the straight Fringe
+    expect(row(into, 7)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("a pasted block that runs past the end of the body is cut off there, not continued into the Fringe", () => {
+    // Rows 0-2 pasted at row 4 would reach row 6; the Fringe row stays empty.
+    const s = run(doc(["0", "1", "0"]), select(0, 2), A({ type: "copy" }), A({ type: "paste", atRow: 4 }));
+
+    expect(row(s, 4)).toEqual([0, 0, 0, 0]);
+    expect(row(s, 5)).toEqual([1, 1, 1, 1]);
+    expect(row(s, 6)).toEqual([-1, -1, -1, -1]);
+  });
+
+  it("a block of both body and Fringe rows is not pasted", () => {
+    const before = run(doc(["0", "1", "0", "1", "0", "1", "0"]), select(5, 6), A({ type: "copy" }));
+
+    expect(run(before, A({ type: "paste", atRow: 2 })).doc.grid.cells).toBe(before.doc.grid.cells);
+  });
+
+  it("repeat copies body rows down to the end of the body and leaves the Fringe empty", () => {
+    const s = run(doc(["0", "1"]), select(0, 1), A({ type: "repeat", times: 9 }));
+
+    expect([2, 3, 4, 5].map((k) => row(s, k)[0])).toEqual([0, 1, 0, 1]);
+    expect(row(s, 6)).toEqual([-1, -1, -1, -1]);
+    expect(row(s, 7)).toEqual([-1, -1, -1, -1]);
+  });
+
+  it("near miss: a repeat of body rows is cut off at the end of the body even when the copy would end inside the Fringe", () => {
+    // Rows 2-4 (3 rows, so odd) are refused; rows 2-3 repeated twice would fill 4-5 and then 6-7.
+    const s = run(doc(["0", "1", "0", "1"]), select(2, 3), A({ type: "repeat", times: 2 }));
+
+    expect(row(s, 4)).toEqual([0, 0, 0, 0]);
+    expect(row(s, 5)).toEqual([1, 1, 1, 1]);
+    expect(row(s, 6)).toEqual([-1, -1, -1, -1]);
+  });
+
+  it("repeat of a Fringe row fills the rest of the Fringe, with any selection height; repeat across both sides is refused", () => {
+    const s = run(doc(["0", "1", "0", "1", "0", "1", "1"]), select(6), A({ type: "repeat", times: 5 }));
+    expect(row(s, 7)).toEqual([1, 1, 1, 1]);
+
+    const before = run(doc(["0", "1", "0", "1", "0", "1", "1"]), select(5, 6));
+    expect(run(before, A({ type: "repeat", times: 1 })).doc.grid.cells).toBe(before.doc.grid.cells);
+  });
+
+  it("a repeat whose first copy would start in the Fringe is refused", () => {
+    // Rows 4-5 repeated would start at row 6.
+    const before = run(doc(["0", "1", "0", "1", "0", "1"]), select(4, 5));
+
+    expect(run(before, A({ type: "repeat", times: 1 })).doc.grid.cells).toBe(before.doc.grid.cells);
+  });
+
+  it("a brick design with no Fringe pastes and repeats as before: to the last row, even shifts only (near miss)", () => {
+    const plain = initEditor(makeDoc({ stitch: "brick", cols: 4, rows: 8, grid: filled(["0", "1"]), palette }));
+    const repeated = run(plain, select(0, 1), A({ type: "repeat", times: 9 }));
+
+    expect([2, 3, 4, 5, 6, 7].map((k) => row(repeated, k)[0])).toEqual([0, 1, 0, 1, 0, 1]);
+    const odd = run(plain, select(0), A({ type: "copy" }));
+    expect(run(odd, A({ type: "paste", atRow: 3 })).doc.grid.cells).toBe(odd.doc.grid.cells);
+  });
+});

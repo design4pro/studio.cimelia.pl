@@ -190,8 +190,17 @@ export function brickRules(input: StitchInput): StitchRules {
       edges.right % drop === 0 &&
       cols + edges.left + edges.right >= minCols(input) &&
       rows + edges.top + edges.bottom - fringeAfterResize(input, edges) >= 1,
-    // Moving whole rows by an odd number of rows would flip their stagger.
-    rowShiftAllowed: (shift) => shift % 2 === 0,
+    // Moving whole rows by an odd number of rows would flip their stagger. With Fringe, body rows are staggered and Fringe
+    // rows are straight (D14), so rows stay on their side: a move that starts on the other side, or rows of both sides, is
+    // refused, and inside the Fringe every shift keeps them straight.
+    rowShiftAllowed: (shift, moved) => {
+      if (!moved || fringe === 0) return shift % 2 === 0;
+      const inFringe = (k: number) => k >= body;
+      if (inFringe(moved.top) !== inFringe(moved.bottom)) return false;
+      const target = moved.top + shift;
+      if (inFringe(moved.top)) return target >= body;
+      return target < body && shift % 2 === 0;
+    },
   };
 }
 

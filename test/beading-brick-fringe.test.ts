@@ -549,3 +549,61 @@ describe("ADR 0010 resize: the bottom edge of a brick design with Fringe moves t
     expect(rulesOf(6, 8, 3, 2).resizeAllowed({ ...none, left: 3 })).toBe(true);
   });
 });
+
+// Review of plan 3c, ADR 0010: Paste and Repeat move whole rows. Body rows are staggered by their parity and Fringe rows are
+// straight, so rows may not move from the body into the Fringe or back; inside the body the shift stays even.
+describe("ADR 0010 row moves: rowShiftAllowed keeps body rows in the body and Fringe rows in the Fringe", () => {
+  // 8 rows, 2 Fringe: body rows 0-5, Fringe rows 6 and 7.
+  const rules = rulesOf(4, 8, 1, 2);
+  const body = (top: number, bottom = top) => ({ top, bottom });
+
+  it("body rows move by an even shift to another body row, as before", () => {
+    expect(rules.rowShiftAllowed(2, body(0, 1))).toBe(true);
+    expect(rules.rowShiftAllowed(4, body(0))).toBe(true);
+    expect(rules.rowShiftAllowed(-2, body(4))).toBe(true);
+  });
+
+  it("near miss: an odd shift inside the body is still refused, because it would flip the stagger", () => {
+    for (const shift of [1, -1, 3]) expect(rules.rowShiftAllowed(shift, body(2)), `shift ${shift}`).toBe(false);
+  });
+
+  it("body rows may not move into the Fringe rows", () => {
+    expect(rules.rowShiftAllowed(6, body(0))).toBe(false); // row 6 is the first Fringe row
+    expect(rules.rowShiftAllowed(4, body(2, 3))).toBe(false); // starts at row 6
+    expect(rules.rowShiftAllowed(2, body(3, 4)), "near miss: starts at row 5, the last body row").toBe(true);
+  });
+
+  it("Fringe rows may not move into the body, but move freely inside the Fringe (they are straight, so no parity)", () => {
+    expect(rules.rowShiftAllowed(-2, body(7))).toBe(false); // row 5 is the body
+    expect(rules.rowShiftAllowed(-3, body(6))).toBe(false); // row 3
+    expect(rules.rowShiftAllowed(-1, body(7)), "near miss: row 6 is still Fringe").toBe(true);
+  });
+
+  it("near miss: a Fringe row moves by any shift to another Fringe row", () => {
+    expect(rulesOf(4, 9, 1, 3).rowShiftAllowed(1, body(6))).toBe(true); // 6 → 7, both Fringe
+    expect(rulesOf(4, 9, 1, 3).rowShiftAllowed(-1, body(8))).toBe(true); // 8 → 7
+    expect(rulesOf(4, 9, 1, 3).rowShiftAllowed(2, body(6, 7))).toBe(true); // starts at row 8
+  });
+
+  it("rows spanning the body and the Fringe are not moved at all", () => {
+    for (const shift of [0, 2, -2, 1]) expect(rules.rowShiftAllowed(shift, body(5, 6)), `shift ${shift}`).toBe(false);
+  });
+
+  it("with no rows given, only the parity of the shift counts, as before", () => {
+    expect(rules.rowShiftAllowed(2)).toBe(true);
+    expect(rules.rowShiftAllowed(3)).toBe(false);
+  });
+
+  it("a brick design with no Fringe asks the parity only, rows given or not (near miss)", () => {
+    const plain = rulesOf(4, 8, 1, 0);
+    expect(plain.rowShiftAllowed(2, body(6, 7))).toBe(true); // the copy starts past the last row: nothing moves
+    expect(plain.rowShiftAllowed(1, body(2))).toBe(false);
+    expect(plain.rowShiftAllowed(4, body(0, 1))).toBe(true);
+  });
+
+  it("the Fringe is read as the rules read it: an out-of-range length is clamped so a body row stays", () => {
+    const clamped = rulesOf(4, 4, 1, 9); // 3 Fringe rows (rows - 1), body row 0 only
+    expect(clamped.rowShiftAllowed(2, body(0))).toBe(false); // row 2 is Fringe
+    expect(clamped.rowShiftAllowed(1, body(1))).toBe(true); // Fringe to Fringe
+  });
+});
