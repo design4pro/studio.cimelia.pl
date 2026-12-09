@@ -40,6 +40,8 @@ Judgement rules for code in this repo. One rule per bullet, with the reason afte
 - A fix to a UI remount or navigation effect gets a case that exercises the remount. Without it the old behaviour comes back unseen.
 - Each finding from a review gets a regression test. A finding with no test returns.
 - Touch targets are measured at the hit area, and a disabled control explains itself on touch, where there is no hover. Touch users get no tooltip.
+- A keyboard shortcut is a plain letter unless it has a test on a layout where the key needs AltGr or Shift. A handler that returns on `altKey` blocks AltGr, so a symbol key bound behind it is unreachable for Polish users.
+- A rule about where input is ignored is enforced on every event of a gesture, not only the first, and a test drags across the excluded area. A check at the first event alone lets the gesture paint into the area once it moves.
 
 ## Config
 
