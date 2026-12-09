@@ -37,7 +37,7 @@ The word is one of Finished, Working, Waiting, Blocked, Stopped, Interrupted. Ne
 - `🟧 Status: Finished. Next: Continue in fresh session.`
 - `🟧 Status: Interrupted. Next: Say continue to restore the process.`
 
-Say merged, deployed or closed only when a tool showed it this turn.
+Say merged, deployed or closed only when a tool showed it this turn. A ticket closed on an integration branch is reported as "closed (not yet on develop)" until it is merged.
 
 <important if="you need to run commands to build, test, lint, migrate or generate code">
 
