@@ -55,8 +55,13 @@ test("a Fringe length is set on a brick design, strands are painted, the word ch
   await openDesign(page, id);
   await expect(page.getByText("4 × 3").first()).toBeVisible();
 
-  // The control: a field of at least 44 px, a live result, and one apply.
-  await openMoreItem(page, "Fringe length");
+  // The control: a field of at least 44 px, a live result, and one apply. Opening the menu mounts its Print link, so React
+  // Router fetches that route's manifest and re-renders the editor's route. The item is chosen after that, as a user who
+  // reads the menu does: the dialog then has nothing else to re-render it, which is how a stale memo once kept it shut.
+  const discovered = page.waitForResponse((r) => r.url().includes("/__manifest"));
+  await page.getByRole("button", { name: "More actions" }).click();
+  await discovered;
+  await page.getByRole("menuitem", { name: "Fringe length" }).click();
   const dialog = page.getByRole("dialog", { name: "Fringe length" });
   await expect(dialog).toBeVisible();
   // Measured once the dialog has stopped zooming in (zoom-in-95): mid-animation a 44 px field reads about 42 px.
