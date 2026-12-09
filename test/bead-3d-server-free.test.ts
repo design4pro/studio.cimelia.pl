@@ -1,5 +1,7 @@
 // Interim guard for the Bead 3D view (issue #176, spec #170, ADR 0013): the Worker never imports the 3D code, and the
-// browser part is loaded by a dynamic import only. Replaced by the build budget check of #180, which reads the build output.
+// browser part is loaded by a dynamic import only. The build budget check of #180 (scripts/check-bead-3d-budget.mjs) reads the
+// build output and covers the same ground; this source-level test stays, as it runs in `pnpm test` without a build, until
+// #181 puts the budget check in CI.
 import { describe, expect, it } from "vitest";
 
 const sources = import.meta.glob(["../app/**/*.{ts,tsx}", "../workers/**/*.ts"], {
