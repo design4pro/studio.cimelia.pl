@@ -159,6 +159,8 @@ test.describe("short touch screen", () => {
     const content = page.locator('[data-slot="sidebar-content"]');
     const link = (name: string) => content.getByRole("link", { name, exact: true });
     await expect(link("Settings")).not.toBeInViewport();
+    // The rail narrows over 200 ms. A swipe aimed while it is still wide lands on the page beside it.
+    await expect.poll(async () => (await content.boundingBox())!.width).toBeLessThanOrEqual(60);
 
     await swipeUp(page, content);
     for (const name of ["Catalog", "Designs", "Settings"]) await expect(link(name)).toBeInViewport({ ratio: 1 });
