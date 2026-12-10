@@ -4,7 +4,7 @@ import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Spinner } from "~/components/ui/spinner";
 import type { Design3dHandle } from "~/lib/beading/design-3d.client";
-import type { BeadShapeForDesign } from "~/lib/domain";
+import type { BeadShapeForDesign, DesignStitch } from "~/lib/domain";
 
 export type Design3dDialogProps = {
   open: boolean;
@@ -14,9 +14,14 @@ export type Design3dDialogProps = {
   /** The Design's bead size and shape (a `Design` fits). */
   beadSize: string;
   beadShape: BeadShapeForDesign;
+  stitch: DesignStitch;
   cols: number;
   rows: number;
-  /** The current grid (`state.doc.grid.cells`), unsaved edits included. Loom only so far. */
+  /** The Drop count (peyote and brick). */
+  drop: number;
+  /** Rows of Fringe at the bottom of a brick Design. */
+  fringeRows: number;
+  /** The current grid (`state.doc.grid.cells`), unsaved edits included. */
   cells: Int8Array;
   /** `state.doc.palette`, the Current colourway's, in palette order (cell value v is entry v). */
   palette: readonly { hex: string }[];
@@ -57,7 +62,7 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
 type StageProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef"> & { onFailed: () => void };
 
 /** The box the canvas fills, with a spinner until the Design is drawn, and the control bar under it. */
-function Design3dStage({ name, beadSize, beadShape, cols, rows, cells, palette, onFailed }: StageProps) {
+function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fringeRows, cells, palette, onFailed }: StageProps) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -65,10 +70,12 @@ function Design3dStage({ name, beadSize, beadShape, cols, rows, cells, palette, 
   // The Design as it was when the dialog opened (it is modal, so nothing is edited under it). Later props are ignored: while
   // the dialog animates out, the editor already passes no cells, and drawing again then would open a second GL context.
   const [design] = useState(() => ({
-    stitch: "loom" as const,
+    stitch,
     mode: "flat" as const,
     cols,
     rows,
+    drop,
+    fringeRows,
     cells,
     bead: { beadSize, beadShape },
     colours: palette.map((p) => p.hex),

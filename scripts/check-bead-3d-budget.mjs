@@ -1,13 +1,14 @@
-// Bead 3D bundle budget check (spec #170, ADR 0013 Q8, issue #180). Reads the output of `pnpm build` and fails when 3D code
-// (OGL, our GLSL) is in the Worker bundle or in a chunk the browser loads up front, or when the lazy chunk is over budget.
+// 3D bundle budget check (spec #170, ADR 0013 Q8, issue #180; spec #201, ADR 0014 Q10, issue #204). Reads the output of
+// `pnpm build` and fails when 3D code (OGL, our GLSL) is in the Worker bundle or in a chunk the browser loads up front, or
+// when a lazy entry (the Bead 3D view, the Design 3D view) is not one chunk or is over its budget.
 // The decision is pure, in scripts/bead-3d-budget.mjs (unit-tested in test/bead-3d-budget.test.ts); this file only reads.
 // Chunk discovery: docs/research/2026-12-09-bead-3d-probes.md section 2 (React Router's manifest for what loads up front,
-// the chunk name for the lazy chunk, static imports for its closure, string literals for the content).
+// the chunk name for a lazy chunk, static imports for its closure, string literals for the content).
 // usage: pnpm build && node scripts/check-bead-3d-budget.mjs [build dir, default build]
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { LAZY_GZIP_BUDGET, checkBudget, markersIn, staticImports, staticSetFromManifest } from "./bead-3d-budget.mjs";
+import { checkBudget, markersIn, staticImports, staticSetFromManifest } from "./bead-3d-budget.mjs";
 
 /** The built JS files under a directory (not source maps), as paths relative to it. */
 function jsFiles(dir, recursive) {
@@ -43,8 +44,10 @@ function run(buildDir) {
 try {
   const { report, counts } = run(process.argv[2] ?? "build");
   console.log(`bead-3d budget: ${counts.client} client chunks, ${counts.staticSet} loaded up front, ${counts.server} server files`);
-  if (report.lazyChunk)
-    console.log(`lazy chunk ${report.lazyChunk}: ${(report.lazyGzip / 1000).toFixed(1)} kB gzip over ${report.lazyChunks.length} chunk(s) (budget ${LAZY_GZIP_BUDGET / 1000} kB)`);
+  for (const { lazyChunk, lazyGzip, lazyChunks, budget } of report.entries) {
+    if (lazyChunk)
+      console.log(`lazy chunk ${lazyChunk}: ${(lazyGzip / 1000).toFixed(1)} kB gzip over ${lazyChunks.length} chunk(s) (budget ${budget / 1000} kB)`);
+  }
   for (const breach of report.breaches) console.error(`BREACH ${breach.kind}: ${breach.message}`);
   console.log(report.breaches.length ? `bead-3d budget: FAILED, ${report.breaches.length} breach(es)` : "bead-3d budget: ok");
   process.exit(report.breaches.length ? 1 : 0);
