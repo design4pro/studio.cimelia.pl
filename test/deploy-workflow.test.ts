@@ -841,9 +841,15 @@ describe("App. A2 on the real files", () => {
     const ci = parseYaml(REAL[CI]) as Json;
     const commands = (id: string) => ci.jobs[id].steps.flatMap((s: Json) => runLines(s.run));
     // The last two are the Bead 3D budget (#181): they come after `pnpm test`, because the build redirects wrangler's config.
+    // The lines between lint and typecheck fail the job when Biome reports more warnings than the baseline.
     expect(commands("test")).toEqual([
       "pnpm install --frozen-lockfile",
       "pnpm lint",
+      "count=$(pnpm exec biome check . --reporter=summary 2>&1 | sed -nE 's/^Found ([0-9]+) warnings?\\.$/\\1/p')",
+      'if [ -z "$count" ] || [ "$count" -gt 132 ]; then',
+      'echo "::error::Biome warnings: ${count:-unknown}, baseline 132"',
+      "exit 1",
+      "fi",
       "pnpm typecheck",
       "pnpm test",
       "pnpm build",
@@ -2119,7 +2125,7 @@ describe("ci.yml's `check` job is green only when every CI job succeeded", () =>
       () => mutate(CI, '[ "$TEST_RESULT" != "success" ]', '[ "$TEST_RESULT" = "failure" ]'),
     ],
     ["near miss: && (one failed job passes)", () => mutate(CI, '"success" ] || [', '"success" ] && [')],
-    ["the verdict never fails (no exit 1)", () => mutate(CI, "            exit 1\n", "")],
+    ["the verdict never fails (no exit 1)", () => mutate(CI, 'e2e=$E2E_RESULT"\n            exit 1\n', 'e2e=$E2E_RESULT"\n')],
     ["near miss: both variables read the test result", () => mutate(CI, "needs.e2e.result", "needs.test.result")],
     ["continue-on-error on the e2e job", () => mutate(CI, "  e2e:\n", "  e2e:\n    continue-on-error: true\n")],
     [
