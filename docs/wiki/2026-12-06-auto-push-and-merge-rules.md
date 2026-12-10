@@ -7,6 +7,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 - On 2026-12-06 Matt pushes a finished branch with green local checks, opens its PR into `develop`, turns on Auto-fix, and merges on green without asking.
 - The staging deploy and staging migrations that the merge into `develop` triggers run with it.
 - On 2026-12-06 the user said yes to turning on the repo setting "Allow auto-merge"; it was done with `gh api`.
+- On 2026-12-10 (`173607f`) the user added that Matt turns on auto-merge himself, or watches CI with a background script where it cannot be used: [auto-merge preference](2026-12-10-auto-merge-preference.md).
 
 ## Still needs the user's yes, every time
 
@@ -29,5 +30,6 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 ## Open option
 
 - On 2026-12-06 `develop` has no branch protection, so GitHub auto-merge does not wait for checks when none are pending. Adding a required `check` rule is an open option and needs the user's yes. Not decided.
+- Superseded on 2026-12-10: a ruleset on `develop` required the `check` status, so auto-merge waited for it ([evidence](2026-12-10-auto-merge-preference.md#state-when-this-was-written)).
 
 Related: [user preferences](user-preferences.md), [Phase 4 build](2026-12-06-phase-4-build.md).
