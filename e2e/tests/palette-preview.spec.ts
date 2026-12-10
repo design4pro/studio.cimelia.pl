@@ -1,7 +1,7 @@
 // The preview popover of a Palette row (issue #149): hover, focus and the info button open it, leave, blur and Escape close
 // it, and a row stays selectable. Which facts it lists, and that an empty one is left out, is proved in
 // test/designer-bead-preview.test.ts; the service side in test/design-palette-preview.test.ts. This checks the wiring.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createdId, signUp, uid } from "./helpers";
 
 // A 1 x 1 PNG: the smallest valid photo the catalog accepts.
@@ -353,4 +353,589 @@ test.describe("touch", () => {
       }
     });
   });
+});
+
+// The Bead 3D view (issue #176, spec #170, ADR 0013). Headless Chromium gets WebGL2 from Playwright's own
+// `--enable-unsafe-swiftshader` default (docs/research/2026-12-09-bead-3d-probes.md): never drop it from the launch args.
+// Software GL is slow, so these wait for the canvas and its label, never for a frame. In dev the lazy chunk is requested
+// by source path, and OGL by its optimised dependency, so the "no 3D request" filter matches both.
+const REQUEST_3D = /bead-3d\.client|\/ogl[./?-]/;
+const toggle3d = (card: Locator) => card.getByRole("button", { name: "3D view", exact: true });
+const label3d = (bead: string) => `3D view of ${bead}, finish: AB / Rainbow`;
+// An expression (a string passed to `evaluate` is not called as a function), for the Bead 3D view's canvas by its label.
+const CANVAS_TOUCH_ACTION = `getComputedStyle(document.querySelector("canvas[aria-label^='3D view of']")).touchAction`;
+
+/** Records every WebGL2 context the page creates, so a test can see whether it was lost again. */
+async function recordGlContexts(page: Page) {
+  // A string, as in bead-mode.spec.ts: the e2e project has no DOM types.
+  await page.addInitScript(`(() => {
+    window.__gl = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      const context = getContext.apply(this, args);
+      if (args[0] === "webgl2" && context) window.__gl.push(context);
+      return context;
+    };
+  })()`);
+  return {
+    count: () => page.evaluate<number>("window.__gl.length"),
+    live: () => page.evaluate<number>("window.__gl.filter((gl) => !gl.isContextLost()).length"),
+  };
+}
+
+test("stories 1, 29: the 3D toggle is on a Bead's preview, off by default, and a Custom colour has none", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await row(page, bead).hover();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(toggle3d(card)).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle3d(card)).toHaveText("3D");
+
+  // Near miss: the preview of a Custom colour (no shape or Finish to draw) offers none.
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(toggle3d(preview(page, "Red"))).toHaveCount(0);
+});
+
+test("story 18: hovering down the rows loads no 3D chunk, and pressing the toggle does", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (REQUEST_3D.test(r.url())) requests.push(r.url());
+  });
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await row(page, bead).hover();
+  await expect(toggle3d(preview(page, bead))).toBeVisible();
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await row(page, bead).hover();
+  await expect(toggle3d(preview(page, bead))).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(requests, "requests for 3D code while hovering").toEqual([]);
+
+  // Near miss for the filter itself: pressing the toggle does request the chunk.
+  await toggle3d(preview(page, bead)).click();
+  await expect(preview(page, bead).getByRole("img", { name: label3d(bead) })).toBeVisible();
+  expect(requests.length, "requests for 3D code after the press").toBeGreaterThan(0);
+});
+
+test("stories 19, 21, 22: pressing the toggle pins a hover preview, shows a spinner, then the labelled canvas in the same 4:3 box", async ({
+  page,
+}) => {
+  // Hold the lazy chunk back, so the spinner is there to be seen.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(REQUEST_3D, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await row(page, bead).hover();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  const box = card.locator("[data-preview-box]");
+  const before = (await box.boundingBox())!;
+  expect(Math.abs(before.width / before.height - 4 / 3), "4:3 before").toBeLessThan(0.02);
+
+  await card.hover();
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("status", { name: "Loading 3D view" })).toBeVisible();
+  await expect(card.getByRole("img")).toHaveCount(0);
+  const loading = (await box.boundingBox())!;
+  expect({ w: loading.width, h: loading.height }, "box while loading").toEqual({ w: before.width, h: before.height });
+
+  // Pinned: the pointer leaving does not close it (a hover preview would).
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await expect(card).toBeVisible();
+
+  release();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(card.getByRole("status")).toHaveCount(0);
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  const after = (await box.boundingBox())!;
+  expect({ w: after.width, h: after.height }, "box with the bead").toEqual({ w: before.width, h: before.height });
+  // Something is drawn: an empty canvas is one flat colour, which a PNG squeezes to a few hundred bytes.
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "canvas picture size" }).toBeGreaterThan(3_000);
+});
+
+test("stories 23, 24, 30: turning the toggle off or closing removes the canvas and frees the GL context; each opening starts on the photo", async ({
+  page,
+}) => {
+  const gl = await recordGlContexts(page);
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  const info = page.getByRole("button", { name: `Details of ${bead}` });
+  await info.click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+
+  await toggle3d(card).click();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toHaveCount(0);
+  expect(await gl.count()).toBe(1);
+
+  // Off: the photo is back, the canvas is gone and its context lost (not left to the garbage collector).
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveCount(0);
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect.poll(gl.live, { message: "live GL contexts after off" }).toBe(0);
+  // Still open, still pinned.
+  await expect(card).toBeVisible();
+
+  // On again, then close the preview itself.
+  await toggle3d(card).click();
+  await expect(canvas).toBeVisible();
+  expect(await gl.count()).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(canvas).toHaveCount(0);
+  await expect.poll(gl.live, { message: "live GL contexts after close" }).toBe(0);
+
+  // Reopening starts on the photo with the toggle off, and loads no new context.
+  await info.click();
+  await expect(card).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect(canvas).toHaveCount(0);
+  expect(await gl.count()).toBe(2);
+});
+
+test("a Bead without a photo gets the toggle too, and off brings its colour block back", async ({ page }) => {
+  await signUp(page);
+  const tag = uid();
+  const bare = await createdId(page, "/catalog/new", {
+    intent: "create",
+    name: `Plain ${tag}`,
+    sizeLabel: "11/0",
+    colorHex: "#00a86b",
+    unit: "g",
+  });
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name: `Plain ${tag}`,
+    stitch: "loom",
+    bead: "round-11",
+    cols: "4",
+    rows: "4",
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols: 4, rows: 4, grid: "0".repeat(16), mask: null, palette: [{ kind: "bead", beadId: bare, symbol: "A" }] },
+  });
+  expect(saved.status(), "save grid").toBe(200);
+  await openEditor(page, id);
+
+  await page.getByRole("button", { name: `Details of Plain ${tag}` }).click();
+  const card = preview(page, `Plain ${tag}`);
+  await expect(card.locator("[data-preview-swatch]")).toBeVisible();
+  await toggle3d(card).click();
+  // No Finish: the label is the name alone.
+  await expect(card.getByRole("img", { name: `3D view of Plain ${tag}`, exact: true })).toBeVisible();
+  await expect(card.locator("[data-preview-swatch]")).toHaveCount(0);
+  await toggle3d(card).click();
+  await expect(card.locator("[data-preview-swatch]")).toBeVisible();
+});
+
+// The fallbacks (issue #178, ADR 0013 Q5): the box never ends empty. The still sprite is the only canvas with `data-view="sprite"`.
+const spriteIn = (card: Locator) => card.locator("canvas[data-view=sprite]");
+const CHUNK_FAILED = "The 3D view could not be loaded. Press 3D to try again.";
+
+/** Makes `getContext` answer null for the given context types, as a browser without them would (a string: no DOM types here). */
+async function withoutContexts(page: Page, types: string[]) {
+  await page.addInitScript(`(() => {
+    const blocked = ${JSON.stringify(types)};
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return blocked.includes(type) ? null : getContext.call(this, type, ...rest);
+    };
+  })()`);
+}
+
+/** Opens the preview of the seeded Bead, presses 3D, and returns the card. */
+async function open3dCard(page: Page) {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  await page.getByRole("button", { name: `Details of ${bead}` }).click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await toggle3d(card).click();
+  return { card, bead };
+}
+
+test("stories 22, 25: a browser with no WebGL2 context gets the still sprite in the same 4:3 box, with the same label", async ({
+  page,
+}) => {
+  await withoutContexts(page, ["webgl2"]);
+  const { card, bead } = await open3dCard(page);
+
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(spriteIn(card)).toHaveCount(1);
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("status")).toHaveCount(0);
+  await expect(card.getByText(CHUNK_FAILED)).toHaveCount(0);
+  // Something is drawn: an empty canvas is one flat colour, which a PNG squeezes to a few hundred bytes.
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "sprite picture size" }).toBeGreaterThan(3_000);
+  const box = (await card.locator("[data-preview-box]").boundingBox())!;
+  expect(Math.abs(box.width / box.height - 4 / 3), "4:3").toBeLessThan(0.02);
+});
+
+test("story 25: a failed context creation (no WebGL at all) also gets the sprite, and turning 3D off and on again still works", async ({
+  page,
+}) => {
+  await withoutContexts(page, ["webgl2", "webgl", "experimental-webgl"]);
+  const { card, bead } = await open3dCard(page);
+
+  await expect(spriteIn(card)).toBeVisible();
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await toggle3d(card).click();
+  await expect(spriteIn(card)).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(1);
+});
+
+test("stories 26, 30: a lost GL context (WEBGL_lose_context) switches the box to the still sprite and frees the context", async ({
+  page,
+}) => {
+  const gl = await recordGlContexts(page);
+  const { card, bead } = await open3dCard(page);
+
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  // Near miss: with WebGL working it is the turning canvas, not the sprite.
+  await expect(spriteIn(card)).toHaveCount(0);
+  expect(await gl.live()).toBe(1);
+
+  await page.evaluate(`window.__gl[0].getExtension("WEBGL_lose_context").loseContext()`);
+  await expect(spriteIn(card)).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(1);
+  await expect(canvas).toBeVisible();
+  expect(await gl.live()).toBe(0);
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "sprite picture size" }).toBeGreaterThan(3_000);
+
+  // Off removes the sprite; the photo is back.
+  await toggle3d(card).click();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+});
+
+test("story 30: closing the preview frees the GL context on purpose and does not mount a sprite when that fires webglcontextlost", async ({
+  page,
+}) => {
+  // The host is gone once the preview closes, so a stray sprite could not be seen in the page: count the canvases made instead.
+  await page.addInitScript(`(() => {
+    window.__sprites = 0;
+    const appendChild = Node.prototype.appendChild;
+    Node.prototype.appendChild = function (node) {
+      if (node.tagName === "CANVAS" && node.dataset.view === "sprite") window.__sprites += 1;
+      return appendChild.call(this, node);
+    };
+  })()`);
+  const gl = await recordGlContexts(page);
+  const { card, bead } = await open3dCard(page);
+  await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect.poll(gl.live, { message: "live GL contexts after close" }).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate<number>("window.__sprites"), "sprites mounted after close").toBe(0);
+});
+
+test("story 27: an aborted chunk request brings the photo back with a short message, and the toggle is off again", async ({ page }) => {
+  await page.route(REQUEST_3D, (route) => route.abort());
+  const { card, bead } = await open3dCard(page);
+
+  await expect(card.getByText(CHUNK_FAILED)).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect(card.locator("canvas")).toHaveCount(0);
+  await expect(card.getByRole("status", { name: "Loading 3D view" })).toHaveCount(0);
+
+  // The message belongs to that attempt: pressing again clears it, and with the network back the 3D view loads.
+  await page.unroute(REQUEST_3D);
+  await toggle3d(card).click();
+  await expect(card.getByText(CHUNK_FAILED)).toHaveCount(0);
+  await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+});
+
+test("ticket #179: the Materials tab's preview has the same 3D toggle: off by default, load, off and close, and none on a Custom colour", async ({
+  page,
+}) => {
+  const gl = await recordGlContexts(page);
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  await page.getByRole("tab", { name: "Materials" }).click();
+  const materials = page.getByRole("tabpanel");
+  const info = materials.getByRole("button", { name: `Details of ${bead}` });
+  await info.click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle3d(card)).toHaveText("3D");
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+
+  // On: the canvas replaces the photo, in the Design's bead size and shape.
+  await toggle3d(card).click();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toHaveCount(0);
+  expect(await gl.count()).toBe(1);
+
+  // Off: the photo is back and the context is freed.
+  await toggle3d(card).click();
+  await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveCount(0);
+  await expect(card.getByRole("img", { name: `Photo of ${bead}` })).toBeVisible();
+  await expect.poll(gl.live, { message: "live GL contexts after off" }).toBe(0);
+
+  // On again, then close: the canvas goes and the context is freed.
+  await toggle3d(card).click();
+  await expect(canvas).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(canvas).toHaveCount(0);
+  await expect.poll(gl.live, { message: "live GL contexts after close" }).toBe(0);
+
+  // Near miss: a Custom colour's preview has no toggle.
+  await materials.getByRole("button", { name: "Details of Red" }).click();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(toggle3d(preview(page, "Red"))).toHaveCount(0);
+});
+
+test.describe("3D on touch", () => {
+  test.use({ hasTouch: true });
+
+  test("the info button opens the preview and a tap on the toggle starts the 3D view", async ({ page }) => {
+    await signUp(page);
+    const { id, bead } = await seed(page, uid());
+    await openEditor(page, id);
+
+    await page.getByRole("button", { name: `Details of ${bead}` }).tap();
+    const card = preview(page, bead);
+    await expect(card).toBeVisible();
+    await toggle3d(card).tap();
+    await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+    await expect(toggle3d(card)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 375, height: 812 }, isMobile: true });
+
+    test("the toggle's hit area is at least 44 px, and the preview with the bead fits the screen", async ({ page }) => {
+      await signUp(page);
+      const { id, bead } = await seed(page, uid());
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: /^Palette: / }).click();
+      await page.getByRole("button", { name: `Details of ${bead}` }).tap();
+
+      const card = preview(page, bead);
+      await expect(card).toBeVisible();
+      for (const side of ["width", "height"] as const) {
+        await expect.poll(async () => (await toggle3d(card).boundingBox())?.[side], { message: side }).toBeGreaterThanOrEqual(44);
+      }
+      await toggle3d(card).tap();
+      await expect(card.getByRole("img", { name: label3d(bead) })).toBeVisible();
+      const box = (await card.boundingBox())!;
+      expect(box.x, "left edge").toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, "right edge").toBeLessThanOrEqual(375);
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth"), "page scroll width").toBeLessThanOrEqual(375);
+    });
+
+    test("story 13: the canvas lets a vertical swipe scroll (touch-action pan-y), and the box sits inside a 375 px screen", async ({
+      page,
+    }) => {
+      await signUp(page);
+      const { id, bead } = await seed(page, uid());
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: /^Palette: / }).click();
+      await page.getByRole("button", { name: `Details of ${bead}` }).tap();
+      const card = preview(page, bead);
+      await toggle3d(card).tap();
+      const canvas = card.getByRole("img", { name: label3d(bead) });
+      await expect(canvas).toBeVisible();
+
+      expect(await page.evaluate<string>(CANVAS_TOUCH_ACTION)).toBe("pan-y");
+      const box = (await canvas.boundingBox())!;
+      expect(box.x, "canvas left edge").toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, "canvas right edge").toBeLessThanOrEqual(375);
+      expect(
+        await page.evaluate<number>("document.documentElement.scrollWidth - window.innerWidth"),
+        "sideways scroll",
+      ).toBeLessThanOrEqual(0);
+    });
+  });
+});
+
+// Turning (issue #177): the view turns on its own until the first drag or arrow key, never under reduced motion, a sideways
+// drag and the left and right arrows turn it around its upright axis. Software GL draws slowly, so each case compares
+// pictures of the canvas (a turned bead draws differently, a still one draws the same bytes) rather than reading a frame count.
+async function open3d(page: Page) {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  await page.getByRole("button", { name: `Details of ${bead}` }).click();
+  const card = preview(page, bead);
+  await expect(card).toBeVisible();
+  await toggle3d(card).click();
+  const canvas = card.getByRole("img", { name: label3d(bead) });
+  await expect(canvas).toBeVisible();
+  return { card, canvas };
+}
+
+/** The canvas, drawn: one picture of it, once it has something on it. */
+async function picture(canvas: Locator) {
+  await expect.poll(async () => (await canvas.screenshot()).length, { message: "canvas picture size" }).toBeGreaterThan(3_000);
+  return canvas.screenshot();
+}
+
+/** The picture of a canvas that is not turning, once it has stopped changing (a hover or focus style fades in). */
+async function settled(canvas: Locator) {
+  let last = await picture(canvas);
+  await expect
+    .poll(
+      async () => {
+        const next = await canvas.screenshot();
+        const same = next.equals(last);
+        last = next;
+        return same;
+      },
+      { message: "canvas picture settles" },
+    )
+    .toBe(true);
+  return last;
+}
+
+/** True when the canvas draws a different picture within the time `expect.poll` allows. */
+async function turnsAway(canvas: Locator, from: Buffer) {
+  await expect.poll(async () => (await canvas.screenshot()).equals(from), { message: "canvas still draws the same picture" }).toBe(false);
+}
+
+/** True when the canvas draws the same picture twice, `ms` apart. */
+async function staysStill(canvas: Locator, ms = 900) {
+  const first = await picture(canvas);
+  await canvas.page().waitForTimeout(ms);
+  return first.equals(await canvas.screenshot());
+}
+
+const dragAcross = async (page: Page, canvas: Locator, dx: number, dy: number) => {
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+};
+
+test("story 10: the bead turns on its own when the view opens", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await turnsAway(canvas, await picture(canvas));
+});
+
+test("stories 11, 14: the first arrow key stops the turning for good, and the canvas takes the focus", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await canvas.focus();
+  await expect(canvas).toBeFocused();
+  await canvas.press("ArrowRight");
+  expect(await staysStill(canvas), "still after an arrow key").toBe(true);
+  await canvas.press("ArrowLeft");
+  expect(await staysStill(canvas), "still after a second arrow key").toBe(true);
+});
+
+test("story 14: with reduced motion, right and left arrows turn the bead by one fixed step each way, and other keys do nothing", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  // Focused, and a key pressed, first: the focus ring shows once the keyboard is in use and is part of the picture, so the
+  // picture at the start has it too.
+  await canvas.focus();
+  await canvas.press("Home");
+  const start = await settled(canvas);
+
+  await canvas.press("ArrowRight");
+  await turnsAway(canvas, start);
+  const right = await canvas.screenshot();
+  await canvas.press("ArrowRight");
+  await turnsAway(canvas, right);
+  // Back by the same steps: the same picture as at the start.
+  await canvas.press("ArrowLeft");
+  await canvas.press("ArrowLeft");
+  await expect.poll(async () => (await canvas.screenshot()).equals(start), { message: "back to the first picture" }).toBe(true);
+
+  // Near misses: a key that is not an arrow, and an arrow that is not left or right.
+  for (const key of ["ArrowUp", "ArrowDown", "Home", "a"]) {
+    await canvas.press(key);
+    expect(await canvas.screenshot(), key).toEqual(start);
+  }
+});
+
+test("story 17: under reduced motion the bead never turns on its own", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  expect(await staysStill(canvas, 1_500), "picture over 1.5 s").toBe(true);
+});
+
+test("stories 12, 17: a sideways drag turns the bead, a vertical one does not, and the first drag stops the turning for good", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await open3d(page);
+  // The pointer rests on the canvas first, so a hover style is part of the picture at the start too.
+  const at = (await canvas.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  const start = await settled(canvas);
+
+  // Near miss: straight up and down leaves the bead alone (it turns around its upright axis only).
+  await dragAcross(page, canvas, 0, 60);
+  await dragAcross(page, canvas, 0, -60);
+  expect(await canvas.screenshot(), "after a vertical drag").toEqual(start);
+
+  await dragAcross(page, canvas, 80, 0);
+  await turnsAway(canvas, start);
+  const right = await canvas.screenshot();
+  await dragAcross(page, canvas, -80, 0);
+  await turnsAway(canvas, right);
+  expect(await canvas.screenshot(), "dragged back to the start").toEqual(start);
+});
+
+test("story 11: with the turning on, a drag stops it", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  await turnsAway(canvas, await picture(canvas));
+  await dragAcross(page, canvas, 40, 0);
+  expect(await staysStill(canvas), "still after a drag").toBe(true);
+});
+
+test("story 13: the canvas computes touch-action pan-y, and is a tab stop", async ({ page }) => {
+  const { canvas } = await open3d(page);
+  expect(await page.evaluate<string>(CANVAS_TOUCH_ACTION)).toBe("pan-y");
+  await expect(canvas).toHaveAttribute("tabindex", "0");
 });

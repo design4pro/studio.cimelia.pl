@@ -12,6 +12,11 @@ export function hexToRgb(hex: string): [number, number, number] | null {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
+/** `hexToRgb`, or mid grey for a value that is not a colour: a drawing reads a bad colour as grey rather than as NaN. */
+export function hexToRgbOrGrey(hex: string): [number, number, number] {
+  return hexToRgb(hex) ?? [128, 128, 128];
+}
+
 /** Lowercase #rrggbb. Channels are rounded and clamped to 0–255. */
 export function rgbToHex(rgb: [number, number, number]): string {
   return `#${rgb

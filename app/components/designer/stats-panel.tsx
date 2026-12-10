@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "~/components/ui/badge";
 import { Separator } from "~/components/ui/separator";
+import type { Bead3dDesign } from "~/lib/beading/bead-3d";
 import { stitchRules } from "~/lib/beading/stitches";
 import type { Stitch } from "~/lib/domain";
 import { countParams, formatNumber, formatQuantity } from "~/lib/format";
@@ -24,9 +25,12 @@ export function StatsPanel({
   fringeRows = 0,
   cols,
   rows,
+  design,
 }: {
   stats: DesignStats;
   palette: PaletteView[];
+  /** The Design's bead size and shape: what the Bead preview's 3D view draws a Bead of an unknown size or shape in. */
+  design: Bead3dDesign;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** The design's Drop count; above 1 the stitch is named with it. */
@@ -67,7 +71,7 @@ export function StatsPanel({
               const p = palette[c.index];
               const stock = c.stock ? formatQuantity(c.stock.quantity, c.stock.unit, t(`enums.unit.${c.stock.unit}`), lang) : null;
               return (
-                <BeadPreviewRow key={c.index} entry={p} stat={c} className="group/row flex items-center gap-3 py-2">
+                <BeadPreviewRow key={c.index} entry={p} stat={c} design={design} className="group/row flex items-center gap-3 py-2">
                   <PaletteSwatch hex={p.hex} symbol={p.symbol} className="size-7 text-xs" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{p.label}</span>
