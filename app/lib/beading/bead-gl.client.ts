@@ -6,6 +6,7 @@ import { Geometry, Mesh, type OGLRenderingContext, Program, Renderer, type Trans
 import type { FinishMaterial } from "./bead-3d";
 import { type DrawPass, drawPasses, type MeshData } from "./bead-3d-render";
 import { hexToRgbOrGrey } from "./color";
+import type { BeadInstances } from "./design-3d";
 
 /**
  * A string only this module holds, thrown by `openBeadCanvas` without WebGL2. A minifier renames code but keeps a string, so
@@ -199,12 +200,6 @@ export function openBeadCanvas(host: HTMLElement, opts: { label: string; touchAc
   };
 }
 
-/**
- * Where the beads of one instanced draw sit, per bead: `centre` is x, y, z in mm, and `turn` a unit quaternion x, y, z, w
- * that turns the mesh from its own pose (the hole along X) before it is moved there.
- */
-export type BeadInstances = { centre: Float32Array; turn: Float32Array };
-
 /** The programs made so far in each context, by vertex shader and draw pass. */
 const programsOf = new WeakMap<OGLRenderingContext, Map<string, Program>>();
 
@@ -262,7 +257,8 @@ export function addBeadMeshes(
   };
   drawPasses(m).forEach((pass, order) => {
     const program = passProgram(gl, !!instances, pass);
-    // OGL culls a mesh by its geometry's own bounds, one bead at the origin, so it would drop every instance with that one.
+    // Off for instances, as probed (ticket #202): OGL culls a mesh by its geometry's own bounds, and instanced meshes were
+    // culled by the single bead's bounds at the origin.
     const drawn = new Mesh(gl, { geometry, program, renderOrder: order, frustumCulled: !instances });
     drawn.onBeforeRender(() => Object.assign(program.uniforms, uniforms));
     drawn.setParent(scene);

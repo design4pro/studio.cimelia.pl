@@ -33,7 +33,7 @@ const MAX_ZOOM = 20;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** `start` is where a reset goes: `cameraStart` of the mode shown. */
-export function moveCamera(camera: Design3dCamera, move: CameraMove, start: Design3dCamera = CAMERA_START): Design3dCamera {
+export function moveCamera(camera: Design3dCamera, move: CameraMove, start: Design3dCamera): Design3dCamera {
   switch (move.type) {
     case "orbit":
       return { ...camera, yaw: camera.yaw + move.yaw, tilt: clamp(camera.tilt + move.tilt, -MAX_TILT, MAX_TILT) };

@@ -6,30 +6,18 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "~
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import type { Design3dEntry } from "~/lib/beading/design-3d";
+import type { Design3dDesign } from "~/lib/beading/design-3d";
 import type { Design3dHandle } from "~/lib/beading/design-3d.client";
 import { type Design3dMode, design3dModes } from "~/lib/beading/design-3d-modes";
-import type { BeadShapeForDesign, DesignStitch } from "~/lib/domain";
+import { returnFocusTo } from "./return-focus";
 
 export type Design3dDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The Design's name, part of the canvas's accessible name. */
   name: string;
-  /** The Design's bead size and shape (a `Design` fits). */
-  beadSize: string;
-  beadShape: BeadShapeForDesign;
-  stitch: DesignStitch;
-  cols: number;
-  rows: number;
-  /** The Drop count (peyote and brick). */
-  drop: number;
-  /** Rows of Fringe at the bottom of a brick Design. */
-  fringeRows: number;
-  /** The current grid (`state.doc.grid.cells`), unsaved edits included. */
-  cells: Int8Array;
-  /** `state.doc.palette`, the Current colourway's, in palette order (cell value v is entry v). */
-  palette: readonly Design3dEntry[];
+  /** The Design as it is on screen now, unsaved edits included, in the Current colourway. */
+  design: Design3dDesign;
   /** The control that opened the dialog; focus goes back to it on close (the dialog has no `DialogTrigger`). */
   returnFocusRef?: RefObject<HTMLElement | null>;
 };
@@ -43,13 +31,6 @@ export type Design3dDialogProps = {
 export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }: Design3dDialogProps) {
   const { t } = useTranslation();
 
-  const returnFocus = (event: Event) => {
-    const el = returnFocusRef?.current;
-    if (!el?.isConnected) return;
-    event.preventDefault();
-    el.focus();
-  };
-
   // The canvas is not there yet when the dialog opens (its chunk loads first), so Radix would focus Flat and draw its ring as
   // if it were picked. Focus the dialog itself instead: Tab then reaches the canvas first.
   const focusDialog = (event: Event) => {
@@ -60,10 +41,12 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        fullScreen
         onOpenAutoFocus={focusDialog}
-        onCloseAutoFocus={returnFocus}
+        onCloseAutoFocus={returnFocusTo(returnFocusRef)}
         aria-describedby={undefined}
-        className="top-0 left-0 flex h-dvh max-w-full translate-x-0 translate-y-0 touch-none flex-col rounded-none ring-0 sm:max-w-full"
+        // A drag or a pinch anywhere in it moves the view or nothing, never the page behind.
+        className="touch-none"
       >
         <DialogHeader>
           <DialogTitle>{t("designs.view3d.title")}</DialogTitle>
@@ -74,7 +57,7 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
   );
 }
 
-type ViewProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef">;
+type ViewProps = Pick<Design3dDialogProps, "name" | "design">;
 
 /** The key under `designs.view3d` of the message that says why there is no 3D view. */
 type Failure = "needsWebgl2" | "loadFailed";
@@ -105,7 +88,7 @@ function Design3dBody(view: ViewProps) {
 type StageProps = ViewProps & { onFailed: (why: Failure) => void };
 
 /** The box the canvas fills, with a spinner until the Design is drawn, and the control bar under it. */
-function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fringeRows, cells, palette, onFailed }: StageProps) {
+function Design3dStage({ name, design: current, onFailed }: StageProps) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -114,17 +97,7 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
   const label = t("designs.view3d.canvas", { name, mode: t(`designs.view3d.mode.${mode}`) });
   // The Design as it was when the dialog opened (it is modal, so nothing is edited under it). Later props are ignored: while
   // the dialog animates out, the editor already passes no cells, and drawing again then would open a second GL context.
-  const [design] = useState(() => ({
-    stitch,
-    mode: "flat" as Design3dMode,
-    cols,
-    rows,
-    drop,
-    fringeRows,
-    cells,
-    bead: { beadSize, beadShape },
-    palette,
-  }));
+  const [design] = useState(() => current);
   // The latest callback, without drawing the Design again when a parent renders.
   const failed = useRef(onFailed);
   failed.current = onFailed;
@@ -144,8 +117,7 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
       .then(({ mountDesign3d }) => {
         loaded = true;
         if (cancelled) return;
-        view.current = mountDesign3d(el, design, { label: shown.current.label, onLost: () => failed.current("needsWebgl2") });
-        view.current.setMode(shown.current.mode, shown.current.label);
+        view.current = mountDesign3d(el, design, { ...shown.current, onLost: () => failed.current("needsWebgl2") });
         setReady(true);
       })
       // No chunk, or `mountDesign3d` threw, as it does without WebGL2.

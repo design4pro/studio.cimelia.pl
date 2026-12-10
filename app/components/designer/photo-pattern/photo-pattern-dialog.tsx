@@ -9,6 +9,7 @@ import type { PhotoStitch } from "~/lib/beading/photo-pattern";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { patternRefusal, type EditorState, type PatternMode, type PatternResult } from "~/lib/designer/editor-state";
 import type { BeadShapeForDesign } from "~/lib/domain";
+import { returnFocusTo } from "../return-focus";
 import { fetchCandidates } from "./fetch-candidates";
 import { PatternSettings } from "./pattern-settings";
 import { PhotoCompare } from "./photo-compare";
@@ -78,17 +79,13 @@ export function PhotoPatternDialog({
       : null;
   const refusal = result && patternRefusal({ doc }, mode, result);
 
-  const returnFocus = (event: Event) => {
-    const el = returnFocusRef?.current;
-    if (!el?.isConnected) return;
-    event.preventDefault();
-    el.focus();
-  };
-
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       {/* The body scrolls between a fixed header and footer, so Accept stays in view on a short screen. */}
-      <DialogContent onCloseAutoFocus={returnFocus} className="flex max-h-[min(56rem,calc(100dvh-2rem))] flex-col sm:max-w-3xl">
+      <DialogContent
+        onCloseAutoFocus={returnFocusTo(returnFocusRef)}
+        className="flex max-h-[min(56rem,calc(100dvh-2rem))] flex-col sm:max-w-3xl"
+      >
         <DialogHeader className="pr-8">
           <DialogTitle>{t("designs.photoPattern.title")}</DialogTitle>
           <DialogDescription>{t("designs.photoPattern.description")}</DialogDescription>

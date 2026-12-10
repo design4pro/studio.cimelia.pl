@@ -53,9 +53,9 @@ export function markersIn(code) {
  * Whether `name` is the chunk file of the lazy entry `entry`, `<entry>-<hash>.js` (Rolldown names a dynamic entry after its
  * module).
  * @param {string} name
- * @param {string} [entry]
+ * @param {string} entry
  */
-export function isLazyChunkName(name, entry = "bead-3d.client") {
+export function isLazyChunkName(name, entry) {
   return name.startsWith(`${entry}-`) && /^[\w-]+\.js$/.test(name.slice(entry.length + 1));
 }
 

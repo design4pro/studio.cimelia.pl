@@ -78,7 +78,7 @@ describe("markersIn (string literals that survive minification)", () => {
 describe("isLazyChunkName", () => {
   it("matches the hashed lazy module file and nothing near it", () => {
     for (const hit of ["bead-3d.client-DY_l2WgF.js", "bead-3d.client-C7mNu2DO.js", "bead-3d.client-a-b_c.js"])
-      expect(isLazyChunkName(hit), hit).toBe(true);
+      expect(isLazyChunkName(hit, "bead-3d.client"), hit).toBe(true);
     for (const miss of [
       "bead-3d-CZRO7X7Q.js", // the shared pure model chunk, loaded up front on purpose
       "bead-3d.client-DY_l2WgF.js.map",
@@ -88,7 +88,7 @@ describe("isLazyChunkName", () => {
       "bead-3d.client.test-DY_l2WgF.js",
       "share-image.client-jzoRpStw.js",
     ])
-      expect(isLazyChunkName(miss), miss).toBe(false);
+      expect(isLazyChunkName(miss, "bead-3d.client"), miss).toBe(false);
   });
 });
 

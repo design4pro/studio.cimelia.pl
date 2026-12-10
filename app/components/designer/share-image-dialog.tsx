@@ -25,6 +25,7 @@ import type { StitchLayout } from "~/lib/beading/stitches";
 import type { BeadShapeForDesign } from "~/lib/domain";
 import { downloadBlob } from "~/lib/designer/download-file";
 import { fileSlug } from "~/lib/file-slug";
+import { returnFocusTo } from "./return-focus";
 
 export type ShareImageDialogProps = {
   open: boolean;
@@ -69,16 +70,9 @@ export function ShareImageDialog({ open, onOpenChange, name, layout, cells, pale
     }
   };
 
-  const returnFocus = (event: Event) => {
-    const el = returnFocusRef?.current;
-    if (!el?.isConnected) return;
-    event.preventDefault();
-    el.focus();
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={returnFocus} className="sm:max-w-md">
+      <DialogContent onCloseAutoFocus={returnFocusTo(returnFocusRef)} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("designs.share.title")}</DialogTitle>
           <DialogDescription>{t("designs.share.description")}</DialogDescription>
