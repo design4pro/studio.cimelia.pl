@@ -40,11 +40,11 @@ export function mountDesign3d(
   view.canvas.dataset.view = DESIGN_3D_MARKER;
   const { renderer } = view;
   const gl = renderer.gl;
-  const { bead, meshes, framing } = design3dLayout(design);
+  const { bead, meshes, framing, meshLevel } = design3dLayout(design);
 
   const camera = new Camera(gl, { fov: FOV });
   const scene = new Transform();
-  const mesh = buildBeadMesh(bead);
+  const mesh = buildBeadMesh(bead, meshLevel.segs, meshLevel.arcSteps);
   const { opaque, blended } = design3dPasses(meshes, design.palette);
   // The renderer draws every opaque mesh before the first blended one, whatever the order here.
   for (const { look, instances } of [...opaque, ...blended]) addBeadMeshes(gl, scene, mesh, look, instances);

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { FINISH_MATERIAL } from "~/lib/beading/bead-3d";
+import { buildBeadMesh } from "~/lib/beading/bead-3d-render";
 import { type Design3dEntry, design3dLayout, type Design3dInput, design3dPasses, framingDistance } from "~/lib/beading/design-3d";
 import type { Finish } from "~/lib/domain";
 
@@ -277,6 +278,35 @@ describe("design3dLayout, hole axes", () => {
 
   it("story 13: runs the holes of a strand along it", () => {
     expect(holeLines(filled("stringing", 1, 5))).toEqual(Array(5).fill(ALONG));
+  });
+});
+
+describe("design3dLayout, mesh level", () => {
+  const FINE = { segs: 16, arcSteps: 4 };
+  const COARSE = { segs: 6, arcSteps: 2 };
+  const levelOf = (cols: number, rows: number) => design3dLayout(filled("loom", cols, rows)).meshLevel;
+
+  it("story 30, Q7: gives a small Design the finer bead", () => {
+    expect(levelOf(12, 20)).toEqual(FINE);
+    expect(levelOf(1, 4_999)).toEqual(FINE);
+  });
+
+  it("story 30, Q7: keeps the finer bead at 5 000 cells and takes the coarser one from 5 001", () => {
+    expect(levelOf(50, 100)).toEqual(FINE);
+    expect(levelOf(3, 1_667)).toEqual(COARSE);
+  });
+
+  it("story 30, Q7: counts the cells of the grid, empty ones included", () => {
+    const oneBead = [0, ...Array<number>(5_000).fill(-1)];
+
+    expect(design3dLayout(loom(3, 1_667, oneBead)).meshLevel).toEqual(COARSE);
+  });
+
+  it("story 30, Q7: draws the largest grid, 30 000 cells, in at most 4 million triangles", () => {
+    const { bead, meshLevel } = design3dLayout(filled("loom", 150, 200));
+
+    expect(meshLevel).toEqual(COARSE);
+    expect((buildBeadMesh(bead, meshLevel.segs, meshLevel.arcSteps).index.length / 3) * 30_000).toBe(3_240_000);
   });
 });
 
