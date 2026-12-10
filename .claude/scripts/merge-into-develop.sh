@@ -2,22 +2,24 @@
 # Merge one PR into develop, unless it touches List L (.github/list-l.txt): the user merges those.
 # Usage: .claude/scripts/merge-into-develop.sh <pr>
 #
-# Matt starts it in the background (Bash run_in_background) in the turn that opens the PR. It turns on auto-merge;
-# when GitHub refuses because nothing is left to wait for, it waits for the required check itself and merges. Both
-# merges are pinned to the head whose files were checked. It never uses --admin.
+# Matt starts it in the background (Bash run_in_background) in the turn that opens the PR. It checks the files of the
+# PR's head commit against List L, waits for the required check, and merges that same commit. It never uses --auto
+# (auto-merge stays on across later pushes by anyone with write access: GitHub docs, "Automatically merging a pull
+# request") or --admin. It runs only when it is byte for byte the copy on origin/develop.
 #
 # stdout: one "list-l: <path>" line per List L path, then this result line, always last:
-#   merge-into-develop: result=<auto-merge|merged|list-l|checks-failed|refused|error> pr=<n> head=<sha>
+#   merge-into-develop: result=<merged|list-l|checks-failed|refused|error> pr=<n> head=<sha>
 #     [reason=<text with _ for spaces>]
 # Everything else goes to stderr.
 #
 # Exit codes:
-#   0 auto-merge (GitHub merges when the checks pass) or merged
+#   0 merged
 #   1 checks-failed: a check failed, or the required check did not pass or never appeared; nothing merged
 #   2 refused: usage, or the PR is not open with base develop; nothing touched
-#   3 list-l: the PR touches List L; nothing merged, auto-merge off
-#   5 error: `gh`, `git` or the List L check failed, or GitHub refused the merge. When List L could not be checked,
-#     auto-merge is turned off; reason=auto-merge_is_still_on... means that failed too.
+#   3 list-l: the PR touches List L; nothing merged
+#   5 error: something could not be checked, the head or the base changed, or GitHub refused the merge; nothing merged
+# After exit 1, 3 or 5 auto-merge is off. reason=auto-merge_is_still_on_or_unknown... (exit 5) means that could not
+# be confirmed.
 #
 # Environment (optional): MERGE_APPEAR_SECONDS (default 2700, the wait for the required check to appear),
 # MERGE_POLL_SECONDS (default 30).
@@ -29,6 +31,8 @@ set -o pipefail
 
 REPO="design4pro/studio.cimelia.pl"
 REQUIRED_CHECK="check"
+DEVELOP="refs/remotes/origin/develop"
+SELF=".claude/scripts/merge-into-develop.sh"
 APPEAR_SECONDS="${MERGE_APPEAR_SECONDS:-2700}"
 POLL_SECONDS="${MERGE_POLL_SECONDS:-30}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -58,57 +62,50 @@ esac
 
 # read_pr: leave the PR's JSON in PR_JSON.
 read_pr() {
-  PR_JSON="$(gh pr view "$PR" --repo "$REPO" --json state,baseRefName,headRefOid,autoMergeRequest,changedFiles)"
+  PR_JSON="$(gh pr view "$PR" --repo "$REPO" --json state,baseRefName,headRefOid,autoMergeRequest)"
 }
 pr_field() { jq -r "$1" <<< "$PR_JSON"; }
 
-# require_open_into_develop: refuse anything but an open PR whose base is develop.
-require_open_into_develop() {
-  local state base
-  state="$(pr_field '.state // ""')"
-  base="$(pr_field '.baseRefName // ""')"
-  [ "$base" = "develop" ] || finish 2 refused "base_is_${base:-unknown}"
-  [ "$state" = "OPEN" ] || finish 2 refused "state_is_${state:-unknown}"
-}
-
-# turn_auto_merge_off: succeeds when auto-merge is off afterwards.
+# turn_auto_merge_off: succeeds only when a fresh read shows auto-merge off. The exit status of --disable-auto is
+# ignored, because it may fail when auto-merge was never on (unverified).
 turn_auto_merge_off() {
-  [ "$(pr_field '.autoMergeRequest != null')" = "true" ] || return 0
-  log "auto-merge is on: turning it off"
+  log "turning auto-merge off"
   gh pr merge "$PR" --repo "$REPO" --disable-auto >&2
+  read_pr && jq -e 'has("autoMergeRequest") and .autoMergeRequest == null' <<< "$PR_JSON" > /dev/null
 }
 
-# fail_closed <reason>: List L could not be checked, so nothing may merge, not even by an earlier auto-merge.
-fail_closed() {
-  turn_auto_merge_off || finish 5 error "auto-merge_is_still_on,_$1"
-  finish 5 error "$1"
+# stop_unmerged <exit-code> <result> [reason]: the way out for List L and for anything unchecked. Nothing may merge
+# afterwards, not even by an auto-merge that someone set earlier.
+stop_unmerged() {
+  turn_auto_merge_off || finish 5 error "auto-merge_is_still_on_or_unknown,_${3:-$2}"
+  finish "$@"
 }
+fail_closed() { stop_unmerged 5 error "$1"; }
 
-# list_l_hits: print the changed paths that are on List L, one per line. The list and the matcher both come from
-# origin/develop, so the PR cannot change the rule that judges it.
-list_l_hits() {
-  gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | {filename, previous_filename} | @json' \
-    > "$TMP/files.ndjson" || return 10
-  git -C "$HERE" fetch --quiet --no-tags origin '+refs/heads/develop:refs/remotes/origin/develop' >&2 || return 11
-  git -C "$HERE" show refs/remotes/origin/develop:.github/list-l.txt > "$TMP/list-l.txt" || return 12
-  git -C "$HERE" show refs/remotes/origin/develop:.github/scripts/release-pr-body.mjs > "$TMP/matcher.mjs" || return 13
-  TMP="$TMP" FILE_COUNT="$(pr_field '.changedFiles')" node --input-type=module -e "$MATCH_JS"
+# changed_files: write the paths that $HEAD_SHA changes against develop to $TMP/files.z, NUL-separated. They come
+# from the pinned commit itself, so a later push cannot change what was judged. --no-renames lists both paths of a
+# rename, -z keeps unusual names unquoted, --no-relative overrides a `diff.relative` setting.
+changed_files() {
+  git -C "$HERE" diff --name-only --no-renames --no-relative --ignore-submodules=none -z \
+    "$DEVELOP...$HEAD_SHA" > "$TMP/files.z"
 }
 
 # required_check_is <jq condition>: at least one check is named exactly $REQUIRED_CHECK, and each such check meets
-# the condition. `gh pr checks` fails while a PR has no checks yet, so only its output counts.
+# the condition. The exit status of `gh pr checks` is ignored and only its output counts: it exits non-zero while
+# checks are pending (`gh pr checks --help`) and, unverified, while a PR has none yet.
 required_check_is() {
   local json
   json="$(gh pr checks "$PR" --repo "$REPO" --json name,bucket 2> /dev/null)"
   jq -e --arg n "$REQUIRED_CHECK" "[.[] | select(.name == \$n)] | length > 0 and all(.[]; $1)" <<< "$json" > /dev/null 2>&1
 }
 
-# The required check is the last CI job, so it shows up only after the jobs it needs have ended.
+# The required check needs the other CI jobs (.github/workflows/ci.yml), so it may show up only after they have ended
+# (unverified).
 wait_for_required_check() {
   local start=$SECONDS
   log "waiting for the check named $REQUIRED_CHECK (max ${APPEAR_SECONDS}s)"
   until required_check_is true; do
-    [ $((SECONDS - start)) -lt "$APPEAR_SECONDS" ] || finish 1 checks-failed required_check_never_appeared
+    [ $((SECONDS - start)) -lt "$APPEAR_SECONDS" ] || stop_unmerged 1 checks-failed required_check_never_appeared
     sleep "$POLL_SECONDS"
   done
 }
@@ -117,62 +114,66 @@ read -r -d '' MATCH_JS << 'JS' || true
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const { TMP, FILE_COUNT } = process.env;
+const { TMP } = process.env;
 const { parseListL, listLMatches } = await import(pathToFileURL(`${TMP}/matcher.mjs`).href);
 const patterns = parseListL(readFileSync(`${TMP}/list-l.txt`, "utf8"));
 if (patterns.length === 0) throw new Error("list-l.txt holds no pattern");
-const files = readFileSync(`${TMP}/files.ndjson`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-// The files API stops at 3000 files, so a short list is not the whole PR.
-if (files.length !== Number(FILE_COUNT)) throw new Error(`read ${files.length} of ${FILE_COUNT} changed files`);
-const paths = files.flatMap((f) => {
-  if (!f.filename) throw new Error("a changed file has no name");
-  return [f.filename, f.previous_filename].filter(Boolean);
-});
-for (const hit of listLMatches(paths, patterns)) console.log(hit.replace(/[\x00-\x1f\x7f]/g, "?"));
+// Control characters and line separators become "?" before matching: the matcher's `.` skips line breaks.
+const paths = readFileSync(`${TMP}/files.z`, "utf8")
+  .split("\0")
+  .filter(Boolean)
+  .map((p) => p.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "?"));
+for (const hit of listLMatches(paths, patterns)) console.log(hit);
 JS
 
-read_pr || finish 5 error cannot_read_the_PR
+read_pr || fail_closed cannot_read_the_PR
 HEAD_SHA="$(clean "$(pr_field '.headRefOid // ""')")"
-require_open_into_develop
+BASE="$(pr_field '.baseRefName // ""')"
+STATE="$(pr_field '.state // ""')"
+[ "$BASE" = "develop" ] || finish 2 refused "base_is_${BASE:-unknown}"
+[ "$STATE" = "OPEN" ] || finish 2 refused "state_is_${STATE:-unknown}"
+
 [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || fail_closed bad_head_commit
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/merge-into-develop.XXXXXX")" || fail_closed cannot_make_a_temp_dir
 trap 'rm -rf "$TMP"' EXIT
 
-HITS="$(list_l_hits)"
-case $? in
-  0) ;;
-  10) fail_closed cannot_read_the_changed_files ;;
-  11) fail_closed cannot_fetch_origin/develop ;;
-  12) fail_closed cannot_read_List_L_from_origin/develop ;;
-  13) fail_closed cannot_read_the_List_L_matcher_from_origin/develop ;;
-  *) fail_closed cannot_check_List_L ;;
-esac
+git -C "$HERE" fetch --quiet --no-tags origin "+refs/heads/develop:$DEVELOP" >&2 || fail_closed cannot_fetch_origin/develop
+# Self-integrity: only the copy that is on develop may merge, so an edited or outdated one cannot skip a rule.
+ON_DEVELOP="$(git -C "$HERE" rev-parse --verify --quiet "$DEVELOP:$SELF")" || fail_closed script_is_not_on_origin/develop
+[ "$(git hash-object --no-filters "$0")" = "$ON_DEVELOP" ] || fail_closed script_differs_from_origin/develop
+
+# GitHub serves a PR's head as refs/pull/<n>/head (probe 2026-12-10: `git ls-remote origin refs/pull/195/head`).
+git -C "$HERE" fetch --quiet --no-tags origin "+refs/pull/$PR/head:refs/merge-into-develop/$PR" >&2 ||
+  fail_closed cannot_fetch_the_PR_head
+[ "$(git -C "$HERE" rev-parse --verify --quiet "refs/merge-into-develop/$PR")" = "$HEAD_SHA" ] ||
+  fail_closed fetched_head_differs
+
+# The list and the matcher both come from origin/develop, so the PR cannot change the rule that judges it.
+git -C "$HERE" show "$DEVELOP:.github/list-l.txt" > "$TMP/list-l.txt" || fail_closed cannot_read_List_L_from_origin/develop
+git -C "$HERE" show "$DEVELOP:.github/scripts/release-pr-body.mjs" > "$TMP/matcher.mjs" ||
+  fail_closed cannot_read_the_List_L_matcher_from_origin/develop
+changed_files || fail_closed cannot_read_the_changed_files
+HITS="$(TMP="$TMP" node --input-type=module -e "$MATCH_JS")" || fail_closed cannot_check_List_L
 
 if [ -n "$HITS" ]; then
   printf '%s\n' "$HITS" | sed 's/^/list-l: /'
-  turn_auto_merge_off || finish 5 error auto-merge_is_still_on
-  finish 3 list-l
+  stop_unmerged 3 list-l
 fi
 
-if AUTO_OUT="$(gh pr merge "$PR" --repo "$REPO" --auto --merge --match-head-commit "$HEAD_SHA" 2>&1)"; then
-  # gh may merge at once instead of waiting.
-  read_pr && [ "$(pr_field '.state')" = "MERGED" ] && finish 0 merged
-  finish 0 auto-merge
-fi
-printf '%s\n' "$AUTO_OUT" >&2
-# Only "nothing is left to wait for" is safe to answer with a direct merge.
-case "$AUTO_OUT" in
-  *"is in clean status"* | *"is in unstable status"*) ;;
-  *) finish 5 error gh_refused_auto_merge ;;
-esac
-
+# An auto-merge set earlier would merge a later, unchecked push during the wait.
+turn_auto_merge_off || finish 5 error auto-merge_is_still_on_or_unknown
 wait_for_required_check
-gh pr checks "$PR" --repo "$REPO" --watch --fail-fast >&2 || finish 1 checks-failed
-required_check_is '.bucket == "pass"' || finish 1 checks-failed required_check_did_not_pass
+gh pr checks "$PR" --repo "$REPO" --watch --fail-fast >&2 || stop_unmerged 1 checks-failed
+required_check_is '.bucket == "pass"' || stop_unmerged 1 checks-failed required_check_did_not_pass
 
-# The base can change while the checks run, and --match-head-commit does not guard it.
-read_pr || finish 5 error cannot_read_the_PR
-require_open_into_develop
-gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA" >&2 || finish 5 error gh_refused_the_merge
+# The head and the base can both change while the checks run. --match-head-commit guards only the head
+# (`gh pr merge --help`, gh 2.106.0), so the base is read again.
+read_pr || fail_closed cannot_read_the_PR
+BASE="$(pr_field '.baseRefName // ""')"
+STATE="$(pr_field '.state // ""')"
+[ "$BASE" = "develop" ] || fail_closed "base_is_${BASE:-unknown}"
+[ "$STATE" = "OPEN" ] || fail_closed "state_is_${STATE:-unknown}"
+[ "$(pr_field '.headRefOid // ""')" = "$HEAD_SHA" ] || fail_closed head_moved
+gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA" >&2 || fail_closed gh_refused_the_merge
 finish 0 merged
