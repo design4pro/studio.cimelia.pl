@@ -120,3 +120,15 @@ See [merge rules](2026-12-06-auto-push-and-merge-rules.md) and the [retro](../re
 ## Auto-merge without being asked, or watch CI (2026-12-10)
 
 On 2026-12-10 (code at `design4pro/studio.cimelia.pl@173607f`) the user asked Matt to turn on auto-merge for a PR into `develop` himself, or, where it cannot be used, to run a script that waits for CI and then merges or gets the failure fixed. The user's words and the unchanged limits are in [auto-merge preference](2026-12-10-auto-merge-preference.md).
+
+## Every PR has auto-merge ticked or a watcher script, said again (2026-12-10)
+
+On 2026-12-10 (PR #215, merged as `design4pro/studio.cimelia.pl@c3eca95`) the user said again:
+
+> "merge will not happen when there is no auto marge ticked. Pamiętaj aby powstające PR maiły auto merge zaznaczone, albo aby powstawał skrypt monitorujący PR"
+
+On 2026-12-10 the running `merge-into-develop.sh` watcher covered the second option. See [auto-merge preference](2026-12-10-auto-merge-preference.md#said-again-2026-12-10-c3eca95).
+
+## CI as the e2e gate, for one PR (2026-12-10)
+
+On 2026-12-10, with local e2e failing under machine load, the user answered "Yes, use CI" for PR #221 (merged as `design4pro/studio.cimelia.pl@3f5dcc2`). It was a one-off, not a standing rule. See [Design 3D view](2026-12-10-design-3d-view.md#ci-as-the-e2e-gate-once).

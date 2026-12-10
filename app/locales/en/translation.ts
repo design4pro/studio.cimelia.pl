@@ -1034,6 +1034,20 @@ export default {
       size: "{{w}} × {{h}} px",
       failed: "Couldn't make the image. Try again.",
     },
+    /** Design 3D view (ADR 0014): the whole Design in 3D, in a full-screen dialog. */
+    view3d: {
+      menu: "3D view",
+      title: "3D view",
+      loading: "Loading the 3D view",
+      /** The canvas's accessible name: the Design's name and the mode shown. */
+      canvas: "{{name}} in 3D, {{mode}}",
+      modeLabel: "View mode",
+      mode: { flat: "Flat", worn: "Worn" },
+      reset: "Reset view",
+      hint: "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.",
+      needsWebgl2: "The 3D view needs WebGL2, which isn't available in this browser right now. Open the view again or use another browser.",
+      loadFailed: "The 3D view could not be loaded. Close it and open it again to retry.",
+    },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {
       title: "Photo to pattern",

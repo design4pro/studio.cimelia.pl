@@ -15,6 +15,8 @@ The warden review found two problems, both fixed: unsanitised `gh` values in the
 
 Not yet exercised by a real background run as of 2026-12-09.
 
+Update 2026-12-10 (`04ea4e2`): a real run timed out in phase `merge` after 45 minutes, before the user merged. See [Unblocking the release](2026-12-10-release-unblock.md).
+
 ## Wait points still open (2026-12-09)
 
 - the develop-flow merge on green: no signal when CI turns green; Auto-fix wakes only on failures; auto-merge only when the user asks;

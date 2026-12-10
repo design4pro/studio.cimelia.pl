@@ -11,6 +11,7 @@ import { formatWordChart, wordChart, type WordChartWords } from "~/lib/beading/w
 import type { Stitch } from "~/lib/domain";
 import { formatNumber } from "~/lib/format";
 import { PaletteSwatch } from "./palette-swatch";
+import { returnFocusTo } from "./return-focus";
 
 const CORNER_ICON: Record<Corner, typeof ArrowUpLeftIcon> = {
   "top-left": ArrowUpLeftIcon,
@@ -145,16 +146,12 @@ export function WordChartDialog({
 
   const pickable = rules.startCorners.length > 1;
 
-  const returnFocus = (event: Event) => {
-    const el = returnFocusRef?.current;
-    if (!el?.isConnected) return;
-    event.preventDefault();
-    el.focus();
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={returnFocus} className="flex max-h-[min(48rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl">
+      <DialogContent
+        onCloseAutoFocus={returnFocusTo(returnFocusRef)}
+        className="flex max-h-[min(48rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl"
+      >
         <DialogHeader>
           <DialogTitle>{t("designs.wordChart.title")}</DialogTitle>
           <DialogDescription>{t("designs.wordChart.description")}</DialogDescription>

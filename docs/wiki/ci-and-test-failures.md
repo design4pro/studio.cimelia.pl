@@ -13,6 +13,11 @@
 - On 2026-12-09 (PR #161, merged as `design4pro/studio.cimelia.pl@e02ea93`, as relayed) CI e2e shard 4 was cancelled at its 12-minute limit after about 10 minutes of runner setup and passed on rerun in 4m4s; locally, full e2e was never clean at load average 150-180 (sign-up timeouts, 120 s `webServer` start-up). See [Palette row preview popover](2026-12-09-palette-row-preview-popover.md).
 
 - On 2026-12-09 ([loom Warps build](2026-12-10-loom-warps-cone-build.md), PR #187, merged as `design4pro/studio.cimelia.pl@924ff5d`) `e2e (4)` was cancelled at the 12-minute limit and passed on re-run. PR #167, which raises the limit, was still open on 2026-12-10.
+- On 2026-12-10 it was recorded that release run 48403928216 (`2686bfe`) had failed in one e2e shard on `playwright install --with-deps` (apt font packages); it looked transient. See [Unblocking the release](2026-12-10-release-unblock.md#recurring-problem-playwright-system-packages-fail-to-install).
+
+## Design 3D view build (2026-12-10, `3f5dcc2`)
+
+On 2026-12-10, during the [Design 3D view](2026-12-10-design-3d-view.md) build, load from other projects' test runs (`money-tracker.online` worktrees; up to several hundred) made local e2e unusable: one full run at load about 186 passed only 95 tests in 20.3 minutes, a later one failed 116 and passed 114, with 108 timeouts. The user let CI be the e2e gate for PR #221 only; CI passed. Separately, some Worn tests hit the 30 s timeout under software GL in parallel runs and passed alone in about 7 s; they got a longer timeout in `4874f8f`.
 
 ## Plan 3c build (2026-12-09, `25c907e`)
 

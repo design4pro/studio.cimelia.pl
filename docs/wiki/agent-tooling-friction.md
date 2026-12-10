@@ -36,6 +36,15 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - On 2026-12-09 ([loom Warps build](2026-12-10-loom-warps-cone-build.md), `design4pro/studio.cimelia.pl@173607f`) agent worktrees had no `.dev.vars`, so `stylist` stopped and the Warps and cone were never checked in a browser.
 - The same day a check of whether Design file version 2 was on `main` gave an answer that was wrong by the time the builder started. Matt reported that it had grepped the wrong file; the version constant is `DESIGN_FILE_VERSION` in `app/lib/schemas.ts`. The log also shows release PR #159 merged at 20:59:22 UTC, 17 seconds after the check, and the grepped file (`app/lib/beading/design-file.ts`) holding the searched string at that merge (`2686bfe`), so timing is the likelier cause. The builder re-checked and built version 3.
 
+## Design 3D view build (2026-12-10, `3f5dcc2`)
+
+From the [Design 3D view](2026-12-10-design-3d-view.md) logs, evidence in [its retro](../retro/2026-12-10-design-3d-view.md):
+
+- Auto mode denied the #207 builder's `git merge` of the integration branch ("Destructive or Unwanted Actions"). The user then approved the `integrator` merging it.
+- Two integrators that ended their turn to wait for a background e2e run were told by the harness to hand back at once, so the runs gave no result.
+- A 5-hour usage limit stopped a builder mid-run; `SendMessage` after the reset resumed it.
+- 24 "gave no verdict" refusals from rtk rewrites in the other subagents' logs.
+
 ## Plan 3c build (2026-12-09, `25c907e`)
 
 On 2026-12-09 the `rtk` hook rewrote `pnpm exec biome format`; `rtk bypass pnpm exec biome check --write` worked. The classifier twice refused an Agent call sent with other calls in one message. See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).

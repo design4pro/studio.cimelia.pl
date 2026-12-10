@@ -248,5 +248,20 @@ The popover a **Palette entry**'s row opens in the editor, showing the entry's p
 _Avoid_: hover card, preview, tooltip, bead card
 
 **Bead 3D view**:
-A turnable drawing of one **Bead** in its shape, colour and **Finish**, shown in the **Bead preview** in place of the photo or colour block when the user turns it on (ADR 0013). Only for a **Palette entry** with a **Bead**, never a **Custom colour**, and never a whole **Design**.
+A turnable drawing of one **Bead** in its shape, colour and **Finish**, shown in the **Bead preview** in place of the photo or colour block when the user turns it on (ADR 0013). Only for a **Palette entry** with a **Bead**, never a **Custom colour**; a whole **Design** in 3D is its **Design 3D view**.
 _Avoid_: 3D preview, 3D render, bead model
+
+**Design 3D view**:
+A turnable, zoomable drawing of a whole **Design**'s beads in 3D from the editor's grid and the **Current colourway**, shown **Flat** or **Worn** (ADR 0014). Empty cells draw nothing; **Warps** and the **Cone ending** are not drawn. Not part of **Bead Mode**, the **Print page** or the **Share image**.
+_Polish_: widok 3D wzoru
+_Avoid_: 3D preview, finished view, render, bracelet view
+
+**Flat**:
+The **Design 3D view** mode that lays the beadwork out as a flat strip.
+_Polish_: płasko
+_Avoid_: unrolled, strip view
+
+**Worn**:
+The **Design 3D view** mode that rolls the beadwork's length into a closed ring whose circumference is the beadwork length (for peyote, rows × bead height, so the staggered ends interlock; ADR 0014), the two ends meeting, with no clasp drawn; a strung **Design** becomes a closed strand. Not offered for a brick **Design** with **Fringe**.
+_Polish_: na ręce
+_Avoid_: finished (that word is the **Finish**'s), rolled, cuff, tube

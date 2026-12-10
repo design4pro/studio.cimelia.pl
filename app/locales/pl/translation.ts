@@ -1106,6 +1106,20 @@ const pl = {
       size: "{{w}} × {{h}} px",
       failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
+    /** Design 3D view (ADR 0014): the whole Design in 3D, in a full-screen dialog. */
+    view3d: {
+      menu: "Widok 3D wzoru",
+      title: "Widok 3D wzoru",
+      loading: "Wczytywanie widoku 3D",
+      /** The canvas's accessible name: the Design's name and the mode shown. */
+      canvas: "Widok 3D wzoru: {{name}}, tryb: {{mode}}",
+      modeLabel: "Tryb widoku",
+      mode: { flat: "Płasko", worn: "Na ręce" },
+      reset: "Przywróć widok początkowy",
+      hint: "Obracaj przeciąganiem lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
+      needsWebgl2: "Widok 3D wymaga WebGL2, który teraz nie działa w tej przeglądarce. Otwórz widok ponownie lub użyj innej przeglądarki.",
+      loadFailed: "Nie udało się wczytać widoku 3D. Zamknij go i otwórz ponownie.",
+    },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {
       title: "Wzór ze zdjęcia",
