@@ -750,13 +750,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ImageDownIcon />
                   {t("designs.editor.shareImage")}
                 </DropdownMenuItem>
-                {/* Loom only until the 3D layout learns the other stitches (#205). */}
-                {stitch === "loom" && (
-                  <DropdownMenuItem onSelect={() => setView3dOpen(true)}>
-                    <Rotate3dIcon />
-                    {t("designs.view3d.menu")}
-                  </DropdownMenuItem>
-                )}
+                <DropdownMenuItem onSelect={() => setView3dOpen(true)}>
+                  <Rotate3dIcon />
+                  {t("designs.view3d.menu")}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* The photo actions together: both are for grid stitches only (a strand shows no picture). */}
               {isGrid && (
@@ -1133,14 +1130,17 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         name={meta.name}
         beadSize={design.beadSize}
         beadShape={design.beadShape}
+        stitch={stitch}
         cols={cols}
         rows={rows}
+        drop={drop}
+        fringeRows={fringeRows}
         cells={view3dCells}
         palette={palette}
         returnFocusRef={moreTriggerRef}
       />
     ),
-    [view3dOpen, meta.name, design.beadSize, design.beadShape, cols, rows, view3dCells, palette],
+    [view3dOpen, meta.name, design.beadSize, design.beadShape, stitch, cols, rows, drop, fringeRows, view3dCells, palette],
   );
 
   return (

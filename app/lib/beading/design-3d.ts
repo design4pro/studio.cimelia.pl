@@ -1,22 +1,19 @@
 // The pure 3D layout of the Design 3D view (issue #203, spec #201, ADR 0014): per Palette entry, where each bead sits in mm and
 // how it is turned. No OGL and no DOM. Only the lazy `design-3d.client` chunk imports it, so the editor's entry path does not
-// hold it. This far: loom, Flat.
+// hold it. This far: every stitch, Flat.
 import { type Bead3dSpec, FINISH_MATERIAL, type FinishMaterial, MAX_HOLE_SHARE } from "./bead-3d";
 import { drawPasses } from "./bead-3d-render";
 import type { BeadInstances } from "./bead-gl.client";
 import { resolveGeometry } from "./geometry";
 import { EMPTY } from "./grid";
 import { designBeadGeometry } from "./sizing";
-import { stitchLayout } from "./stitches";
+import { type StitchInput, stitchLayout } from "./stitches";
 import type { BeadShapeForDesign, Finish } from "~/lib/domain";
 
 export type Design3dMode = "flat";
 
-export type Design3dInput = {
-  stitch: "loom";
+export type Design3dInput = StitchInput & {
   mode: Design3dMode;
-  cols: number;
-  rows: number;
   /** Row by row, `cols * rows` of them: an index into the Palette, or `EMPTY`. */
   cells: Int8Array;
   /** The Design's bead size and shape (a `Design` fits). */
@@ -74,15 +71,23 @@ export function framingDistance({ width, height, depth }: Design3dFraming, { fov
   return (half / Math.tan((fovDeg * Math.PI) / 360)) * FIT + depth / 2;
 }
 
-/** No turn: the bead mesh already has its hole along X, which is across a loom's work. */
+/** No turn: the bead mesh already has its hole along X, which is across the work of loom and peyote. */
 const HOLE_ACROSS = [0, 0, 0, 1];
+/** A quarter turn in the strip's plane, X onto Y: brick (its Fringe too) and a strand are threaded along the work. */
+const HOLE_ALONG = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 /** For a size the geometry table has no hole for. */
 const FALLBACK_HOLE_MM = 0.7;
 
-export function design3dLayout({ stitch, cols, rows, cells, bead }: Design3dInput): Design3dLayout {
+export function design3dLayout({ cells, bead, ...input }: Design3dInput): Design3dLayout {
   const { beadW, beadH } = designBeadGeometry(bead);
-  // The editor's own stitch layout, so offsets and sizes match the grid on screen by construction.
-  const layout = stitchLayout({ stitch, cols, rows, beadW, beadH });
+  // The editor's own stitch layout, so offsets and sizes match the grid on screen by construction. A strand is asked for as one
+  // line (`wrap`, which only stringing reads): the editor's wrapping is only how the strand fits the screen.
+  const layout = stitchLayout({ ...input, beadW, beadH, wrap: input.cols * input.rows });
+  // That line runs left to right; stood on end, its first bead at the top, it runs along y like the length of every other work.
+  const strung = input.stitch === "stringing";
+  const width = strung ? layout.height : layout.width;
+  const height = strung ? layout.width : layout.height;
+  const holes = strung || input.stitch === "brick" ? HOLE_ALONG : HOLE_ACROSS;
   const byEntry: number[][] = [];
   for (let i = 0; i < cells.length; i++) if (cells[i] !== EMPTY) (byEntry[cells[i]] ??= []).push(i);
 
@@ -93,9 +98,11 @@ export function design3dLayout({ stitch, cols, rows, cells, bead }: Design3dInpu
     const turn = new Float32Array(filled.length * 4);
     filled.forEach((cell, n) => {
       const box = layout.box(cell);
+      const across = strung ? box.y + box.h / 2 : box.x + box.w / 2;
+      const along = strung ? box.x + box.w / 2 : box.y + box.h / 2;
       // The layout's y runs down from the top left; in 3D y runs up and the drawing's middle is the origin.
-      centre.set([box.x + box.w / 2 - layout.width / 2, layout.height / 2 - (box.y + box.h / 2), 0], n * 3);
-      turn.set(HOLE_ACROSS, n * 4);
+      centre.set([across - width / 2, height / 2 - along, 0], n * 3);
+      turn.set(holes, n * 4);
     });
     meshes.push({ entry, instances: { centre, turn } });
   });
@@ -103,6 +110,6 @@ export function design3dLayout({ stitch, cols, rows, cells, bead }: Design3dInpu
   return {
     bead: { shape: bead.beadShape, lengthMm: beadW, diameterMm: beadH, holeMm: Math.min(hole, MAX_HOLE_SHARE * beadH) },
     meshes,
-    framing: { width: layout.width, height: layout.height, depth: beadH },
+    framing: { width, height, depth: beadH },
   };
 }

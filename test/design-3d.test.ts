@@ -149,6 +149,137 @@ describe("design3dPasses", () => {
   });
 });
 
+/** A Design of 11/0 cylinders with every cell in entry 0, so mesh 0 lists the beads in cell order. */
+const filled = (stitch: Design3dInput["stitch"], cols: number, rows: number, more: Partial<Design3dInput> = {}): Design3dInput => ({
+  ...loom(cols, rows, Array<number>(cols * rows).fill(0)),
+  stitch,
+  ...more,
+});
+
+/** The [x, y] of every bead of a `filled` Design, in cell order; all of them must lie in the strip's plane. */
+const flatCentres = (input: Design3dInput) =>
+  centres(design3dLayout(input).meshes[0].instances.centre).map(([x, y, z]) => {
+    expect(z).toBe(0);
+    return [x, y];
+  });
+
+describe("design3dLayout, peyote Flat", () => {
+  // Expected values worked by hand from the editor's boxes: 1.3 mm across, 1.6 mm along, odd Stitch groups 0.8 mm lower.
+  it("story 11: drops every other column half a bead at Drop count 1", () => {
+    expect(flatCentres(filled("peyote", 3, 2))).toEqual([
+      [-1.3, 1.2],
+      [0, 0.4],
+      [1.3, 1.2],
+      [-1.3, -0.4],
+      [0, -1.2],
+      [1.3, -0.4],
+    ]);
+  });
+
+  it("story 11: drops every other Stitch group of two at Drop count 2", () => {
+    expect(flatCentres(filled("peyote", 4, 1, { drop: 2 }))).toEqual([
+      [-1.95, 0.4],
+      [-0.65, 0.4],
+      [0.65, -0.4],
+      [1.95, -0.4],
+    ]);
+  });
+
+  it("story 11: drops every other Stitch group of three at Drop count 3", () => {
+    expect(flatCentres(filled("peyote", 6, 1, { drop: 3 }))).toEqual([
+      [-3.25, 0.4],
+      [-1.95, 0.4],
+      [-0.65, 0.4],
+      [0.65, -0.4],
+      [1.95, -0.4],
+      [3.25, -0.4],
+    ]);
+  });
+});
+
+// A brick bead stands on end: its box is 1.6 mm across and 1.3 mm along the work.
+describe("design3dLayout, brick Flat", () => {
+  it("story 12: shifts every other row half a bead to the right", () => {
+    expect(flatCentres(filled("brick", 2, 3))).toEqual([
+      [-1.2, 1.3],
+      [0.4, 1.3],
+      [-0.4, 0],
+      [1.2, 0],
+      [-1.2, -1.3],
+      [0.4, -1.3],
+    ]);
+  });
+
+  it("story 12: shifts every other row half a Stitch group at Drop count 2", () => {
+    expect(flatCentres(filled("brick", 4, 2, { drop: 2 }))).toEqual([
+      [-3.2, 0.65],
+      [-1.6, 0.65],
+      [0, 0.65],
+      [1.6, 0.65],
+      [-1.6, -0.65],
+      [0, -0.65],
+      [1.6, -0.65],
+      [3.2, -0.65],
+    ]);
+  });
+
+  it("story 12: hangs the Fringe straight under the body's bottom row", () => {
+    // Two body rows, then two Fringe rows at the second body row's offset (without a Fringe, row 3 would shift back).
+    expect(flatCentres(filled("brick", 2, 4, { fringeRows: 2 }))).toEqual([
+      [-1.2, 1.95],
+      [0.4, 1.95],
+      [-0.4, 0.65],
+      [1.2, 0.65],
+      [-0.4, -0.65],
+      [1.2, -0.65],
+      [-0.4, -1.95],
+      [1.2, -1.95],
+    ]);
+  });
+});
+
+describe("design3dLayout, stringing Flat", () => {
+  it("story 13: lays the strand on one straight line in strand order, not the editor's wrapped lines", () => {
+    // 50 beads of 1.3 mm make a 65 mm line; the editor wraps it after bead 40.
+    const strand = flatCentres(filled("stringing", 1, 50));
+
+    expect(strand.map(([x]) => x)).toEqual(Array(50).fill(0));
+    // The first bead at the top, one bead length between neighbours, across the editor's wrap too.
+    expect([0, 1, 39, 40, 49].map((i) => strand[i][1])).toEqual([31.85, 30.55, -18.85, -20.15, -31.85]);
+  });
+
+  it("story 13: frames the whole line, one bead wide and deep", () => {
+    const { framing } = design3dLayout(filled("stringing", 1, 50));
+
+    expect(framing.width).toBeCloseTo(1.6, 5);
+    expect(framing.height).toBeCloseTo(65, 5);
+    expect(framing.depth).toBeCloseTo(1.6, 5);
+  });
+});
+
+describe("design3dLayout, hole axes", () => {
+  /** The line each bead's hole lies on (a bead has no front end, so the sign is dropped). */
+  const holeLines = (input: Design3dInput) => {
+    const { turn } = design3dLayout(input).meshes[0].instances;
+    return Array.from({ length: turn.length / 4 }, (_, i) => holeAxis(turn.slice(i * 4, i * 4 + 4)).map(Math.abs));
+  };
+  const ACROSS = [1, 0, 0];
+  const ALONG = [0, 1, 0];
+
+  it("story 11: runs the holes of peyote across the work", () => {
+    expect(holeLines(filled("peyote", 4, 2, { drop: 2 }))).toEqual(Array(8).fill(ACROSS));
+  });
+
+  it("story 12: runs the holes of brick along the work, its Fringe included", () => {
+    expect(holeLines(filled("brick", 2, 4))).toEqual(Array(8).fill(ALONG));
+    expect(holeLines(filled("brick", 2, 4, { fringeRows: 2 }))).toEqual(Array(8).fill(ALONG));
+  });
+
+  it("story 13: runs the holes of a strand along it", () => {
+    expect(holeLines(filled("stringing", 1, 5))).toEqual(Array(5).fill(ALONG));
+  });
+});
+
 describe("framingDistance", () => {
   // At 90 degrees the camera sees as far to each side as it is away, so the numbers can be worked by hand:
   // the limiting half side (10 mm), a tenth of room around it, from the box's near face (1 mm out).
