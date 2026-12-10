@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { BoxIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import type { Design3dEntry } from "~/lib/beading/design-3d";
@@ -36,7 +38,7 @@ export type Design3dDialogProps = {
  * The Design 3D view (spec #201, ADR 0014): a full-screen dialog with the whole Design in 3D, Flat or Worn; it opens in Flat
  * every time. The 3D code is its own chunk, `design-3d.client`, imported when the dialog opens. Closing the dialog loses the
  * GL context and removes the canvas.
- * Without WebGL2, on a lost context or when the chunk does not load, the dialog shows only a message.
+ * Without WebGL2, on a lost context or when the chunk does not load, the dialog shows only a message and a Close button.
  */
 export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }: Design3dDialogProps) {
   const { t } = useTranslation();
@@ -48,9 +50,17 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
     el.focus();
   };
 
+  // The canvas is not there yet when the dialog opens (its chunk loads first), so Radix would focus Flat and draw its ring as
+  // if it were picked. Focus the dialog itself instead: Tab then reaches the canvas first.
+  const focusDialog = (event: Event) => {
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).focus();
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        onOpenAutoFocus={focusDialog}
         onCloseAutoFocus={returnFocus}
         aria-describedby={undefined}
         className="top-0 left-0 flex h-dvh max-w-full translate-x-0 translate-y-0 touch-none flex-col rounded-none ring-0 sm:max-w-full"
@@ -74,10 +84,21 @@ function Design3dBody(view: ViewProps) {
   const { t } = useTranslation();
   const [failure, setFailure] = useState<Failure>();
   if (!failure) return <Design3dStage {...view} onFailed={setFailure} />;
+  // In the stage's place: why there is no view, and the way out the message names (the catalog's empty state shape).
   return (
-    <p role="alert" className="grid min-h-0 flex-1 place-items-center rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
-      {t(`designs.view3d.${failure}`)}
-    </p>
+    <Empty className="min-h-0 border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <BoxIcon />
+        </EmptyMedia>
+        <EmptyDescription role="alert">{t(`designs.view3d.${failure}`)}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <DialogClose asChild>
+          <Button variant="outline">{t("ui.close")}</Button>
+        </DialogClose>
+      </EmptyContent>
+    </Empty>
   );
 }
 
@@ -167,13 +188,13 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
             aria-label={t("designs.view3d.modeLabel")}
           >
             {modes.map((m) => (
-              <ToggleGroupItem key={m} value={m} className="pointer-coarse:h-11 pointer-coarse:min-w-11">
+              <ToggleGroupItem key={m} value={m}>
                 {t(`designs.view3d.mode.${m}`)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         )}
-        <Button variant="outline" className="pointer-coarse:h-11" onClick={() => view.current?.resetView()}>
+        <Button variant="outline" onClick={() => view.current?.resetView()}>
           {t("designs.view3d.reset")}
         </Button>
       </div>
