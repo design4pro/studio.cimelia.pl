@@ -34,6 +34,7 @@ On 2026-12-06 the wiki started.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
 - [Bead 3D build](2026-12-09-bead-3d-build.md): 2026-12-09, spec #170, PR #192 (`eb71f90`, open, List L): OGL 1.0.11, lazy chunk at most 30 kB gzip checked in CI, lined Finishes opaque, a module split the budget check missed until a marker was added; six process problems.
 - [Loom Warps and Cone ending build](2026-12-10-loom-warps-cone-build.md): 2026-12-10, spec #153 closed at `173607f`; ADR 0012; Design file version 3; not checked in a browser.
+- [Unblocking the release](2026-12-10-release-unblock.md): 2026-12-10, squashed release #189 (`7add88a`) refused by the staged gate; PR #199 merged `main` back; #197 deployed (`1eb5a05`); stale preflights, a watcher timeout; #170 and #184 closed with the tablet box unticked.
 
 ## User preferences
 
@@ -42,7 +43,8 @@ On 2026-12-06 the wiki started.
 
 ## Recurring problems
 
-- [Squash-merged release PR fails the staged gate](2026-12-06-phase-4-production-release.md#recurring-problem-squash-merging-a-release-pr): 2026-12-06, #50 squash stopped the production deploy; always ask for "Create a merge commit".
+- [Squash-merged release PR fails the staged gate](2026-12-06-phase-4-production-release.md#recurring-problem-squash-merging-a-release-pr): 2026-12-06, #50 squash stopped the production deploy; always ask for "Create a merge commit". Again on 2026-12-10 with #189 (`7add88a`), which also needed `main` merged back into `develop` ([page](2026-12-10-release-unblock.md)).
+- [Release preflight goes stale](2026-12-10-release-unblock.md#rules-and-cautions): 2026-12-10 (`1eb5a05`), merges into `develop` voided two merge commands; check auto-merge on open PRs first; the 45 minute watcher can time out before the user merges.
 - [Plan status lines go stale](plan-status-lines-go-stale.md): 2026-12-06, `docs/plans/` status lines lag shipped work; check git.
 - [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
@@ -70,6 +72,7 @@ On 2026-12-06 the wiki started.
 - [Ruler and centre guides retro](../retro/2026-12-09-ruler-centre-guides.md): 2026-12-09, local runs under load, AltGr shortcut rule, gesture-wide input rule, stylist skipped, 8 candidates.
 - [Bead 3D retro](../retro/2026-12-09-bead-3d-build.md): 2026-12-09, budget markers, worktree base again, repeated hand-backs, early CI wait loop, ticking by line number, 7 candidates.
 - [Loom Warps and Cone ending retro](../retro/2026-12-10-loom-warps-cone.md): 2026-12-10, hand-typed List L check, nothing wakes Matt on green CI, no browser check, shard timeout, 6 candidates.
+- [Release unblock retro](../retro/2026-12-10-release-unblock.md): 2026-12-10, `main` accepts a squash, merge command lacks `--merge`, release PR body silent on the method, stale preflight, watcher timeout, 6 candidates.
 
 ## Subsystems
 
