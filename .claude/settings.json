@@ -8,5 +8,8 @@
     "playwright",
     "cimelia",
     "cimelia-preview"
-  ]
+  ],
+  "worktree": {
+    "baseRef": "head"
+  }
 }
