@@ -6,19 +6,24 @@ import { FINISH_MATERIAL } from "./bead-3d";
 import { buildBeadMesh } from "./bead-3d-render";
 import { addBeadMeshes, openBeadCanvas } from "./bead-gl.client";
 import { type Design3dInput, design3dLayout, framingDistance } from "./design-3d";
+import { CAMERA_START, type CameraMove, cameraPosition, moveCamera } from "./design-3d-camera";
+import { listenForCameraMoves } from "./design-3d-input.client";
 
 /** Vertical field of view in degrees. */
 const FOV = 30;
 
 export type Design3dHandle = {
+  /** Goes back to the starting view. */
+  resetView: () => void;
   /** Stops drawing, loses the GL context and removes the canvas. Safe to call twice. */
   dispose: () => void;
 };
 
 /**
  * Draws `design` in a canvas appended to `host` (which sets the size: the canvas fills it), labelled for a screen reader as an
- * image. `colours[v]` is the colour of Palette entry v. The picture is still, so a frame is drawn only when the size changes.
- * Throws when WebGL2 is not available; `onLost` is called when the GL context is lost afterwards.
+ * image, and moves the view as the user drags, scrolls, pinches or types on it. `colours[v]` is the colour of Palette entry v.
+ * Nothing moves by itself, so a frame is drawn only when the size or the view changes. Throws when WebGL2 is not available;
+ * `onLost` is called when the GL context is lost afterwards.
  */
 export function mountDesign3d(
   host: HTMLElement,
@@ -38,15 +43,40 @@ export function mountDesign3d(
     addBeadMeshes(gl, scene, mesh, { colorHex: design.colours[entry], material: FINISH_MATERIAL.opaque }, instances);
   }
 
-  view.watchSize((width, height) => {
-    const aspect = width / height;
-    const distance = framingDistance(framing, { fovDeg: FOV, aspect });
-    // The planes follow the distance: a strip is a few mm or two metres long.
-    camera.perspective({ aspect, near: distance / 100, far: distance * 2 });
-    camera.position.set(0, 0, distance);
+  let state = CAMERA_START;
+  let aspect = 1;
+  /** The radius of the ball round all the beads: they stay inside it however the camera is turned. */
+  const radius = Math.hypot(framing.width, framing.height, framing.depth) / 2;
+  const draw = () => {
+    if (view.disposed) return;
+    const startDistance = framingDistance(framing, { fovDeg: FOV, aspect });
+    const distance = startDistance / state.zoom;
+    // The planes follow the camera: a strip is a few mm or two metres long, and seen end on it reaches toward the camera.
+    camera.perspective({ aspect, near: Math.max(distance - radius, distance / 100), far: distance + radius });
+    camera.position.set(...cameraPosition(state, startDistance));
     camera.lookAt([0, 0, 0]);
     renderer.render({ scene, camera });
+  };
+  // Many pointer events can come between two frames, and one drawing answers them all.
+  let frame = 0;
+  const move = (change: CameraMove) => {
+    state = moveCamera(state, change);
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      draw();
+    });
+  };
+  listenForCameraMoves(view.canvas, move);
+  view.watchSize((width, height) => {
+    aspect = width / height;
+    draw();
   });
 
-  return { dispose: view.dispose };
+  return {
+    resetView: () => move({ type: "reset" }),
+    dispose: () => {
+      cancelAnimationFrame(frame);
+      view.dispose();
+    },
+  };
 }
