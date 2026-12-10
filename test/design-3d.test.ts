@@ -301,18 +301,44 @@ describe("design3dLayout, Worn", () => {
   it("decision Q4: makes the ring's circumference the beadwork length, every bead the same radius from the axis", () => {
     // 100 loom rows of 1.6 mm are 160 mm of beadwork: a radius of 160 / 2π = 25.465 mm.
     for (const bead of onRing(filled("loom", 3, 100))) expect(bead.radius).toBeCloseTo(25.465, 2);
-    // A peyote's beadwork is half a bead longer than its rows (the stagger): (100 * 1.6 + 0.8) / 2π = 25.592 mm.
-    for (const bead of onRing(filled("peyote", 3, 100))) expect(bead.radius).toBeCloseTo(25.592, 2);
   });
+
+  it("decision Q4: makes a peyote ring's circumference its rows, without the half bead of the stagger, at every Drop count", () => {
+    // 100 rows of 1.6 mm are 160 mm round (a radius of 25.465 mm), though the strip is 160.8 mm long.
+    for (const drop of [1, 2, 3]) {
+      for (const bead of onRing(filled("peyote", 6, 100, { drop }))) expect(bead.radius).toBeCloseTo(25.465, 2);
+    }
+  });
+
+  const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   it("decision Q4, story 16: brings the first and last rows one row pitch apart across the seam, with no clasp gap", () => {
     const rows = 100;
     const z = centres(design3dLayout({ ...filled("loom", 1, rows), mode: "worn" }).meshes[0].instances.centre);
-    const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
     // The same 1.6 mm that two neighbouring rows are apart anywhere else.
     expect(apart(z[0], z[rows - 1])).toBeCloseTo(1.6, 2);
     expect(apart(z[0], z[1])).toBeCloseTo(1.6, 2);
+  });
+
+  it("decision Q4, story 16: interlocks the staggered ends of peyote, every column one row pitch apart across the seam", () => {
+    const rows = 100;
+    for (const drop of [1, 2, 3]) {
+      // Two Stitch groups, so one sits high and the other half a bead low.
+      const cols = 2 * drop;
+      const at = centres(design3dLayout({ ...filled("peyote", cols, rows, { drop }), mode: "worn" }).meshes[0].instances.centre);
+
+      for (let c = 0; c < cols; c++) expect(apart(at[c], at[(rows - 1) * cols + c]), `drop ${drop}, column ${c}`).toBeCloseTo(1.6, 2);
+    }
+  });
+
+  it("decision Q4, story 16: leaves no half bead at a brick seam at any Drop count, its stagger being across the work", () => {
+    for (const drop of [1, 2, 3]) {
+      const ring = onRing(filled("brick", 6, 100, { drop }));
+
+      // 100 rows are 3.6 degrees apart, over the seam too.
+      expect(360 - (ring[99 * 6].angle - ring[0].angle), `drop ${drop}`).toBeCloseTo(3.6, 1);
+    }
   });
 
   it("decision Q4: runs the position across the work along the ring's axis, the Flat strip's right edge on top", () => {
@@ -321,8 +347,8 @@ describe("design3dLayout, Worn", () => {
     // Peyote's stagger is along the length, so it shows as an angle, not a height.
     const peyote = onRing(filled("peyote", 2, 4));
     expect(peyote.map((b) => b.y).slice(0, 2)).toEqual([-0.65, 0.65]);
-    // Odd column half a row on: 0.8 mm of 7.2 mm of beadwork is 40 degrees.
-    expect(peyote[1].angle - peyote[0].angle).toBeCloseTo(40, 1);
+    // Odd column half a row on: 0.8 mm of the 6.4 mm round is 45 degrees.
+    expect(peyote[1].angle - peyote[0].angle).toBeCloseTo(45, 1);
   });
 
   it("decision Q3, story 17: closes a strand into a ring", () => {

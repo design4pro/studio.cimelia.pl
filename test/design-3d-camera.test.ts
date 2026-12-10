@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   CAMERA_START,
   type CameraKey,
+  type CameraMove,
   cameraPosition,
   cameraStart,
+  type Design3dCamera,
   keyMove,
-  moveCamera,
+  moveCamera as moveCameraFrom,
   pointerMove,
   wheelMove,
 } from "~/lib/beading/design-3d-camera";
@@ -13,6 +15,9 @@ import {
 // The camera of the Design 3D view (issue #208, spec #201, ADR 0014 Q8). "decision Q8" is the ADR's controls decision.
 
 const DEG = Math.PI / 180;
+
+/** A move in the Flat view, where a reset goes to `CAMERA_START`. */
+const moveCamera = (camera: Design3dCamera, move: CameraMove) => moveCameraFrom(camera, move, CAMERA_START);
 
 describe("Design 3D view camera", () => {
   test("decision Q8: the starting view looks straight at the Design from the front, as the editor shows it", () => {
@@ -69,7 +74,7 @@ describe("Design 3D view camera", () => {
   test("decision Q8: Reset view restores the start of the mode shown", () => {
     const worn = cameraStart("worn");
     const moved = moveCamera(moveCamera(worn, { type: "orbit", yaw: 1, tilt: 0.5 }), { type: "zoom", factor: 3 });
-    expect(moveCamera(moved, { type: "reset" }, worn)).toEqual(worn);
+    expect(moveCameraFrom(moved, { type: "reset" }, worn)).toEqual(worn);
   });
 });
 

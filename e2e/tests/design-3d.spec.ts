@@ -421,6 +421,7 @@ test.describe("on a 375 px phone", () => {
   });
 
   test("story 15: the Flat / Worn choices are a touch's size, on the screen, and switch the view on a tap", async ({ page }) => {
+    test.slow(); // Draws Worn: see `BRACELET_ROWS`.
     await signUp(page);
     const { id, name } = await seedDesign(page, { rows: BRACELET_ROWS });
     await openEditor(page, id);
@@ -441,7 +442,10 @@ test.describe("on a 375 px phone", () => {
   });
 });
 
-/** 100 rows of 1.6 mm make 16 cm of beadwork, a bracelet's length. */
+/**
+ * 100 rows of 1.6 mm make 16 cm of beadwork, a bracelet's length. A test that draws that many beads Worn calls `test.slow()`:
+ * headless Chromium draws them in software, and beside other workers that outlasts the default 30 s (alone, about 7 s).
+ */
 const BRACELET_ROWS = 100;
 const modeChoice = (page: Page, name: "Flat" | "Worn") => dialog3d(page).getByRole("radio", { name });
 const wornCanvas = (page: Page, name: string) => dialog3d(page).getByRole("img", { name: `${name} in 3D, Worn` });
@@ -449,6 +453,7 @@ const wornCanvas = (page: Page, name: string) => dialog3d(page).getByRole("img",
 test("stories 14, 15, 23, 27: opens in Flat every time; Worn rolls the same view into a ring, and Reset view is per mode", async ({
   page,
 }) => {
+  test.slow();
   await signUp(page);
   const { id, name } = await seedDesign(page, { rows: BRACELET_ROWS });
   await openEditor(page, id);
@@ -551,6 +556,7 @@ for (const work of [
   { stitch: "stringing", cols: 1, rows: 120 },
 ]) {
   test(`stories 15, 17: a ${work.stitch} Design is drawn Worn`, async ({ page }) => {
+    test.slow();
     await signUp(page);
     const { id, name } = await seedDesign(page, work);
     await openEditor(page, id);
@@ -581,7 +587,8 @@ for (const work of [
 }
 
 // The fallbacks (issue #209, ADR 0014 Q10): the dialog says why there is no 3D view instead of closing or staying empty.
-const NEEDS_WEBGL2 = "The 3D view needs WebGL2, which isn't available in this browser right now. Open the view again or use another browser.";
+const NEEDS_WEBGL2 =
+  "The 3D view needs WebGL2, which isn't available in this browser right now. Open the view again or use another browser.";
 
 /** The dialog holds the message and nothing of the view: no canvas, no spinner, no controls. */
 async function expectOnlyMessage(page: Page, message: string) {

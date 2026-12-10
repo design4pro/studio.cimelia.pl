@@ -50,9 +50,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  fullScreen = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** The whole screen instead of a centred box, as a column: a child with `flex-1` takes the room the rest leaves. */
+  fullScreen?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -64,6 +67,7 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           // A long title (e.g. "Replace {name}") wraps before the close button instead of running under it.
           showCloseButton && "**:data-[slot=dialog-title]:pr-6 pointer-coarse:**:data-[slot=dialog-title]:pr-9",
+          fullScreen && "top-0 left-0 flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col rounded-none ring-0 sm:max-w-full",
           className
         )}
         {...props}

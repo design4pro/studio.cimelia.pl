@@ -3,7 +3,6 @@
 // hold it.
 import { type Bead3dSpec, FINISH_MATERIAL, type FinishMaterial, MAX_HOLE_SHARE } from "./bead-3d";
 import { drawPasses } from "./bead-3d-render";
-import type { BeadInstances } from "./bead-gl.client";
 import { type Design3dMode, design3dModes } from "./design-3d-modes";
 import { resolveGeometry } from "./geometry";
 import { EMPTY } from "./grid";
@@ -18,6 +17,18 @@ export type Design3dInput = StitchInput & {
   /** The Design's bead size and shape (a `Design` fits). */
   bead: { beadSize: string; beadShape: BeadShapeForDesign };
 };
+
+/** The Design the view shows, in whichever mode: its stitch, size, bead and grid, and the Palette its looks come from. */
+export type Design3dDesign = Omit<Design3dInput, "mode"> & {
+  /** The Current colourway's, in Palette order (cell value v is entry v). */
+  palette: readonly Design3dEntry[];
+};
+
+/**
+ * Where the beads of one instanced draw sit, per bead: `centre` is x, y, z in mm, and `turn` a unit quaternion x, y, z, w
+ * that turns the mesh from its own pose (the hole along X) before it is moved there.
+ */
+export type BeadInstances = { centre: Float32Array; turn: Float32Array };
 
 export type Design3dLayout = {
   /** The one bead every instance is, the Design's own shape and size (`buildBeadMesh` takes it as it is). */
@@ -75,15 +86,18 @@ export function framingDistance(
   return (half / Math.tan((fovDeg * Math.PI) / 360)) * FIT + depth / 2;
 }
 
+/** A turn in 3D, as a unit quaternion. */
+type Quaternion = readonly [x: number, y: number, z: number, w: number];
+
 /** No turn: the bead mesh already has its hole along X, which is across the work of loom and peyote. */
-const HOLE_ACROSS = [0, 0, 0, 1];
+const HOLE_ACROSS: Quaternion = [0, 0, 0, 1];
 /** A quarter turn in the strip's plane, X onto Y: brick (its Fringe too) and a strand are threaded along the work. */
-const HOLE_ALONG = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+const HOLE_ALONG: Quaternion = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 /** For a size the geometry table has no hole for. */
 const FALLBACK_HOLE_MM = 0.7;
 
-/** The quaternion product a·b, as (x, y, z, w): the turn b, then the turn a. */
-function times([ax, ay, az, aw]: number[], [bx, by, bz, bw]: number[]): number[] {
+/** The quaternion product a·b: the turn b, then the turn a. */
+function multiplyQuaternions([ax, ay, az, aw]: Quaternion, [bx, by, bz, bw]: Quaternion): Quaternion {
   return [
     aw * bx + ax * bw + ay * bz - az * by,
     aw * by - ax * bz + ay * bw + az * bx,
@@ -94,17 +108,17 @@ function times([ax, ay, az, aw]: number[], [bx, by, bz, bw]: number[]): number[]
 
 /**
  * Worn (ADR 0014 Q4): where a bead of the Flat strip goes when the strip is rolled into a ring round the vertical axis.
- * `across` is its place across the work in mm from the middle, which becomes its height; `along` is its share of the
- * beadwork length, 0 to 1, which becomes its angle, the middle in front (+z) and the two ends meeting at the back. The
- * strip is laid on its side first (its length left to right, its front still toward the camera), then bent.
+ * `across` is its place across the work in mm from the middle, which becomes its height; `along` is its share of the way
+ * round, 0 to 1, which becomes its angle, the middle in front (+z) and the two ends meeting at the back. The strip is laid
+ * on its side first (its length left to right, its front still toward the camera), then bent.
  */
-function onRing(across: number, along: number, radius: number, flatTurn: number[]): { centre: number[]; turn: number[] } {
+function onRing(across: number, along: number, radius: number, flatTurn: Quaternion): { centre: number[]; turn: Quaternion } {
   const angle = (along - 0.5) * 2 * Math.PI;
-  const round = [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
+  const round: Quaternion = [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
   return {
     centre: [radius * Math.sin(angle), across, radius * Math.cos(angle)],
     // `HOLE_ALONG` is the quarter turn that lays the strip on its side.
-    turn: times(round, times(HOLE_ALONG, flatTurn)),
+    turn: multiplyQuaternions(round, multiplyQuaternions(HOLE_ALONG, flatTurn)),
   };
 }
 
@@ -115,13 +129,16 @@ export function design3dLayout({ cells, bead, mode, ...input }: Design3dInput): 
   // The editor's own stitch layout, so offsets and sizes match the grid on screen by construction. A strand is asked for as one
   // line (`wrap`, which only stringing reads): the editor's wrapping is only how the strand fits the screen.
   const layout = stitchLayout({ ...input, beadW, beadH, wrap: input.cols * input.rows });
-  // That line runs left to right; stood on end, its first bead at the top, it runs along y like the length of every other work.
+  // That line runs left to right. Swapping x and y stands it on end, its first bead at the top, so it runs along y like the
+  // length of every other work.
   const strung = input.stitch === "stringing";
-  const width = strung ? layout.height : layout.width;
-  const height = strung ? layout.width : layout.height;
+  const upright = (x: number, y: number): [number, number] => (strung ? [y, x] : [x, y]);
+  const [width, height] = upright(layout.width, layout.height);
   const holes = strung || input.stitch === "brick" ? HOLE_ALONG : HOLE_ACROSS;
-  // The ring's circumference is the beadwork length, so the first and last rows meet.
-  const radius = layout.lengthMm / (2 * Math.PI);
+  // The ring is as long as the beadwork, so the first and last rows meet. Peyote's is as long as its rows: its length also
+  // counts the half bead of the stagger, and the staggered ends interlock instead (ADR 0014).
+  const circumference = input.stitch === "peyote" ? input.rows * beadH : layout.lengthMm;
+  const radius = circumference / (2 * Math.PI);
   const byEntry: number[][] = [];
   for (let i = 0; i < cells.length; i++) if (cells[i] !== EMPTY) (byEntry[cells[i]] ??= []).push(i);
 
@@ -132,11 +149,10 @@ export function design3dLayout({ cells, bead, mode, ...input }: Design3dInput): 
     const turn = new Float32Array(filled.length * 4);
     filled.forEach((cell, n) => {
       const box = layout.box(cell);
-      const across = strung ? box.y + box.h / 2 : box.x + box.w / 2;
-      const along = strung ? box.x + box.w / 2 : box.y + box.h / 2;
+      const [across, along] = upright(box.x + box.w / 2, box.y + box.h / 2);
       // The layout's y runs down from the top left; in 3D y runs up and the drawing's middle is the origin.
       const at = worn
-        ? onRing(across - width / 2, along / layout.lengthMm, radius, holes)
+        ? onRing(across - width / 2, along / circumference, radius, holes)
         : { centre: [across - width / 2, height / 2 - along, 0], turn: holes };
       centre.set(at.centre, n * 3);
       turn.set(at.turn, n * 4);

@@ -4,7 +4,7 @@
 import { Camera, type Mesh, Transform } from "ogl";
 import { buildBeadMesh } from "./bead-3d-render";
 import { addBeadMeshes, openBeadCanvas } from "./bead-gl.client";
-import { type Design3dEntry, type Design3dInput, design3dLayout, design3dPasses, framingDistance } from "./design-3d";
+import { type Design3dDesign, design3dLayout, design3dPasses, framingDistance } from "./design-3d";
 import { type CameraMove, cameraPosition, cameraStart, moveCamera } from "./design-3d-camera";
 import { listenForCameraMoves } from "./design-3d-input.client";
 import type { Design3dMode } from "./design-3d-modes";
@@ -28,23 +28,23 @@ export type Design3dHandle = {
 };
 
 /**
- * Draws `design` in a canvas appended to `host` (which sets the size: the canvas fills it), labelled for a screen reader as an
- * image, and moves the view as the user drags, scrolls, pinches or types on it. `palette[v]` is Palette entry v: its beads'
- * colour and Finish. Nothing moves by itself, so a frame is drawn only when the size or the view changes. Throws when WebGL2
- * is not available; `onLost` is called when the GL context is lost afterwards.
+ * Draws `design` in `mode`, in a canvas appended to `host` (which sets the size: the canvas fills it), labelled for a screen
+ * reader as an image, and moves the view as the user drags, scrolls, pinches or types on it. Nothing moves by itself, so a
+ * frame is drawn only when the size or the view changes. Throws when WebGL2 is not available; `onLost` is called when the GL
+ * context is lost afterwards.
  */
 export function mountDesign3d(
   host: HTMLElement,
-  design: Design3dInput & { palette: readonly Design3dEntry[] },
-  opts: { label: string; onLost: () => void },
+  design: Design3dDesign,
+  opts: { mode: Design3dMode; label: string; onLost: () => void },
 ): Design3dHandle {
   // The view is full screen, so no swipe on it belongs to the page.
   const view = openBeadCanvas(host, { label: opts.label, touchAction: "none", onLost: opts.onLost });
   view.canvas.dataset.view = DESIGN_3D_MARKER;
   const { renderer } = view;
   const gl = renderer.gl;
-  let mode = design.mode;
-  const { bead, meshes, ...laidOut } = design3dLayout(design);
+  let { mode } = opts;
+  const { bead, meshes, ...laidOut } = design3dLayout({ ...design, mode });
   let { framing } = laidOut;
 
   const camera = new Camera(gl, { fov: FOV });

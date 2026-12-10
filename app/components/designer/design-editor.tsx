@@ -1128,15 +1128,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         open={view3dOpen}
         onOpenChange={setView3dOpen}
         name={meta.name}
-        beadSize={design.beadSize}
-        beadShape={design.beadShape}
-        stitch={stitch}
-        cols={cols}
-        rows={rows}
-        drop={drop}
-        fringeRows={fringeRows}
-        cells={view3dCells}
-        palette={palette}
+        design={{
+          stitch,
+          cols,
+          rows,
+          drop,
+          fringeRows,
+          cells: view3dCells,
+          bead: { beadSize: design.beadSize, beadShape: design.beadShape },
+          palette,
+        }}
         returnFocusRef={moreTriggerRef}
       />
     ),
