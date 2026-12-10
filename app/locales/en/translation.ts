@@ -1042,6 +1042,8 @@ export default {
       /** The canvas's accessible name: the Design's name and the mode shown. */
       canvas: "{{name}} in 3D, {{mode}}",
       mode: { flat: "Flat" },
+      reset: "Reset view",
+      hint: "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.",
     },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {

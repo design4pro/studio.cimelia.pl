@@ -271,6 +271,156 @@ test("stories 7, 9, Q6: opaque beads draw first, the see-through ones blended af
   expect(await page.evaluate<number>("window.__programs"), "GL programs: opaque, far walls, near walls").toBe(3);
 });
 
+const HINT = "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.";
+const resetView = (page: Page) => dialog3d(page).getByRole("button", { name: "Reset view" });
+
+/** The drawing as it is on screen: how many pixels are red or blue, and how wide and tall the box round them is. */
+async function drawing(page: Page, canvas: Locator) {
+  const png = (await canvas.screenshot()).toString("base64");
+  return page.evaluate<{ pixels: number; width: number; height: number }>(`(async () => {
+    const image = new Image();
+    image.src = "data:image/png;base64,${png}";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const d = ctx.getImageData(0, 0, image.width, image.height).data;
+    let pixels = 0, left = image.width, right = -1, top = image.height, bottom = -1;
+    for (let i = 0; i < d.length; i += 4) {
+      const red = d[i] > d[i + 1] + 60 && d[i] > d[i + 2] + 60;
+      const blue = d[i + 2] > d[i] + 60 && d[i + 2] > d[i + 1] + 20;
+      if (!red && !blue) continue;
+      const x = (i / 4) % image.width;
+      const y = Math.floor(i / 4 / image.width);
+      pixels++;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { pixels, width: Math.max(0, right - left + 1), height: Math.max(0, bottom - top + 1) };
+  })()`);
+}
+
+/** Opens the 3D view of a new Design and waits for its first picture. */
+async function openDrawn(page: Page) {
+  await signUp(page);
+  const { id, name } = await seedDesign(page);
+  await openEditor(page, id);
+  await open3dView(page);
+  const canvas = canvas3d(page, name);
+  await expect.poll(async () => (await drawing(page, canvas)).pixels).toBeGreaterThan(200);
+  return { canvas, start: await drawing(page, canvas) };
+}
+
+test("stories 19, 20, 23, 24, 25: drag and wheel move the view, which never moves by itself, and Reset view restores it", async ({
+  page,
+}) => {
+  const { canvas, start } = await openDrawn(page);
+  await expect(dialog3d(page).getByText(HINT)).toBeVisible();
+  // The strip stands upright, as in the editor.
+  expect(start.height).toBeGreaterThan(start.width);
+  // No automatic turning: half a second later the picture is the same.
+  await page.waitForTimeout(500);
+  expect(await drawing(page, canvas)).toEqual(start);
+
+  const box = (await canvas.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 180, y, { steps: 5 });
+  await page.mouse.up();
+  // Turned about 60 degrees: the strip looks narrower.
+  await expect.poll(async () => (await drawing(page, canvas)).width).toBeLessThan(start.width * 0.8);
+
+  await resetView(page).click();
+  await expect.poll(() => drawing(page, canvas)).toEqual(start);
+
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await drawing(page, canvas)).pixels).toBeGreaterThan(start.pixels * 1.5);
+  await resetView(page).click();
+  await expect.poll(() => drawing(page, canvas)).toEqual(start);
+});
+
+test("stories 21, 22: on the focused canvas arrows turn and tilt, and + and - zoom, a Shift-typed + included", async ({ page }) => {
+  const { canvas, start } = await openDrawn(page);
+  await canvas.focus();
+  const press = async (key: string, times = 1) => {
+    for (let i = 0; i < times; i++) await page.keyboard.press(key);
+  };
+  const width = async () => (await drawing(page, canvas)).width / start.width;
+  const height = async () => (await drawing(page, canvas)).height / start.height;
+  const size = async () => (await drawing(page, canvas)).pixels / start.pixels;
+
+  await press("ArrowRight", 4);
+  await expect.poll(width).toBeLessThan(0.8);
+  await press("ArrowLeft", 4);
+  await expect.poll(width).toBeGreaterThan(0.97);
+
+  await press("ArrowDown", 4);
+  await expect.poll(height).toBeLessThan(0.8);
+  await press("ArrowUp", 4);
+  await expect.poll(height).toBeGreaterThan(0.97);
+
+  // Shift and the = key type + on a US layout.
+  await press("Shift+Equal");
+  await expect.poll(size).toBeGreaterThan(1.3);
+  await press("-");
+  await expect.poll(size).toBeLessThan(1.05);
+  await press("NumpadAdd");
+  await expect.poll(size).toBeGreaterThan(1.3);
+  await press("NumpadSubtract");
+  await expect.poll(size).toBeLessThan(1.05);
+});
+
+test.describe("on a 375 px phone", () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+
+  test("story 26: the dialog fits with no sideways scroll, and a pinch zooms the view, not the page", async ({ page }) => {
+    const { canvas, start } = await openDrawn(page);
+    await expect(dialog3d(page).getByText(HINT)).toBeVisible();
+    const fit = await page.evaluate<{ page: number; content: number; touchAction: string }>(`(() => {
+      const content = document.querySelector('[role="dialog"]');
+      return {
+        page: document.documentElement.scrollWidth,
+        content: content.scrollWidth - content.clientWidth,
+        touchAction: getComputedStyle(content).touchAction,
+      };
+    })()`);
+    expect(fit).toEqual({ page: 375, content: 0, touchAction: "none" });
+
+    const reset = (await resetView(page).boundingBox())!;
+    expect(reset.height, "Reset view hit height on touch").toBeGreaterThanOrEqual(44);
+    expect(reset.x).toBeGreaterThanOrEqual(0);
+    expect(reset.x + reset.width).toBeLessThanOrEqual(375);
+    expect(reset.y + reset.height).toBeLessThanOrEqual(667);
+
+    // Two fingers moving apart, as real touch events.
+    const box = (await canvas.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (type: "touchStart" | "touchMove", spread: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [
+          { x: x - spread, y, id: 1 },
+          { x: x + spread, y, id: 2 },
+        ],
+      });
+    await fingers("touchStart", 30);
+    for (const spread of [40, 50, 60]) await fingers("touchMove", spread);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => (await drawing(page, canvas)).pixels).toBeGreaterThan(start.pixels * 1.5);
+    expect(await page.evaluate<number>("window.visualViewport.scale")).toBe(1);
+
+    await resetView(page).tap();
+    await expect.poll(() => drawing(page, canvas)).toEqual(start);
+  });
+});
+
 for (const work of [
   { stitch: "peyote", cols: COLS, rows: ROWS },
   { stitch: "brick", cols: COLS, rows: ROWS },

@@ -1114,6 +1114,8 @@ const pl = {
       /** The canvas's accessible name: the Design's name and the mode shown. */
       canvas: "{{name}} w 3D, {{mode}}",
       mode: { flat: "Płasko" },
+      reset: "Przywróć widok",
+      hint: "Obracaj, przeciągając lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
     },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {

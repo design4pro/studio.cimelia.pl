@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Spinner } from "~/components/ui/spinner";
 import type { Design3dEntry } from "~/lib/beading/design-3d";
+import type { Design3dHandle } from "~/lib/beading/design-3d.client";
 import type { BeadShapeForDesign, DesignStitch } from "~/lib/domain";
 
 export type Design3dDialogProps = {
@@ -60,7 +62,7 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
 
 type StageProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef"> & { onFailed: () => void };
 
-/** The box the canvas fills, with a spinner until the Design is drawn. */
+/** The box the canvas fills, with a spinner until the Design is drawn, and the control bar under it. */
 function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fringeRows, cells, palette, onFailed }: StageProps) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
@@ -82,17 +84,17 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
   // The latest callback, without drawing the Design again when a parent renders.
   const failed = useRef(onFailed);
   failed.current = onFailed;
+  const view = useRef<Design3dHandle>(undefined);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let cancelled = false;
-    let dispose: (() => void) | undefined;
     setReady(false);
     import("~/lib/beading/design-3d.client")
       .then(({ mountDesign3d }) => {
         if (cancelled) return;
-        dispose = mountDesign3d(el, design, { label, onLost: () => failed.current() }).dispose;
+        view.current = mountDesign3d(el, design, { label, onLost: () => failed.current() });
         setReady(true);
       })
       // No chunk or no WebGL2: nothing to show, so the dialog closes.
@@ -101,22 +103,31 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
       });
     return () => {
       cancelled = true;
-      dispose?.();
+      view.current?.dispose();
+      view.current = undefined;
     };
   }, [design, label]);
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-muted">
-      {/* The canvas's keyboard focus: the same inset ring as the Bead 3D view's. */}
-      <div
-        ref={host}
-        className="absolute inset-0 [&>canvas:focus-visible]:outline-2 [&>canvas:focus-visible]:outline-foreground [&>canvas:focus-visible]:outline-solid"
-      />
-      {!ready && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Spinner aria-label={t("designs.view3d.loading")} className="size-6 text-muted-foreground" />
-        </div>
-      )}
-    </div>
+    <>
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-muted">
+        {/* The canvas's keyboard focus: the same inset ring as the Bead 3D view's. */}
+        <div
+          ref={host}
+          className="absolute inset-0 [&>canvas:focus-visible]:outline-2 [&>canvas:focus-visible]:outline-foreground [&>canvas:focus-visible]:outline-solid"
+        />
+        {!ready && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <Spinner aria-label={t("designs.view3d.loading")} className="size-6 text-muted-foreground" />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">{t("designs.view3d.hint")}</p>
+        <Button variant="outline" className="pointer-coarse:h-11" onClick={() => view.current?.resetView()}>
+          {t("designs.view3d.reset")}
+        </Button>
+      </div>
+    </>
   );
 }
