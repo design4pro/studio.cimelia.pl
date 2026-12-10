@@ -1041,7 +1041,8 @@ export default {
       loading: "Loading the 3D view",
       /** The canvas's accessible name: the Design's name and the mode shown. */
       canvas: "{{name}} in 3D, {{mode}}",
-      mode: { flat: "Flat" },
+      modeLabel: "View mode",
+      mode: { flat: "Flat", worn: "Worn" },
       reset: "Reset view",
       hint: "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.",
     },

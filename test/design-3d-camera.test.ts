@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { CAMERA_START, type CameraKey, cameraPosition, keyMove, moveCamera, pointerMove, wheelMove } from "~/lib/beading/design-3d-camera";
+import {
+  CAMERA_START,
+  type CameraKey,
+  cameraPosition,
+  cameraStart,
+  keyMove,
+  moveCamera,
+  pointerMove,
+  wheelMove,
+} from "~/lib/beading/design-3d-camera";
 
 // The camera of the Design 3D view (issue #208, spec #201, ADR 0014 Q8). "decision Q8" is the ADR's controls decision.
 
@@ -48,6 +57,19 @@ describe("Design 3D view camera", () => {
     const turned = moveCamera(CAMERA_START, { type: "orbit", yaw: 1, tilt: 0.5 });
     const moved = moveCamera(turned, { type: "zoom", factor: 3 });
     expect(moveCamera(moved, { type: "reset" })).toEqual({ yaw: 0, tilt: 0, zoom: 1 });
+  });
+
+  test("decision Q4: Worn starts from slightly above, so the inside of the ring shows; Flat straight from the front", () => {
+    expect(cameraStart("flat")).toEqual({ yaw: 0, tilt: 0, zoom: 1 });
+    const worn = cameraStart("worn");
+    expect({ yaw: worn.yaw, zoom: worn.zoom }).toEqual({ yaw: 0, zoom: 1 });
+    expect(worn.tilt).toBeCloseTo(25 * DEG);
+  });
+
+  test("decision Q8: Reset view restores the start of the mode shown", () => {
+    const worn = cameraStart("worn");
+    const moved = moveCamera(moveCamera(worn, { type: "orbit", yaw: 1, tilt: 0.5 }), { type: "zoom", factor: 3 });
+    expect(moveCamera(moved, { type: "reset" }, worn)).toEqual(worn);
   });
 });
 

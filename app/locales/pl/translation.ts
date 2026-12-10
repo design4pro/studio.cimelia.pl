@@ -1113,7 +1113,8 @@ const pl = {
       loading: "Wczytywanie widoku 3D",
       /** The canvas's accessible name: the Design's name and the mode shown. */
       canvas: "{{name}} w 3D, {{mode}}",
-      mode: { flat: "Płasko" },
+      modeLabel: "Tryb widoku",
+      mode: { flat: "Płasko", worn: "Na ręce" },
       reset: "Przywróć widok",
       hint: "Obracaj, przeciągając lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
     },

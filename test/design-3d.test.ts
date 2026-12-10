@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { FINISH_MATERIAL } from "~/lib/beading/bead-3d";
 import { type Design3dEntry, design3dLayout, type Design3dInput, design3dPasses, framingDistance } from "~/lib/beading/design-3d";
+import { design3dModes } from "~/lib/beading/design-3d-modes";
 import type { Finish } from "~/lib/domain";
 
 /** A loom Design of 11/0 cylinders: a cell is 1.3 mm across (along the hole) and 1.6 mm along the work. */
@@ -280,7 +281,125 @@ describe("design3dLayout, hole axes", () => {
   });
 });
 
+/** The beads of a `filled` Design in Worn, in cell order: the angle round the ring in degrees (0 at the front, the side the
+ * camera starts on), the distance from the ring's axis, which is the vertical (y), and the height along it. */
+const onRing = (input: Design3dInput) =>
+  centres(design3dLayout({ ...input, mode: "worn" }).meshes[0].instances.centre).map(([x, y, z]) => ({
+    angle: Math.round((Math.atan2(x, z) * 1800) / Math.PI) / 10,
+    radius: Math.hypot(x, z),
+    y,
+  }));
+
+describe("design3dLayout, Worn", () => {
+  it("decision Q4, story 15: turns the position along the length into an angle round the ring, the middle of the length in front", () => {
+    // 8 loom rows of 1.6 mm: each row is an eighth of the way round.
+    const ring = onRing(filled("loom", 1, 8));
+
+    expect(ring.map((b) => b.angle)).toEqual([-157.5, -112.5, -67.5, -22.5, 22.5, 67.5, 112.5, 157.5]);
+  });
+
+  it("decision Q4: makes the ring's circumference the beadwork length, every bead the same radius from the axis", () => {
+    // 100 loom rows of 1.6 mm are 160 mm of beadwork: a radius of 160 / 2π = 25.465 mm.
+    for (const bead of onRing(filled("loom", 3, 100))) expect(bead.radius).toBeCloseTo(25.465, 2);
+    // A peyote's beadwork is half a bead longer than its rows (the stagger): (100 * 1.6 + 0.8) / 2π = 25.592 mm.
+    for (const bead of onRing(filled("peyote", 3, 100))) expect(bead.radius).toBeCloseTo(25.592, 2);
+  });
+
+  it("decision Q4, story 16: brings the first and last rows one row pitch apart across the seam, with no clasp gap", () => {
+    const rows = 100;
+    const z = centres(design3dLayout({ ...filled("loom", 1, rows), mode: "worn" }).meshes[0].instances.centre);
+    const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+    // The same 1.6 mm that two neighbouring rows are apart anywhere else.
+    expect(apart(z[0], z[rows - 1])).toBeCloseTo(1.6, 2);
+    expect(apart(z[0], z[1])).toBeCloseTo(1.6, 2);
+  });
+
+  it("decision Q4: runs the position across the work along the ring's axis, the Flat strip's right edge on top", () => {
+    // 3 columns of 1.3 mm.
+    expect(onRing(filled("loom", 3, 2)).map((b) => b.y)).toEqual([-1.3, 0, 1.3, -1.3, 0, 1.3]);
+    // Peyote's stagger is along the length, so it shows as an angle, not a height.
+    const peyote = onRing(filled("peyote", 2, 4));
+    expect(peyote.map((b) => b.y).slice(0, 2)).toEqual([-0.65, 0.65]);
+    // Odd column half a row on: 0.8 mm of 7.2 mm of beadwork is 40 degrees.
+    expect(peyote[1].angle - peyote[0].angle).toBeCloseTo(40, 1);
+  });
+
+  it("decision Q3, story 17: closes a strand into a ring", () => {
+    // 50 beads of 1.3 mm are 65 mm of strand: one ring of radius 10.345 mm, 7.2 degrees a bead.
+    const ring = onRing(filled("stringing", 1, 50));
+
+    for (const bead of ring) expect(bead.radius).toBeCloseTo(10.345, 2);
+    expect(ring.map((b) => b.y)).toEqual(Array(50).fill(0));
+    expect([ring[0].angle, ring[1].angle, ring[49].angle]).toEqual([-176.4, -169.2, 176.4]);
+  });
+
+  it("decision Q4, stories 10 to 13: turns each bead with the ring: loom holes along the axis, brick and strand holes round it", () => {
+    // 8 rows: bead k sits (k + 0.5) * 45 - 180 degrees round, and the way round there is (cos, 0, -sin) of that angle.
+    // The Flat strip's hole points back along the length (up in Flat), so here it is the reverse: a hole has no front end.
+    const round = Array.from({ length: 8 }, (_, k) => {
+      const a = (((k + 0.5) * 45 - 180) * Math.PI) / 180;
+      return [-Math.cos(a), 0, Math.sin(a)].map((v) => Math.round(v * 1000) / 1000 + 0);
+    });
+    const holes = (input: Design3dInput) => {
+      const { turn } = design3dLayout({ ...input, mode: "worn" }).meshes[0].instances;
+      return Array.from({ length: turn.length / 4 }, (_, i) => holeAxis(turn.slice(i * 4, i * 4 + 4)));
+    };
+
+    expect(holes(filled("loom", 1, 8))).toEqual(Array(8).fill([0, 1, 0]));
+    expect(holes(filled("stringing", 1, 8))).toEqual(round);
+    expect(holes(filled("brick", 1, 8))).toEqual(round);
+  });
+
+  it("decision Q4: keeps the beads' faces out: a bead's own front looks away from the axis wherever it sits", () => {
+    // The bead mesh's +Z is the strip's front in Flat. A turn about the wrong axis would pass the hole-axis check for loom.
+    const { centre, turn } = design3dLayout({ ...filled("loom", 1, 8), mode: "worn" }).meshes[0].instances;
+    for (let i = 0; i < 8; i++) {
+      const [x, y, z, w] = turn.slice(i * 4, i * 4 + 4);
+      const front = [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
+      const [cx, , cz] = centre.slice(i * 3, i * 3 + 3);
+      const r = Math.hypot(cx, cz);
+      expect(front[0]).toBeCloseTo(cx / r, 5);
+      expect(front[1]).toBeCloseTo(0, 5);
+      expect(front[2]).toBeCloseTo(cz / r, 5);
+    }
+  });
+
+  it("decision Q4: frames the whole ring: its outer diameter across and deep, the width of the work up", () => {
+    // Radius 25.465 mm plus half a bead of 1.6 mm on each side; 3 columns of 1.3 mm.
+    const { framing } = design3dLayout({ ...filled("loom", 3, 100), mode: "worn" });
+
+    expect(framing.width).toBeCloseTo(52.53, 2);
+    expect(framing.height).toBeCloseTo(3.9, 5);
+    expect(framing.depth).toBeCloseTo(52.53, 2);
+  });
+
+  it("decision Q3, story 18: is refused for a brick Design with Fringe", () => {
+    expect(() => design3dLayout({ ...filled("brick", 2, 4, { fringeRows: 2 }), mode: "worn" })).toThrow(RangeError);
+  });
+});
+
+describe("design3dModes", () => {
+  it("decision Q3: offers Flat and Worn for every stitch, Flat first", () => {
+    for (const stitch of ["loom", "peyote", "brick", "stringing"] as const)
+      expect(design3dModes({ stitch, rows: 4 })).toEqual(["flat", "worn"]);
+  });
+
+  it("decision Q3, story 18: offers only Flat for a brick Design with Fringe", () => {
+    expect(design3dModes({ stitch: "brick", rows: 4, fringeRows: 1 })).toEqual(["flat"]);
+    // Near misses: a brick with no Fringe, and a stitch that has none however many rows are said to be it.
+    expect(design3dModes({ stitch: "brick", rows: 4, fringeRows: 0 })).toEqual(["flat", "worn"]);
+    expect(design3dModes({ stitch: "loom", rows: 4, fringeRows: 2 })).toEqual(["flat", "worn"]);
+  });
+});
+
 describe("framingDistance", () => {
+  it("stands back for the height as seen from above: a tilted ring shows its depth too", () => {
+    // From 30 degrees above, a box 2 high and 40 deep covers 2 * cos 30 + 40 * sin 30 = 21.732 mm of height:
+    // half of it (10.866), a tenth of room around it, from the near face (20 mm out).
+    expect(framingDistance({ width: 1, height: 2, depth: 40 }, { fovDeg: 90, aspect: 1, tilt: Math.PI / 6 })).toBeCloseTo(31.953, 3);
+  });
+
   // At 90 degrees the camera sees as far to each side as it is away, so the numbers can be worked by hand:
   // the limiting half side (10 mm), a tenth of room around it, from the box's near face (1 mm out).
   it("stands back far enough for the height of a tall strip", () => {
