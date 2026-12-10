@@ -17,7 +17,9 @@ import { ItemThumb } from "~/components/item-thumb";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "~/components/ui/popover";
 import { useMinWidthLg } from "~/hooks/use-min-width-lg";
+import { type Bead3dDesign, type Bead3dSpec, bead3dSpec, sameBead3dSpec } from "~/lib/beading/bead-3d";
 import { cn } from "~/lib/utils";
+import { Bead3dView } from "./bead-3d-view";
 import { previewFacts } from "./bead-preview-facts";
 import { PaletteSwatch } from "./palette-swatch";
 import type { ColorStat, PaletteView } from "./types";
@@ -52,11 +54,14 @@ const Preview = createContext<PreviewContext | null>(null);
 export function BeadPreviewRow({
   entry,
   stat,
+  design,
   className,
   children,
 }: {
   entry: PaletteView;
   stat: ColorStat | undefined;
+  /** The Design's bead size and shape: what the 3D view draws a Bead of an unknown shape or size in. */
+  design: Bead3dDesign;
   className?: string;
   children: ReactNode;
 }) {
@@ -119,6 +124,12 @@ export function BeadPreviewRow({
     }
   };
 
+  /** The 3D toggle pins the preview as the info button does, so it cannot close under the user while the 3D view loads. */
+  const pin = () => {
+    cancel();
+    if (open) via.current = "button";
+  };
+
   const onPointerEnter = (e: PointerEvent) => {
     // Touch has no hover; a held button means a drag is going on, over rows it passes.
     if (e.pointerType === "touch" || e.buttons !== 0 || pinned()) return;
@@ -176,9 +187,11 @@ export function BeadPreviewRow({
           onPointerLeave={(e) => {
             if (e.pointerType !== "touch" && !pinned()) scheduleOpen(false, PREVIEW_CLOSE_DELAY_MS);
           }}
-          // Hover and focus opened it without taking the focus; the info button moves it in and back.
+          // Hover and focus opened it without taking the focus; the info button moves it in and back. To the card itself, not
+          // to the first control in it (the 3D toggle, which Radix would pick), so the way in reads the card first.
           onOpenAutoFocus={(e) => {
-            if (!pinned()) e.preventDefault();
+            e.preventDefault();
+            if (pinned()) contentRef.current?.focus();
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -194,7 +207,7 @@ export function BeadPreviewRow({
             if (!pinned() && e.target instanceof Node && rowRef.current?.contains(e.target)) e.preventDefault();
           }}
         >
-          <PreviewBody entry={entry} stat={stat} textId={textId} />
+          <PreviewBody entry={entry} stat={stat} textId={textId} design={design} onPin={pin} />
         </PopoverContent>
       </Popover>
     </Preview.Provider>
@@ -225,33 +238,87 @@ export function BeadPreviewButton() {
   );
 }
 
-function PreviewBody({ entry, stat, textId }: { entry: PaletteView; stat: ColorStat | undefined; textId: string }) {
+function PreviewBody({
+  entry,
+  stat,
+  textId,
+  design,
+  onPin,
+}: {
+  entry: PaletteView;
+  stat: ColorStat | undefined;
+  textId: string;
+  design: Bead3dDesign;
+  onPin: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const bead = entry.bead;
   const facts = previewFacts(entry, stat, t, i18n.language);
   const code = entry.kind === "bead" ? entry.code : null;
+  // Off on every opening: this body is unmounted when the preview closes, so the state starts afresh.
+  const [show3d, setShow3d] = useState(false);
+  // A Custom colour has no spec. The spec is kept while it keeps its value: a parent that rebuilds `entry` or `design` with the
+  // same bead in it must not hand the view a new spec, which would remount the GL canvas under the user.
+  const next = bead3dSpec(entry, design);
+  const kept = useRef<Bead3dSpec | null>(null);
+  if (!sameBead3dSpec(kept.current, next)) kept.current = next;
+  const spec = kept.current;
+  // Set when the 3D chunk fails to load: the photo or colour block is back, the toggle is off, and a message says why.
+  const [failed3dMessage, setFailed3dMessage] = useState(false);
+  const failed3d = useCallback(() => {
+    setShow3d(false);
+    setFailed3dMessage(true);
+  }, []);
 
   return (
     <>
       {bead ? (
-        // A fixed box, so the photo arriving never moves the text under it.
-        bead.imageKey ? (
-          <ItemThumb
-            imageKey={bead.imageKey}
-            alt={t("designs.preview.photoAlt", { name: bead.name })}
-            className="aspect-4/3 w-full shrink-0 rounded-none"
-          />
-        ) : (
-          <div
-            aria-hidden
-            data-preview-swatch
-            className="relative aspect-4/3 w-full shrink-0"
-            style={{ backgroundColor: bead.colorHex ?? entry.hex }}
-          >
-            <span className="pointer-events-none absolute inset-0 ring-1 ring-swatch-edge ring-inset" />
-          </div>
-        )
+        // A fixed box, so neither the photo arriving nor the 3D view replacing it moves the text under it.
+        <div data-preview-box className="relative w-full shrink-0">
+          {show3d && spec ? (
+            <Bead3dView spec={spec} onFailed={failed3d} />
+          ) : bead.imageKey ? (
+            <ItemThumb
+              imageKey={bead.imageKey}
+              alt={t("designs.preview.photoAlt", { name: bead.name })}
+              className="aspect-4/3 w-full shrink-0 rounded-none"
+            />
+          ) : (
+            <div
+              aria-hidden
+              data-preview-swatch
+              className="relative aspect-4/3 w-full shrink-0"
+              style={{ backgroundColor: bead.colorHex ?? entry.hex }}
+            >
+              <span className="pointer-events-none absolute inset-0 ring-1 ring-swatch-edge ring-inset" />
+            </div>
+          )}
+          {spec && (
+            <Button
+              type="button"
+              // Filled while on: the secondary look alone was the same pressed and unpressed (issue #182).
+              variant={show3d ? "default" : "secondary"}
+              size="xs"
+              className="absolute top-2 right-2 shadow-sm"
+              aria-label={t("designs.preview.view3d")}
+              aria-pressed={show3d}
+              onClick={() => {
+                // Pin first: the press must keep a hover preview open while the chunk loads.
+                onPin();
+                setFailed3dMessage(false);
+                setShow3d((on) => !on);
+              }}
+            >
+              {t("designs.preview.toggle3d")}
+            </Button>
+          )}
+        </div>
       ) : null}
+      {failed3dMessage && (
+        <p role="status" className="px-3 pt-2 text-xs text-warning">
+          {t("designs.preview.view3dFailed")}
+        </p>
+      )}
       <div id={textId} className="flex flex-col gap-3 p-3">
         <div className="flex items-start gap-3">
           {!bead && <PaletteSwatch hex={entry.hex} symbol={entry.symbol} className="size-10" />}

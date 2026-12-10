@@ -840,7 +840,15 @@ describe("App. A2 on the real files", () => {
   it("ci.yml runs the unit checks and the e2e as separate jobs that wait for nothing, so they run in parallel", () => {
     const ci = parseYaml(REAL[CI]) as Json;
     const commands = (id: string) => ci.jobs[id].steps.flatMap((s: Json) => runLines(s.run));
-    expect(commands("test")).toEqual(["pnpm install --frozen-lockfile", "pnpm lint", "pnpm typecheck", "pnpm test"]);
+    // The last two are the Bead 3D budget (#181): they come after `pnpm test`, because the build redirects wrangler's config.
+    expect(commands("test")).toEqual([
+      "pnpm install --frozen-lockfile",
+      "pnpm lint",
+      "pnpm typecheck",
+      "pnpm test",
+      "pnpm build",
+      "node scripts/check-bead-3d-budget.mjs",
+    ]);
     // The third line is the sharded run: e2eShardProblems holds its exact text.
     expect(commands("e2e")).toEqual([
       "pnpm install --frozen-lockfile",

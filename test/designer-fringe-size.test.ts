@@ -144,7 +144,15 @@ describe("story 36: the Materials panel shows the same size", () => {
         createElement(
           I18nextProvider,
           { i18n },
-          createElement(StatsPanel, { stats, palette: [], stitch: "brick", cols, rows, fringeRows }),
+          createElement(StatsPanel, {
+            stats,
+            palette: [],
+            stitch: "brick",
+            cols,
+            rows,
+            fringeRows,
+            design: { beadSize: "11/0", beadShape: "cylinder" },
+          }),
         ),
       ),
     );

@@ -537,7 +537,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             palette={palette}
             stats={stats.colors}
             active={state.color}
-            designSize={design.beadSize}
+            design={{ beadSize: design.beadSize, beadShape: design.beadShape }}
             onSelect={(index) => dispatch({ type: "setColor", index })}
             onRemove={(index) => dispatch({ type: "removeColor", index })}
             onAddBead={() => setPickerOpen(true)}
@@ -557,6 +557,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             fringeRows={deferred.fringeRows}
             cols={deferred.grid.cols}
             rows={deferred.grid.rows}
+            design={{ beadSize: design.beadSize, beadShape: design.beadShape }}
           />
         </TabsContent>
       </Tabs>
@@ -571,6 +572,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       deferred.grid.rows,
       deferred.fringeRows,
       design.beadSize,
+      design.beadShape,
       stitch,
       drop,
       dispatch,
