@@ -15,7 +15,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, NavLink, Outlet, useLocation } from "react-router";
 import { LanguageSwitcher, ThemeSwitcher } from "~/components/preferences";
-import { SidebarDefaultScript, useSidebarOpen } from "~/components/sidebar-default";
+import { SidebarDefaultScript } from "~/components/sidebar-default";
 import { Badge } from "~/components/ui/badge";
 import {
   Sidebar,
@@ -34,6 +34,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "~/components/ui/sidebar";
+import { useSidebarOpen } from "~/hooks/use-sidebar-open";
 import { readSidebarCookie } from "~/lib/sidebar-state";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";

@@ -1,6 +1,6 @@
 // The app sidebar on a tablet: its state is kept for the session, it starts collapsed in portrait, and the collapsed
 // rail holds icons only.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signUp } from "./helpers";
 
 const PORTRAIT = { width: 820, height: 1180 };
@@ -9,7 +9,7 @@ test.use({ viewport: PORTRAIT, hasTouch: true, isMobile: true });
 
 const sidebar = (page: Page) => page.locator('div[data-slot="sidebar"][data-state]');
 const trigger = (page: Page) => page.locator('[data-slot="sidebar-trigger"]');
-const sidebarCookies = async (page: Page) => (await page.context().cookies()).filter((c) => c.name === "sidebar_state");
+const sidebarCookies = async (page: Page) => (await page.context().cookies()).filter((c) => c.name === "sidebar_open");
 
 async function expectState(page: Page, state: "expanded" | "collapsed") {
   await expect(sidebar(page)).toHaveAttribute("data-state", state);
@@ -18,7 +18,7 @@ async function expectState(page: Page, state: "expanded" | "collapsed") {
 test("decision 1: a toggled sidebar stays that way after a reload, both ways, in a session cookie", async ({ page }) => {
   await signUp(page);
   await page.goto("/", { waitUntil: "networkidle" });
-  const start = await sidebar(page).getAttribute("data-state");
+  const start = (await sidebar(page).getAttribute("data-state")) === "expanded" ? "expanded" : "collapsed";
   const other = start === "expanded" ? "collapsed" : "expanded";
 
   await trigger(page).tap();
@@ -28,9 +28,9 @@ test("decision 1: a toggled sidebar stays that way after a reload, both ways, in
   await expectState(page, other);
 
   await trigger(page).tap();
-  await expectState(page, start as "expanded" | "collapsed");
+  await expectState(page, start);
   await page.reload({ waitUntil: "networkidle" });
-  await expectState(page, start as "expanded" | "collapsed");
+  await expectState(page, start);
 });
 
 test("decision 2: with no stored choice a portrait tablet starts collapsed, and nothing is stored", async ({ page }) => {
@@ -136,6 +136,38 @@ test("decision 3: the expanded sidebar on touch still shows every label", async 
     .toEqual([]);
 });
 
+/** A finger swiping up. `tap` and `scrollIntoView` would also scroll a box that a finger cannot. */
+async function swipeUp(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    yDistance: -600,
+    gestureSourceType: "touch",
+  });
+}
+
+test.describe("short touch screen", () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test("decision 3: the collapsed rail scrolls by touch, so its last links are reachable", async ({ page }) => {
+    await signUp(page);
+    await page.reload({ waitUntil: "networkidle" });
+    await trigger(page).tap();
+    await expectState(page, "collapsed");
+    const content = page.locator('[data-slot="sidebar-content"]');
+    const link = (name: string) => content.getByRole("link", { name, exact: true });
+    await expect(link("Settings")).not.toBeInViewport();
+
+    await swipeUp(page, content);
+    for (const name of ["Catalog", "Designs", "Settings"]) await expect(link(name)).toBeInViewport({ ratio: 1 });
+    expect(await content.evaluate((el) => el.scrollLeft)).toBe(0);
+    await link("Settings").tap();
+    await expect(page).toHaveURL("/settings");
+  });
+});
+
 /** The page as the browser first paints it: the server's HTML and its inline scripts, before the app's code runs. */
 async function reloadWithoutAppCode(page: Page) {
   await page.route("**/*", (route) => (route.request().resourceType() === "script" ? route.abort() : route.continue()));
@@ -155,6 +187,16 @@ test("decision 2: a stored choice wins over the portrait default, from the first
   await expectState(page, "expanded");
   await reloadWithoutAppCode(page);
   await expectState(page, "expanded");
+});
+
+test("decision 2: a leftover `sidebar_state` cookie does not open the sidebar on a portrait tablet", async ({ page }) => {
+  await signUp(page);
+  await page.context().addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
+  await reloadWithoutAppCode(page);
+  await expectState(page, "collapsed");
+  await page.unroute("**/*");
+  await page.reload({ waitUntil: "networkidle" });
+  await expectState(page, "collapsed");
 });
 
 test.describe("tablet in landscape", () => {
@@ -177,6 +219,20 @@ test.describe("desktop", () => {
     await trigger(page).click();
     await page.reload({ waitUntil: "networkidle" });
     await expectState(page, "collapsed");
+  });
+});
+
+test.describe("tall window with a mouse", () => {
+  // Portrait and tablet-sized, but not a tablet.
+  test.use({ viewport: { width: 1000, height: 1200 }, hasTouch: false, isMobile: false });
+
+  test("decision 2: with no stored choice the sidebar starts expanded, from the first paint on", async ({ page }) => {
+    await signUp(page);
+    await reloadWithoutAppCode(page);
+    await expectState(page, "expanded");
+    await page.unroute("**/*");
+    await page.reload({ waitUntil: "networkidle" });
+    await expectState(page, "expanded");
   });
 });
 
