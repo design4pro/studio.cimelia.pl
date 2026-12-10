@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e/vite.config.ts", "e2e/tests/**/*.ts"],
+  "include": ["vite.config.ts", "playwright.config.ts", "e2e/vite.config.ts", "e2e/load-gate.ts", "e2e/tests/**/*.ts"],
   "compilerOptions": {
     "composite": true,
     "strict": true,

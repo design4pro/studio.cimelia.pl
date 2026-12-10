@@ -20,7 +20,7 @@ Read first, by path: `.agents/skills/mattpocock/implement/SKILL.md`, `.agents/sk
 ## Job
 Implement the ticket or spec the brief names. Fetch it and its spec through `docs/agents/issue-tracker.md` and state its title first. Build with tdd, one red-green slice at a time, at the seams the spec names (they are agreed; a missing seam goes in your return). Typecheck and run single test files as you go, the full suite once at the end. Read the code you change and its tests, and follow the patterns there.
 
-In implement-spec mode your worktree starts from the launching session's HEAD, which may not be the integration branch (rule 1 above). A new worktree has no `node_modules`: run `pnpm install --frozen-lockfile --offline` once. Merge the integration tip into your branch before you report done.
+In implement-spec mode your worktree starts from the launching session's HEAD, which may not be the integration branch (rule 1 above). A new worktree has no `node_modules`: run `pnpm install --frozen-lockfile --offline` once. The `integrator` merges your branch; report the base commit you built on.
 
 Name each spec decision a test covers in its title (`decision 33: ...`), and list the decision numbers that have no test in your report. A ticket's last commit updates its status line in `docs/plans/`, if the plan has one.
 

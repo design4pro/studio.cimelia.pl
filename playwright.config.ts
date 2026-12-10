@@ -13,6 +13,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
+  // Refuses a local run on a loaded machine (E2E_ANY_LOAD=1 overrides).
+  globalSetup: "./e2e/load-gate.ts",
   use: {
     baseURL: `http://localhost:${PORT}`,
     locale: "en-US",
