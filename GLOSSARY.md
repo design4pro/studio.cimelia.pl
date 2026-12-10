@@ -262,6 +262,6 @@ _Polish_: płasko
 _Avoid_: unrolled, strip view
 
 **Worn**:
-The **Design 3D view** mode that rolls the beadwork's length into a closed ring whose circumference is the beadwork length, the two ends meeting, with no clasp drawn; a strung **Design** becomes a closed strand. Not offered for a brick **Design** with **Fringe**.
+The **Design 3D view** mode that rolls the beadwork's length into a closed ring whose circumference is the beadwork length (for peyote, rows × bead height, so the staggered ends interlock; ADR 0014), the two ends meeting, with no clasp drawn; a strung **Design** becomes a closed strand. Not offered for a brick **Design** with **Fringe**.
 _Polish_: na ręce
 _Avoid_: finished (that word is the **Finish**'s), rolled, cuff, tube
