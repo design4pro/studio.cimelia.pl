@@ -1,4 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { checkLoad } from "./e2e/load-gate";
+
+// Refuses a local run on a loaded machine, before any migration or dev server starts (E2E_ANY_LOAD=1 overrides).
+checkLoad();
 
 // Port 5180 is for e2e only; 5173 is the developer's own `pnpm dev`. Parallel runs (one per builder worktree) each set
 // their own E2E_PORT; the port also names the local D1/R2 state dir, so runs never share state.
@@ -13,8 +17,6 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
-  // Refuses a local run on a loaded machine (E2E_ANY_LOAD=1 overrides).
-  globalSetup: "./e2e/load-gate.ts",
   use: {
     baseURL: `http://localhost:${PORT}`,
     locale: "en-US",
