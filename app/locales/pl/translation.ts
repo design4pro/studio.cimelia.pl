@@ -1112,13 +1112,13 @@ const pl = {
       title: "Widok 3D wzoru",
       loading: "Wczytywanie widoku 3D",
       /** The canvas's accessible name: the Design's name and the mode shown. */
-      canvas: "{{name}} w 3D, {{mode}}",
+      canvas: "Widok 3D wzoru: {{name}}, tryb: {{mode}}",
       modeLabel: "Tryb widoku",
       mode: { flat: "Płasko", worn: "Na ręce" },
-      reset: "Przywróć widok",
-      hint: "Obracaj, przeciągając lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
-      needsWebgl2: "Widok 3D wymaga WebGL2, który teraz nie działa w tej przeglądarce.",
-      loadFailed: "Nie udało się wczytać widoku 3D. Zamknij go i otwórz ponownie, aby spróbować jeszcze raz.",
+      reset: "Przywróć widok początkowy",
+      hint: "Obracaj przeciąganiem lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
+      needsWebgl2: "Widok 3D wymaga WebGL2, który teraz nie działa w tej przeglądarce. Otwórz widok ponownie lub użyj innej przeglądarki.",
+      loadFailed: "Nie udało się wczytać widoku 3D. Zamknij go i otwórz ponownie.",
     },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {
