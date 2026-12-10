@@ -100,6 +100,23 @@ On 2026-12-09, during planning of #119 ([page](2026-12-09-design-size-cap.md)), 
 
 On 2026-12-09 (code at `design4pro/studio.cimelia.pl@eb71f90`, as relayed, [Bead 3D build](2026-12-09-bead-3d-build.md)) the user wanted no attribution lines in commits and PR bodies. Polish chat and English repo text were already in `CLAUDE.local.md`.
 
+## Merge without being asked: auto-merge, or a CI watcher (2026-12-10)
+
+On 2026-12-10 (PR #190, merged as `design4pro/studio.cimelia.pl@173607f`) the user stated:
+
+> "sam powinieneś włączyć auto merge albo gdy się nie da auto merge, utworzyć skrypt nasłuchujący CI i mergować lub auto fix po zakończeniu CI. ZApamiętaj tą regułę"
+
+The rule:
+
+- Matt turns on auto-merge himself for a develop-flow PR.
+- If it cannot be enabled, he starts a background script that waits for CI, then merges, or fixes on failure.
+- He never asks the user to say "merge" when only CI is pending.
+- PRs touching `.github/list-l.txt` paths, and merges into `main`, stay the user's.
+
+On 2026-12-10 enabling auto-merge on #190 failed with "Pull request is in clean status". The session put that down to `develop` having no required checks and expected the watcher to be the normal path. That reason did not hold: the same day a ruleset on `develop` required the `check` status and the repo allowed auto-merge. All checks on #190 had already passed, so there was nothing for auto-merge to wait for. Whether auto-merge is accepted when enabled right after a PR opens had not been tried.
+
+See [merge rules](2026-12-06-auto-push-and-merge-rules.md) and the [retro](../retro/2026-12-10-loom-warps-cone.md).
+
 ## Auto-merge without being asked, or watch CI (2026-12-10)
 
 On 2026-12-10 (code at `design4pro/studio.cimelia.pl@173607f`) the user asked Matt to turn on auto-merge for a PR into `develop` himself, or, where it cannot be used, to run a script that waits for CI and then merges or gets the failure fixed. The user's words and the unchanged limits are in [auto-merge preference](2026-12-10-auto-merge-preference.md).
