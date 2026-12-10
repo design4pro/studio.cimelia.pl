@@ -581,7 +581,7 @@ for (const work of [
 }
 
 // The fallbacks (issue #209, ADR 0014 Q10): the dialog says why there is no 3D view instead of closing or staying empty.
-const NEEDS_WEBGL2 = "The 3D view needs WebGL2, which isn't available in this browser right now.";
+const NEEDS_WEBGL2 = "The 3D view needs WebGL2, which isn't available in this browser right now. Open the view again or use another browser.";
 
 /** The dialog holds the message and nothing of the view: no canvas, no spinner, no controls. */
 async function expectOnlyMessage(page: Page, message: string) {
