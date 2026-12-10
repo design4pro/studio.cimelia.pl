@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   DropletIcon,
   EllipsisVerticalIcon,
+  Rotate3dIcon,
   Grid3x3Icon,
   ImageDownIcon,
   ImageOffIcon,
@@ -104,6 +105,7 @@ import { ConflictBanner, LeaveDialog, SaveStatusIndicator } from "./save-status"
 import { SelectionBar } from "./selection-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { ShareImageDialog } from "./share-image-dialog";
+import { Design3dDialog } from "./design-3d-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
 import { StatsPanel } from "./stats-panel";
@@ -260,6 +262,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wordChartOpen, setWordChartOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [view3dOpen, setView3dOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
@@ -747,6 +750,13 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <ImageDownIcon />
                   {t("designs.editor.shareImage")}
                 </DropdownMenuItem>
+                {/* Loom only until the 3D layout learns the other stitches (#205). */}
+                {stitch === "loom" && (
+                  <DropdownMenuItem onSelect={() => setView3dOpen(true)}>
+                    <Rotate3dIcon />
+                    {t("designs.view3d.menu")}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               {/* The photo actions together: both are for grid stitches only (a strand shows no picture). */}
               {isGrid && (
@@ -1113,6 +1123,26 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [shareOpen, meta.name, layout, shareCells, palette, design.beadShape],
   );
 
+  // Design 3D view (#203): like Share image, it opens only from the More menu and draws the grid in memory.
+  const view3dCells = view3dOpen ? state.doc.grid.cells : NO_CELLS;
+  const design3dDialog = useMemo(
+    () => (
+      <Design3dDialog
+        open={view3dOpen}
+        onOpenChange={setView3dOpen}
+        name={meta.name}
+        beadSize={design.beadSize}
+        beadShape={design.beadShape}
+        cols={cols}
+        rows={rows}
+        cells={view3dCells}
+        palette={palette}
+        returnFocusRef={moreTriggerRef}
+      />
+    ),
+    [view3dOpen, meta.name, design.beadSize, design.beadShape, cols, rows, view3dCells, palette],
+  );
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -1255,6 +1285,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {matchToBeads.dialog}
       {wordChartDialog}
       {shareImageDialog}
+      {design3dDialog}
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
       {photoOpen && stitch !== "stringing" && (
         <PhotoPatternDialog

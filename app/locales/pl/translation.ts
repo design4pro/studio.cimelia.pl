@@ -1106,6 +1106,15 @@ const pl = {
       size: "{{w}} × {{h}} px",
       failed: "Nie udało się utworzyć obrazu. Spróbuj ponownie.",
     },
+    /** Design 3D view (ADR 0014): the whole Design in 3D, in a full-screen dialog. */
+    view3d: {
+      menu: "Widok 3D wzoru",
+      title: "Widok 3D wzoru",
+      loading: "Wczytywanie widoku 3D",
+      /** The canvas's accessible name: the Design's name and the mode shown. */
+      canvas: "{{name}} w 3D, {{mode}}",
+      mode: { flat: "Płasko" },
+    },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {
       title: "Wzór ze zdjęcia",
