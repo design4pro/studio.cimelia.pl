@@ -136,16 +136,20 @@ test("decision 3: the expanded sidebar on touch still shows every label", async 
     .toEqual([]);
 });
 
-/** A finger swiping up. `tap` and `scrollIntoView` would also scroll a box that a finger cannot. */
+/**
+ * A finger swiping up the height of `target`. `tap` and `scrollIntoView` would also scroll a box that a finger cannot.
+ * Sent as single touch events: on Linux headless `Input.synthesizeScrollGesture` never moves the finger.
+ */
 async function swipeUp(page: Page, target: Locator) {
   const box = (await target.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const [from, to] = [box.y + box.height - 10, box.y + 10];
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-    yDistance: -600,
-    gestureSourceType: "touch",
-  });
+  const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  await finger("touchStart", from);
+  for (let step = 1; step <= 12; step++) await finger("touchMove", from + ((to - from) * step) / 12);
+  await finger("touchEnd");
 }
 
 test.describe("short touch screen", () => {
