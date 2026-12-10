@@ -13,7 +13,7 @@
 - On 2026-12-09 (PR #161, merged as `design4pro/studio.cimelia.pl@e02ea93`, as relayed) CI e2e shard 4 was cancelled at its 12-minute limit after about 10 minutes of runner setup and passed on rerun in 4m4s; locally, full e2e was never clean at load average 150-180 (sign-up timeouts, 120 s `webServer` start-up). See [Palette row preview popover](2026-12-09-palette-row-preview-popover.md).
 
 - On 2026-12-09 ([loom Warps build](2026-12-10-loom-warps-cone-build.md), PR #187, merged as `design4pro/studio.cimelia.pl@924ff5d`) `e2e (4)` was cancelled at the 12-minute limit and passed on re-run. PR #167, which raises the limit, was still open on 2026-12-10.
-- On 2026-12-10 it was recorded that release run 48403928216 (`2686bfe`) had failed in one e2e shard on `playwright install --with-deps` (apt font packages); it looked transient. See [Release PR 197](2026-12-10-release-197-production.md).
+- On 2026-12-10 it was recorded that release run 48403928216 (`2686bfe`) had failed in one e2e shard on `playwright install --with-deps` (apt font packages); it looked transient. See [Unblocking the release](2026-12-10-release-unblock.md#recurring-problem-playwright-system-packages-fail-to-install).
 
 ## Plan 3c build (2026-12-09, `25c907e`)
 
