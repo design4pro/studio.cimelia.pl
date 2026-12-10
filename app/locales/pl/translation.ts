@@ -1116,6 +1116,8 @@ const pl = {
       mode: { flat: "Płasko" },
       reset: "Przywróć widok",
       hint: "Obracaj, przeciągając lub strzałkami. Przybliżaj i oddalaj kółkiem myszy, dwoma palcami albo klawiszami + i -.",
+      needsWebgl2: "Widok 3D wymaga WebGL2, który teraz nie działa w tej przeglądarce.",
+      loadFailed: "Nie udało się wczytać widoku 3D. Zamknij go i otwórz ponownie, aby spróbować jeszcze raz.",
     },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {
