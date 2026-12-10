@@ -13,15 +13,17 @@
 # Everything else goes to stderr.
 #
 # Exit codes:
-#   0 merged: this script merged the PR
-#     merged-elsewhere: something else merged it into develop during the run, at the head that passed the List L check
+#   0 merged: this script merged the PR, and a fresh read shows it merged into develop at the checked head
+#     merged-elsewhere: something else merged it into develop during the run, at the head that passed the List L check,
+#     after the checks were seen to pass
 #   1 checks-failed: a check failed, or the required check did not pass or never appeared; nothing merged
 #   2 refused: usage, or the PR is not open with base develop; nothing touched
 #   3 list-l: the PR touches List L; nothing merged
-#   5 error: something could not be checked, the head or the base changed, or GitHub refused the merge; nothing merged
+#   5 error: something could not be checked, the head or the base changed, GitHub refused the merge, or the merge
+#     could not be confirmed; nothing merged, as far as the script can tell
 # A reason that starts with merged_outside_the_script means the PR IS merged, by something else, and the user needs to
 # hear it: exit 5 when that happened during the run (another head or base, List L matched or was not checked, or the
-# checks did not pass), exit 2 when it was merged before the run.
+# checks had not passed), exit 2 when it was merged before the run.
 # After exit 1, 3 or 5 with the PR unmerged, auto-merge is off. reason=auto-merge_is_still_on_or_unknown... (exit 5)
 # means that could not be confirmed.
 #
@@ -43,7 +45,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PR="${1:-}"
 HEAD_SHA="unknown"
 LIST_L="unchecked" # then passed or matched
-CHECKS_FAILED="no"
+CHECKS="unchecked" # then passed or failed
 
 log() { echo "merge-into-develop: $*" >&2; }
 
@@ -73,7 +75,7 @@ read_pr() {
 pr_field() { jq -r "$1" <<< "$PR_JSON"; }
 
 # exit_if_merged: when PR_JSON shows the PR as merged, someone else merged it, so end the run here. That is a success
-# only if what went into develop is the commit that passed the List L check.
+# only if what went into develop is the commit that passed the List L check, and its checks were seen to pass.
 exit_if_merged() {
   [ "$(pr_field '.state // ""')" = "MERGED" ] || return 0
   local base how
@@ -86,8 +88,10 @@ exit_if_merged() {
     how="although_it_touches_List_L"
   elif [ "$LIST_L" != "passed" ]; then
     how="before_List_L_was_checked"
-  elif [ "$CHECKS_FAILED" = "yes" ]; then
+  elif [ "$CHECKS" = "failed" ]; then
     how="although_the_checks_did_not_pass"
+  elif [ "$CHECKS" != "passed" ]; then
+    how="before_the_checks_passed"
   else
     finish 0 merged-elsewhere
   fi
@@ -108,7 +112,7 @@ turn_auto_merge_off() {
 # stop_unmerged <exit-code> <result> [reason]: the way out for List L and for anything unchecked. Nothing may merge
 # afterwards, not even by an auto-merge that someone set earlier.
 stop_unmerged() {
-  [ "$2" = "checks-failed" ] && CHECKS_FAILED="yes"
+  [ "$2" = "checks-failed" ] && CHECKS="failed"
   turn_auto_merge_off || finish 5 error "auto-merge_is_still_on_or_unknown,_${3:-$2}"
   finish "$@"
 }
@@ -204,6 +208,7 @@ turn_auto_merge_off || finish 5 error auto-merge_is_still_on_or_unknown
 wait_for_required_check
 gh pr checks "$PR" --repo "$REPO" --watch --fail-fast >&2 || stop_unmerged 1 checks-failed
 required_check_is '.bucket == "pass"' || stop_unmerged 1 checks-failed required_check_did_not_pass
+CHECKS="passed"
 
 # The head and the base can both change while the checks run. --match-head-commit guards only the head
 # (`gh pr merge --help`, gh 2.106.0), so the base is read again.
@@ -215,4 +220,13 @@ STATE="$(pr_field '.state // ""')"
 [ "$STATE" = "OPEN" ] || fail_closed "state_is_${STATE:-unknown}"
 [ "$(pr_field '.headRefOid // ""')" = "$HEAD_SHA" ] || fail_closed head_moved
 gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA" >&2 || fail_closed gh_refused_the_merge
-finish 0 merged
+
+# gh may exit 0 without merging, for a PR that is already merged (unverified), so only a fresh read counts.
+read_pr || fail_closed cannot_confirm_the_merge
+STATE="$(pr_field '.state // ""')"
+if [ "$STATE" = "MERGED" ] && [ "$(pr_field '.baseRefName // ""')" = "develop" ] &&
+  [ "$(pr_field '.headRefOid // ""')" = "$HEAD_SHA" ]; then
+  finish 0 merged
+fi
+exit_if_merged # merged, but not what was checked
+fail_closed "merge_not_confirmed,_state_is_${STATE:-unknown}"

@@ -39,6 +39,8 @@ mkdir -p "$WORK/bin"
 #   the checks were watched); merge.err (the merge fails with this stderr); watch.exit (exit code of
 #   `pr checks --watch`). `--disable-auto` makes later `pr view` answers show auto-merge off, unless disable.fail (it
 #   fails) or disable.noop (it says it worked) is there. view.fail-after-disable: `pr view` fails from then on.
+#   A merge that works makes later `pr view` answers show state MERGED, unless merge.noop (it exits 0 and merges
+#   nothing) is there. view.fail-after-merge: `pr view` fails from then on.
 # `--admin`, `--auto`, and any other subcommand, is logged as FORBIDDEN and fails.
 cat > "$WORK/bin/gh" << 'STUB'
 #!/usr/bin/env bash
@@ -58,7 +60,9 @@ case " $* " in *" --admin"* | *" --force"* | *" --auto "*) forbidden "$@" ;; esa
 case "$1 ${2:-}" in
   "pr view")
     [ -f "$dir/disabled" ] && [ -f "$dir/view.fail-after-disable" ] && exit 1
+    [ -f "$dir/merge-ran" ] && [ -f "$dir/view.fail-after-merge" ] && exit 1
     if [ -f "$dir/watched" ] && [ -f "$dir/after-watch.json" ]; then json="$(cat "$dir/after-watch.json")"; else json="$(serve pr)" || exit 1; fi
+    if [ -f "$dir/merge-ran" ] && [ ! -f "$dir/merge.noop" ]; then json="$(jq -c '.state = "MERGED"' <<< "$json")"; fi
     if [ -f "$dir/disabled" ]; then jq -c 'if .state == "MERGED" then . else .autoMergeRequest = null end' <<< "$json"; else printf '%s\n' "$json"; fi
     ;;
   "pr checks")
@@ -73,7 +77,10 @@ case "$1 ${2:-}" in
         if [ -f "$dir/disable.fail" ]; then echo "GraphQL: cannot disable auto-merge" >&2; exit 1; fi
         [ -f "$dir/disable.noop" ] || : > "$dir/disabled"
         ;;
-      *) if [ -f "$dir/merge.err" ]; then cat "$dir/merge.err" >&2; exit 1; fi ;;
+      *)
+        if [ -f "$dir/merge.err" ]; then cat "$dir/merge.err" >&2; exit 1; fi
+        : > "$dir/merge-ran"
+        ;;
     esac
     ;;
   *) forbidden "$@" ;;
@@ -513,14 +520,6 @@ check "exit 0" $(exits 0)
 check "result line" $(merged_elsewhere_line)
 check "the script merged nothing itself" $(no_merge)
 
-new_case "merged between the List L check and the wait: success"
-merged_json > "$FAKE_GH_DIR/pr.2.json"
-: > "$FAKE_GH_DIR/disable.fail"
-run_script 12
-check "exit 0" $(exits 0)
-check "result line" $(merged_elsewhere_line)
-check "the script merged nothing itself" $(no_merge)
-
 new_case "merged just before the final merge, which GitHub then refuses: success"
 pr_json OPEN develop > "$FAKE_GH_DIR/pr.3.json"
 merged_json > "$FAKE_GH_DIR/pr.4.json"
@@ -535,6 +534,39 @@ loud() {
   check "exit 5" $(exits 5)
   check "result line" $(last_line "merge-into-develop: result=error pr=12 head=$HEAD_SHA reason=merged_outside_the_script,_$1")
 }
+
+new_case "merged between the List L check and the wait, before the checks were seen to pass: loud"
+merged_json > "$FAKE_GH_DIR/pr.2.json"
+: > "$FAKE_GH_DIR/disable.fail"
+run_script 12
+loud before_the_checks_passed
+check "the script merged nothing itself" $(no_merge)
+
+# gh may exit 0 for a PR that something else has already merged, so its exit status proves nothing.
+new_case "gh pr merge exits 0, but the PR was merged with another head: loud"
+pr_json OPEN develop > "$FAKE_GH_DIR/pr.3.json"
+merged_json develop 1111111111111111111111111111111111111111 > "$FAKE_GH_DIR/pr.4.json"
+run_script 12
+check "tried to merge" $(called "$(merge_call)")
+loud with_another_head
+
+new_case "gh pr merge exits 0, but the PR was merged into another base: loud"
+pr_json OPEN develop > "$FAKE_GH_DIR/pr.3.json"
+merged_json main > "$FAKE_GH_DIR/pr.4.json"
+run_script 12
+loud into_base_main
+
+new_case "gh pr merge exits 0, but the PR stays open: not reported as merged"
+: > "$FAKE_GH_DIR/merge.noop"
+run_script 12
+check "exit 5" $(exits 5)
+check "result line" $(last_line "merge-into-develop: result=error pr=12 head=$HEAD_SHA reason=merge_not_confirmed,_state_is_OPEN")
+
+new_case "gh pr merge exits 0, but the PR cannot be read afterwards: not reported as merged"
+: > "$FAKE_GH_DIR/view.fail-after-merge"
+run_script 12
+check "exit 5" $(exits 5)
+check "result line" $(last_line "merge-into-develop: result=error pr=12 head=$HEAD_SHA reason=auto-merge_is_still_on_or_unknown,_cannot_confirm_the_merge")
 
 new_case "merged with another head than the checked one: loud"
 merged_json develop 1111111111111111111111111111111111111111 > "$FAKE_GH_DIR/after-watch.json"
