@@ -21,4 +21,14 @@ On 2026-12-10 (code at `design4pro/studio.cimelia.pl@173607f`) the user stated, 
 - On 2026-12-10 `gh api repos/design4pro/studio.cimelia.pl/rules/branches/develop` showed a ruleset on `develop` with the rules `deletion`, `non_fast_forward`, `pull_request` and `required_status_checks` (`check`), as relayed. So GitHub auto-merge waited for the `check` job. Classic branch protection returned 404; the ruleset was what applied.
 - This supersedes the 2026-12-06 claim that `develop` had no branch protection ([open option](2026-12-06-auto-push-and-merge-rules.md#open-option)).
 
+## Said again (2026-12-10, `c3eca95`)
+
+On 2026-12-10, during [PR #215](2026-12-10-tablet-sidebar-fix.md) (merged as `design4pro/studio.cimelia.pl@c3eca95`), the user said again, word for word:
+
+> "merge will not happen when there is no auto marge ticked. Pamiętaj aby powstające PR maiły auto merge zaznaczone, albo aby powstawał skrypt monitorujący PR"
+
+In English: new PRs are to have auto-merge ticked, or a script is to be created that watches the PR.
+
+On 2026-12-10 the running `.claude/scripts/merge-into-develop.sh` watcher covered the second option; the PR's auto-merge box stayed unticked.
+
 Related: [auto push and merge rules](2026-12-06-auto-push-and-merge-rules.md), [user preferences](user-preferences.md).
