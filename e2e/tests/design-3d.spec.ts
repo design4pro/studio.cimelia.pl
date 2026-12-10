@@ -11,11 +11,14 @@ const REQUEST_3D = /design-3d\.client|bead-gl\.client|\/ogl[./?-]/;
 const COLS = 12;
 const ROWS = 20;
 
-/** A loom design with a red upper half and a blue lower half (or no bead at all), made through the app's own routes. */
-async function seedDesign(page: Page, { empty = false } = {}): Promise<{ id: string; name: string }> {
+/** A design (loom unless told otherwise) with a red upper half and a blue lower half (or no bead at all), made through the app's own routes. */
+async function seedDesign(
+  page: Page,
+  { empty = false, stitch = "loom", cols = COLS, rows = ROWS } = {},
+): Promise<{ id: string; name: string }> {
   const name = `Bransoletka ${uid()}`;
   const created = await page.request.post("/designs/new", {
-    form: { intent: "create", name, stitch: "loom", bead: "cyl-11", cols: String(COLS), rows: String(ROWS), wristCm: "16,5" },
+    form: { intent: "create", name, stitch, bead: "cyl-11", cols: String(cols), rows: String(rows), wristCm: "16,5" },
     maxRedirects: 0,
   });
   expect(created.status(), `create: ${created.status()}`).toBeLessThan(400);
@@ -27,8 +30,8 @@ async function seedDesign(page: Page, { empty = false } = {}): Promise<{ id: str
     { kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" },
     { kind: "custom", hex: "#2980b9", label: "Blue", symbol: "B" },
   ];
-  const grid = Array.from({ length: COLS * ROWS }, (_, i) => (empty ? "." : i < (COLS * ROWS) / 2 ? "0" : "1")).join("");
-  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: COLS, rows: ROWS, grid, mask: null, palette } });
+  const grid = Array.from({ length: cols * rows }, (_, i) => (empty ? "." : i < (cols * rows) / 2 ? "0" : "1")).join("");
+  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols, rows, grid, mask: null, palette } });
   expect(saved.status(), "save grid").toBe(200);
   return { id, name };
 }
@@ -165,3 +168,20 @@ test("story 3, Q9: the 3D view draws the grid as it is on screen, unsaved edits 
   await open3dView(page);
   await expect.poll(async () => (await colourPixels(page, canvas3d(page, name))).red).toBeGreaterThan(20);
 });
+
+for (const work of [
+  { stitch: "peyote", cols: COLS, rows: ROWS },
+  { stitch: "brick", cols: COLS, rows: ROWS },
+  { stitch: "stringing", cols: 1, rows: 24 },
+]) {
+  test(`stories 11, 12, 13: the 3D view opens and draws a ${work.stitch} Design`, async ({ page }) => {
+    await signUp(page);
+    const { id, name } = await seedDesign(page, work);
+    await openEditor(page, id);
+
+    await open3dView(page);
+    await expect(canvas3d(page, name)).toBeVisible();
+    await expect.poll(async () => (await colourPixels(page, canvas3d(page, name))).red).toBeGreaterThan(100);
+    await expect.poll(async () => (await colourPixels(page, canvas3d(page, name))).blue).toBeGreaterThan(100);
+  });
+}
