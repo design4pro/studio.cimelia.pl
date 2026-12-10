@@ -29,6 +29,12 @@ Unless it says otherwise, each claim is from the Phase 5 session of 2026-12-06 a
 - On 2026-12-09 (Design size cap, [page](2026-12-09-design-size-cap.md), PR #129 head `design4pro/studio.cimelia.pl@fb1e6f0`, as relayed): a builder resumed in a foreign isolated worktree was blocked by a PreToolUse hook; a fresh builder cannot write another builder's worktree, but continuing the original builder with SendMessage worked.
 - Same day: auto mode gave "no verdict" on Agent and Bash calls when the rtk hook rewrote a command in the same response.
 - Same day: the `gh event listen` 403 led to a polling watcher, see [automatic follow-up](2026-12-09-auto-release-followup.md).
+- On 2026-12-09 ([Bead 3D build](2026-12-09-bead-3d-build.md), `eb71f90`, as relayed): builders sent "waiting on background work" interim notices and builder #179 delivered the same hand-back three times, costing turns. Ticking boxes with `sed` by line number ticked nothing on #181 (a List L paragraph shifts lines); tick by text.
+
+## Loom Warps build (2026-12-09, `173607f`)
+
+- On 2026-12-09 ([loom Warps build](2026-12-10-loom-warps-cone-build.md), `design4pro/studio.cimelia.pl@173607f`) agent worktrees had no `.dev.vars`, so `stylist` stopped and the Warps and cone were never checked in a browser.
+- The same day a check of whether Design file version 2 was on `main` gave an answer that was wrong by the time the builder started. Matt reported that it had grepped the wrong file; the version constant is `DESIGN_FILE_VERSION` in `app/lib/schemas.ts`. The log also shows release PR #159 merged at 20:59:22 UTC, 17 seconds after the check, and the grepped file (`app/lib/beading/design-file.ts`) holding the searched string at that merge (`2686bfe`), so timing is the likelier cause. The builder re-checked and built version 3.
 
 ## Plan 3c build (2026-12-09, `25c907e`)
 

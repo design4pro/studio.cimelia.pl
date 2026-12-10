@@ -155,9 +155,9 @@ describe("POST /designs/import", () => {
   });
 
   it("400 { error: 'invalid', message } for a file the service refuses: the message says what is wrong", async () => {
-    const res = await postJson(alice, { ...file(), version: 3 });
+    const res = await postJson(alice, { ...file(), version: 4 });
     expect(res.status).toBe(400);
-    expect(res.data).toMatchObject({ error: "invalid", field: "file", message: expect.stringMatching(/version 3.*versions 1 and 2/i) });
+    expect(res.data).toMatchObject({ error: "invalid", field: "file", message: expect.stringMatching(/version 4.*versions 1 to 3/i) });
     expect((await alice.inv.designs.list({ limit: 1, offset: 0 })).total).toBe(0);
   });
 

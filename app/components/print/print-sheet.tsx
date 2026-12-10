@@ -1,11 +1,11 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { DesignPreview } from "~/components/designer/design-preview";
+import { DesignPreview, designPreviewProps } from "~/components/designer/design-preview";
 import { stitchLabel } from "~/components/designer/stitch-label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { createGrid, decodeGrid } from "~/lib/beading/grid";
-import { makePreview, previewDrop } from "~/lib/beading/preview";
+import { fullPreviewMax, makePreview, PREVIEW_MAX } from "~/lib/beading/preview";
 import { printChart } from "~/lib/beading/print-chart";
 import type { Paper, PrintSection } from "~/lib/beading/print-sections";
 import { designBeadGeometry, designBeadKey } from "~/lib/beading/sizing";
@@ -115,7 +115,12 @@ function Cover({
   totalBeads: number;
 }) {
   const { t, i18n } = useTranslation();
-  const preview = useMemo(() => makePreview(grid, design.palette), [grid, design.palette]);
+  // A loom is previewed at step 1 (no downsampling), so the cover draws every Warp. Its markup is larger than the card's,
+  // which a print-only page accepts (spec #153, ADR 0012). The other stitches keep the card's preview. One `max` serves
+  // the preview and the groups counted in its cells.
+  const loom = design.stitch === "loom";
+  const max = loom ? fullPreviewMax(grid.cols, grid.rows) : PREVIEW_MAX;
+  const preview = useMemo(() => makePreview(grid, design.palette, max), [grid, design.palette, max]);
   const key = designBeadKey(design.beadSize, design.beadShape);
   return (
     <section aria-labelledby="print-cover" className="flex flex-col gap-4">
@@ -124,12 +129,7 @@ function Cover({
       </h1>
       {colourway && <PrintCoverColourway name={colourway.name} />}
       <div className="flex max-w-xl items-center justify-center rounded-md bg-canvas p-4">
-        <DesignPreview
-          preview={preview}
-          stitch={design.stitch}
-          groupCells={previewDrop(design.drop, grid.cols, grid.rows)}
-          round={design.beadShape === "round"}
-        />
+        <DesignPreview preview={preview} {...designPreviewProps(design, max)} />
       </div>
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 tabular-nums">
         <dt className="text-muted-foreground">{t("designs.print.cover.stitch")}</dt>

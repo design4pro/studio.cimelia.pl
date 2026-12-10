@@ -111,7 +111,7 @@ A PNG of a **Design**'s grid made in the browser, with symbols on or off, for do
 _Avoid_: export, screenshot
 
 **Design file**:
-A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 2`; a version 1 file is read as **Drop count** 1 with no **Fringe**, ADR 0010), saved as `<slug>.cimelia.json`; it carries the grid, mask, **Drop count**, **Fringe** rows, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
+A portable JSON copy of one **Design** (`format: "cimelia-design"`, `version: 3`; a version 1 file is read as **Drop count** 1 with no **Fringe**, and a version 1 or 2 file as Square with **Warps** off, ADR 0010 and 0011), saved as `<slug>.cimelia.json`; it carries the grid, mask, **Drop count**, **Fringe** rows, a loom's **Ending**, **Warps** shown and **Warp** colour, the **Current colourway**'s **Palette** and size settings, never the other **Colourways**, ids, revision, preview, **Progress** or **Deduction**.
 _Avoid_: backup, JSON export
 
 **Design file import**:
@@ -233,4 +233,20 @@ _Avoid_: end style, taper, finish
 
 **Cone ending**:
 An **Ending** where the bare **Warps** gather from the band's width to the cord, drawn beyond the last row; it covers no grid rows, so it changes no bead count, thread length or **Deduction** (ADR 0012). A beaded taper is empty cells the user draws in the grid.
+_Polish_: stożek z nici osnowy (the UI option reads "Stożkowe", an adjective that agrees with "Proste" under "Wykończenie osnowy")
 _Avoid_: taper, cone rows, pointed end
+
+## Bead preview and 3D view
+
+**Finish**:
+The surface of a **Bead** that sets how it takes light (matte, metallic, silver-lined, AB and the other catalog kinds); a **Bead** has one or none known, and none is drawn as plain opaque. Not the **Ending** of a loom **Design**, which avoids the word.
+_Polish_: wykończenie (the **Ending** is always "wykończenie osnowy")
+_Avoid_: coating, surface, effect
+
+**Bead preview**:
+The popover a **Palette entry**'s row opens in the editor, showing the entry's photo or colour block, its name and, for a **Bead**, its details. Always the two words: "preview" alone stays avoided, and the small drawing of a whole **Design** is its **Design thumbnail**. `designs.preview` stays the code's name for its strings.
+_Avoid_: hover card, preview, tooltip, bead card
+
+**Bead 3D view**:
+A turnable drawing of one **Bead** in its shape, colour and **Finish**, shown in the **Bead preview** in place of the photo or colour block when the user turns it on (ADR 0013). Only for a **Palette entry** with a **Bead**, never a **Custom colour**, and never a whole **Design**.
+_Avoid_: 3D preview, 3D render, bead model

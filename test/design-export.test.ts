@@ -56,8 +56,8 @@ describe("designs.exportDesign", () => {
     const file = await alice.inv.designs.exportDesign(d.id);
 
     expect(file.format).toBe("cimelia-design");
-    expect(file.version).toBe(2);
-    expect(file).toMatchObject({ drop: 1, fringeRows: 0 });
+    expect(file.version).toBe(3);
+    expect(file).toMatchObject({ drop: 1, fringeRows: 0, ending: "square", warpShown: false, warpHex: null });
     expect(file.name).toBe("Cuff");
     expect(file.stitch).toBe("loom");
     expect([file.cols, file.rows]).toEqual([d.cols, d.rows]);
@@ -68,7 +68,7 @@ describe("designs.exportDesign", () => {
     expect(readDesignFile(JSON.parse(JSON.stringify(file)))).toEqual({ ok: true, file });
   });
 
-  it("spec #105 story 42: a design with other Colourways exports the current one only, as version 2", async () => {
+  it("spec #105 story 42: a design with other Colourways exports the current one only, as version 3", async () => {
     const d = await makeDesign(alice, [{ kind: "custom", hex: "#00ff00", label: "Green" }], [4]);
     const saved = (await alice.inv.designs.get(d.id))!;
     await alice.inv.designs.save(d.id, {
@@ -84,7 +84,7 @@ describe("designs.exportDesign", () => {
 
     const file = await alice.inv.designs.exportDesign(d.id);
 
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
     expect(file.palette).toEqual([{ kind: "custom", symbol: "A", hex: "#0000ff", label: "Blue" }]);
     // No other Colourway, and no Colourway name, anywhere in the file.
     expect(JSON.stringify(file)).not.toMatch(/Sea|Earth|Brown|#8b4513|colorway/i);
@@ -142,6 +142,17 @@ describe("designs.exportDesign", () => {
     expect(text).not.toContain(d.id);
     expect(text).not.toContain(d.revision);
     expect(text).not.toContain(bead.id);
+  });
+
+  it("spec #153 story 17: a loom Design's Ending, Warps shown and Warp colour are in the file; another user's Design is not read", async () => {
+    const d = await makeDesign(alice, [{ kind: "custom", hex: "#00ff00", label: "Green" }], [4]);
+    await alice.inv.designs.updateSettings(d.id, { loomEnding: "cone", warpShown: true, warpHex: "#336699" });
+    const other = await makeDesign(bob, [{ kind: "custom", hex: "#00ff00", label: "Green" }], [4]);
+
+    expect(await alice.inv.designs.exportDesign(d.id)).toMatchObject({ ending: "cone", warpShown: true, warpHex: "#336699" });
+    // Bob's own Design has the defaults, and Alice's settings never reach his file.
+    expect(await bob.inv.designs.exportDesign(other.id)).toMatchObject({ ending: "square", warpShown: false, warpHex: null });
+    await expect(bob.inv.designs.exportDesign(d.id)).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("decision 18: the file is the saved state, and exporting writes nothing", async () => {

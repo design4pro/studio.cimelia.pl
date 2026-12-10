@@ -7,6 +7,7 @@ Judgement rules for code in this repo. One rule per bullet, with the reason afte
 - Business logic lives in the service layer, `app/server/inventory/*`, never in routes or MCP tools. The UI routes and the MCP tools share it, so a rule written in one place holds for both.
 - Zod schemas live in `app/lib/schemas`; an input schema holds only user-settable fields. A schema that accepts server-owned fields lets a caller set them.
 - UI components come from shadcn in `app/components/ui`, added with the shadcn CLI or MCP. A size or style fix goes into the shared `ui/` component, not into one call site, so every use gets it.
+- When a route and a component carry the same bead facts, name one type and one formatter; do not copy fields or helpers. Two copies drift apart, and a fix to one leaves the other showing the old value.
 
 ## Data and security
 
