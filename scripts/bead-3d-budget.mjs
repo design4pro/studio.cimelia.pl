@@ -17,16 +17,18 @@ export function staticImports(code) {
 }
 
 /**
- * String literals that no minifier changes and that only 3D code holds: our GLSL version line (bead-3d.client.ts), a
- * warning OGL prints (node_modules/ogl/src/core/Program.js) and `RENDER_MARKER` (the error of buildBeadMesh in
- * app/lib/beading/bead-3d-render.ts, which holds the mesh, the passes and the turning; test/bead-3d-budget.test.ts checks
- * the copy below against it). Names are not enough: 3D code merged into a shared chunk would carry an unrelated name, but
- * its literals come along.
+ * String literals that no minifier changes and that only 3D code holds: our GLSL version line (bead-gl.client.ts), a
+ * warning OGL prints (node_modules/ogl/src/core/Program.js), `RENDER_MARKER` (the error of buildBeadMesh in
+ * app/lib/beading/bead-3d-render.ts, which holds the mesh, the passes and the turning) and `GL_MARKER` (the error of
+ * openBeadCanvas in app/lib/beading/bead-gl.client.ts, the GL code the lazy chunks share). test/bead-3d-budget.test.ts
+ * checks the copies of the last two against the app. Names are not enough: 3D code merged into a shared chunk would carry
+ * an unrelated name, but its literals come along.
  */
 export const MARKERS = [
   "#version 300 es",
   "More than 100 program warnings - stopping logs.",
   "bead-3d render: segs must be a whole number of at least 3 and arcSteps of at least 1",
+  "bead-gl: WebGL2 is not available",
 ];
 
 /** Which of MARKERS a chunk's text holds. */
