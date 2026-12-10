@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Spinner } from "~/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import type { Design3dEntry } from "~/lib/beading/design-3d";
 import type { Design3dHandle } from "~/lib/beading/design-3d.client";
+import { type Design3dMode, design3dModes } from "~/lib/beading/design-3d-modes";
 import type { BeadShapeForDesign, DesignStitch } from "~/lib/domain";
 
 export type Design3dDialogProps = {
@@ -31,8 +33,9 @@ export type Design3dDialogProps = {
 };
 
 /**
- * The Design 3D view (spec #201, ADR 0014): a full-screen dialog with the whole Design in 3D, Flat. The 3D code is its own
- * chunk, `design-3d.client`, imported when the dialog opens. Closing the dialog loses the GL context and removes the canvas.
+ * The Design 3D view (spec #201, ADR 0014): a full-screen dialog with the whole Design in 3D, Flat or Worn; it opens in Flat
+ * every time. The 3D code is its own chunk, `design-3d.client`, imported when the dialog opens. Closing the dialog loses the
+ * GL context and removes the canvas.
  */
 export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }: Design3dDialogProps) {
   const { t } = useTranslation();
@@ -67,12 +70,14 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
-  const label = t("designs.view3d.canvas", { name, mode: t("designs.view3d.mode.flat") });
+  // Held here and nowhere else, so the next opening starts in Flat again.
+  const [mode, setMode] = useState<Design3dMode>("flat");
+  const label = t("designs.view3d.canvas", { name, mode: t(`designs.view3d.mode.${mode}`) });
   // The Design as it was when the dialog opened (it is modal, so nothing is edited under it). Later props are ignored: while
   // the dialog animates out, the editor already passes no cells, and drawing again then would open a second GL context.
   const [design] = useState(() => ({
     stitch,
-    mode: "flat" as const,
+    mode: "flat" as Design3dMode,
     cols,
     rows,
     drop,
@@ -85,6 +90,10 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
   const failed = useRef(onFailed);
   failed.current = onFailed;
   const view = useRef<Design3dHandle>(undefined);
+  // What is chosen now, for a chunk that arrives after the choice.
+  const shown = useRef({ mode, label });
+  shown.current = { mode, label };
+  const modes = design3dModes(design);
 
   useEffect(() => {
     const el = host.current;
@@ -94,7 +103,8 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
     import("~/lib/beading/design-3d.client")
       .then(({ mountDesign3d }) => {
         if (cancelled) return;
-        view.current = mountDesign3d(el, design, { label, onLost: () => failed.current() });
+        view.current = mountDesign3d(el, design, { label: shown.current.label, onLost: () => failed.current() });
+        view.current.setMode(shown.current.mode, shown.current.label);
         setReady(true);
       })
       // No chunk or no WebGL2: nothing to show, so the dialog closes.
@@ -106,7 +116,9 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
       view.current?.dispose();
       view.current = undefined;
     };
-  }, [design, label]);
+  }, [design]);
+
+  useEffect(() => view.current?.setMode(mode, label), [mode, label]);
 
   return (
     <>
@@ -124,6 +136,23 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">{t("designs.view3d.hint")}</p>
+        {modes.length > 1 && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={1}
+            value={mode}
+            // An empty value is the chosen item pressed again: one mode is always shown.
+            onValueChange={(v) => v && setMode(v as Design3dMode)}
+            aria-label={t("designs.view3d.modeLabel")}
+          >
+            {modes.map((m) => (
+              <ToggleGroupItem key={m} value={m} className="pointer-coarse:h-11 pointer-coarse:min-w-11">
+                {t(`designs.view3d.mode.${m}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
         <Button variant="outline" className="pointer-coarse:h-11" onClick={() => view.current?.resetView()}>
           {t("designs.view3d.reset")}
         </Button>

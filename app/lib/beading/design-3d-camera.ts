@@ -1,6 +1,7 @@
 // The camera of the Design 3D view (issue #208, spec #201, ADR 0014 Q8): where it stands, and what the user's drag, wheel,
 // pinch and keys make of that. Pure: no OGL and no DOM. Each function returns a new state.
 import { DRAG_SPEED, TURN_STEP } from "./bead-3d-render";
+import type { Design3dMode } from "./design-3d-modes";
 
 /**
  * The camera orbits the middle of the Design and always looks at it. `yaw` is its angle round the vertical axis in radians
@@ -15,6 +16,14 @@ export type CameraMove = { type: "orbit"; yaw: number; tilt: number } | { type: 
 /** Straight at the Design from the front, the whole of it in the picture: the way the editor shows the grid. */
 export const CAMERA_START: Design3dCamera = { yaw: 0, tilt: 0, zoom: 1 };
 
+/** 25 degrees above: the front of the ring and, over it, the inside of its back. Straight on, a ring looks like a band. */
+const WORN_START: Design3dCamera = { yaw: 0, tilt: (25 * Math.PI) / 180, zoom: 1 };
+
+/** Where the view of a mode starts, and where Reset view goes back to. */
+export function cameraStart(mode: Design3dMode): Design3dCamera {
+  return mode === "worn" ? WORN_START : CAMERA_START;
+}
+
 /** 80 degrees: short of straight up and down, where "up" in the picture would flip. */
 const MAX_TILT = (80 * Math.PI) / 180;
 /** From half the starting size to twenty times it, close enough for a few beads of a long strip. */
@@ -23,14 +32,15 @@ const MAX_ZOOM = 20;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function moveCamera(camera: Design3dCamera, move: CameraMove): Design3dCamera {
+/** `start` is where a reset goes: `cameraStart` of the mode shown. */
+export function moveCamera(camera: Design3dCamera, move: CameraMove, start: Design3dCamera = CAMERA_START): Design3dCamera {
   switch (move.type) {
     case "orbit":
       return { ...camera, yaw: camera.yaw + move.yaw, tilt: clamp(camera.tilt + move.tilt, -MAX_TILT, MAX_TILT) };
     case "zoom":
       return { ...camera, zoom: clamp(camera.zoom * move.factor, MIN_ZOOM, MAX_ZOOM) };
     case "reset":
-      return CAMERA_START;
+      return start;
   }
 }
 

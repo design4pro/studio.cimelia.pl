@@ -419,7 +419,149 @@ test.describe("on a 375 px phone", () => {
     await resetView(page).tap();
     await expect.poll(() => drawing(page, canvas)).toEqual(start);
   });
+
+  test("story 15: the Flat / Worn choices are a touch's size, on the screen, and switch the view on a tap", async ({ page }) => {
+    await signUp(page);
+    const { id, name } = await seedDesign(page, { rows: BRACELET_ROWS });
+    await openEditor(page, id);
+    await open3dView(page);
+    await expect(canvas3d(page, name)).toBeVisible();
+
+    for (const choice of ["Flat", "Worn"] as const) {
+      const box = (await modeChoice(page, choice).boundingBox())!;
+      expect(box.height, `${choice} hit height on touch`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `${choice} hit width on touch`).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+      expect(box.y + box.height).toBeLessThanOrEqual(667);
+    }
+    await modeChoice(page, "Worn").tap();
+    await expect(wornCanvas(page, name)).toBeVisible();
+    expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBe(375);
+  });
 });
+
+/** 100 rows of 1.6 mm make 16 cm of beadwork, a bracelet's length. */
+const BRACELET_ROWS = 100;
+const modeChoice = (page: Page, name: "Flat" | "Worn") => dialog3d(page).getByRole("radio", { name });
+const wornCanvas = (page: Page, name: string) => dialog3d(page).getByRole("img", { name: `${name} in 3D, Worn` });
+
+test("stories 14, 15, 23, 27: opens in Flat every time; Worn rolls the same view into a ring, and Reset view is per mode", async ({
+  page,
+}) => {
+  await signUp(page);
+  const { id, name } = await seedDesign(page, { rows: BRACELET_ROWS });
+  await openEditor(page, id);
+  await open3dView(page);
+  const flat = canvas3d(page, name);
+  const worn = wornCanvas(page, name);
+  await expect(modeChoice(page, "Flat")).toBeChecked();
+  await expect.poll(async () => (await drawing(page, flat)).pixels).toBeGreaterThan(200);
+  const flatStart = await drawing(page, flat);
+  expect(flatStart.height, "the strip stands upright").toBeGreaterThan(flatStart.width * 3);
+  // Marks the canvas, to tell a re-laid view from a new one.
+  await page.evaluate(`document.querySelector('canvas[data-view]').dataset.first = "yes"`);
+
+  await modeChoice(page, "Worn").click();
+  await expect(modeChoice(page, "Worn")).toBeChecked();
+  await expect(worn).toBeVisible();
+  await expect(flat).toHaveCount(0);
+  await expect(worn).toHaveAttribute("data-first", "yes");
+  // A ring seen from a little above: wider than it is tall.
+  await expect.poll(async () => (await drawing(page, worn)).width / (await drawing(page, worn)).height).toBeGreaterThan(1.1);
+  const wornStart = await drawing(page, worn);
+
+  const box = (await worn.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await drawing(page, worn)).pixels).toBeGreaterThan(wornStart.pixels * 1.5);
+  await resetView(page).click();
+  await expect.poll(() => drawing(page, worn)).toEqual(wornStart);
+
+  // Back to Flat: its own start, whatever was done in Worn, and Reset view goes there too.
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -300);
+  await modeChoice(page, "Flat").click();
+  await expect.poll(() => drawing(page, flat)).toEqual(flatStart);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await drawing(page, flat)).pixels).toBeGreaterThan(flatStart.pixels * 1.5);
+  await resetView(page).click();
+  await expect.poll(() => drawing(page, flat)).toEqual(flatStart);
+
+  // Pressing the chosen mode again leaves it chosen.
+  await modeChoice(page, "Flat").click();
+  await expect(modeChoice(page, "Flat")).toBeChecked();
+
+  // The mode is not remembered.
+  await modeChoice(page, "Worn").click();
+  await expect(worn).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog3d(page)).toBeHidden();
+  await open3dView(page);
+  await expect(canvas3d(page, name)).toBeVisible();
+  await expect(modeChoice(page, "Flat")).toBeChecked();
+});
+
+test("story 18: a brick Design with Fringe is offered no Worn", async ({ page }) => {
+  await signUp(page);
+  const name = `Kolczyk ${uid()}`;
+  // Only an imported Design file or the editor's control make a Fringe; the import is the shorter way.
+  await page.goto("/designs", { waitUntil: "networkidle" });
+  await expect(page.getByRole("button", { name: "Import design file" })).toBeEnabled();
+  const file = {
+    format: "cimelia-design",
+    version: 2,
+    name,
+    stitch: "brick",
+    bead: "round-11",
+    cols: 4,
+    rows: 5,
+    drop: 1,
+    fringeRows: 2,
+    grid: "01010101010101010101",
+    mask: null,
+    palette: [
+      { kind: "custom", symbol: "A", hex: "#c0392b", label: "Red" },
+      { kind: "custom", symbol: "B", hex: "#2980b9", label: "Blue" },
+    ],
+    wrist: 16.5,
+    ease: 1.5,
+    clasp: 12,
+    cord: null,
+    collection: null,
+  };
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "fringe.cimelia.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(page).toHaveURL(/\/designs\/[0-9a-f-]{36}$/);
+  await expect(more(page)).toBeVisible();
+
+  await open3dView(page);
+  await expect(canvas3d(page, name)).toBeVisible();
+  await expect(modeChoice(page, "Worn")).toHaveCount(0);
+});
+
+for (const work of [
+  { stitch: "peyote", cols: COLS, rows: BRACELET_ROWS },
+  { stitch: "brick", cols: COLS, rows: BRACELET_ROWS },
+  { stitch: "stringing", cols: 1, rows: 120 },
+]) {
+  test(`stories 15, 17: a ${work.stitch} Design is drawn Worn`, async ({ page }) => {
+    await signUp(page);
+    const { id, name } = await seedDesign(page, work);
+    await openEditor(page, id);
+
+    await open3dView(page);
+    await modeChoice(page, "Worn").click();
+    await expect(wornCanvas(page, name)).toBeVisible();
+    await expect.poll(async () => (await colourPixels(page, wornCanvas(page, name))).red).toBeGreaterThan(50);
+    await expect.poll(async () => (await colourPixels(page, wornCanvas(page, name))).blue).toBeGreaterThan(50);
+  });
+}
 
 for (const work of [
   { stitch: "peyote", cols: COLS, rows: ROWS },
