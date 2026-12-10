@@ -3,7 +3,9 @@
  * it is turned, and the framing the camera starts from. No WebGL and no DOM: the renderer and the dialog are tested in e2e.
  */
 import { describe, expect, it } from "vitest";
-import { design3dLayout, type Design3dInput, framingDistance } from "~/lib/beading/design-3d";
+import { FINISH_MATERIAL } from "~/lib/beading/bead-3d";
+import { type Design3dEntry, design3dLayout, type Design3dInput, design3dPasses, framingDistance } from "~/lib/beading/design-3d";
+import type { Finish } from "~/lib/domain";
 
 /** A loom Design of 11/0 cylinders: a cell is 1.3 mm across (along the hole) and 1.6 mm along the work. */
 const loom = (cols: number, rows: number, cells: number[]): Design3dInput => ({
@@ -79,6 +81,71 @@ describe("design3dLayout, loom Flat", () => {
     expect(framing.width).toBeCloseTo(3.9, 5);
     expect(framing.height).toBeCloseTo(3.2, 5);
     expect(framing.depth).toBeCloseTo(1.6, 5);
+  });
+});
+
+/** A Palette entry of a Bead with this Finish. */
+const beadOf = (finish: Finish | null, hex = "#336699"): Design3dEntry => ({ hex, bead: { finish } });
+/** A Custom colour: a Palette entry with no Bead. */
+const custom = (hex: string): Design3dEntry => ({ hex, bead: null });
+/** The meshes of one row of beads, one per Palette entry. */
+const oneOfEach = (palette: Design3dEntry[]) =>
+  design3dLayout(
+    loom(
+      palette.length,
+      1,
+      palette.map((_, i) => i),
+    ),
+  ).meshes;
+
+describe("design3dPasses", () => {
+  it("story 7, Q6: gives each Palette entry the material of its Bead's Finish, in the entry's own colour", () => {
+    const palette = [beadOf("matte", "#111111"), beadOf("metallic", "#222222"), beadOf("silver-lined", "#333333"), beadOf("ab", "#444444")];
+    const meshes = oneOfEach(palette);
+
+    const { opaque } = design3dPasses(meshes, palette);
+
+    expect(opaque.map((d) => [d.entry, d.look.colorHex, d.look.material])).toEqual([
+      [0, "#111111", FINISH_MATERIAL.matte],
+      [1, "#222222", FINISH_MATERIAL.metallic],
+      [2, "#333333", FINISH_MATERIAL["silver-lined"]],
+      [3, "#444444", FINISH_MATERIAL.ab],
+    ]);
+    // Each keeps the beads the layout gave it.
+    expect(opaque.map((d) => d.instances)).toEqual(meshes.map((m) => m.instances));
+  });
+
+  it("story 8, Q6: draws a Bead with no Finish and a Custom colour as plain opaque beads of their colour", () => {
+    const palette = [beadOf(null, "#abcdef"), custom("#c0392b")];
+
+    const { opaque } = design3dPasses(oneOfEach(palette), palette);
+
+    expect(opaque.map((d) => d.look)).toEqual([
+      { colorHex: "#abcdef", material: FINISH_MATERIAL.opaque },
+      { colorHex: "#c0392b", material: FINISH_MATERIAL.opaque },
+    ]);
+  });
+
+  it("story 9, Q6: puts the see-through Finishes in the blended pass and all others in the opaque one, each in Palette order", () => {
+    // Frosted, colour-lined and inside-colour are glass too, but not see-through: near misses for the blended pass.
+    const palette = [
+      beadOf("transparent"),
+      beadOf("frosted"),
+      custom("#c0392b"),
+      beadOf("color-lined"),
+      beadOf("transparent"),
+      beadOf("inside-color"),
+    ];
+
+    const { opaque, blended } = design3dPasses(oneOfEach(palette), palette);
+
+    expect(opaque.map((d) => d.entry)).toEqual([1, 2, 3, 5]);
+    expect(blended.map((d) => d.entry)).toEqual([0, 4]);
+    expect(blended[0].look.material).toBe(FINISH_MATERIAL.transparent);
+  });
+
+  it("has both passes empty for an empty grid", () => {
+    expect(design3dPasses([], [])).toEqual({ opaque: [], blended: [] });
   });
 });
 

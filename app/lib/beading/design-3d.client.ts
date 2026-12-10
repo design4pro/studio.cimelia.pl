@@ -2,10 +2,9 @@
 // out by `design-3d.ts`. A lazy chunk of its own: the Design 3D dialog loads it with `import("~/lib/beading/design-3d.client")`
 // when it opens, and nothing else imports it, so neither the Worker nor the editor's entry chunk holds it.
 import { Camera, Transform } from "ogl";
-import { FINISH_MATERIAL } from "./bead-3d";
 import { buildBeadMesh } from "./bead-3d-render";
 import { addBeadMeshes, openBeadCanvas } from "./bead-gl.client";
-import { type Design3dInput, design3dLayout, framingDistance } from "./design-3d";
+import { type Design3dEntry, type Design3dInput, design3dLayout, design3dPasses, framingDistance } from "./design-3d";
 
 /** Vertical field of view in degrees. */
 const FOV = 30;
@@ -17,12 +16,12 @@ export type Design3dHandle = {
 
 /**
  * Draws `design` in a canvas appended to `host` (which sets the size: the canvas fills it), labelled for a screen reader as an
- * image. `colours[v]` is the colour of Palette entry v. The picture is still, so a frame is drawn only when the size changes.
- * Throws when WebGL2 is not available; `onLost` is called when the GL context is lost afterwards.
+ * image. `palette[v]` is Palette entry v: its beads' colour and Finish. The picture is still, so a frame is drawn only when the
+ * size changes. Throws when WebGL2 is not available; `onLost` is called when the GL context is lost afterwards.
  */
 export function mountDesign3d(
   host: HTMLElement,
-  design: Design3dInput & { colours: readonly string[] },
+  design: Design3dInput & { palette: readonly Design3dEntry[] },
   opts: { label: string; onLost: () => void },
 ): Design3dHandle {
   // The view is full screen, so no swipe on it belongs to the page.
@@ -34,9 +33,9 @@ export function mountDesign3d(
   const camera = new Camera(gl, { fov: FOV });
   const scene = new Transform();
   const mesh = buildBeadMesh(bead);
-  for (const { entry, instances } of meshes) {
-    addBeadMeshes(gl, scene, mesh, { colorHex: design.colours[entry], material: FINISH_MATERIAL.opaque }, instances);
-  }
+  const { opaque, blended } = design3dPasses(meshes, design.palette);
+  // The renderer draws every opaque mesh before the first blended one, whatever the order here.
+  for (const { look, instances } of [...opaque, ...blended]) addBeadMeshes(gl, scene, mesh, look, instances);
 
   view.watchSize((width, height) => {
     const aspect = width / height;

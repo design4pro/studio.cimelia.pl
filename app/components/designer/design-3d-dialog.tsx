@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Spinner } from "~/components/ui/spinner";
+import type { Design3dEntry } from "~/lib/beading/design-3d";
 import type { BeadShapeForDesign } from "~/lib/domain";
 
 export type Design3dDialogProps = {
@@ -17,7 +18,7 @@ export type Design3dDialogProps = {
   /** The current grid (`state.doc.grid.cells`), unsaved edits included. Loom only so far. */
   cells: Int8Array;
   /** `state.doc.palette`, the Current colourway's, in palette order (cell value v is entry v). */
-  palette: readonly { hex: string }[];
+  palette: readonly Design3dEntry[];
   /** The control that opened the dialog; focus goes back to it on close (the dialog has no `DialogTrigger`). */
   returnFocusRef?: RefObject<HTMLElement | null>;
 };
@@ -69,7 +70,7 @@ function Design3dStage({ name, beadSize, beadShape, cols, rows, cells, palette, 
     rows,
     cells,
     bead: { beadSize, beadShape },
-    colours: palette.map((p) => p.hex),
+    palette,
   }));
   // The latest callback, without drawing the Design again when a parent renders.
   const failed = useRef(onFailed);

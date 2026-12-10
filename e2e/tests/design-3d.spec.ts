@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { signUp, uid } from "./helpers";
+import { createdId, signUp, uid } from "./helpers";
 
 // The Design 3D view (issue #203, spec #201, ADR 0014): the ⋮ menu opens a full-screen dialog drawing the loom grid in 3D.
 // Headless Chromium gets WebGL2 from Playwright's own `--enable-unsafe-swiftshader` default (never drop it from the launch
@@ -164,4 +164,106 @@ test("story 3, Q9: the 3D view draws the grid as it is on screen, unsaved edits 
 
   await open3dView(page);
   await expect.poll(async () => (await colourPixels(page, canvas3d(page, name))).red).toBeGreaterThan(20);
+});
+
+/**
+ * A loom Design with one vertical stripe per Finish, the see-through one in the middle of the Palette and 3 columns wide,
+ * and a Custom colour 1 column wide.
+ */
+async function seedFinishes(page: Page): Promise<{ id: string; name: string }> {
+  const tag = uid();
+  const stripes = [
+    { finish: "matte", colorHex: "#c0392b", cols: 2 },
+    { finish: "metallic", colorHex: "#b8860b", cols: 2 },
+    { finish: "transparent", colorHex: "#2980b9", cols: 3 },
+    { finish: "silver-lined", colorHex: "#27ae60", cols: 2 },
+    { finish: "ab", colorHex: "#8e44ad", cols: 2 },
+  ];
+  const palette: object[] = [];
+  for (const [i, { finish, colorHex }] of stripes.entries()) {
+    const beadId = await createdId(page, "/catalog/new", {
+      intent: "create",
+      name: `${finish} ${tag}`,
+      brand: "TOHO",
+      manufacturerCode: `TR-${i}-${tag}`,
+      sizeLabel: "11/0",
+      shape: "cylinder",
+      finish,
+      colorHex,
+      unit: "g",
+    });
+    palette.push({ kind: "bead", beadId, symbol: "ABCDE"[i] });
+  }
+  palette.push({ kind: "custom", hex: "#7f8c8d", label: "Grey", symbol: "F" });
+  const row = [...stripes, { cols: 1 }].map((s, i) => String(i).repeat(s.cols)).join("");
+
+  const name = `Finishes ${tag}`;
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name,
+    stitch: "loom",
+    bead: "cyl-11",
+    cols: String(row.length),
+    rows: String(ROWS),
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols: row.length, rows: ROWS, grid: row.repeat(ROWS), mask: null, palette },
+  });
+  expect(saved.status(), "save grid").toBe(200);
+  return { id, name };
+}
+
+test("stories 7, 9, Q6: opaque beads draw first, the see-through ones blended after them, one program per draw pass", async ({ page }) => {
+  // Counts the programs the 3D view links, and notes the GL state of every instanced draw since the last clear.
+  await page.addInitScript(`(() => {
+    window.__programs = 0;
+    window.__frame = [];
+    const gl = WebGL2RenderingContext.prototype;
+    const { createProgram, clear, drawElementsInstanced } = gl;
+    gl.createProgram = function () {
+      window.__programs++;
+      return createProgram.call(this);
+    };
+    gl.clear = function (mask) {
+      window.__frame = [];
+      return clear.call(this, mask);
+    };
+    gl.drawElementsInstanced = function (...args) {
+      window.__frame.push({
+        beads: args[4],
+        blend: this.isEnabled(this.BLEND),
+        depthWrite: this.getParameter(this.DEPTH_WRITEMASK),
+        cull: this.getParameter(this.CULL_FACE_MODE) === this.FRONT ? "front" : "back",
+      });
+      return drawElementsInstanced.apply(this, args);
+    };
+  })()`);
+  await signUp(page);
+  const { id, name } = await seedFinishes(page);
+  await openEditor(page, id);
+
+  await open3dView(page);
+  await expect(canvas3d(page, name)).toBeVisible();
+
+  type Draw = { beads: number; blend: boolean; depthWrite: boolean; cull: "front" | "back" };
+  const frame = () => page.evaluate<Draw[]>("window.__frame");
+  await expect.poll(async () => (await frame()).length).toBeGreaterThan(0);
+  const draws = await frame();
+  const solid = { blend: false, depthWrite: true, cull: "back" };
+  // The five opaque entries (four Finishes of 40 beads and the Custom colour of 20), in any order among themselves.
+  expect(draws.slice(0, 5).map(({ beads, ...state }) => state)).toEqual(Array(5).fill(solid));
+  expect(
+    draws
+      .slice(0, 5)
+      .map((d) => d.beads)
+      .sort((a, b) => a - b),
+  ).toEqual([20, 40, 40, 40, 40]);
+  // Then the see-through entry's 60 beads: far walls, near walls, both blended without writing depth.
+  expect(draws.slice(5)).toEqual([
+    { beads: 60, blend: true, depthWrite: false, cull: "front" },
+    { beads: 60, blend: true, depthWrite: false, cull: "back" },
+  ]);
+  expect(await page.evaluate<number>("window.__programs"), "GL programs: opaque, far walls, near walls").toBe(3);
 });

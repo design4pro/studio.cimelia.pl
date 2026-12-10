@@ -1,13 +1,14 @@
 // The pure 3D layout of the Design 3D view (issue #203, spec #201, ADR 0014): per Palette entry, where each bead sits in mm and
 // how it is turned. No OGL and no DOM. Only the lazy `design-3d.client` chunk imports it, so the editor's entry path does not
 // hold it. This far: loom, Flat.
-import { type Bead3dSpec, MAX_HOLE_SHARE } from "./bead-3d";
+import { type Bead3dSpec, FINISH_MATERIAL, type FinishMaterial, MAX_HOLE_SHARE } from "./bead-3d";
+import { drawPasses } from "./bead-3d-render";
 import type { BeadInstances } from "./bead-gl.client";
 import { resolveGeometry } from "./geometry";
 import { EMPTY } from "./grid";
 import { designBeadGeometry } from "./sizing";
 import { stitchLayout } from "./stitches";
-import type { BeadShapeForDesign } from "~/lib/domain";
+import type { BeadShapeForDesign, Finish } from "~/lib/domain";
 
 export type Design3dMode = "flat";
 
@@ -30,6 +31,33 @@ export type Design3dLayout = {
   /** What the camera holds at the start (`framingDistance`). */
   framing: Design3dFraming;
 };
+
+/** The part of a Palette entry its look reads (a `PaletteView` fits): its colour, and its Bead's Finish. */
+export type Design3dEntry = { hex: string; bead: { finish: Finish | null } | null };
+
+/** One Palette entry's beads and how they look. */
+export type Design3dDraw = Design3dLayout["meshes"][number] & { look: { colorHex: string; material: FinishMaterial } };
+
+/**
+ * Each mesh of a layout with its look, split into the two passes they draw in (ADR 0014, Q6): the opaque ones first, then
+ * the see-through ones, blended over them with depth writes off (`drawPasses`), no bead sorted. A look is the material of the
+ * Palette entry's Finish, and the opaque one for a Bead with no Finish and for a Custom colour. `palette[entry]` is the
+ * mesh's entry.
+ */
+export function design3dPasses(
+  meshes: Design3dLayout["meshes"],
+  palette: readonly Design3dEntry[],
+): { opaque: Design3dDraw[]; blended: Design3dDraw[] } {
+  const opaque: Design3dDraw[] = [];
+  const blended: Design3dDraw[] = [];
+  for (const mesh of meshes) {
+    const { hex, bead } = palette[mesh.entry];
+    const material = FINISH_MATERIAL[bead?.finish ?? "opaque"];
+    const pass = drawPasses(material).some((p) => p.blend) ? blended : opaque;
+    pass.push({ ...mesh, look: { colorHex: hex, material } });
+  }
+  return { opaque, blended };
+}
 
 /** The box in mm, centred on the origin, that the starting view holds: across (x), up (y) and toward the camera (z). */
 export type Design3dFraming = { width: number; height: number; depth: number };
