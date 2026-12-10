@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog";
+import { Spinner } from "~/components/ui/spinner";
+import type { BeadShapeForDesign } from "~/lib/domain";
+
+export type Design3dDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The Design's name, part of the canvas's accessible name. */
+  name: string;
+  /** The Design's bead size and shape (a `Design` fits). */
+  beadSize: string;
+  beadShape: BeadShapeForDesign;
+  cols: number;
+  rows: number;
+  /** The current grid (`state.doc.grid.cells`), unsaved edits included. Loom only so far. */
+  cells: Int8Array;
+  /** `state.doc.palette`, the Current colourway's, in palette order (cell value v is entry v). */
+  palette: readonly { hex: string }[];
+  /** The control that opened the dialog; focus goes back to it on close (the dialog has no `DialogTrigger`). */
+  returnFocusRef?: RefObject<HTMLElement | null>;
+};
+
+/**
+ * The Design 3D view (spec #201, ADR 0014): a full-screen dialog with the whole Design in 3D, Flat. The 3D code is its own
+ * chunk, `design-3d.client`, imported when the dialog opens. Closing the dialog loses the GL context and removes the canvas.
+ */
+export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }: Design3dDialogProps) {
+  const { t } = useTranslation();
+
+  const returnFocus = (event: Event) => {
+    const el = returnFocusRef?.current;
+    if (!el?.isConnected) return;
+    event.preventDefault();
+    el.focus();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        onCloseAutoFocus={returnFocus}
+        aria-describedby={undefined}
+        className="top-0 left-0 flex h-dvh max-w-full translate-x-0 translate-y-0 touch-none flex-col rounded-none ring-0 sm:max-w-full"
+      >
+        <DialogHeader>
+          <DialogTitle>{t("designs.view3d.title")}</DialogTitle>
+        </DialogHeader>
+        <Design3dStage {...stage} onFailed={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type StageProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef"> & { onFailed: () => void };
+
+/** The box the canvas fills, with a spinner until the Design is drawn. */
+function Design3dStage({ name, beadSize, beadShape, cols, rows, cells, palette, onFailed }: StageProps) {
+  const { t } = useTranslation();
+  const host = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const label = t("designs.view3d.canvas", { name, mode: t("designs.view3d.mode.flat") });
+  // The Design as it was when the dialog opened (it is modal, so nothing is edited under it). Later props are ignored: while
+  // the dialog animates out, the editor already passes no cells, and drawing again then would open a second GL context.
+  const [design] = useState(() => ({
+    stitch: "loom" as const,
+    mode: "flat" as const,
+    cols,
+    rows,
+    cells,
+    bead: { beadSize, beadShape },
+    colours: palette.map((p) => p.hex),
+  }));
+  // The latest callback, without drawing the Design again when a parent renders.
+  const failed = useRef(onFailed);
+  failed.current = onFailed;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let cancelled = false;
+    let dispose: (() => void) | undefined;
+    setReady(false);
+    import("~/lib/beading/design-3d.client")
+      .then(({ mountDesign3d }) => {
+        if (cancelled) return;
+        dispose = mountDesign3d(el, design, { label, onLost: () => failed.current() }).dispose;
+        setReady(true);
+      })
+      // No chunk or no WebGL2: nothing to show, so the dialog closes.
+      .catch(() => {
+        if (!cancelled) failed.current();
+      });
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, [design, label]);
+
+  return (
+    <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-muted">
+      {/* The canvas's keyboard focus: the same inset ring as the Bead 3D view's. */}
+      <div
+        ref={host}
+        className="absolute inset-0 [&>canvas:focus-visible]:outline-2 [&>canvas:focus-visible]:outline-foreground [&>canvas:focus-visible]:outline-solid"
+      />
+      {!ready && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <Spinner aria-label={t("designs.view3d.loading")} className="size-6 text-muted-foreground" />
+        </div>
+      )}
+    </div>
+  );
+}
