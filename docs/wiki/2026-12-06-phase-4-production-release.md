@@ -14,6 +14,7 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@d19d74e`, `main`) Phase 4 (
 - On 2026-12-06 the fix needed no file change: the workflow had already opened release PR #53, and the user merged it with "Create a merge commit". Main's tree already equalled `develop`'s, and the deploy ran.
 - Rule for Matt, from 2026-12-06: when asking the user to merge a release PR, say "Create a merge commit" every time, never squash.
 - Open, not asked (needs the user's yes): a repo setting or ruleset that allows only merge commits on `main`, so a squash cannot happen.
+- Update 2026-12-10: it happened again with release PR #189 (squashed or rebased, `7add88a`), and the ruleset was proposed again, not done. See [Release PR 197](2026-12-10-release-197-production.md).
 
 ## GitGuardian incident 42623819
 

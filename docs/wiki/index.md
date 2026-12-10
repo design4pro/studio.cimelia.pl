@@ -34,6 +34,7 @@ On 2026-12-06 the wiki started.
 - [Ruler and centre-guide toggles](2026-12-09-ruler-centre-guides.md): 2026-12-09, issue 151, PR 160 (`3817ccf`); plain-letter Grid key for AltGr, paint ignored under the Ruler on every drag event, "Linijka"; stylist not run; acceptance boxes not ticked.
 - [Bead 3D build](2026-12-09-bead-3d-build.md): 2026-12-09, spec #170, PR #192 (`eb71f90`, open, List L): OGL 1.0.11, lazy chunk at most 30 kB gzip checked in CI, lined Finishes opaque, a module split the budget check missed until a marker was added; six process problems.
 - [Loom Warps and Cone ending build](2026-12-10-loom-warps-cone-build.md): 2026-12-10, spec #153 closed at `173607f`; ADR 0012; Design file version 3; not checked in a browser.
+- [Release PR 197 in production](2026-12-10-release-197-production.md): 2026-12-10, live at `1eb5a05` with releases #159, #189 and #197 and migrations 0007 and 0008; two earlier release runs failed (merge method, apt packages); the release PR head moved during the wait; merge-commit-only ruleset for `main` proposed, not done.
 
 ## User preferences
 
@@ -42,7 +43,8 @@ On 2026-12-06 the wiki started.
 
 ## Recurring problems
 
-- [Squash-merged release PR fails the staged gate](2026-12-06-phase-4-production-release.md#recurring-problem-squash-merging-a-release-pr): 2026-12-06, #50 squash stopped the production deploy; always ask for "Create a merge commit".
+- [Squash-merged release PR fails the staged gate](2026-12-06-phase-4-production-release.md#recurring-problem-squash-merging-a-release-pr): 2026-12-06, #50 squash stopped the production deploy; always ask for "Create a merge commit". 2026-12-10: [again with #189](2026-12-10-release-197-production.md#recurring-problem-release-pr-merged-without-a-merge-commit) (`7add88a`).
+- [Playwright system packages fail to install](2026-12-10-release-197-production.md#recurring-problem-playwright-system-packages-fail-to-install): 2026-12-10, one e2e shard of a release run (`2686bfe`) failed on apt font packages; looked transient.
 - [Plan status lines go stale](plan-status-lines-go-stale.md): 2026-12-06, `docs/plans/` status lines lag shipped work; check git.
 - [Shopping-list keyed-fetcher bugs](shopping-list-keyed-fetcher-bugs.md): 2026-12-06, toasts lost on row unmount and a 4xx cancelling a reload; fixed in PR #39; audit other screens.
 - [e2e cold-start reload](e2e-cold-start-reload.md): 2026-12-06, fixed in PR #38 with an experimental flag and a `cold-start` project.
