@@ -15,6 +15,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, NavLink, Outlet, useLocation } from "react-router";
 import { LanguageSwitcher, ThemeSwitcher } from "~/components/preferences";
+import { SidebarDefaultScript, useSidebarOpen } from "~/components/sidebar-default";
 import { Badge } from "~/components/ui/badge";
 import {
   Sidebar,
@@ -33,6 +34,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "~/components/ui/sidebar";
+import { readSidebarCookie } from "~/lib/sidebar-state";
 import { getDb } from "~/server/db/client";
 import { inventory } from "~/server/inventory";
 import { requireUser, requireUserMiddleware } from "~/server/session";
@@ -40,10 +42,14 @@ import type { Route } from "./+types/app-layout";
 
 export const middleware: Route.MiddlewareFunction[] = [requireUserMiddleware];
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
   const user = requireUser(context);
   const summary = await inventory(getDb(), user.id).items.summary();
-  return { user: { name: user.name, email: user.email }, lowStock: summary.lowStock };
+  return {
+    user: { name: user.name, email: user.email },
+    lowStock: summary.lowStock,
+    sidebarOpen: readSidebarCookie(request.headers.get("Cookie")),
+  };
 }
 
 type NavItem = { to: string; key: string; icon: typeof PackageIcon; end?: boolean };
@@ -109,8 +115,9 @@ function BrandLink() {
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const { pathname, key: locationKey } = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen(loaderData.sidebarOpen);
   return (
-    <SidebarProvider>
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <CloseMobileSidebarOnNavigate locationKey={locationKey} />
       <Sidebar collapsible="icon">
         <SidebarHeader>
@@ -160,6 +167,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           </SidebarMenu>
         </SidebarFooter>
       </Sidebar>
+      {loaderData.sidebarOpen === null && <SidebarDefaultScript />}
       <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="tap-target -ml-1" />
