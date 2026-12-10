@@ -4,7 +4,7 @@
 // `GL_MARKER` below).
 import { Geometry, Mesh, type OGLRenderingContext, Program, Renderer, type Transform } from "ogl";
 import type { FinishMaterial } from "./bead-3d";
-import { drawPasses, type MeshData } from "./bead-3d-render";
+import { type DrawPass, drawPasses, type MeshData } from "./bead-3d-render";
 import { hexToRgbOrGrey } from "./color";
 
 /**
@@ -205,6 +205,31 @@ export function openBeadCanvas(host: HTMLElement, opts: { label: string; touchAc
  */
 export type BeadInstances = { centre: Float32Array; turn: Float32Array };
 
+/** The programs made so far in each context, by vertex shader and draw pass. */
+const programsOf = new WeakMap<OGLRenderingContext, Map<string, Program>>();
+
+/**
+ * The one program of a context for a draw pass, made on first use, so a Design of 62 Palette entries compiles no more than a
+ * Design of one. It holds no look: each mesh sets its own uniforms just before it draws.
+ */
+function passProgram(gl: OGLRenderingContext, instanced: boolean, pass: DrawPass): Program {
+  const programs = programsOf.get(gl) ?? new Map<string, Program>();
+  programsOf.set(gl, programs);
+  const key = JSON.stringify([instanced, pass]);
+  let program = programs.get(key);
+  if (!program) {
+    program = new Program(gl, {
+      vertex: instanced ? INSTANCED_VERTEX : VERTEX,
+      fragment: FRAGMENT,
+      transparent: pass.blend,
+      cullFace: pass.cull === "front" ? gl.FRONT : gl.BACK,
+      depthWrite: pass.depthWrite,
+    });
+    programs.set(key, program);
+  }
+  return program;
+}
+
 /**
  * Adds the bead of `look` to `scene`: one mesh per draw pass of its material (`drawPasses`), in that order, over one
  * geometry. With `instances`, each pass draws all of those beads in one call; without, the one bead at the origin.
@@ -226,24 +251,20 @@ export function addBeadMeshes(
     }),
   });
   const m = look.material;
+  const uniforms = {
+    uColor: { value: rgb(look.colorHex) },
+    rough: { value: m.roughness },
+    metal: { value: m.metalness },
+    coat: { value: m.clearcoat },
+    irid: { value: m.iridescence },
+    opacity: { value: m.opacity },
+    tint: { value: m.tint },
+  };
   drawPasses(m).forEach((pass, order) => {
-    const program = new Program(gl, {
-      vertex: instances ? INSTANCED_VERTEX : VERTEX,
-      fragment: FRAGMENT,
-      transparent: pass.blend,
-      cullFace: pass.cull === "front" ? gl.FRONT : gl.BACK,
-      depthWrite: pass.depthWrite,
-      uniforms: {
-        uColor: { value: rgb(look.colorHex) },
-        rough: { value: m.roughness },
-        metal: { value: m.metalness },
-        coat: { value: m.clearcoat },
-        irid: { value: m.iridescence },
-        opacity: { value: m.opacity },
-        tint: { value: m.tint },
-      },
-    });
+    const program = passProgram(gl, !!instances, pass);
     // OGL culls a mesh by its geometry's own bounds, one bead at the origin, so it would drop every instance with that one.
-    new Mesh(gl, { geometry, program, renderOrder: order, frustumCulled: !instances }).setParent(scene);
+    const drawn = new Mesh(gl, { geometry, program, renderOrder: order, frustumCulled: !instances });
+    drawn.onBeforeRender(() => Object.assign(program.uniforms, uniforms));
+    drawn.setParent(scene);
   });
 }
