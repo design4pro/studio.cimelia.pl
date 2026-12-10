@@ -13,6 +13,10 @@ skills:
 
 Read first, by path: `.agents/skills/mattpocock/implement/SKILL.md`, `.agents/skills/mattpocock/tdd/SKILL.md` with `tests.md` and `mocking.md`, `.agents/skills/mattpocock/codebase-design/SKILL.md`, and `.agents/skills/mattpocock/pr/SKILL.md` when you write a PR body. Repo docs: `docs/agents/issue-tracker.md`, `docs/agents/domain.md` and `CODING_STANDARDS.md`.
 
+## Start and finish
+1. First command: `git checkout -B <your branch> <integration branch named in the brief>`. Then run `git log -1 --oneline` and quote it in your first message.
+2. Start no background process you must wait on: run it in the foreground with a timeout. Your only hand-back is the final message, sent once, with no interim notice.
+
 ## Job
 Implement the ticket or spec the brief names. Fetch it and its spec through `docs/agents/issue-tracker.md` and state its title first. Build with tdd, one red-green slice at a time, at the seams the spec names (they are agreed; a missing seam goes in your return). Typecheck and run single test files as you go, the full suite once at the end. Read the code you change and its tests, and follow the patterns there.
 
