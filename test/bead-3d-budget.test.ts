@@ -3,6 +3,8 @@
 // The names and sizes below are shaped like the real output of 2026-12-09 (React Router 8.5.3, Vite 8.4.0 / Rolldown).
 import { describe, expect, it } from "vitest";
 import { RENDER_MARKER } from "~/lib/beading/bead-3d-render";
+import { GL_MARKER } from "~/lib/beading/bead-gl.client";
+import { DESIGN_3D_MARKER } from "~/lib/beading/design-3d.client";
 import { checkBudget, isLazyChunkName, MARKERS, markersIn, staticImports, staticSetFromManifest } from "../scripts/bead-3d-budget.mjs";
 
 describe("staticImports (the chunk-discovery edge reader)", () => {
@@ -54,6 +56,14 @@ describe("markersIn (string literals that survive minification)", () => {
     expect(markersIn(`throw new RangeError("${RENDER_MARKER}")`)).toEqual([RENDER_MARKER]);
   });
 
+  it("ADR 0014 Q10: finds the error string of the shared GL module, as the app writes it", () => {
+    expect(MARKERS).toContain(GL_MARKER); // the copy in the script must not drift from the app's
+    expect(markersIn(`throw Error("${GL_MARKER}")`)).toEqual([GL_MARKER]);
+    // near misses: the bare message another library could throw, and the module's file name in an import
+    expect(markersIn(`throw Error("WebGL2 is not available")`)).toEqual([]);
+    expect(markersIn(`import{n as e}from"./bead-gl-CZRO7X7Q.js";`)).toEqual([]);
+  });
+
   it("near misses do not match: another GLSL version, a changed count, the model's own text", () => {
     expect(markersIn("`#version 100\nattribute vec3 p;`")).toEqual([]);
     expect(markersIn("version 300 es")).toEqual([]);
@@ -68,7 +78,7 @@ describe("markersIn (string literals that survive minification)", () => {
 describe("isLazyChunkName", () => {
   it("matches the hashed lazy module file and nothing near it", () => {
     for (const hit of ["bead-3d.client-DY_l2WgF.js", "bead-3d.client-C7mNu2DO.js", "bead-3d.client-a-b_c.js"])
-      expect(isLazyChunkName(hit), hit).toBe(true);
+      expect(isLazyChunkName(hit, "bead-3d.client"), hit).toBe(true);
     for (const miss of [
       "bead-3d-CZRO7X7Q.js", // the shared pure model chunk, loaded up front on purpose
       "bead-3d.client-DY_l2WgF.js.map",
@@ -78,7 +88,7 @@ describe("isLazyChunkName", () => {
       "bead-3d.client.test-DY_l2WgF.js",
       "share-image.client-jzoRpStw.js",
     ])
-      expect(isLazyChunkName(miss), miss).toBe(false);
+      expect(isLazyChunkName(miss, "bead-3d.client"), miss).toBe(false);
   });
 });
 
@@ -109,10 +119,12 @@ describe("staticSetFromManifest (what the browser loads up front)", () => {
 const GLSL = "#version 300 es";
 const OGL = "More than 100 program warnings - stopping logs.";
 const RENDER = RENDER_MARKER;
+const SHARED_GL = GL_MARKER;
+const DESIGN = DESIGN_3D_MARKER;
 type Chunk = { gzip: number; imports: string[]; markers: string[] };
 type Build = { client: Record<string, Chunk>; staticSet: string[]; server: Record<string, { markers: string[] }> };
 
-/** A clean build shaped like the real one: the pure model chunk is shared and static, the lazy chunk holds GLSL and OGL. */
+/** A clean build: the pure model chunk is shared and static, and each lazy chunk holds its own 3D code. */
 function cleanBuild(): Build {
   return {
     client: {
@@ -121,7 +133,8 @@ function cleanBuild(): Build {
       "design-A.js": { gzip: 9000, imports: ["bead-3d-A.js", "ui-A.js"], markers: [] },
       "bead-3d-A.js": { gzip: 1200, imports: [], markers: [] },
       "ui-A.js": { gzip: 5000, imports: [], markers: [] },
-      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER] },
+      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER, SHARED_GL] },
+      "design-3d.client-A.js": { gzip: 15_800, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER, SHARED_GL, DESIGN] },
     },
     staticSet: ["entry.client-A.js", "runtime-A.js", "design-A.js", "bead-3d-A.js", "ui-A.js"],
     server: {
@@ -131,15 +144,21 @@ function cleanBuild(): Build {
     },
   };
 }
-const kinds = (build: Build, options?: { budget?: number }) => checkBudget(build, options).breaches.map((b: { kind: string }) => b.kind);
+const kinds = (build: Build) => checkBudget(build).breaches.map((b: { kind: string }) => b.kind);
+/** What the report says about the Bead 3D view's lazy entry. */
+const beadEntry = (report: ReturnType<typeof checkBudget>) => {
+  const entry = report.entries.find((e) => e.name === "bead-3d.client");
+  if (!entry) throw new Error("no bead-3d.client entry in the report");
+  return entry;
+};
 
 describe("checkBudget", () => {
   it("a clean build has no breach, and the report names the lazy chunk and its weight", () => {
     const report = checkBudget(cleanBuild());
     expect(report.breaches).toEqual([]);
-    expect(report.lazyChunk).toBe("bead-3d.client-A.js");
-    expect(report.lazyGzip).toBe(14_900);
-    expect(report.lazyChunks).toEqual(["bead-3d.client-A.js"]);
+    expect(beadEntry(report).lazyChunk).toBe("bead-3d.client-A.js");
+    expect(beadEntry(report).lazyGzip).toBe(14_900);
+    expect(beadEntry(report).lazyChunks).toEqual(["bead-3d.client-A.js"]);
   });
 
   it("the server's `.client` stub is not counted: a stub with no 3D bytes is clean", () => {
@@ -177,7 +196,7 @@ describe("checkBudget", () => {
 
   it("the render marker must be in the lazy part too: a check that cannot see the mesh code fails", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"].markers = [GLSL, OGL]; // buildBeadMesh's string gone or renamed
+    build.client["bead-3d.client-A.js"].markers = [GLSL, OGL, SHARED_GL]; // buildBeadMesh's string gone or renamed
     const { breaches } = checkBudget(build);
     expect(breaches).toHaveLength(1);
     expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: RENDER });
@@ -202,13 +221,17 @@ describe("checkBudget", () => {
 
   it("the budget counts the lazy chunk's own closure (an OGL vendor chunk), not chunks the editor loads anyway", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"] = { gzip: 14_000, imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"], markers: [GLSL, RENDER] };
+    build.client["bead-3d.client-A.js"] = {
+      gzip: 14_000,
+      imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"],
+      markers: [GLSL, RENDER, SHARED_GL],
+    };
     build.client["ogl-V.js"] = { gzip: 15_000, imports: ["math-V.js"], markers: [OGL] };
     build.client["math-V.js"] = { gzip: 1_500, imports: ["ui-A.js"], markers: [] };
     const report = checkBudget(build);
     // 14_000 + 15_000 + 1_500; bead-3d-A.js (1_200) and ui-A.js (5_000) are static, so not counted
-    expect(report.lazyGzip).toBe(30_500);
-    expect(report.lazyChunks.sort()).toEqual(["bead-3d.client-A.js", "math-V.js", "ogl-V.js"]);
+    expect(beadEntry(report).lazyGzip).toBe(30_500);
+    expect(beadEntry(report).lazyChunks.sort()).toEqual(["bead-3d.client-A.js", "math-V.js", "ogl-V.js"]);
     expect(report.breaches.map((b: { kind: string }) => b.kind)).toEqual(["lazy-over-budget"]);
   });
 
@@ -217,7 +240,7 @@ describe("checkBudget", () => {
     build.client["bead-3d.client-A.js"].imports.push("a-V.js");
     build.client["a-V.js"] = { gzip: 100, imports: ["b-V.js"], markers: [] };
     build.client["b-V.js"] = { gzip: 200, imports: ["a-V.js", "bead-3d.client-A.js"], markers: [] };
-    expect(checkBudget(build).lazyGzip).toBe(15_200);
+    expect(beadEntry(checkBudget(build)).lazyGzip).toBe(15_200);
   });
 
   it("a lazy chunk the editor loads up front is a breach", () => {
@@ -228,7 +251,7 @@ describe("checkBudget", () => {
 
   it("the markers must be found in the lazy part: a check that cannot see the 3D code fails", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"].markers = [GLSL, RENDER]; // OGL literal gone (e.g. the library changed its message)
+    build.client["bead-3d.client-A.js"].markers = [GLSL, RENDER, SHARED_GL]; // OGL literal gone (e.g. the library changed its message)
     const { breaches } = checkBudget(build);
     expect(breaches).toHaveLength(1);
     expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: OGL });
@@ -262,5 +285,108 @@ describe("checkBudget", () => {
     expect(messages.join("\n")).toMatch(/ui-A\.js/);
     expect(messages.join("\n")).toMatch(/index\.js/);
     expect(messages.join("\n")).toMatch(/40000|40\.0/);
+  });
+});
+
+/** Split as the real build is: two small lazy chunks over one shared chunk that holds OGL, the shader and the bead mesh. */
+function sharedBuild(): Build {
+  const build = cleanBuild();
+  build.client["bead-3d.client-A.js"] = { gzip: 2_800, imports: ["bead-gl.client-A.js", "bead-3d-A.js"], markers: [] };
+  build.client["design-3d.client-A.js"] = { gzip: 900, imports: ["bead-gl.client-A.js", "bead-3d-A.js"], markers: [DESIGN] };
+  build.client["bead-gl.client-A.js"] = { gzip: 17_000, imports: [], markers: [GLSL, OGL, RENDER, SHARED_GL] };
+  return build;
+}
+
+describe("checkBudget, the two lazy entries", () => {
+  it("ADR 0014 Q10: both under budget pass, and the shared OGL chunk counts toward both closures", () => {
+    const report = checkBudget(sharedBuild());
+    expect(report.breaches).toEqual([]);
+    expect(report.entries).toEqual([
+      {
+        name: "bead-3d.client",
+        budget: 30_000,
+        lazyChunk: "bead-3d.client-A.js",
+        lazyGzip: 19_800,
+        lazyChunks: ["bead-3d.client-A.js", "bead-gl.client-A.js"],
+      },
+      {
+        name: "design-3d.client",
+        budget: 35_000,
+        lazyChunk: "design-3d.client-A.js",
+        lazyGzip: 17_900,
+        lazyChunks: ["design-3d.client-A.js", "bead-gl.client-A.js"],
+      },
+    ]);
+  });
+
+  it("ADR 0014 Q10: no design-3d.client chunk, or two, is a breach", () => {
+    const none = sharedBuild();
+    delete none.client["design-3d.client-A.js"];
+    expect(checkBudget(none).breaches).toMatchObject([{ kind: "lazy-chunk-count", entry: "design-3d.client", found: [] }]);
+    const two = sharedBuild();
+    two.client["design-3d.client-B.js"] = { gzip: 10, imports: [], markers: [] };
+    expect(checkBudget(two).breaches).toMatchObject([
+      { kind: "lazy-chunk-count", entry: "design-3d.client", found: ["design-3d.client-A.js", "design-3d.client-B.js"] },
+    ]);
+  });
+
+  it("ADR 0014 Q10: the Design 3D view's marker in the Worker bundle is a breach", () => {
+    const build = sharedBuild();
+    build.server["assets/server-build-A.js"].markers = [DESIGN];
+    expect(checkBudget(build).breaches).toMatchObject([{ kind: "marker-in-server", file: "assets/server-build-A.js", marker: DESIGN }]);
+  });
+
+  it("ADR 0014 Q10: the Design 3D view's marker in a chunk loaded up front is a breach", () => {
+    const build = sharedBuild();
+    build.client["design-A.js"].markers = [DESIGN]; // the Design 3D view merged into the editor's own chunk
+    expect(checkBudget(build).breaches).toMatchObject([{ kind: "marker-in-static", chunk: "design-A.js", marker: DESIGN }]);
+  });
+
+  it("ADR 0014 Q10: design-3d.client's closure at 35 kB passes, one byte over is a breach of that entry only", () => {
+    const build = sharedBuild();
+    build.client["design-3d.client-A.js"].gzip = 18_000; // plus the shared 17_000
+    expect(kinds(build)).toEqual([]);
+    build.client["design-3d.client-A.js"].gzip = 18_001;
+    expect(checkBudget(build).breaches).toMatchObject([
+      { kind: "lazy-over-budget", entry: "design-3d.client", gzip: 35_001, budget: 35_000 },
+    ]);
+  });
+
+  it("ADR 0014 Q10: a heavier shared chunk breaks the 30 kB entry before the 35 kB one", () => {
+    const build = sharedBuild();
+    build.client["bead-gl.client-A.js"].gzip = 30_000; // closures: 32_800 and 30_900
+    expect(checkBudget(build).breaches).toMatchObject([{ kind: "lazy-over-budget", entry: "bead-3d.client", gzip: 32_800 }]);
+  });
+
+  it("the Design 3D view's marker must be in its closure: a check that cannot see its code fails", () => {
+    const build = sharedBuild();
+    build.client["design-3d.client-A.js"].markers = [];
+    expect(checkBudget(build).breaches).toMatchObject([{ kind: "marker-missing", entry: "design-3d.client", marker: DESIGN }]);
+  });
+});
+
+describe("the Design 3D view's chunk name and marker", () => {
+  it("matches the hashed design-3d.client file and nothing near it", () => {
+    for (const hit of ["design-3d.client-BmBjzEyq.js", "design-3d.client-a-b_c.js"])
+      expect(isLazyChunkName(hit, "design-3d.client"), hit).toBe(true);
+    for (const miss of [
+      "design-3d-CZRO7X7Q.js", // the pure layout, were it split out
+      "design-3d.client-BmBjzEyq.js.map",
+      "xdesign-3d.client-BmBjzEyq.js",
+      "design-3d.client.js",
+      "design-3d.client-.js",
+      "design-3d.client.test-BmBjzEyq.js",
+      "design-3dxclient-BmBjzEyq.js",
+      "bead-3d.client-DY_l2WgF.js",
+    ])
+      expect(isLazyChunkName(miss, "design-3d.client"), miss).toBe(false);
+  });
+
+  it("ADR 0014 Q10: finds the Design 3D view's string, as the app writes it", () => {
+    expect(MARKERS).toContain(DESIGN_3D_MARKER); // the copy in the script must not drift from the app's
+    expect(markersIn(`n.canvas.dataset.view=\`${DESIGN_3D_MARKER}\``)).toEqual([DESIGN_3D_MARKER]);
+    // near misses: the dialog's lazy import and its translation keys are in the editor's own chunk
+    expect(markersIn(`import("./design-3d.client-BmBjzEyq.js");t("designs.view3d.title")`)).toEqual([]);
+    expect(markersIn("design-3d: the whole design")).toEqual([]);
   });
 });
