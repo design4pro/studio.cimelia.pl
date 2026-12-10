@@ -46,6 +46,21 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # The warning count may fall, never rise. Lower BASELINE here and the number in CLAUDE.md when it does.
+      - name: Lint warning baseline
+        run: |
+          BASELINE=132
+          summary=$(pnpm exec biome check . --reporter=summary 2>&1)
+          count=$(sed -nE 's/^Found ([0-9]+) warnings?\.$/\1/p' <<< "$summary")
+          # At 0 warnings Biome prints no "Found" line, so 0 is read only from a summary that shows it checked files.
+          if [ -z "$count" ] && grep -qE '^Checked [1-9][0-9]* files? in ' <<< "$summary"; then
+            count=0
+          fi
+          if [ -z "$count" ] || [ "$count" -gt "$BASELINE" ]; then
+            echo "::error::Biome warnings: ${count:-unknown}, baseline $BASELINE"
+            exit 1
+          fi
+
       - name: Typecheck
         run: pnpm typecheck
 
