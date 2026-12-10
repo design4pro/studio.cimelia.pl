@@ -579,3 +579,78 @@ for (const work of [
     await expect.poll(async () => (await colourPixels(page, canvas3d(page, name))).blue).toBeGreaterThan(100);
   });
 }
+
+// The fallbacks (issue #209, ADR 0014 Q10): the dialog says why there is no 3D view instead of closing or staying empty.
+const NEEDS_WEBGL2 = "The 3D view needs WebGL2, which isn't available in this browser right now.";
+
+/** The dialog holds the message and nothing of the view: no canvas, no spinner, no controls. */
+async function expectOnlyMessage(page: Page, message: string) {
+  const dialog = dialog3d(page);
+  await expect(dialog.getByRole("alert")).toHaveText(message);
+  await expect(dialog.locator("canvas")).toHaveCount(0);
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(dialog.getByText(HINT)).toHaveCount(0);
+  await expect(resetView(page)).toHaveCount(0);
+}
+
+test("story 31, Q10: without WebGL2 the dialog shows only the message that the 3D view needs WebGL2", async ({ page }) => {
+  await page.addInitScript(`(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+  })()`);
+  await signUp(page);
+  const { id } = await seedDesign(page);
+  await openEditor(page, id);
+
+  await open3dView(page);
+  await expectOnlyMessage(page, NEEDS_WEBGL2);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog3d(page)).toBeHidden();
+  await expect(more(page)).toBeFocused();
+});
+
+test("story 32, Q10: a lost GL context (WEBGL_lose_context) swaps the view for the WebGL2 message", async ({ page }) => {
+  await page.addInitScript(`(() => {
+    window.__gl = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      const context = getContext.apply(this, args);
+      if (args[0] === "webgl2" && context) window.__gl.push(context);
+      return context;
+    };
+  })()`);
+  const { canvas } = await openDrawn(page);
+  // Near miss: with the context alive there is the drawing and no message.
+  await expect(dialog3d(page).getByRole("alert")).toHaveCount(0);
+
+  await page.evaluate(`window.__gl[0].getExtension("WEBGL_lose_context").loseContext()`);
+  await expectOnlyMessage(page, NEEDS_WEBGL2);
+
+  // The next opening starts a fresh view.
+  await page.keyboard.press("Escape");
+  await expect(dialog3d(page)).toBeHidden();
+  await open3dView(page);
+  await expect(canvas).toBeVisible();
+  await expect(dialog3d(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("Q10, lifecycle: a failed chunk load shows the load-failure message, and opening the dialog again tries again", async ({ page }) => {
+  const chunk = /design-3d\.client/;
+  await page.route(chunk, (route) => route.abort());
+  await signUp(page);
+  const { id, name } = await seedDesign(page);
+  await openEditor(page, id);
+
+  await open3dView(page);
+  await expectOnlyMessage(page, "The 3D view could not be loaded. Close it and open it again to retry.");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog3d(page)).toBeHidden();
+  await page.unroute(chunk);
+  await open3dView(page);
+  await expect(canvas3d(page, name)).toBeVisible();
+  await expect(dialog3d(page).getByRole("alert")).toHaveCount(0);
+});

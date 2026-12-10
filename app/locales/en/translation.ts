@@ -1045,6 +1045,8 @@ export default {
       mode: { flat: "Flat", worn: "Worn" },
       reset: "Reset view",
       hint: "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.",
+      needsWebgl2: "The 3D view needs WebGL2, which isn't available in this browser right now.",
+      loadFailed: "The 3D view could not be loaded. Close it and open it again to retry.",
     },
     /** Phase 3b: Photo to pattern (the wizard; the pattern is made in the browser). */
     photoPattern: {

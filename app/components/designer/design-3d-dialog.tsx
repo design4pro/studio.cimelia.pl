@@ -36,6 +36,7 @@ export type Design3dDialogProps = {
  * The Design 3D view (spec #201, ADR 0014): a full-screen dialog with the whole Design in 3D, Flat or Worn; it opens in Flat
  * every time. The 3D code is its own chunk, `design-3d.client`, imported when the dialog opens. Closing the dialog loses the
  * GL context and removes the canvas.
+ * Without WebGL2, on a lost context or when the chunk does not load, the dialog shows only a message.
  */
 export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }: Design3dDialogProps) {
   const { t } = useTranslation();
@@ -57,13 +58,30 @@ export function Design3dDialog({ open, onOpenChange, returnFocusRef, ...stage }:
         <DialogHeader>
           <DialogTitle>{t("designs.view3d.title")}</DialogTitle>
         </DialogHeader>
-        <Design3dStage {...stage} onFailed={() => onOpenChange(false)} />
+        <Design3dBody {...stage} />
       </DialogContent>
     </Dialog>
   );
 }
 
-type StageProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef"> & { onFailed: () => void };
+type ViewProps = Omit<Design3dDialogProps, "open" | "onOpenChange" | "returnFocusRef">;
+
+/** The key under `designs.view3d` of the message that says why there is no 3D view. */
+type Failure = "needsWebgl2" | "loadFailed";
+
+/** The 3D view, or only the message why there is none. It unmounts with the dialog's content, so the next opening tries again. */
+function Design3dBody(view: ViewProps) {
+  const { t } = useTranslation();
+  const [failure, setFailure] = useState<Failure>();
+  if (!failure) return <Design3dStage {...view} onFailed={setFailure} />;
+  return (
+    <p role="alert" className="grid min-h-0 flex-1 place-items-center rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
+      {t(`designs.view3d.${failure}`)}
+    </p>
+  );
+}
+
+type StageProps = ViewProps & { onFailed: (why: Failure) => void };
 
 /** The box the canvas fills, with a spinner until the Design is drawn, and the control bar under it. */
 function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fringeRows, cells, palette, onFailed }: StageProps) {
@@ -100,16 +118,18 @@ function Design3dStage({ name, beadSize, beadShape, stitch, cols, rows, drop, fr
     if (!el) return;
     let cancelled = false;
     setReady(false);
+    let loaded = false;
     import("~/lib/beading/design-3d.client")
       .then(({ mountDesign3d }) => {
+        loaded = true;
         if (cancelled) return;
-        view.current = mountDesign3d(el, design, { label: shown.current.label, onLost: () => failed.current() });
+        view.current = mountDesign3d(el, design, { label: shown.current.label, onLost: () => failed.current("needsWebgl2") });
         view.current.setMode(shown.current.mode, shown.current.label);
         setReady(true);
       })
-      // No chunk or no WebGL2: nothing to show, so the dialog closes.
+      // No chunk, or `mountDesign3d` threw, as it does without WebGL2.
       .catch(() => {
-        if (!cancelled) failed.current();
+        if (!cancelled) failed.current(loaded ? "needsWebgl2" : "loadFailed");
       });
     return () => {
       cancelled = true;
