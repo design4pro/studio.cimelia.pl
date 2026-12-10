@@ -128,3 +128,7 @@ On 2026-12-10 (PR #215, merged as `design4pro/studio.cimelia.pl@c3eca95`) the us
 > "merge will not happen when there is no auto marge ticked. Pamiętaj aby powstające PR maiły auto merge zaznaczone, albo aby powstawał skrypt monitorujący PR"
 
 On 2026-12-10 the running `merge-into-develop.sh` watcher covered the second option. See [auto-merge preference](2026-12-10-auto-merge-preference.md#said-again-2026-12-10-c3eca95).
+
+## CI as the e2e gate, for one PR (2026-12-10)
+
+On 2026-12-10, with local e2e failing under machine load, the user answered "Yes, use CI" for PR #221 (merged as `design4pro/studio.cimelia.pl@3f5dcc2`). It was a one-off, not a standing rule. See [Design 3D view](2026-12-10-design-3d-view.md#ci-as-the-e2e-gate-once).
