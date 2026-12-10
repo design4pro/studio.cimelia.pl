@@ -99,3 +99,7 @@ On 2026-12-09, during planning of #119 ([page](2026-12-09-design-size-cap.md)), 
 
 
 On 2026-12-09 (code at `design4pro/studio.cimelia.pl@eb71f90`, as relayed, [Bead 3D build](2026-12-09-bead-3d-build.md)) the user wanted no attribution lines in commits and PR bodies. Polish chat and English repo text were already in `CLAUDE.local.md`.
+
+## Auto-merge without being asked, or watch CI (2026-12-10)
+
+On 2026-12-10 (code at `design4pro/studio.cimelia.pl@173607f`) the user asked Matt to turn on auto-merge for a PR into `develop` himself, or, where it cannot be used, to run a script that waits for CI and then merges or gets the failure fixed. The user's words and the unchanged limits are in [auto-merge preference](2026-12-10-auto-merge-preference.md).
