@@ -17,5 +17,6 @@ export function SidebarDefaultScript() {
     () => false,
     () => true,
   );
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant script, no user input
   return serverHtml ? <script dangerouslySetInnerHTML={{ __html: collapseScript }} /> : null;
 }
