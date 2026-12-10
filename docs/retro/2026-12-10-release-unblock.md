@@ -1,6 +1,6 @@
 # Retro: unblocking the release (2026-12-10)
 
-Scope: the release part of the session only. Sources: the session transcript, the deploy record `docs/deploy/2026-12-10-bead-3d-and-drop-count-production.md`, `deploy.yml`, `staged-gate.mjs`, `release-pr-body.mjs`, `watch-release.sh`, `matt.md`, `releaser.md`. Wiki: `docs/wiki/2026-12-10-release-unblock.md`.
+Scope: the release part of the session only. Sources: the session transcript, the deploy record `docs/deploy/2026-12-10-multi-drop-warps-bead-3d-production.md`, `deploy.yml`, `staged-gate.mjs`, `release-pr-body.mjs`, `watch-release.sh`, `matt.md`, `releaser.md`. Wiki: `docs/wiki/2026-12-10-release-unblock.md`.
 
 ## What happened
 
@@ -43,8 +43,8 @@ Agent runs: integrator 43k tokens, releaser preflight (resumed 3 times) 99k, rel
 ### 6. Two forms of the rollback command
 
 - Category: pointer.
-- Evidence: the preflight reports gave `wrangler rollback 91873ea9-... --env production`; the deploy record gives `--name cimelia-inventory`. `releaser.md:22-24` fixes no form. Neither was run.
-- Proposed change, in `releaser.md` under **Facts**: "Rollback command: `pnpm exec wrangler rollback <version-id> --name cimelia-inventory`."
+- Evidence: the preflight reports gave `wrangler rollback 91873ea9-... --env production`; one of the two deploy records (since merged) gave `--name cimelia-inventory`. `releaser.md:22-24` fixes no form. Neither was run.
+- Proposed change, in `releaser.md` under **Facts**: "Rollback command (runbook row Y13), from the repo root: `env -u CLOUDFLARE_ENV ./node_modules/.bin/wrangler rollback <version-id> --env production --message "<why>" --env-file /dev/null`."
 
 ## Not verified
 
