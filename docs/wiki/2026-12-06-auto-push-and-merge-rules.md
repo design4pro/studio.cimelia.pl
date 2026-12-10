@@ -30,6 +30,12 @@ On 2026-12-06 (code at `design4pro/studio.cimelia.pl@18b9c4b`) the user answered
 ## Open option
 
 - On 2026-12-06 `develop` has no branch protection, so GitHub auto-merge does not wait for checks when none are pending. Adding a required `check` rule is an open option and needs the user's yes. Not decided.
+- Superseded: on 2026-12-10 (`design4pro/studio.cimelia.pl@173607f`) a ruleset on `develop` required a PR and the `check` status. When it was added is not recorded here.
 - Superseded on 2026-12-10: a ruleset on `develop` required the `check` status, so auto-merge waited for it ([evidence](2026-12-10-auto-merge-preference.md#state-when-this-was-written)).
+
+## Waiting for CI (2026-12-10)
+
+- On 2026-12-10 the user asked Matt to merge without being asked, by auto-merge or a CI watcher: [user preference](user-preferences.md#merge-without-being-asked-auto-merge-or-a-ci-watcher-2026-12-10).
+- On 2026-12-09, for PR #169 (a migration, `design4pro/studio.cimelia.pl@3257062`), Matt's hand-typed List L check left out `migrations/**` and reported no List L path. The PR was merged from the user's account, not by that session. The wrapper script `.claude/scripts/merge-into-develop.sh` was still absent at `173607f`. See the [retro](../retro/2026-12-10-loom-warps-cone.md).
 
 Related: [user preferences](user-preferences.md), [Phase 4 build](2026-12-06-phase-4-build.md).
