@@ -7,6 +7,12 @@ import { buildBeadMesh } from "./bead-3d-render";
 import { addBeadMeshes, openBeadCanvas } from "./bead-gl.client";
 import { type Design3dInput, design3dLayout, framingDistance } from "./design-3d";
 
+/**
+ * A string only this module holds, set on its canvas as `data-view`. A minifier renames code but keeps a string, so the budget
+ * check (scripts/check-bead-3d-budget.mjs) looks for it in a build to tell whether the Design 3D view is in a chunk.
+ */
+export const DESIGN_3D_MARKER = "design-3d: the whole Design";
+
 /** Vertical field of view in degrees. */
 const FOV = 30;
 
@@ -27,6 +33,7 @@ export function mountDesign3d(
 ): Design3dHandle {
   // The view is full screen, so no swipe on it belongs to the page.
   const view = openBeadCanvas(host, { label: opts.label, touchAction: "none", onLost: opts.onLost });
+  view.canvas.dataset.view = DESIGN_3D_MARKER;
   const { renderer } = view;
   const gl = renderer.gl;
   const { bead, meshes, framing } = design3dLayout(design);
