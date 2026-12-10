@@ -23,7 +23,7 @@ Earlier plans this builds on: `docs/plans/bead-designer-phase-1-catalog.md` (P1)
 
 ## 1. Goal
 
-The user designs loom, peyote, brick and strung pieces, follows them bead by bead while making them, subtracts the beads used from stock, prints the pattern, turns a photo into a pattern, and manages palettes and stock imports, all in Studio, with no paid tiers or limits. Features that only serve a multi-user product (plans, credits, referrals, public sharing) and the costly radial and 3D work stay out.
+The user designs loom, peyote, brick and strung pieces, follows them bead by bead while making them, subtracts the beads used from stock, prints the pattern, turns a photo into a pattern, and manages palettes and stock imports, all in Studio, with no paid tiers or limits. Features that only serve a multi-user product (plans, credits, referrals, public sharing) and the costly radial work stay out. A 3D view of the whole Design was out too, until the user asked for it on 2026-12-10: it is being built as the Design 3D view (spec #201, ADR 0014).
 
 ## 2. Phase table
 
@@ -95,7 +95,7 @@ Full plan: `docs/plans/beadbrush-parity-phase-3a.md`. The grid stays a dense rec
 | Shade filter and finish groups in the catalog | 54 | S | with 6 |
 | Import Beadographer, BeadTool 4, pasted word charts | 50 | M each; Cimelia has no files in those formats | the user asks |
 | Radial shapes (warped square, triangle, kite, star, kaleidocycle), radial symmetry | 7, 17 | Decision 2; new non-rectangular geometry, L each | the user asks |
-| 3D preview | 46 | L, new dependency | never by default (Q4) |
+| 3D preview | 46 | L, new dependency | **promoted 2026-12-10** (the user's request): being built as the Design 3D view (spec #201, ADR 0014), with no new dependency |
 | Public shared pattern pages | 49 | single-user tool; new public routes and a security review | never by default (Q4) |
 | Bulk catalog seed (10 000 beads, aliases, discontinued flag) | 53 | Decision 6: licensing unclear | licensing is clear |
 | Paid tiers, credits, trial, referral | 62 | Decision 1 | never |
@@ -121,6 +121,6 @@ Paid plans and limits, multi-user features (sharing, collections across users, c
 - **Q1 (answered 2026-12-04: "Rules OK, start 3a")**: confirm the beading rules D1–D4 in `docs/plans/beadbrush-parity-probes.md` and the worked examples in 3a §3.3 (peyote two-row start: even count starts bottom-left or top-right, odd count top-left or top-right; brick from any corner with alternating rows; loom rows all read the same way).
 - **Q2 (Phase 4)**: which device is Bead Mode for: a tablet beside the beading mat (default), a phone, or a desktop? Sets the layout and whether keyboard stepping matters.
 - **Q3 (Phase 6, answered 2026-12-07: colourways deferred, the recommended option)**: are colourways needed for the shop's product line (one design in several colour sets)? If yes, the palette model change moves before Phase 5, so print can show each colourway. Now planned: spec #105, tickets #106-#114, ADR 0008; not built.
-- **Q4**: confirm that public sharing and 3D preview stay out.
+- **Q4 (3D answered 2026-12-10)**: confirm that public sharing and 3D preview stay out. 3D: no longer out, the user asked for it, and it is being built as the Design 3D view (spec #201, ADR 0014). Public sharing: still out by default.
 - **Q5 (answered in part 2026-12-09)**: are earrings (brick fringe) or multi-drop peyote wanted soon? If yes, 3c moves up. Multi-drop: yes, the user asked for Plan 3c, which also covers brick Fringe as its last slice (ADR 0010). Earrings as a project type: not yet, it stays a Later item.
 - **Q6 (Phase 4)**: may a stock deduction be undone (default yes: reverse movements and allow a new deduction)?
