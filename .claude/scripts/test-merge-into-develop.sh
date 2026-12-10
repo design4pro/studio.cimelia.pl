@@ -59,7 +59,7 @@ case "$1 ${2:-}" in
   "pr view")
     [ -f "$dir/disabled" ] && [ -f "$dir/view.fail-after-disable" ] && exit 1
     if [ -f "$dir/watched" ] && [ -f "$dir/after-watch.json" ]; then json="$(cat "$dir/after-watch.json")"; else json="$(serve pr)" || exit 1; fi
-    if [ -f "$dir/disabled" ]; then jq -c '.autoMergeRequest = null' <<< "$json"; else printf '%s\n' "$json"; fi
+    if [ -f "$dir/disabled" ]; then jq -c 'if .state == "MERGED" then . else .autoMergeRequest = null end' <<< "$json"; else printf '%s\n' "$json"; fi
     ;;
   "pr checks")
     case " $* " in
@@ -498,6 +498,88 @@ run_script 12
 check "exit 5" $(exits 5)
 check "reason" $(has "reason=auto-merge_is_still_on_or_unknown")
 check "nothing merged" $(no_merge)
+
+# ---- the PR is merged by something else during the run ----
+# As on GitHub (PR #200): a merged PR keeps its autoMergeRequest, and --disable-auto on it fails.
+# merged_json [base] [head]
+merged_json() { pr_json MERGED "${1:-develop}" "$AUTO_ON" "${2:-$HEAD_SHA}"; }
+merged_elsewhere_line() { last_line "merge-into-develop: result=merged-elsewhere pr=12 head=$HEAD_SHA"; }
+
+new_case "auto-merge merged the checked head while the script waited: success"
+merged_json > "$FAKE_GH_DIR/after-watch.json"
+: > "$FAKE_GH_DIR/disable.fail"
+run_script 12
+check "exit 0" $(exits 0)
+check "result line" $(merged_elsewhere_line)
+check "the script merged nothing itself" $(no_merge)
+
+new_case "merged between the List L check and the wait: success"
+merged_json > "$FAKE_GH_DIR/pr.2.json"
+: > "$FAKE_GH_DIR/disable.fail"
+run_script 12
+check "exit 0" $(exits 0)
+check "result line" $(merged_elsewhere_line)
+check "the script merged nothing itself" $(no_merge)
+
+new_case "merged just before the final merge, which GitHub then refuses: success"
+pr_json OPEN develop > "$FAKE_GH_DIR/pr.3.json"
+merged_json > "$FAKE_GH_DIR/pr.4.json"
+echo "GraphQL: Pull Request is not mergeable" > "$FAKE_GH_DIR/merge.err"
+run_script 12
+check "exit 0" $(exits 0)
+check "tried to merge" $(called "$(merge_call)")
+check "result line" $(merged_elsewhere_line)
+
+# loud <how>: exit 5, and the reason says the PR was merged outside the script.
+loud() {
+  check "exit 5" $(exits 5)
+  check "result line" $(last_line "merge-into-develop: result=error pr=12 head=$HEAD_SHA reason=merged_outside_the_script,_$1")
+}
+
+new_case "merged with another head than the checked one: loud"
+merged_json develop 1111111111111111111111111111111111111111 > "$FAKE_GH_DIR/after-watch.json"
+run_script 12
+loud with_another_head
+
+new_case "near miss: merged into a base that only starts with develop: loud"
+merged_json develop-2 > "$FAKE_GH_DIR/after-watch.json"
+run_script 12
+loud into_base_develop-2
+
+new_case "merged although it touches List L: loud"
+pr_head change wrangler.jsonc
+merged_json > "$FAKE_GH_DIR/pr.2.json"
+: > "$FAKE_GH_DIR/disable.fail"
+run_script 12
+check "the path is printed" $(has "list-l: wrangler.jsonc")
+loud although_it_touches_List_L
+
+new_case "merged although a check failed: loud"
+echo 1 > "$FAKE_GH_DIR/watch.exit"
+merged_json > "$FAKE_GH_DIR/after-watch.json"
+run_script 12
+loud although_the_checks_did_not_pass
+
+new_case "merged before List L could be checked: loud"
+git -C "$ORIGIN" update-ref -d refs/pull/12/head
+merged_json > "$FAKE_GH_DIR/pr.2.json"
+run_script 12
+loud before_List_L_was_checked
+
+# Once develop holds the head, the diff against develop is empty and would pass any PR.
+new_case "merged before develop was fetched: the empty diff does not count as a passed List L check"
+pr_head change wrangler.jsonc
+git -C "$ORIGIN" -c user.name=test -c user.email=test@example.invalid merge -q --no-ff -m "merge PR 12" "$HEAD_SHA"
+merged_json > "$FAKE_GH_DIR/pr.2.json"
+run_script 12
+loud before_List_L_was_checked
+
+new_case "already merged when the script starts: refused, and says it was merged outside the script"
+merged_json > "$FAKE_GH_DIR/pr.1.json"
+run_script 12
+check "exit 2" $(exits 2)
+check "result line" $(last_line "merge-into-develop: result=refused pr=12 head=$HEAD_SHA reason=merged_outside_the_script,_before_this_run")
+check "no merge call at all" $(! grep -q '^pr merge' "$FAKE_GH_DIR/calls.log"; echo $?)
 
 # ---- end of cases ----
 if [ "$FAIL" -eq 0 ]; then
