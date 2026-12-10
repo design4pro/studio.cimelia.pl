@@ -225,6 +225,28 @@ function passProgram(gl: OGLRenderingContext, instanced: boolean, pass: DrawPass
   return program;
 }
 
+const vertexAttributes = (mesh: MeshData) => ({
+  position: { size: 3, data: mesh.position },
+  normal: { size: 3, data: mesh.normal },
+  index: { data: mesh.index },
+});
+
+/** The vertex attributes of each bead mesh added so far, by context. */
+const attributesOf = new WeakMap<OGLRenderingContext, WeakMap<MeshData, ReturnType<typeof vertexAttributes>>>();
+
+/**
+ * The one set of vertex attributes of a bead mesh in a context, made on first use. OGL keeps the GL buffer it makes on the
+ * attribute object, so every geometry given the same objects reads the same buffers: a Design of 62 Palette entries uploads
+ * its bead once.
+ */
+function sharedAttributes(gl: OGLRenderingContext, mesh: MeshData) {
+  const meshes = attributesOf.get(gl) ?? new WeakMap<MeshData, ReturnType<typeof vertexAttributes>>();
+  attributesOf.set(gl, meshes);
+  const attributes = meshes.get(mesh) ?? vertexAttributes(mesh);
+  meshes.set(mesh, attributes);
+  return attributes;
+}
+
 /**
  * Adds the bead of `look` to `scene`: one mesh per draw pass of its material (`drawPasses`), in that order, over one
  * geometry. With `instances`, each pass draws all of those beads in one call; without, the one bead at the origin.
@@ -237,9 +259,7 @@ export function addBeadMeshes(
   instances?: BeadInstances,
 ): void {
   const geometry = new Geometry(gl, {
-    position: { size: 3, data: mesh.position },
-    normal: { size: 3, data: mesh.normal },
-    index: { data: mesh.index },
+    ...sharedAttributes(gl, mesh),
     ...(instances && {
       instanceCentre: { instanced: 1, size: 3, data: instances.centre },
       instanceTurn: { instanced: 1, size: 4, data: instances.turn },

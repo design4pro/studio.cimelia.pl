@@ -271,6 +271,39 @@ test("stories 7, 9, Q6: opaque beads draw first, the see-through ones blended af
   expect(await page.evaluate<number>("window.__programs"), "GL programs: opaque, far walls, near walls").toBe(3);
 });
 
+test("story 30, Q7: a Design above 5 000 cells draws the coarser bead, a small one the finer, uploaded once", async ({ page }) => {
+  // Notes how many indices the bead of each instanced draw has, and counts the GL buffers made.
+  await page.addInitScript(`(() => {
+    window.__indices = [];
+    window.__buffers = 0;
+    const gl = WebGL2RenderingContext.prototype;
+    const { createBuffer, drawElementsInstanced } = gl;
+    gl.createBuffer = function () {
+      window.__buffers++;
+      return createBuffer.call(this);
+    };
+    gl.drawElementsInstanced = function (...args) {
+      window.__indices.push(args[1]);
+      return drawElementsInstanced.apply(this, args);
+    };
+  })()`);
+  await signUp(page);
+  const beadTriangles = async (size: { cols: number; rows: number }) => {
+    const { id, name } = await seedDesign(page, size);
+    await openEditor(page, id);
+    await open3dView(page);
+    await expect(canvas3d(page, name)).toBeVisible();
+    await expect.poll(() => page.evaluate<number>("window.__indices.length"), { timeout: 30_000 }).toBeGreaterThan(0);
+    return page.evaluate<number[]>("[...new Set(window.__indices)].map((n) => n / 3)");
+  };
+
+  expect(await beadTriangles({ cols: COLS, rows: ROWS })).toEqual([416]);
+  // The bead's positions, normals and indices once, then the centres and turns of each of the two Palette entries.
+  expect(await page.evaluate<number>("window.__buffers"), "GL buffers").toBe(3 + 2 * 2);
+  // 40 x 130 = 5 200 cells.
+  expect(await beadTriangles({ cols: 40, rows: 130 })).toEqual([108]);
+});
+
 const HINT = "Drag or use arrow keys to rotate. Scroll, pinch or press + and - to zoom.";
 const resetView = (page: Page) => dialog3d(page).getByRole("button", { name: "Reset view" });
 

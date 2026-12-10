@@ -37,7 +37,19 @@ export type Design3dLayout = {
   meshes: { entry: number; instances: BeadInstances }[];
   /** What the camera holds at the start (`framingDistance`). */
   framing: Design3dFraming;
+  /** How finely to build `bead`: coarser for a large grid. */
+  meshLevel: MeshLevel;
 };
+
+/** `buildBeadMesh`'s steps: `segs` round the hole, `arcSteps` along each rounded corner. */
+export type MeshLevel = { segs: number; arcSteps: number };
+
+/** The most cells (empty ones too) a grid can have and still get the finer bead (ADR 0014, Q7). */
+const FINE_MESH_MAX_CELLS = 5_000;
+/** 416 triangles a bead: about 2 million at most. */
+const FINE_MESH: MeshLevel = { segs: 16, arcSteps: 4 };
+/** 108 triangles a bead: about 3.2 million at the largest grid (30 000 cells), where the finer bead would make 12.5 million. */
+const COARSE_MESH: MeshLevel = { segs: 6, arcSteps: 2 };
 
 /** The part of a Palette entry its look reads (a `PaletteView` fits): its colour, and its Bead's Finish. */
 export type Design3dEntry = { hex: string; bead: { finish: Finish | null } | null };
@@ -165,5 +177,6 @@ export function design3dLayout({ cells, bead, mode, ...input }: Design3dInput): 
     bead: { shape: bead.beadShape, lengthMm: beadW, diameterMm: beadH, holeMm: Math.min(hole, MAX_HOLE_SHARE * beadH) },
     meshes,
     framing: worn ? { width: outer, height: width, depth: outer } : { width, height, depth: beadH },
+    meshLevel: cells.length > FINE_MESH_MAX_CELLS ? COARSE_MESH : FINE_MESH,
   };
 }
