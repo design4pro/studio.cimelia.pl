@@ -1,6 +1,7 @@
 import { type CSSProperties, useId, useMemo } from "react";
 import { GRID_ALPHABET } from "~/lib/beading/grid";
-import { DEFAULT_WARP_HEX, type LoomLook, type Stitch } from "~/lib/domain";
+import { previewDrop } from "~/lib/beading/preview";
+import { type BeadShapeForDesign, DEFAULT_WARP_HEX, type LoomLook, loomLookOf, type Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 import type { Preview } from "./types";
 
@@ -31,7 +32,7 @@ const INNER_WARP = 2;
 /** An Edge warp is this many times thicker than an inner Warp (spec #153: a fixed ratio). */
 const EDGE_WARP_RATIO = 2;
 const EDGE_WARP = INNER_WARP * EDGE_WARP_RATIO;
-/** The look of a thumbnail that is told nothing of it (the print cover): a Square end and no Warps. */
+/** The look of a caller that passes none: a Square end and no Warps. */
 const SQUARE_LOOK: LoomLook = { loomEnding: "square", warpShown: false, warpHex: null };
 
 type Warp = { at: number; kind: "edge" | "inner" };
@@ -39,6 +40,23 @@ type Warp = { at: number; kind: "edge" | "inner" };
 /** The stroke of one Warp line: the Warp colour, thicker for an Edge warp. */
 function warpStroke(w: Warp, warpHex: string | null) {
   return { stroke: warpHex ?? DEFAULT_WARP_HEX, strokeWidth: w.kind === "edge" ? EDGE_WARP : INNER_WARP };
+}
+
+/**
+ * The `DesignPreview` props that come from the design rather than from its `Preview`: one place for the card and the print
+ * cover. `max` is the preview's `max` (`makePreview`), so `groupCells` is counted in the same cells; omit it for the default.
+ */
+export function designPreviewProps(
+  design: LoomLook & { stitch: Stitch; drop: number; cols: number; rows: number; beadShape: BeadShapeForDesign },
+  max?: number,
+) {
+  return {
+    stitch: design.stitch,
+    groupCells: previewDrop(design.drop, design.cols, design.rows, max),
+    round: design.beadShape === "round",
+    look: loomLookOf(design),
+    designCols: design.cols,
+  };
 }
 
 /**
