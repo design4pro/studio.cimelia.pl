@@ -3,6 +3,7 @@
 // The names and sizes below are shaped like the real output of 2026-12-09 (React Router 8.5.3, Vite 8.4.0 / Rolldown).
 import { describe, expect, it } from "vitest";
 import { RENDER_MARKER } from "~/lib/beading/bead-3d-render";
+import { GL_MARKER } from "~/lib/beading/bead-gl.client";
 import { checkBudget, isLazyChunkName, MARKERS, markersIn, staticImports, staticSetFromManifest } from "../scripts/bead-3d-budget.mjs";
 
 describe("staticImports (the chunk-discovery edge reader)", () => {
@@ -52,6 +53,14 @@ describe("markersIn (string literals that survive minification)", () => {
   it("finds the error string of the mesh, passes and turning module, as the app writes it", () => {
     expect(MARKERS).toContain(RENDER_MARKER); // the copy in the script must not drift from the app's
     expect(markersIn(`throw new RangeError("${RENDER_MARKER}")`)).toEqual([RENDER_MARKER]);
+  });
+
+  it("ADR 0014 Q10: finds the error string of the shared GL module, as the app writes it", () => {
+    expect(MARKERS).toContain(GL_MARKER); // the copy in the script must not drift from the app's
+    expect(markersIn(`throw Error("${GL_MARKER}")`)).toEqual([GL_MARKER]);
+    // near misses: the bare message another library could throw, and the module's file name in an import
+    expect(markersIn(`throw Error("WebGL2 is not available")`)).toEqual([]);
+    expect(markersIn(`import{n as e}from"./bead-gl-CZRO7X7Q.js";`)).toEqual([]);
   });
 
   it("near misses do not match: another GLSL version, a changed count, the model's own text", () => {
@@ -109,6 +118,7 @@ describe("staticSetFromManifest (what the browser loads up front)", () => {
 const GLSL = "#version 300 es";
 const OGL = "More than 100 program warnings - stopping logs.";
 const RENDER = RENDER_MARKER;
+const SHARED_GL = GL_MARKER;
 type Chunk = { gzip: number; imports: string[]; markers: string[] };
 type Build = { client: Record<string, Chunk>; staticSet: string[]; server: Record<string, { markers: string[] }> };
 
@@ -121,7 +131,7 @@ function cleanBuild(): Build {
       "design-A.js": { gzip: 9000, imports: ["bead-3d-A.js", "ui-A.js"], markers: [] },
       "bead-3d-A.js": { gzip: 1200, imports: [], markers: [] },
       "ui-A.js": { gzip: 5000, imports: [], markers: [] },
-      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER] },
+      "bead-3d.client-A.js": { gzip: 14_900, imports: ["bead-3d-A.js", "ui-A.js"], markers: [GLSL, OGL, RENDER, SHARED_GL] },
     },
     staticSet: ["entry.client-A.js", "runtime-A.js", "design-A.js", "bead-3d-A.js", "ui-A.js"],
     server: {
@@ -177,7 +187,7 @@ describe("checkBudget", () => {
 
   it("the render marker must be in the lazy part too: a check that cannot see the mesh code fails", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"].markers = [GLSL, OGL]; // buildBeadMesh's string gone or renamed
+    build.client["bead-3d.client-A.js"].markers = [GLSL, OGL, SHARED_GL]; // buildBeadMesh's string gone or renamed
     const { breaches } = checkBudget(build);
     expect(breaches).toHaveLength(1);
     expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: RENDER });
@@ -202,7 +212,11 @@ describe("checkBudget", () => {
 
   it("the budget counts the lazy chunk's own closure (an OGL vendor chunk), not chunks the editor loads anyway", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"] = { gzip: 14_000, imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"], markers: [GLSL, RENDER] };
+    build.client["bead-3d.client-A.js"] = {
+      gzip: 14_000,
+      imports: ["ogl-V.js", "bead-3d-A.js", "ui-A.js"],
+      markers: [GLSL, RENDER, SHARED_GL],
+    };
     build.client["ogl-V.js"] = { gzip: 15_000, imports: ["math-V.js"], markers: [OGL] };
     build.client["math-V.js"] = { gzip: 1_500, imports: ["ui-A.js"], markers: [] };
     const report = checkBudget(build);
@@ -228,7 +242,7 @@ describe("checkBudget", () => {
 
   it("the markers must be found in the lazy part: a check that cannot see the 3D code fails", () => {
     const build = cleanBuild();
-    build.client["bead-3d.client-A.js"].markers = [GLSL, RENDER]; // OGL literal gone (e.g. the library changed its message)
+    build.client["bead-3d.client-A.js"].markers = [GLSL, RENDER, SHARED_GL]; // OGL literal gone (e.g. the library changed its message)
     const { breaches } = checkBudget(build);
     expect(breaches).toHaveLength(1);
     expect(breaches[0]).toMatchObject({ kind: "marker-missing", marker: OGL });
