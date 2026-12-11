@@ -40,7 +40,7 @@ cat > "$CFG/wrangler.jsonc" <<'JSON'
 	"compatibility_date": "2026-11-29",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "../../../workers/app.ts",
-	"vars": { "APP_ENV": "production", "BETTER_AUTH_URL": "http://localhost:5391", "AUTH_EXTRA_ORIGINS": "", "REDIRECT_HOSTS": "" },
+	"vars": { "APP_ENV": "production", "BETTER_AUTH_URL": "http://localhost:5391", "AUTH_EXTRA_ORIGINS": "", "REDIRECT_HOSTS": "", "SIGNUP_OPEN": "true" },
 	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
 	"d1_databases": [{ "binding": "DB", "database_name": "cimelia-inventory", "database_id": "00000000-0000-4000-8000-0000000000c1", "migrations_dir": "../../../migrations" }],
 	"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "p12-probe-images" }]

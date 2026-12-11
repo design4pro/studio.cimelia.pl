@@ -26,7 +26,9 @@
 		"AUTH_EXTRA_ORIGINS": "",
 		"REDIRECT_HOSTS": "",
 		"ACCESS_TEAM_DOMAIN": "127.0.0.1:5185",
-		"ACCESS_AUD": "e2e-staging-aud-0000"
+		"ACCESS_AUD": "e2e-staging-aud-0000",
+		// The smoke runs make their own accounts (app/server/auth-settings.ts). The deployed staging stays closed.
+		"SIGNUP_OPEN": "true"
 	},
 	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
 	"d1_databases": [

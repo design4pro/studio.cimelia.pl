@@ -20,7 +20,10 @@ export default defineConfig({
     cloudflare({
       viteEnvironment: { name: "ssr" },
       configPath: path.join(root, "e2e/wrangler.e2e.jsonc"),
-      config: (config) => ({ vars: { ...config.vars, BETTER_AUTH_URL: `http://localhost:${port}` } }),
+      // The tests make their own accounts, all from one IP, so signup is open and the rate limit off here.
+      config: (config) => ({
+        vars: { ...config.vars, BETTER_AUTH_URL: `http://localhost:${port}`, SIGNUP_OPEN: "true", AUTH_RATE_LIMIT: "off" },
+      }),
       persistState: { path: path.join(root, `e2e/.tmp/state-${port}`) },
       inspectorPort: false,
     }),

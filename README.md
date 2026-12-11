@@ -8,7 +8,7 @@ Cimelia Studio keeps an inventory of jewelry-making supplies: Toho and Miyuki se
 
 ## Features
 
-- Sign up and sign in with email and password.
+- Sign in with email and password. Signup is closed unless the Worker var `SIGNUP_OPEN` is `true`; `pnpm dev` and the tests set it, production and staging do not. Sign-in and signup are rate limited per visitor IP ([ADR 0015](docs/adr/0015-closed-signup-and-d1-rate-limit.md)).
 - Inventory list with search, filters (category, location, color family, finish, low stock), sorting, and grid and table views.
 - Items with bead details (code, size 8/0, mm, hole, shape, finish, color), package size, price and photo.
 - Stock changes (purchase, used, correction, gift) with full history. Quantity never goes below zero.

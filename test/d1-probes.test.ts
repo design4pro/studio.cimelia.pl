@@ -472,6 +472,8 @@ describe("R13: the session cookie's SameSite attribute", () => {
         database: drizzleAdapter(createDb(env.DB), { provider: "sqlite", schema }),
         baseURL: origin,
         secret: env.BETTER_AUTH_SECRET,
+        signupOpen: true,
+        rateLimit: false,
       }),
     );
     const { up, inn } = await signUpAndIn(auth, origin);
