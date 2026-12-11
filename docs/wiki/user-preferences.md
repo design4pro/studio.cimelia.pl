@@ -132,3 +132,5 @@ On 2026-12-10 the running `merge-into-develop.sh` watcher covered the second opt
 ## CI as the e2e gate, for one PR (2026-12-10)
 
 On 2026-12-10, with local e2e failing under machine load, the user answered "Yes, use CI" for PR #221 (merged as `design4pro/studio.cimelia.pl@3f5dcc2`). It was a one-off, not a standing rule. See [Design 3D view](2026-12-10-design-3d-view.md#ci-as-the-e2e-gate-once).
+
+Later on 2026-12-10 (recorded at `design4pro/studio.cimelia.pl@5bfe76e`) the count was two: the user had twice chosen CI as the test gate while the machine was overloaded, asked each time. Keep asking.
