@@ -30,8 +30,8 @@ function useActionError(fetcher: { state: string; data?: unknown }, known: reado
     const error = fetcher.data && typeof fetcher.data === "object" && "error" in fetcher.data ? fetcher.data.error : null;
     if (typeof error !== "string") return;
     const key = known.includes(error) ? error : "generic";
-    const own = t(`${scope}.${key}` as "shoppingList.errors.generic", stockLimitParams(i18n.language));
-    toast.error(capMessage(t, i18n.language, fetcher.data) ?? own);
+    const pageMessage = t(`${scope}.${key}` as "shoppingList.errors.generic", stockLimitParams(i18n.language));
+    toast.error(capMessage(t, i18n.language, fetcher.data) ?? pageMessage);
   }, [fetcher.state, fetcher.data, known, scope, t, i18n.language]);
 }
 

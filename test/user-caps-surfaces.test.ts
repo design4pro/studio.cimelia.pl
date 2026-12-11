@@ -97,7 +97,7 @@ describe("the caps in MCP tool results", () => {
     expect(await callTool(id, "create_item", { name: "The 5000th" })).toMatchObject({ isError: false });
     expect(await callTool(id, "create_item", { name: "One too many" })).toEqual({
       isError: true,
-      text: expect.stringContaining("You can have at most 5000 items, archived ones included"),
+      text: expect.stringContaining("You can have at most 5000 items, archived ones included."),
     });
   });
 
@@ -113,7 +113,7 @@ describe("the caps in MCP tool results", () => {
 
     expect(await callTool(id, "import_to_catalog", { url: SHOP_URL, save: true })).toEqual({
       isError: true,
-      text: expect.stringContaining("You can have at most 5000 beads in your catalog"),
+      text: expect.stringContaining("Your catalog can hold at most 5000 beads. Delete one to add another."),
     });
     page.mockRestore();
   });
@@ -127,7 +127,7 @@ describe("the caps in MCP tool results", () => {
     expect(await adjust()).toMatchObject({ isError: false });
     expect(await adjust()).toEqual({
       isError: true,
-      text: expect.stringContaining("Your stock history is full: you can have at most 100000 stock movements"),
+      text: expect.stringContaining("Your stock history can hold at most 100000 changes across all items"),
     });
   });
 });

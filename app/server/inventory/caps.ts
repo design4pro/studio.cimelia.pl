@@ -1,7 +1,8 @@
 // The per-user count caps (issue #229). A write that creates rows asks `assertRoom` first; every count is scoped by
 // `userId`. Only creation is held to a cap, so a user already over one keeps, edits and deletes what they have.
 import { and, count, eq } from "drizzle-orm";
-import { USER_CAPS, type UserCap } from "~/lib/user-caps";
+import { capOf, USER_CAPS, type UserCap } from "~/lib/user-caps";
+import en from "~/locales/en/translation";
 import type { Db } from "../db/client";
 import { bead, item, stockMovement } from "../db/schema";
 import { InventoryError } from "./error";
@@ -9,15 +10,11 @@ import { InventoryError } from "./error";
 export type CapLimits = Partial<Record<UserCap, number>>;
 type RowCap = Extract<UserCap, "items" | "beads" | "stockMovements">;
 
-const REFUSALS: Record<UserCap, (max: number) => string> = {
-  items: (max) => `You can have at most ${max} items, archived ones included`,
-  beads: (max) => `You can have at most ${max} beads in your catalog`,
-  stockMovements: (max) => `Your stock history is full: you can have at most ${max} stock movements`,
-  images: (max) => `You can have at most ${max} images. Remove a photo to make room`,
-};
+/** The refusal of a creation that would pass a cap: `limit`, with the cap as its `field`, in the UI's English words. */
+export const capError = (cap: UserCap, max: number) => new InventoryError("limit", en.caps[cap].replace("{{max}}", String(max)), cap);
 
-/** The refusal of a creation that would pass a cap: `limit`, with the cap as its `field`. */
-export const capError = (cap: UserCap, max: number) => new InventoryError("limit", REFUSALS[cap](max), cap);
+/** The cap that refused a write, read from what the service threw; null for any other error. */
+export const capOfError = (e: unknown) => (e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null);
 
 /** `limits`: smaller caps than `USER_CAPS`, for tests. */
 export function userCaps(db: Db, userId: string, limits: CapLimits = {}) {

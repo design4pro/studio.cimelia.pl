@@ -3,10 +3,9 @@ import { BeadNewView, type ImportPreview, type NewBeadActionData } from "~/compo
 import { formObject } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { beadCreateSchema, beadUpdateSchema } from "~/lib/schemas";
-import { capOf } from "~/lib/user-caps";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
-import { inventory, InventoryError, type Inventory } from "~/server/inventory";
+import { capOfError, inventory, InventoryError, type Inventory } from "~/server/inventory";
 import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { requireUser } from "~/server/session";
 import type { Route } from "./+types/catalog-new";
@@ -78,7 +77,7 @@ export async function action({ request, context }: Route.ActionArgs) {
           { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
-      const cap = e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null;
+      const cap = capOfError(e);
       if (cap) {
         return data<NewBeadActionData>(
           { intent, values, cap, preview: await buildPreview(inv, url, product) },
@@ -119,7 +118,7 @@ export async function action({ request, context }: Route.ActionArgs) {
           { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
-      const cap = e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null;
+      const cap = capOfError(e);
       if (cap) return data<NewBeadActionData>({ intent, values, cap }, { status: INVENTORY_ERROR_STATUS.limit });
       throw e;
     }

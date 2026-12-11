@@ -11,6 +11,7 @@ import { locationService } from "./locations";
 import { shoppingService } from "./shopping";
 import { stockImportService } from "./stock-import";
 
+export { capOfError } from "./caps";
 export { InventoryError } from "./items";
 
 /**

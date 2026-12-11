@@ -13,7 +13,7 @@ import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, brandAndCode, escapeLike, isStoredText, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation, repostsStoredText } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -289,8 +289,8 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
     // Brand and code as they are stay what they are, so the Bead has not moved.
-    if (isStoredText(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
-    if (isStoredText(values.brand, current.brand)) delete values.brand;
+    if (repostsStoredText(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
+    if (repostsStoredText(values.brand, current.brand)) delete values.brand;
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
     const moves = values.manufacturerCode !== undefined || values.brand !== undefined;

@@ -16,10 +16,10 @@ import { capParams, capText } from "~/lib/cap-message";
 import { formObject, stockLimitParams } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { itemCreateSchema } from "~/lib/schemas";
-import { capOf, type UserCap } from "~/lib/user-caps";
+import type { UserCap } from "~/lib/user-caps";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
-import { inventory, InventoryError } from "~/server/inventory";
+import { capOfError, inventory, InventoryError } from "~/server/inventory";
 import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
@@ -84,7 +84,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         // The package would take the Item past the stock limit, is over it by itself, or the Item's stock is no number;
         // or a per-user cap is reached.
         if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid" || e.code === "unreadable_stock")) {
-          const cap = capOf({ error: e.code, field: e.field }) ?? undefined;
+          const cap = capOfError(e) ?? undefined;
           const message = cap ? (`caps.${cap}` as const) : e.code === "invalid" ? "import.addFailed" : (`item.errors.${e.code}` as const);
           return data<ActionResult>({ intent: "addToExisting", error: e.code, message, cap }, { status: INVENTORY_ERROR_STATUS[e.code] });
         }
@@ -128,7 +128,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         { status: INVENTORY_ERROR_STATUS.invalid },
       );
     }
-    const cap = e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null;
+    const cap = capOfError(e);
     if (cap) return data<ActionResult>({ intent: "create", values, cap }, { status: INVENTORY_ERROR_STATUS.limit });
     throw e;
   }

@@ -21,7 +21,7 @@ import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
 import { InventoryError } from "./error";
 import { parseInput } from "./parse";
-import { brandAndCode, countedStock, escapeLike, isStoredText, isUniqueViolation } from "./sql";
+import { brandAndCode, countedStock, escapeLike, isUniqueViolation, repostsStoredText } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
@@ -309,8 +309,8 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     const { quantity, beadId: _beadId, ...rest } = input;
     await assertRefs(rest);
     // Brand and code as they are stay what they are, so the Item has not moved.
-    if (isStoredText(rest.manufacturerCode, current.manufacturerCode)) delete rest.manufacturerCode;
-    if (isStoredText(rest.brand, current.brand)) delete rest.brand;
+    if (repostsStoredText(rest.manufacturerCode, current.manufacturerCode)) delete rest.manufacturerCode;
+    if (repostsStoredText(rest.brand, current.brand)) delete rest.brand;
     const code = rest.manufacturerCode !== undefined ? rest.manufacturerCode : current.manufacturerCode;
     const brand = rest.brand !== undefined ? rest.brand : current.brand;
     const moves = rest.manufacturerCode !== undefined || rest.brand !== undefined;

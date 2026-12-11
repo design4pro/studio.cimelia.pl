@@ -63,7 +63,7 @@ describe("Item cap", () => {
     await expect(alice.inv.items.create({ name: "Three" })).rejects.toMatchObject({
       code: "limit",
       field: "items",
-      message: "You can have at most 2 items, archived ones included",
+      message: "You can have at most 2 items, archived ones included.",
     });
     expect(await itemCount(alice)).toBe(2);
   });
@@ -157,7 +157,7 @@ describe("Bead cap", () => {
     await expect(alice.inv.beads.create({ name: "Three" })).rejects.toMatchObject({
       code: "limit",
       field: "beads",
-      message: "You can have at most 2 beads in your catalog",
+      message: "Your catalog can hold at most 2 beads. Delete one to add another.",
     });
     expect(await beadCount(alice)).toBe(2);
     await expect(bob.inv.beads.create({ name: "One" })).resolves.toBeTruthy();
@@ -205,7 +205,7 @@ describe("Stock movement cap", () => {
 
     await expect(alice.inv.items.adjustStock(item.id, { delta: -1, reason: "used" })).rejects.toMatchObject({
       ...refused,
-      message: "Your stock history is full: you can have at most 2 stock movements",
+      message: "Your stock history can hold at most 2 changes across all items, so this change can't be saved.",
     });
     expect((await alice.inv.items.get(item.id))?.quantity).toBe(11);
     expect(await movementsOf(alice, item.id)).toBe(2);
@@ -356,7 +356,7 @@ describe("Image cap", () => {
     await (await holder(alice.inv))();
     const second = await holder(alice.inv);
 
-    await expect(second()).rejects.toMatchObject({ ...refused, message: "You can have at most 1 images. Remove a photo to make room" });
+    await expect(second()).rejects.toMatchObject({ ...refused, message: "You can have at most 1 photos. Remove one to add another." });
     expect(await objectsOf(alice.id)).toBe(1);
   });
 

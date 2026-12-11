@@ -151,8 +151,8 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   useEffect(() => {
     if (actionData && "toast" in actionData) toast.success(t("item.saved"));
     if (actionData && "error" in actionData && actionData.error) {
-      const own = t(`item.errors.${actionData.error}` as "item.errors.invalid", stockLimitParams(i18n.language));
-      toast.error(capMessage(t, i18n.language, actionData) ?? own);
+      const pageMessage = t(`item.errors.${actionData.error}` as "item.errors.invalid", stockLimitParams(i18n.language));
+      toast.error(capMessage(t, i18n.language, actionData) ?? pageMessage);
     }
   }, [actionData, t, i18n.language]);
   // Photo upload and removal go through imageFetcher, whose result actionData never sees.

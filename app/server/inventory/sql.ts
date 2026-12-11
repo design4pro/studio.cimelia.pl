@@ -73,7 +73,7 @@ export function brandAndCode(columns: { brand: SQLWrapper; code: SQLWrapper }, r
  * no change: an update leaves the column out of the write (no backfill) and does not refuse the row for a stripped twin
  * made since.
  */
-export function isStoredText(posted: string | null | undefined, stored: string | null) {
+export function repostsStoredText(posted: string | null | undefined, stored: string | null) {
   return posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
 }
 
