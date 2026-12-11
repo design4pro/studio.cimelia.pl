@@ -22,7 +22,9 @@
 		"APP_ENV": "production",
 		"BETTER_AUTH_URL": "http://localhost:5281",
 		"AUTH_EXTRA_ORIGINS": "",
-		"REDIRECT_HOSTS": ""
+		"REDIRECT_HOSTS": "",
+		// The smoke runs make their own accounts (app/server/auth-settings.ts).
+		"SIGNUP_OPEN": "true"
 	},
 	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
 	"d1_databases": [

@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
+import { capMessage } from "~/lib/cap-message";
 import { countParams, formatQuantity, stockLimitParams } from "~/lib/format";
 import type { Unit } from "~/lib/domain";
 import { cn } from "~/lib/utils";
@@ -29,7 +30,8 @@ function useActionError(fetcher: { state: string; data?: unknown }, known: reado
     const error = fetcher.data && typeof fetcher.data === "object" && "error" in fetcher.data ? fetcher.data.error : null;
     if (typeof error !== "string") return;
     const key = known.includes(error) ? error : "generic";
-    toast.error(t(`${scope}.${key}` as "shoppingList.errors.generic", stockLimitParams(i18n.language)));
+    const pageMessage = t(`${scope}.${key}` as "shoppingList.errors.generic", stockLimitParams(i18n.language));
+    toast.error(capMessage(t, i18n.language, fetcher.data) ?? pageMessage);
   }, [fetcher.state, fetcher.data, known, scope, t, i18n.language]);
 }
 

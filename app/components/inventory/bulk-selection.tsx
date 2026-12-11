@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Label } from "~/components/ui/label";
+import { capMessage } from "~/lib/cap-message";
 import { stockLimitParams } from "~/lib/format";
 import type { BulkAction } from "~/lib/schemas";
 import { cn } from "~/lib/utils";
@@ -237,7 +238,7 @@ export function BulkBar({
     if (fetcher.state !== "idle" || !answer || told.current === answer) return;
     told.current = answer;
     if ("error" in answer) {
-      toast.error(t("inventory.bulk.error"));
+      toast.error(capMessage(t, i18n.language, answer) ?? t("inventory.bulk.error"));
       return;
     }
     clear();

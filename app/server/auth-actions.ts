@@ -35,6 +35,8 @@ export async function authPageAction(request: Request, context: Readonly<RouterC
       : { email, password, rememberMe: true, oauth_query: oauth };
   const res = await callAuth(request, mode === "signup" ? "/sign-up/email" : "/sign-in/email", { body });
   if (!res.ok) {
+    // The rate limiter answers 429 with a message and no code.
+    if (res.status === 429) return data({ error: "TOO_MANY_REQUESTS" }, { status: 429 });
     return data({ error: KNOWN_ERRORS.has(res.code) ? res.code : "generic" }, { status: 400 });
   }
   const target = redirectTarget(res.data) ?? safeNext(String(form.get("next") ?? ""));

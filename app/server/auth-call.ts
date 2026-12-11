@@ -18,6 +18,9 @@ export async function callAuth<T = unknown>(
   const headers = new Headers({ Accept: "application/json", Origin: origin });
   const cookie = request.headers.get("Cookie");
   if (cookie) headers.set("Cookie", cookie);
+  // The rate limit is per visitor IP; without it every form user would share one limit.
+  const visitorIp = request.headers.get("cf-connecting-ip");
+  if (visitorIp) headers.set("cf-connecting-ip", visitorIp);
   const method = init.method ?? (init.body === undefined ? "GET" : "POST");
   if (method === "POST") headers.set("Content-Type", "application/json");
   const res = await getAuth().handler(

@@ -7,6 +7,7 @@ import { DesignEditor } from "~/components/designer/design-editor";
 import { probe } from "~/components/designer/perf-probe";
 import type { PickerBead } from "~/components/designer/types";
 import { designBeadGeometry } from "~/lib/beading/sizing";
+import { capMessage } from "~/lib/cap-message";
 import { designErrorKey } from "~/lib/designer/error-key";
 import { formObject } from "~/lib/format";
 import { designSettingsSchema } from "~/lib/schemas";
@@ -126,11 +127,12 @@ export default function Design({ loaderData }: Route.ComponentProps) {
 }
 
 function useFetcherError(fetcher: { state: string; data?: unknown }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   useEffect(() => {
     if (fetcher.state !== "idle") return;
     const error = errorOf(fetcher.data);
     if (!error) return;
-    toast.error(t(designErrorKey(error)));
-  }, [fetcher.state, fetcher.data, t]);
+    // A copy can be refused by the cap on images too (its Reference image is copied), which is also a `limit`.
+    toast.error(capMessage(t, i18n.language, fetcher.data) ?? t(designErrorKey(error)));
+  }, [fetcher.state, fetcher.data, t, i18n.language]);
 }

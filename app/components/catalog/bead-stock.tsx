@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
+import { capMessage } from "~/lib/cap-message";
 import { formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { AddToStockResult, BeadStockView } from "./types";
@@ -53,7 +54,7 @@ const toastedResults = new WeakSet<AddToStockResult>();
  * same keyed fetcher, which keeps the fetcher and its data alive while this stays mounted. Renders nothing.
  */
 export function AddToStockToast({ beadId }: { beadId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const fetcher = useFetcher<AddToStockResult>({ key: addToStockKey(beadId) });
 
@@ -62,14 +63,14 @@ export function AddToStockToast({ beadId }: { beadId: string }) {
     if (!result || fetcher.state !== "idle" || toastedResults.has(result)) return;
     toastedResults.add(result);
     if ("error" in result) {
-      toast.error(t("item.errors.invalid"));
+      toast.error(capMessage(t, i18n.language, result) ?? t("item.errors.invalid"));
       return;
     }
     const { itemId, created } = result;
     toast.success(created ? t("catalog.actions.addedToStock") : t("catalog.actions.alreadyInStock"), {
       action: { label: t("catalog.actions.openItem"), onClick: () => navigate(`/items/${itemId}`) },
     });
-  }, [fetcher.data, fetcher.state, navigate, t]);
+  }, [fetcher.data, fetcher.state, navigate, t, i18n.language]);
 
   return null;
 }

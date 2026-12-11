@@ -63,7 +63,8 @@ const flag = () => z.preprocess((v) => v === true || v === "1" || v === "true", 
 // Core schemas (plan service-input-parsing §3): the one schema per entity that an inventory module parses
 // its input with, and that MCP gets as the tool `inputSchema`. Plain types, no string coercion: "5" for a
 // number is refused. They only trim, lowercase a hex colour, turn an empty text into null, drop control characters and
-// lone surrogates from the text of a Bead and of a design file (`cleanText`, ADR 0009) and fill defaults,
+// lone surrogates from the text of a Bead and of a design file and from an Item's brand and code (`cleanText`,
+// ADR 0009) and fill defaults,
 // so parsing twice (the MCP SDK first, then the module) gives the same result. Strings from a form are
 // turned into values by `formInput` (~/lib/form-input) before the module parses them.
 // A `.describe()` goes before `.default()`: unwrapping a default drops a description set after it.
@@ -127,9 +128,9 @@ export const itemCreateSchema = z.object({
   beadId: plainText(MAX_ID),
   categoryId: plainText(MAX_ID).describe("Category id from list_categories"),
   locationId: plainText(MAX_ID).describe("Location id from list_locations"),
-  brand: plainText(MAX_BRAND).describe("Manufacturer, e.g. TOHO, Miyuki"),
+  brand: cleanPlainText(MAX_BRAND).describe("Manufacturer, e.g. TOHO, Miyuki"),
   series: plainText().describe("Product line, e.g. Round, Treasure, Delica"),
-  manufacturerCode: plainText(MAX_CODE).describe("Manufacturer/shop code, e.g. TR-08-8"),
+  manufacturerCode: cleanPlainText(MAX_CODE).describe("Manufacturer/shop code, e.g. TR-08-8"),
   sku: plainText(64),
   sizeLabel: plainText(MAX_SIZE_LABEL).describe("Seed bead size, e.g. 8/0, 11/0"),
   sizeMm: plainNumber(MAX_ITEM_MM),

@@ -3,8 +3,10 @@
 // placement save must not reload the editor's data. Every rule about the picture is on the server; this only says why
 // the answer was a refusal.
 import type { ReferencePlacement, ReferenceSettings } from "~/lib/beading/reference-image";
+import { capOf } from "~/lib/user-caps";
 
-export type ReferenceResult = "ok" | "too_large" | "not_image" | "failed";
+/** `image_cap`: the user has as many images as one account can. */
+export type ReferenceResult = "ok" | "too_large" | "not_image" | "image_cap" | "failed";
 
 const path = (designId: string) => `/designs/${designId}/reference-image`;
 
@@ -14,6 +16,7 @@ async function call(url: string, init: RequestInit, send: typeof fetch): Promise
     if (res.status === 413) return "too_large";
     const answer = (await res.json()) as { ok?: unknown; error?: unknown };
     if (res.ok && answer.ok === true) return "ok";
+    if (capOf(answer) === "images") return "image_cap";
     return answer.error === "not_image" ? "not_image" : "failed";
   } catch {
     // A network failure, or an answer that is not JSON (a sign-in page).

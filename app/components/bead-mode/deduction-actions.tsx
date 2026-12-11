@@ -16,6 +16,7 @@ import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { useFormatDate } from "~/hooks/use-format-date";
 import type { BeadUnit } from "~/lib/domain";
+import { capMessage } from "~/lib/cap-message";
 import { formatNumber, formatQuantity } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import type { DeductionLines } from "~/server/db/schema";
@@ -118,7 +119,8 @@ export function DeductionActions({ designId, subtractable, deduction }: Deductio
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {t(`deduction.errors.${error === "conflict" || error === "invalid" || error === "not_found" ? error : "failed"}`)}
+          {capMessage(t, i18n.language, fetcher.data) ??
+            t(`deduction.errors.${error === "conflict" || error === "invalid" || error === "not_found" ? error : "failed"}`)}
         </p>
       )}
 

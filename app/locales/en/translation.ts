@@ -49,6 +49,13 @@ export default {
     dark: "Dark",
     system: "System",
   },
+  /** A refusal by a per-user cap, wherever it happens. `{{max}}` comes formatted. */
+  caps: {
+    items: "You can have at most {{max}} items, archived ones included.",
+    beads: "Your catalog can hold at most {{max}} beads. Delete one to add another.",
+    stockMovements: "Your stock history can hold at most {{max}} changes across all items, so this change can't be saved.",
+    images: "You can have at most {{max}} photos. Remove one to add another.",
+  },
   auth: {
     signIn: "Sign in",
     signUp: "Create account",
@@ -60,12 +67,15 @@ export default {
     passwordHint: "At least 8 characters.",
     noAccount: "No account yet?",
     haveAccount: "Already have an account?",
+    signupClosedTitle: "Signup is closed",
+    signupClosed: "New accounts cannot be created right now. If you already have one, sign in.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "Wrong email or password.",
       USER_ALREADY_EXISTS: "An account with this email already exists.",
       USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists.",
       PASSWORD_TOO_SHORT: "The password is too short.",
       INVALID_EMAIL: "Enter a valid email address.",
+      TOO_MANY_REQUESTS: "Too many attempts. Wait a few seconds and try again.",
       generic: "Something went wrong. Try again.",
     },
   },

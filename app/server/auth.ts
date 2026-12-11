@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isLocale } from "~/lib/domain";
 import { buildAuthOptions } from "./auth-options";
+import { getAuthSettings } from "./auth-settings";
 import { getDb } from "./db/client";
 import { getHostConfig } from "./hosts";
 import * as schema from "./db/schema";
@@ -19,6 +20,7 @@ function createAuth() {
       baseURL: hosts.canonicalOrigin,
       trustedOrigins: hosts.extraTrustedOrigins,
       secret: env.BETTER_AUTH_SECRET,
+      ...getAuthSettings(),
       databaseHooks: {
         user: {
           create: {
