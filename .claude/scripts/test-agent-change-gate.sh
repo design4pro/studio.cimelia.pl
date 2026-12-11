@@ -607,14 +607,14 @@ cached_case
 run_gate A origin/candidate
 echo "# edited" >> "$CASES/A.sh"
 run_gate A origin/candidate
-check "before ran again" $([ "$(runs_of A.base)" = 6 ]; echo $?)
+check "before ran again under the edited gate script" $([ "$(runs_of A.base)" = 6 ]; echo $?)
 
 new_test "cache: a new Claude Code version runs before again"
 cached_case
 run_gate A origin/candidate
 echo "2.1.999 (Claude Code)" > "$FAKE_CLAUDE_DIR/version"
 run_gate A origin/candidate
-check "before ran again" $([ "$(runs_of A.base)" = 6 ]; echo $?)
+check "before ran again under the edited gate script" $([ "$(runs_of A.base)" = 6 ]; echo $?)
 
 new_test "cache: before runs finished by a gate that stopped at the cap are not paid for twice"
 four_cases_costing 1.9
@@ -1124,7 +1124,7 @@ run_gate A origin/candidate
 cp "$SCRIPT" "$WORK/gate-script"
 echo "# edited" >> "$SCRIPT"
 run_gate A origin/candidate
-check "before ran again" $([ "$(runs_of A.base)" = 6 ]; echo $?)
+check "before ran again under the edited gate script" $([ "$(runs_of A.base)" = 6 ]; echo $?)
 cp "$WORK/gate-script" "$SCRIPT"
 run_gate A origin/candidate
 check "the unchanged script still finds its own cached runs" $([ "$(runs_of A.base)" = 6 ]; echo $?)

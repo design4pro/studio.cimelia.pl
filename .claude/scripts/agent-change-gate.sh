@@ -321,9 +321,8 @@ tool_folders() {
 # what the operating system enforces on it: no write outside the checkout and the temp folder, no network, no read of the
 # home folder but the checkout and the tools, and no way to run a command outside. If the sandbox cannot start, claude
 # exits. A builder's tests (workerd) listen on local ports. The key names are from code.claude.com/docs (settings
-# reference, sandboxing). One real run (2026-12-11, Claude Code 2.1.337) could read a file in its checkout, commit and
-# use $TMPDIR; it could not list or write the home folder, reach a host with curl, or read /etc/hosts with the Read
-# tool. The rest is unverified, pnpm and the tests inside the sandbox among it.
+# reference, sandboxing). The sandbox is probed only in part, and pnpm and the tests inside it are unverified: see "What
+# a replay can reach" in docs/agents/README.md.
 sandbox_settings() {
   local local_binding=false
   if is_builder; then local_binding=true; fi
