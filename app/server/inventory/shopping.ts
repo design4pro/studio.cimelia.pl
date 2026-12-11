@@ -16,6 +16,7 @@ import {
 import type { Db } from "../db/client";
 import { bead, design, item, shoppingItem, stockMovement, type Item } from "../db/schema";
 import { ImageError, images, type ImageStore } from "../images";
+import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
 import type { designService } from "./designs";
 import { beadToItemInput, suggestCategoryId } from "./import-item";
@@ -94,8 +95,14 @@ function selectionOf(values: Item) {
   return Object.fromEntries(entries) as Record<keyof Item, SQL.Aliased>;
 }
 
-export function shoppingService(db: Db, userId: string, designs: Designs, store: ImageStore = images(userId)) {
-  const items = itemService(db, userId, store);
+export function shoppingService(
+  db: Db,
+  userId: string,
+  designs: Designs,
+  store: ImageStore = images(userId),
+  caps: Caps = userCaps(db, userId),
+) {
+  const items = itemService(db, userId, store, caps);
   const own = eq(shoppingItem.userId, userId);
   const rowOf = (id: string) => and(own, eq(shoppingItem.id, id));
 
@@ -286,8 +293,9 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
    * batch: the item write and the movement, both guarded by the row as it was read, then the row delete, so a double
    * tap adds once and the second call is `not_found`. `invalid` when the item's unit (the bead's, for a new item) is not
    * the row's; `duplicate` when the bead's brand + code belong to an item linked to another bead; `limit` when the row
-   * would take the item past the stock limit; `conflict` when the row's amount changed while the call ran. Not
-   * `beads.addToStock`, which drops the quantity for a linked bead.
+   * would take the item past the stock limit, or the user is at a per-user cap (the cap is the error's `field`);
+   * `conflict` when the row's amount changed while the call ran. Not `beads.addToStock`, which drops the quantity for a
+   * linked bead.
    */
   async function addBoughtToStock(id: string): Promise<AddToStockResult> {
     const first = await addBoughtOnce(id, true);
@@ -321,6 +329,8 @@ export function shoppingService(db: Db, userId: string, designs: Designs, store:
     if (unit !== row.unit) {
       throw new InventoryError("invalid", `The list is in ${row.unit}, the ${target ? "stock item" : "bead"} is in ${unit}`, "unit");
     }
+    // Before the photo is copied: a refused row stores nothing and stays on the list.
+    await caps.assertRoom({ items: target ? 0 : 1, stockMovements: 1 });
 
     // The row as it was read: every statement below applies only while it is still so.
     const rowIs = and(rowOf(id), eq(shoppingItem.quantity, row.quantity), eq(shoppingItem.unit, row.unit))!;

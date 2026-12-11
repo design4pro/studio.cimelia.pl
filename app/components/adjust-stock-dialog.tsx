@@ -9,6 +9,7 @@ import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { MOVEMENT_REASONS, type MovementReason, type Unit } from "~/lib/domain";
+import { capMessage } from "~/lib/cap-message";
 import { stockLimitParams } from "~/lib/format";
 import { OptionSelect } from "./option-select";
 
@@ -97,7 +98,10 @@ export function AdjustStockDialog({
               <Input id="note" name="note" />
             </Field>
             {fetcher.data?.error && (
-              <FieldError>{t(`item.errors.${fetcher.data.error}` as "item.errors.invalid", stockLimitParams(i18n.language))}</FieldError>
+              <FieldError>
+                {capMessage(t, i18n.language, fetcher.data) ??
+                  t(`item.errors.${fetcher.data.error}` as "item.errors.invalid", stockLimitParams(i18n.language))}
+              </FieldError>
             )}
           </FieldGroup>
           <DialogFooter>

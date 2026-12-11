@@ -5,6 +5,7 @@ import { MAX_STOCK_AMOUNT, stockImportSchema, type StockImportInput } from "~/li
 import type { StockImportMode } from "~/lib/stock-import";
 import type { Db } from "../db/client";
 import { bead, item } from "../db/schema";
+import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
 import { matchCategoryId } from "./import-item";
 import { InventoryError } from "./items";
@@ -170,7 +171,7 @@ function packOf(packageSize: number | null) {
   return packageSize !== null && round3(packageSize) > 0 ? round3(packageSize) : null;
 }
 
-export function stockImportService(db: Db, userId: string) {
+export function stockImportService(db: Db, userId: string, caps: Caps = userCaps(db, userId)) {
   /** What each row would do, and the Beads it read. Two reads for all rows (ADR 0007); writes nothing. */
   async function match(input: StockImportInput): Promise<{ rows: StockImportPreviewRow[]; beads: BeadRecord[] }> {
     const [items, beads] = await Promise.all([
@@ -253,6 +254,11 @@ export function stockImportService(db: Db, userId: string) {
       } else itemId = row.itemId;
       changes.push([itemId, row.amount, crypto.randomUUID()]);
     }
+
+    // All or nothing, like the rest of an apply: an import that would pass a cap writes no row.
+    // The rows that record a movement: a new Item with stock, and an Item whose quantity changes.
+    const moving = rows.filter((r) => (r.outcome === "new_item" ? r.amount > 0 : r.outcome === "item" && !r.noChange)).length;
+    await caps.assertRoom({ items: newItems.length, stockMovements: moving });
 
     const now = Date.now();
     const statement = (sql: string, json: unknown) => db.$client.prepare(sql).bind(JSON.stringify(json), userId, now);

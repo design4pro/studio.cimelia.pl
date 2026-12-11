@@ -11,8 +11,10 @@ import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { useIsMobile } from "~/hooks/use-mobile";
+import { capText } from "~/lib/cap-message";
 import { countParams } from "~/lib/format";
 import type { StockImportInput } from "~/lib/schemas";
+import { isUserCap } from "~/lib/user-caps";
 import {
   parseStockList,
   STOCK_IMPORT_MAX_BRAND,
@@ -230,11 +232,13 @@ export function StockImportDialog() {
       )}
       {shown && (
         <FieldError>
-          {t(`stockImport.errors.${shown}`, {
-            ...countParams(STOCK_IMPORT_MAX_ROWS, i18n.language),
-            code: STOCK_IMPORT_MAX_CODE,
-            brand: STOCK_IMPORT_MAX_BRAND,
-          })}
+          {isUserCap(shown)
+            ? capText(t, i18n.language, shown)
+            : t(`stockImport.errors.${shown}`, {
+                ...countParams(STOCK_IMPORT_MAX_ROWS, i18n.language),
+                code: STOCK_IMPORT_MAX_CODE,
+                brand: STOCK_IMPORT_MAX_BRAND,
+              })}
         </FieldError>
       )}
     </>
