@@ -939,3 +939,135 @@ test("story 13: the canvas computes touch-action pan-y, and is a tab stop", asyn
   expect(await page.evaluate<string>(CANVAS_TOUCH_ACTION)).toBe("pan-y");
   await expect(canvas).toHaveAttribute("tabindex", "0");
 });
+
+// One popover at a time, and the states the slim row moved into it (issue #240).
+const OPEN_PREVIEWS = "[data-preview][data-state=open]";
+
+test("ticket #240: opening another row's preview closes the one the 3D toggle pinned; never two open together", async ({ page }) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  // Row A's preview is pinned by the 3D toggle: it stays when the pointer leaves it.
+  await row(page, bead).hover();
+  const a = preview(page, bead);
+  await expect(a).toBeVisible();
+  await a.hover();
+  await toggle3d(a).click();
+  await expect(toggle3d(a)).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await expect(a).toBeVisible();
+
+  // Hovering row B closes A once B's opens.
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(a).toBeHidden();
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(1);
+
+  // The info button does the same, and a pinned preview is closed by the one that replaces it.
+  await page.getByRole("button", { name: `Details of ${bead}` }).click();
+  await expect(a).toBeVisible();
+  await expect(preview(page, "Red")).toBeHidden();
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(1);
+  await toggle3d(a).click();
+  await page.getByRole("button", { name: "Details of Red" }).click();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(a).toBeHidden();
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(1);
+  // The focus is where the press put it (B's card), not pulled back to the info button of the row that was closed.
+  await expect(preview(page, "Red")).toBeFocused();
+
+  // Escape still closes the one that is open, and the focus goes back to its info button.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Details of Red" })).toBeFocused();
+});
+
+/**
+ * A 20 x 20 loom (11/0) with 20 painted cells per colour of four catalog beads and a custom colour, at 100 beads per gram, so each
+ * bead needs 0.2 g: one short of stock (0.05 g), one of another size (15/0), one archived, one with no stock item.
+ */
+async function seedStates(page: Page, tag: string) {
+  const bead = async (name: string, size: string, stock: number | null) => {
+    const beadId = await createdId(page, "/catalog/new", {
+      intent: "create",
+      name,
+      brand: "TOHO",
+      manufacturerCode: `ST-${tag}-${name.split(" ")[0]}`,
+      sizeLabel: size,
+      beadsPerGram: "100",
+      unit: "g",
+      colorHex: "#2980b9",
+    });
+    if (stock != null) {
+      const itemId = await createdId(page, "/items/new", { intent: "create", name: `Stock ${name}`, unit: "g", quantity: String(stock) });
+      const linked = await page.request.post(`/catalog/${beadId}`, { form: { intent: "linkItem", itemId } });
+      expect(linked.status(), "link stock").toBeLessThan(400);
+    }
+    return beadId;
+  };
+  const names = { short: `Short ${tag}`, other: `Other ${tag}`, archived: `Old ${tag}`, none: `Bare ${tag}` };
+  const ids = {
+    short: await bead(names.short, "11/0", 0.05),
+    other: await bead(names.other, "15/0", 50),
+    archived: await bead(names.archived, "11/0", 50),
+    none: await bead(names.none, "11/0", null),
+  };
+  const archive = await page.request.post(`/catalog/${ids.archived}`, { form: { intent: "archive" } });
+  expect(archive.status(), "archive").toBeLessThan(400);
+
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name: `States ${tag}`,
+    stitch: "loom",
+    bead: "round-11",
+    cols: "20",
+    rows: "20",
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const palette = [
+    { kind: "bead", beadId: ids.short, symbol: "A" },
+    { kind: "bead", beadId: ids.other, symbol: "B" },
+    { kind: "bead", beadId: ids.archived, symbol: "C" },
+    { kind: "bead", beadId: ids.none, symbol: "D" },
+    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "E" },
+  ];
+  const grid = ["0", "1", "2", "3", "4"].map((c) => c.repeat(20)).join("") + "0".repeat(300);
+  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: 20, rows: 20, grid, mask: null, palette } });
+  expect(saved.status(), "save grid").toBe(200);
+  return { id, names };
+}
+
+test("ticket #240: the details the slim row dropped are in the popover, each state named by a badge", async ({ page }) => {
+  await signUp(page);
+  const { id, names } = await seedStates(page, uid());
+  await openEditor(page, id);
+
+  const cases: [string, string, string[]][] = [
+    [names.short, "Short", ["Other size", "Archived", "Not in stock"]],
+    [names.other, "Other size · 15/0", ["Short", "Archived", "Not in stock"]],
+    [names.archived, "Archived", ["Short", "Other size", "Not in stock"]],
+    [names.none, "Not in stock", ["Short", "Other size", "Archived"]],
+  ];
+  for (const [name, badge, absent] of cases) {
+    await row(page, name).hover();
+    const card = preview(page, name);
+    await expect(card).toBeVisible();
+    const status = card.locator("[data-preview-status]");
+    await expect(status, name).toContainText(badge);
+    // Near misses: a state the bead does not have is not named.
+    for (const other of absent) await expect(status, `${name} has no "${other}"`).not.toContainText(other);
+    await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(1);
+  }
+
+  // The other-size badge says why, in words.
+  await row(page, names.other).hover();
+  await expect(preview(page, names.other).locator("[data-preview-status]")).toContainText("This bead is 15/0. The design uses 11/0.");
+
+  // A custom colour has none of them.
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, "Red").locator("[data-preview-status]")).toHaveCount(0);
+});

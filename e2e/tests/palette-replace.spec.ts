@@ -58,10 +58,11 @@ test("stories 1, 2, 3, 6, 8 and 10: Replace puts a Bead from the picker in the e
   await dialog.getByRole("button", { name: second }).click();
   await expect(dialog).toBeHidden();
 
-  // The row shows the new Bead's stock at once.
+  // The row shows the new Bead at once, and its preview its stock (issue #240 moved the stock out of the row).
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).nth(1)).toContainText(second);
-  await expect(rows(page).nth(1)).toContainText("7 g");
+  await rows(page).nth(1).hover();
+  await expect(page.getByRole("dialog", { name: second, exact: true })).toContainText("7 g");
   await expect.poll(() => saved(page, id), SAVED).toEqual({ palette: [`A ${first}`, `B ${second}`], grid });
 
   await page.getByRole("button", { name: "Undo" }).click();

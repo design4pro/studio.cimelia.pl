@@ -11,9 +11,11 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemThumb } from "~/components/item-thumb";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "~/components/ui/popover";
 import { useMinWidthLg } from "~/hooks/use-min-width-lg";
@@ -21,7 +23,9 @@ import { type Bead3dDesign, type Bead3dSpec, bead3dSpec, sameBead3dSpec } from "
 import { cn } from "~/lib/utils";
 import { Bead3dView } from "./bead-3d-view";
 import { previewFacts } from "./bead-preview-facts";
+import { paletteStatus } from "./palette-status";
 import { PaletteSwatch } from "./palette-swatch";
+import { closePreview, openPreview, openPreviewId, subscribePreview } from "./preview-open";
 import type { ColorStat, PaletteView } from "./types";
 
 /** How long the pointer rests on a row before its preview opens: shorter feels twitchy while moving down the list. */
@@ -65,14 +69,19 @@ export function BeadPreviewRow({
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpenState] = useState(false);
+  const contentId = useId();
+  // Open when this row is the one the shared state names: opening another row's preview closes this one, pinned or not.
+  const open = useSyncExternalStore(
+    subscribePreview,
+    () => openPreviewId() === contentId,
+    () => false,
+  );
   const via = useRef<Via | null>(null);
   const closedVia = useRef<Via | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const rowRef = useRef<HTMLLIElement | null>(null);
   const infoRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const contentId = useId();
   // The text of the preview, not the dialog: the dialog has an `aria-label`, which would be all a description of it said.
   const textId = `${contentId}-text`;
   // The control of the row the keyboard has focused: the one the open preview describes (it never takes the focus).
@@ -80,6 +89,15 @@ export function BeadPreviewRow({
 
   const cancel = useCallback(() => clearTimeout(timer.current), []);
   useEffect(() => cancel, [cancel]);
+  // A row that goes away takes its preview with it.
+  useEffect(() => () => closePreview(contentId), [contentId]);
+  // Another row's preview replaced this one: nothing of the pin is left, and the focus stays where the user put it.
+  useEffect(() => {
+    if (!open && via.current != null) {
+      via.current = null;
+      closedVia.current = null;
+    }
+  }, [open]);
 
   // A preview opened by focus is not announced by itself: the focus stays where it is. `aria-describedby` makes a screen
   // reader read the preview after the control's name, and is taken off again when it closes or the focus moves on.
@@ -94,15 +112,19 @@ export function BeadPreviewRow({
     };
   }, [open, described, textId]);
 
-  const setOpen = useCallback((next: boolean, how: Via | null = null) => {
-    if (!next) {
-      closedVia.current = via.current;
-      via.current = null;
-    } else if (via.current == null) {
-      via.current = how;
-    }
-    setOpenState(next);
-  }, []);
+  const setOpen = useCallback(
+    (next: boolean, how: Via | null = null) => {
+      if (!next) {
+        closedVia.current = via.current;
+        via.current = null;
+        closePreview(contentId);
+      } else {
+        if (via.current == null) via.current = how;
+        openPreview(contentId);
+      }
+    },
+    [contentId],
+  );
 
   const scheduleOpen = (next: boolean, delay: number) => {
     cancel();
@@ -331,6 +353,7 @@ function PreviewBody({
             )}
           </div>
         </div>
+        <PreviewStatus entry={entry} stat={stat} design={design} />
         {facts.length > 0 && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
             {facts.map((f) => (
@@ -367,6 +390,42 @@ function PreviewBody({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * The states the palette row marks with one small icon (issue #240), in words: short of stock, another size than the
+ * design's (with both sizes), archived, not in stock, and stock that can't be compared. Nothing when none applies.
+ */
+function PreviewStatus({ entry, stat, design }: { entry: PaletteView; stat: ColorStat | undefined; design: Bead3dDesign }) {
+  const { t } = useTranslation();
+  const status = paletteStatus(entry, stat, design.beadSize);
+  const badges = status.short || status.otherSize || status.archived || status.noStock;
+  const notes = [
+    status.otherSize && t("designs.palette.otherSizeHint", { size: status.otherSize, design: design.beadSize }),
+    status.unknown && t("designs.stats.unknownHint"),
+  ].filter((s): s is string => Boolean(s));
+  if (!badges && notes.length === 0) return null;
+  return (
+    <div data-preview-status className="flex flex-col gap-1.5">
+      {badges && (
+        <div className="flex flex-wrap gap-1">
+          {status.short && <Badge variant="warning">{t("designs.stats.short")}</Badge>}
+          {status.otherSize && (
+            <Badge variant="outline" className="tabular-nums">
+              {t("designs.palette.otherSize")} · {status.otherSize}
+            </Badge>
+          )}
+          {status.archived && <Badge variant="outline">{t("designs.palette.archived")}</Badge>}
+          {status.noStock && <Badge variant="outline">{t("designs.stats.noStock")}</Badge>}
+        </div>
+      )}
+      {notes.map((note) => (
+        <p key={note} className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      ))}
+    </div>
   );
 }
 
