@@ -21,4 +21,5 @@ To reopen signup, add a bot check (Cloudflare Turnstile) to the signup form and 
 
 - One new table, `rate_limit`; no existing table changes.
 - A visitor behind a shared address (an office, a mobile carrier) shares one limit with the others there. The same holds for MCP clients that register from one address: the 6th within a minute gets 429.
-- Opening signup for a deployed environment is a change to `wrangler.jsonc`, which also needs the var in `e2e/wrangler.e2e.jsonc` when it goes into the top level (`test/wrangler-config.test.ts`), and a change to `test/auth-settings.test.ts`, which checks that no environment opens it.
+- The deploy refuses a built config whose vars hold `SIGNUP_OPEN` or `AUTH_RATE_LIMIT`, whatever their value (`.github/scripts/wrangler-config-check.mjs`).
+- Opening signup for a deployed environment is a change to `wrangler.jsonc`, which also needs the var in `e2e/wrangler.e2e.jsonc` when it goes into the top level (`test/wrangler-config.test.ts`), a change to `test/auth-settings.test.ts`, which checks that no environment opens it, and taking `SIGNUP_OPEN` off the deploy's refused vars.
