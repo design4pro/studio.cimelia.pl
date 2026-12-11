@@ -102,7 +102,9 @@ test("stories 11 to 15, 17, 18 and 20: Similar colours of a Custom colour, In st
   await dialog.getByRole("button", { name: warm.name }).click();
   await expect(dialog).toBeHidden();
   await expect(rows(page).nth(1)).toContainText(warm.name);
-  await expect(rows(page).nth(1)).toContainText("5 g");
+  // The stock is in the row's preview (issue #240 moved it out of the row).
+  await rows(page).nth(1).hover();
+  await expect(page.getByRole("dialog", { name: warm.name, exact: true })).toContainText("5 g");
   await expect.poll(() => saved(page, id), SAVED).toEqual({ palette: [`A ${brick.name}`, `B ${warm.name}`], grid });
 
   await page.getByRole("button", { name: "Undo" }).click();

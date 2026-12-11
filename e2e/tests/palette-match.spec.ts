@@ -115,7 +115,9 @@ test("stories 22, 23 and 25: a row per Custom colour, none ticked; the ticked on
 
   await expect(rows(page).nth(1)).toContainText("Red");
   await expect(rows(page).nth(2)).toContainText(moss.name);
-  await expect(rows(page).nth(2)).toContainText("5 g");
+  // The stock is in the row's preview (issue #240 moved it out of the row).
+  await rows(page).nth(2).hover();
+  await expect(page.getByRole("dialog", { name: moss.name, exact: true })).toContainText("5 g");
   await expect.poll(() => saved(page, id), SAVED).toEqual({ palette: [`A ${brick.name}`, "B Red", `C ${moss.name}`], grid: GRID });
 
   await page.getByRole("button", { name: "Undo" }).click();
