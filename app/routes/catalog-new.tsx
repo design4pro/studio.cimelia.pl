@@ -3,6 +3,7 @@ import { BeadNewView, type ImportPreview, type NewBeadActionData } from "~/compo
 import { formObject } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { beadCreateSchema, beadUpdateSchema } from "~/lib/schemas";
+import { capOf } from "~/lib/user-caps";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
 import { inventory, InventoryError, type Inventory } from "~/server/inventory";
@@ -77,6 +78,13 @@ export async function action({ request, context }: Route.ActionArgs) {
           { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
+      const cap = e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null;
+      if (cap) {
+        return data<NewBeadActionData>(
+          { intent, values, cap, preview: await buildPreview(inv, url, product) },
+          { status: INVENTORY_ERROR_STATUS.limit },
+        );
+      }
       throw e;
     }
     if (!saved.created) {
@@ -111,6 +119,8 @@ export async function action({ request, context }: Route.ActionArgs) {
           { status: INVENTORY_ERROR_STATUS.duplicate },
         );
       }
+      const cap = e instanceof InventoryError ? capOf({ error: e.code, field: e.field }) : null;
+      if (cap) return data<NewBeadActionData>({ intent, values, cap }, { status: INVENTORY_ERROR_STATUS.limit });
       throw e;
     }
     throw redirect(`/catalog/${id}`);

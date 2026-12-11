@@ -2,6 +2,7 @@ import { and, eq, exists, inArray, isNotNull, isNull, not, sql, type SQL } from 
 import { bulkSchema, type BulkAction } from "~/lib/schemas";
 import type { Db } from "../db/client";
 import { bead, category, item, location } from "../db/schema";
+import { userCaps, type Caps } from "./caps";
 import { fitsAfterAdding, InventoryError } from "./items";
 import { parseInput } from "./parse";
 import { insertMovementsFromItems } from "./stock-movement";
@@ -33,7 +34,7 @@ function resultOf(changed: number, ...skipped: [BulkSkipReason, number][]): Bulk
  * One Bulk action on the user's Items among `ids`; any other id is ignored. Each action is one D1 batch, all or
  * nothing, and every statement in it is limited to the user by `selected`.
  */
-export function bulkActions(db: Db, userId: string) {
+export function bulkActions(db: Db, userId: string, caps: Caps = userCaps(db, userId)) {
   async function setArchived(selected: SQL, archived: boolean): Promise<BulkResult> {
     const isArchived = isNotNull(item.archivedAt);
     const isActive = isNull(item.archivedAt);
@@ -88,6 +89,9 @@ export function bulkActions(db: Db, userId: string) {
     const fits = fitsAfterAdding(pack);
     const packed = and(selected, hasPack, fits)!;
     const after = sql<number>`round(${item.quantity} + ${pack}, 3)`;
+    // One movement per Item topped up; all or none.
+    const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(item).where(packed);
+    await caps.assertRoom({ stockMovements: count });
     const [[noPack], [over], , rows] = await db.batch([
       db
         .select({ count: sql<number>`count(*)` })

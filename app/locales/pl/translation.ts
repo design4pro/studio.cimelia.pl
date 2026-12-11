@@ -50,6 +50,12 @@ const pl = {
     dark: "Ciemny",
     system: "Systemowy",
   },
+  caps: {
+    items: "Możesz mieć najwyżej {{max}} produktów, łącznie z zarchiwizowanymi.",
+    beads: "W katalogu może być najwyżej {{max}} koralików. Usuń któryś, żeby dodać nowy.",
+    stockMovements: "Historia stanu jest pełna: mieści najwyżej {{max}} zmian, więc nie da się zapisać kolejnej.",
+    images: "Możesz mieć najwyżej {{max}} zdjęć. Usuń któreś, żeby dodać nowe.",
+  },
   auth: {
     signIn: "Zaloguj się",
     signUp: "Załóż konto",

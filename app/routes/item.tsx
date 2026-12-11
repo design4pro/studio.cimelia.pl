@@ -26,6 +26,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useFormatDate } from "~/hooks/use-format-date";
+import { capMessage } from "~/lib/cap-message";
 import { formatNumber, formObject, formatPrice, stockLimitParams } from "~/lib/format";
 import { isImageTooLarge, MAX_IMAGE_MB } from "~/lib/images";
 import { formInput } from "~/lib/form-input";
@@ -150,14 +151,17 @@ export default function ItemPage({ loaderData, actionData }: Route.ComponentProp
   useEffect(() => {
     if (actionData && "toast" in actionData) toast.success(t("item.saved"));
     if (actionData && "error" in actionData && actionData.error) {
-      toast.error(t(`item.errors.${actionData.error}` as "item.errors.invalid", stockLimitParams(i18n.language)));
+      const own = t(`item.errors.${actionData.error}` as "item.errors.invalid", stockLimitParams(i18n.language));
+      toast.error(capMessage(t, i18n.language, actionData) ?? own);
     }
   }, [actionData, t, i18n.language]);
   // Photo upload and removal go through imageFetcher, whose result actionData never sees.
   const imageResult = imageFetcher.data as { error?: string } | undefined;
   useEffect(() => {
-    if (imageResult?.error) toast.error(t(`item.errors.${imageResult.error}` as "item.errors.invalid"));
-  }, [imageResult, t]);
+    if (imageResult?.error) {
+      toast.error(capMessage(t, i18n.language, imageResult) ?? t(`item.errors.${imageResult.error}` as "item.errors.invalid"));
+    }
+  }, [imageResult, t, i18n.language]);
 
   const facts = [
     [t("item.fields.manufacturerCode"), item.manufacturerCode],

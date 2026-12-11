@@ -49,6 +49,13 @@ export default {
     dark: "Dark",
     system: "System",
   },
+  /** A refusal by a per-user cap, wherever it happens. `{{max}}` comes formatted. */
+  caps: {
+    items: "You can have at most {{max}} items, archived ones included.",
+    beads: "Your catalog holds at most {{max}} beads. Delete one to add another.",
+    stockMovements: "Your stock history is full: it holds at most {{max}} changes, so no more can be saved.",
+    images: "You can have at most {{max}} photos. Remove one to add another.",
+  },
   auth: {
     signIn: "Sign in",
     signUp: "Create account",

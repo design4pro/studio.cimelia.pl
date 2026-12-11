@@ -1,12 +1,16 @@
 // The dialog's requests to `POST /stock-import` (spec #76, ADR 0007). Every rule about the rows is on the server.
 import type { StockImportInput } from "~/lib/schemas";
 import { stockImportBody, type StockImportIntent } from "~/lib/stock-import";
+import { capOf, type UserCap } from "~/lib/user-caps";
 import type { StockImportPreview, StockImportResult } from "~/server/inventory/stock-import";
 
 type Refused = "too_large" | "invalid" | "failed";
 export type PreviewResult = { ok: true; preview: StockImportPreview } | { ok: false; reason: Refused };
-/** `conflict`: the stock changed under the apply, nothing was written. `failed`: no way to tell what was written. */
-export type ApplyResult = { ok: true; result: StockImportResult } | { ok: false; reason: Refused | "conflict" };
+/**
+ * `conflict`: the stock changed under the apply, nothing was written. A cap's name: the apply would pass that per-user
+ * cap, nothing was written. `failed`: no way to tell what was written.
+ */
+export type ApplyResult = { ok: true; result: StockImportResult } | { ok: false; reason: Refused | "conflict" | UserCap };
 
 type Answer = { reason: Refused } | { status: number; ok: boolean; body: unknown };
 
@@ -40,7 +44,7 @@ export async function requestStockPreview(input: StockImportInput, send: typeof 
 export async function requestStockApply(input: StockImportInput, send: typeof fetch = fetch): Promise<ApplyResult> {
   const answer = await post("apply", input, send);
   if ("reason" in answer) return { ok: false, reason: answer.reason };
-  if (answer.status === 409) return { ok: false, reason: "conflict" };
+  if (answer.status === 409) return { ok: false, reason: capOf(answer.body) ?? "conflict" };
   const result = answer.body as Partial<StockImportResult>;
   if (answer.ok && typeof result.changed === "number" && Array.isArray(result.unmatched)) {
     return { ok: true, result: result as StockImportResult };

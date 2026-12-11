@@ -48,6 +48,7 @@ import type { Db } from "../db/client";
 import { bead, design, designDeduction, item, type DeductionLines, type Design } from "../db/schema";
 import { ImageError, images, imageUrl, type ImageStore } from "../images";
 import { beadService, type BeadStock, type BeadWithStock } from "./beads";
+import { userCaps, type Caps } from "./caps";
 import { deduct, undo } from "./deduction";
 import { deductionDiffers, materialRow, subtractableCount, sumPerBead, type MaterialColor, type MaterialRow } from "./design-materials";
 import { InventoryError } from "./items";
@@ -282,6 +283,8 @@ export function designSize(row: Partial<SizedFields>): number {
 export type DesignDeps = {
   getMany: (ids: string[]) => Promise<BeadWithStock[]>;
   images: ImageStore;
+  /** The per-user caps; a Deduction and its Undo record Stock movements. */
+  caps: Caps;
   /** The cap of one Design's size, in bytes; `MAX_DESIGN_BYTES`. */
   maxDesignBytes: number;
 };
@@ -297,6 +300,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   const deps: DesignDeps = {
     getMany: given.getMany ?? beadService(db, userId).getMany,
     images: given.images ?? images(userId),
+    caps: given.caps ?? userCaps(db, userId),
     maxDesignBytes: given.maxDesignBytes ?? MAX_DESIGN_BYTES,
   };
   const own = eq(design.userId, userId);
@@ -980,14 +984,14 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   async function deductStock(id: string) {
     const row = await getRow(id);
     if (!row) throw new InventoryError("not_found", "Design not found");
-    return deduct(db, userId, row, await materialsOf(row));
+    return deduct(db, userId, row, await materialsOf(row), deps.caps);
   }
 
   /** Undo (ADR 0001): adds the Deduction's amounts back and deletes it, so a new Deduction is allowed. `not_found` without one. */
   async function undoDeduction(id: string): Promise<void> {
     const row = await getRow(id);
     if (!row) throw new InventoryError("not_found", "Design not found");
-    await undo(db, userId, row);
+    await undo(db, userId, row, deps.caps);
   }
 
   /**
@@ -1091,8 +1095,9 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    */
   async function setReferenceImage(id: string, bytes: ArrayBuffer | Uint8Array, placement: ReferencePlacement): Promise<void> {
     const first = { ...parseInput(referencePlacementSchema, placement), opacity: DEFAULT_REFERENCE_OPACITY, locked: false };
-    if (!(await getRow(id))) throw new InventoryError("not_found", "Design not found");
-    const next = { ...clampReference(first), key: await deps.images.store(bytes) };
+    const current = await getRow(id);
+    if (!current) throw new InventoryError("not_found", "Design not found");
+    const next = { ...clampReference(first), key: await deps.images.store(bytes, current.referenceImage?.key) };
     try {
       await writeReference(id, next);
     } catch (e) {

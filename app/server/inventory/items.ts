@@ -17,34 +17,15 @@ import { isUnreadableStock } from "~/lib/stock";
 import type { Db } from "../db/client";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
+import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
+import { InventoryError } from "./error";
 import { parseInput } from "./parse";
 import { brandAndCode, countedStock, escapeLike, isStoredText, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
-export class InventoryError extends Error {
-  constructor(
-    public code:
-      | "not_found"
-      | "duplicate"
-      | "invalid"
-      | "insufficient_stock"
-      | "already_linked"
-      | "in_use"
-      | "conflict"
-      | "limit"
-      | "unreadable_stock"
-      | "too_large",
-    message: string,
-    /** The input field the error is about ("categoryId", "locationId", "imageKey"), when there is one. */
-    public field?: string,
-    /** Every failing field of an input that did not parse, with its messages (`parseInput`). Absent for other errors. */
-    public fields?: Record<string, string[]>,
-  ) {
-    super(message);
-  }
-}
+export { InventoryError };
 
 /**
  * SQL over the Item row: adding `amount` leaves it with no more than an Item may hold. A write that adds stock takes it
@@ -110,7 +91,7 @@ export function newItemRow(
   };
 }
 
-export function itemService(db: Db, userId: string, store: ImageStore = images(userId)) {
+export function itemService(db: Db, userId: string, store: ImageStore = images(userId), caps: Caps = userCaps(db, userId)) {
   const own = eq(item.userId, userId);
   const active = isNull(item.archivedAt);
 
@@ -270,6 +251,8 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       throw new InventoryError("duplicate", `An item with code ${input.manufacturerCode} already exists`);
     }
     const quantity = input.quantity ?? 0;
+    // Before the photo is fetched: a refused item stores nothing.
+    await caps.assertRoom({ items: 1, stockMovements: quantity > 0 ? 1 : 0 });
     const id = crypto.randomUUID();
     const beadId = input.beadId !== undefined ? input.beadId : await unlinkedBeadFor(input.manufacturerCode, input.brand);
     // Set only when this call copied the photo into R2.
@@ -335,6 +318,8 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       const clash = await findByCode(code, brand);
       if (clash && clash.id !== id) throw new InventoryError("duplicate", `An item with code ${code} already exists`);
     }
+    // A new quantity is a stock movement: refused before anything of the edit is written.
+    if (quantity != null && round3(quantity) !== current.quantity) await caps.assertRoom({ stockMovements: 1 });
     // Nothing left to write (e.g. only beadId or quantity was sent): skip the UPDATE, Drizzle refuses an empty SET.
     const hasValues = Object.values(rest).some((v) => v !== undefined);
     let row: typeof current;
@@ -393,14 +378,24 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
   async function replaceImage(id: string, body: ArrayBuffer | Uint8Array) {
     const current = await get(id);
     if (!current) throw new InventoryError("not_found", "Item not found");
-    const key = await store.store(body);
+    const key = await store.store(body, current.imageKey);
+    let replaced: string | null = null;
     let row: Item | undefined;
     try {
-      [row] = await db
-        .update(item)
-        .set({ imageKey: key })
-        .where(and(own, eq(item.id, id)))
-        .returning();
+      // The old key is read with the write, so of two replacements at once each deletes the photo it replaced.
+      const [[before], [after]] = await db.batch([
+        db
+          .select({ imageKey: item.imageKey })
+          .from(item)
+          .where(and(own, eq(item.id, id))),
+        db
+          .update(item)
+          .set({ imageKey: key })
+          .where(and(own, eq(item.id, id)))
+          .returning(),
+      ]);
+      replaced = before?.imageKey ?? null;
+      row = after;
     } catch (e) {
       await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
       throw e;
@@ -409,7 +404,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
       await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
       throw new InventoryError("not_found", "Item not found");
     }
-    await store.delete(current.imageKey);
+    await store.delete(replaced);
     return row;
   }
 
@@ -433,6 +428,7 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     if (!current) throw new InventoryError("not_found", "Item not found");
     // There is no true result of adding to such a stock or removing from it.
     if (isUnreadableStock(current.quantity)) throw new InventoryError("unreadable_stock", UNREADABLE_STOCK_MESSAGE);
+    await caps.assertRoom({ stockMovements: 1 });
     const after = sql`round(${item.quantity} + ${input.delta}, 3)`;
     // A removal stops at zero, an addition at the limit; an addition to a stock already below zero is taken.
     const fits = input.delta > 0 ? fitsAfterAdding(input.delta) : sql`${after} >= 0`;

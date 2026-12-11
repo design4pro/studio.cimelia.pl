@@ -9,6 +9,8 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { capText } from "~/lib/cap-message";
+import type { UserCap } from "~/lib/user-caps";
 import type { ImportErrorCode } from "~/server/import";
 import { BeadForm } from "./bead-form";
 
@@ -35,6 +37,8 @@ export type NewBeadActionData =
       errors?: Record<string, string[] | undefined>;
       /** Set on 409: the bead that already has this brand + code. */
       duplicate?: { id: string; archived: boolean } | null;
+      /** Set on 409 when a per-user cap refused it. */
+      cap?: UserCap;
       /** saveImport only: send the preview back on 400/409 so the photo, notices and form stay on screen. */
       preview?: ImportPreview;
     };
@@ -54,7 +58,7 @@ const MANUAL_DEFAULTS = { unit: "g", currency: "PLN" };
 
 /** `/catalog/new`: two tabs, "From shop link" (default) and "By hand" (`?tab=manual`). */
 export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const navigation = useNavigation();
   const fetching = navigation.state === "submitting" && navigation.formData?.get("intent") === "import";
@@ -78,6 +82,13 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
           </Button>
         </AlertAction>
       )}
+    </Alert>
+  );
+
+  const capAlert = saveResult?.cap && (
+    <Alert variant="destructive">
+      <CircleAlertIcon />
+      <AlertTitle>{capText(t, i18n.language, saveResult.cap)}</AlertTitle>
     </Alert>
   );
 
@@ -179,6 +190,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
                 )}
               </div>
               {saveResult?.intent === "saveImport" && duplicateAlert}
+              {saveResult?.intent === "saveImport" && capAlert}
               <BeadForm
                 key={preview.url}
                 values={saveResult?.intent === "saveImport" ? saveResult.values : preview.draft}
@@ -194,6 +206,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
 
         <TabsContent value="manual" className="flex flex-col gap-6">
           {saveResult?.intent === "create" && duplicateAlert}
+          {saveResult?.intent === "create" && capAlert}
           <BeadForm
             values={saveResult?.intent === "create" ? saveResult.values : MANUAL_DEFAULTS}
             errors={saveResult?.intent === "create" ? saveResult.errors : undefined}

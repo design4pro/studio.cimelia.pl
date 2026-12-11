@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BeadDetailView } from "~/components/catalog/bead-detail-view";
 import type { ColorSampler, LinkCandidate } from "~/components/catalog/types";
 import { isHeavyFinish } from "~/lib/beading/geometry";
+import { capMessage } from "~/lib/cap-message";
 import { formInput } from "~/lib/form-input";
 import { formObject } from "~/lib/format";
 import { beadUpdateSchema, swatchMadeSchema } from "~/lib/schemas";
@@ -129,7 +130,7 @@ const errorOf = (result: unknown) =>
   result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : null;
 
 export default function CatalogBead({ loaderData, actionData }: Route.ComponentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { bead, heavyFinish, linkCandidates, usage } = loaderData;
   const [search, setSearch] = useSearchParams();
   const candidates = useFetcher<LinkCandidate[]>();
@@ -160,8 +161,8 @@ export default function CatalogBead({ loaderData, actionData }: Route.ComponentP
   useFetcherError(swatchFetcher);
   useEffect(() => {
     const error = errorOf(actionData);
-    if (error) toast.error(t(`catalog.errors.${error}` as "catalog.errors.invalid"));
-  }, [actionData, t]);
+    if (error) toast.error(capMessage(t, i18n.language, actionData) ?? t(`catalog.errors.${error}` as "catalog.errors.invalid"));
+  }, [actionData, t, i18n.language]);
 
   const formResult = actionData && "values" in actionData ? actionData : null;
 
@@ -183,10 +184,10 @@ export default function CatalogBead({ loaderData, actionData }: Route.ComponentP
 }
 
 function useFetcherError(fetcher: { state: string; data?: unknown }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   useEffect(() => {
     if (fetcher.state !== "idle") return;
     const error = errorOf(fetcher.data);
-    if (error) toast.error(t(`catalog.errors.${error}` as "catalog.errors.invalid"));
-  }, [fetcher.state, fetcher.data, t]);
+    if (error) toast.error(capMessage(t, i18n.language, fetcher.data) ?? t(`catalog.errors.${error}` as "catalog.errors.invalid"));
+  }, [fetcher.state, fetcher.data, t, i18n.language]);
 }

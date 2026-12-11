@@ -6,6 +6,7 @@ import type { BeadUnit } from "~/lib/domain";
 import { round3 } from "~/lib/round";
 import type { Db } from "../db/client";
 import { designDeduction, item, type DeductionLines } from "../db/schema";
+import type { Caps } from "./caps";
 import type { DesignMaterials } from "./designs";
 import { InventoryError } from "./items";
 import type { MaterialRow } from "./design-materials";
@@ -67,6 +68,7 @@ export async function deduct(
   userId: string,
   target: { id: string; name: string },
   materials: DesignMaterials,
+  caps: Caps,
 ): Promise<{ createdAt: Date; lines: DeductionLines }> {
   if (materials.deduction) throw new InventoryError("conflict", "This design is already subtracted from stock");
   const { colorwayName } = materials;
@@ -75,6 +77,8 @@ export async function deduct(
   // block a real one and mean nothing, so it is refused.
   if (lines.items.every((l) => l.subtracted <= 0)) throw new InventoryError("invalid", "Nothing to subtract from stock");
   const takes = lines.items.map((l) => ({ itemId: l.itemId, need: round3(l.subtracted + l.short) })).filter((t) => t.need > 0);
+  // One movement per line that takes something.
+  await caps.assertRoom({ stockMovements: lines.items.filter((l) => l.subtracted > 0).length });
 
   const now = Date.now();
   const insert = db
@@ -119,7 +123,7 @@ export async function deduct(
  * `subtracted` from the lines. The movements and updates are guarded by the Deduction row still existing, so two
  * concurrent Undos add back once: the second finds no row and is `not_found`.
  */
-export async function undo(db: Db, userId: string, target: { id: string; name: string }): Promise<void> {
+export async function undo(db: Db, userId: string, target: { id: string; name: string }, caps: Caps): Promise<void> {
   const [saved] = await db
     .select({ id: designDeduction.id, lines: designDeduction.lines })
     .from(designDeduction)
@@ -134,6 +138,7 @@ export async function undo(db: Db, userId: string, target: { id: string; name: s
       .where(and(eq(designDeduction.id, saved.id), eq(designDeduction.userId, userId))),
   );
   const back = saved.lines.items.filter((l) => l.subtracted > 0);
+  await caps.assertRoom({ stockMovements: back.length });
   const writes = back.flatMap(({ itemId, subtracted }) => [
     insertMovementFromItem(db, {
       userId,
