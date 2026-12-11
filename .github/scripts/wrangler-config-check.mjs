@@ -55,6 +55,8 @@ export const REDIRECT = Object.freeze({ configPath: "../../build/server/wrangler
 
 const ACCESS_TEAM_DOMAIN_RE = /^[a-z0-9-]+\.cloudflareaccess\.com$/;
 const FORBIDDEN_BUILT_KEYS = ["build", "alias", "define", "tsconfig", "minify", "base_dir", "find_additional_modules"];
+/** Vars for local servers and tests only: they open signup or switch the auth rate limits off (docs/adr/0015). */
+const FORBIDDEN_BUILT_VARS = ["SIGNUP_OPEN", "AUTH_RATE_LIMIT"];
 /** Keys that inherit from the top level when an environment does not set them. */
 const INHERITED = ["compatibility_date", "compatibility_flags", "observability", "upload_source_maps"];
 
@@ -380,6 +382,9 @@ export function identityProblems(
   if (built.workers_dev !== t.workersDev) p.push(`built workers_dev must be ${t.workersDev}`);
   if (built.preview_urls !== false) p.push("built preview_urls must be false");
   if ("env" in built) p.push("built config must have no env key");
+  if (isObject(built.vars)) {
+    for (const k of FORBIDDEN_BUILT_VARS) if (k in built.vars) p.push(`built vars must not contain ${k}`);
+  }
 
   const allowed = new Set(keys.keys);
   for (const k of Object.keys(built)) if (!allowed.has(k)) p.push(`built key not in built-config-keys.json: ${k}`);

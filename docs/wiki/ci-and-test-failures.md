@@ -19,6 +19,14 @@
 
 On 2026-12-10, during the [Design 3D view](2026-12-10-design-3d-view.md) build, load from other projects' test runs (`money-tracker.online` worktrees; up to several hundred) made local e2e unusable: one full run at load about 186 passed only 95 tests in 20.3 minutes, a later one failed 116 and passed 114, with 108 timeouts. The user let CI be the e2e gate for PR #221 only; CI passed. Separately, some Worn tests hit the 30 s timeout under software GL in parallel runs and passed alone in about 7 s; they got a longer timeout in `4874f8f`.
 
+## Signup limits build (2026-12-11, `5f372b7`)
+
+On 2026-12-11, during the [signup limits build](2026-12-11-signup-limits.md), load of 40-220 on a 16-core machine caused unit and e2e timeouts, and CI was the first full e2e run. One `pnpm test` run took the load from 5 at 14:08 UTC to 155 at 14:12 UTC, so the repo's own suite can overload the machine without other projects. Evidence and a proposed worker limit are in [the retro](../retro/2026-12-11-signup-limits.md).
+
 ## Plan 3c build (2026-12-09, `25c907e`)
 
 On 2026-12-09 machine load of 150-290 (Spotlight indexing of worktrees) made builders skip full suites and e2e; `editor-ruler-grid.spec.ts` (phone) failed on develop alone, fixed in `648e93f`; an e2e run under load found a missing memo dependency (`25c907e`). See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).
+
+## Agent change gate build (2026-12-11, `41ab63c`)
+
+On 2026-12-11, during the [agent change gate build](2026-12-11-agent-change-gate.md), one local `pnpm test` run saw the load go from 22 to 225, and 5 test files failed on timeouts; e2e was not run then. A later run at normal load passed, as did CI on PR #237. The worker limit offered after the signup limits build was not in `vitest.config.ts`. See [the retro](../retro/2026-12-11-agent-change-gate.md).

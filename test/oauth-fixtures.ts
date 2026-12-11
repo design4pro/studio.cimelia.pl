@@ -65,6 +65,9 @@ export function makeAuth(
     trustedOrigins: opts.trustedOrigins ?? [],
     secret: env.BETTER_AUTH_SECRET,
     hooks: opts.hooks === false ? undefined : (opts.hooks ?? appGrantHooks()),
+    // The flow starts with a new account, and the fixtures make many from one IP.
+    signupOpen: true,
+    rateLimit: false,
   });
   return betterAuth({
     ...base,

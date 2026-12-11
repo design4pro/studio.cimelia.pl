@@ -1,7 +1,6 @@
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { stripControls } from "~/lib/beading/palette";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
@@ -9,11 +8,12 @@ import type { Db } from "../db/client";
 import { bead, design, item, type Bead, type Item } from "../db/schema";
 import type { ImportedProduct } from "../import";
 import { ImageError, images, ownsImage, type ImageStore } from "../images";
+import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation, repostsStoredText } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -51,9 +51,9 @@ function compareSizes(a: string, b: string) {
   return a.localeCompare(b);
 }
 
-export function beadService(db: Db, userId: string, store: ImageStore = images(userId)) {
+export function beadService(db: Db, userId: string, store: ImageStore = images(userId), caps: Caps = userCaps(db, userId)) {
   const own = eq(bead.userId, userId);
-  const items = itemService(db, userId, store);
+  const items = itemService(db, userId, store, caps);
   // The join also matches the user: a bead only ever shows the caller's own item.
   const linkedItem = and(eq(item.beadId, bead.id), eq(item.userId, userId));
   const inStock = and(isNotNull(item.id), isNull(item.archivedAt), sql`${item.quantity} > 0`)!;
@@ -173,6 +173,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     if (values.manufacturerCode && (await findByCode(values.manufacturerCode, values.brand))) {
       throw new InventoryError("duplicate", `A bead with code ${values.manufacturerCode} already exists`);
     }
+    await caps.assertRoom({ beads: 1 });
     const id = crypto.randomUUID();
     const insertBead = db
       .insert(bead)
@@ -287,13 +288,9 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
-    // Brand and code as they are stay what they are: the edit form posts both every time, already stripped, so a Bead
-    // stored with control characters gets them back equal once stripped. That is no move: the column is left out of the
-    // write (no backfill) and the Bead is not a duplicate of a stripped twin made since.
-    const unchanged = (posted: string | null | undefined, stored: string | null) =>
-      posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
-    if (unchanged(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
-    if (unchanged(values.brand, current.brand)) delete values.brand;
+    // Brand and code as they are stay what they are, so the Bead has not moved.
+    if (repostsStoredText(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
+    if (repostsStoredText(values.brand, current.brand)) delete values.brand;
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
     const moves = values.manufacturerCode !== undefined || values.brand !== undefined;
@@ -318,14 +315,24 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
   async function replaceImage(id: string, body: ArrayBuffer | Uint8Array) {
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
-    const key = await store.store(body);
+    const key = await store.store(body, current.imageKey);
+    let replaced: string | null = null;
     let row: Bead | undefined;
     try {
-      [row] = await db
-        .update(bead)
-        .set({ imageKey: key })
-        .where(and(own, eq(bead.id, id)))
-        .returning();
+      // The old key is read with the write, so of two replacements at once each deletes the photo it replaced.
+      const [[before], [after]] = await db.batch([
+        db
+          .select({ imageKey: bead.imageKey })
+          .from(bead)
+          .where(and(own, eq(bead.id, id))),
+        db
+          .update(bead)
+          .set({ imageKey: key })
+          .where(and(own, eq(bead.id, id)))
+          .returning(),
+      ]);
+      replaced = before?.imageKey ?? null;
+      row = after;
     } catch (e) {
       await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
       throw e;
@@ -334,7 +341,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
       await store.delete(key).catch(() => {}); // best effort: the original error is the one to report
       throw new InventoryError("not_found", "Bead not found");
     }
-    await store.delete(current.imageKey);
+    await store.delete(replaced);
     return row;
   }
 
@@ -413,6 +420,7 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     }
     // Before the photo is fetched: a product the rules refuse (no name, a value out of range) stores nothing.
     const draft = parseInput(beadCreateSchema, rawDraft);
+    await caps.assertRoom({ beads: 1 });
     let imageKey: string | null = null;
     if (product.imageUrl) {
       try {

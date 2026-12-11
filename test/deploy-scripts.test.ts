@@ -832,6 +832,27 @@ describe("identityProblems", () => {
     expect(problems).toContain("working directory entries missing");
     expect(problems).toContain("tracked paths missing");
   });
+
+  // docs/adr/0015: these two vars are for local servers and tests. The fixture sets the var in the source as well as in
+  // the build, so the check that the two agree passes it.
+  it.each([
+    ["staging", "SIGNUP_OPEN", "true"],
+    ["production", "SIGNUP_OPEN", "false"],
+    ["staging", "AUTH_RATE_LIMIT", "off"],
+    ["production", "AUTH_RATE_LIMIT", "off"],
+  ] as const)("decisions 1 and 2: fails a %s build whose vars hold %s=%s", (target, name, value) => {
+    const c = identityCase(target);
+    c.built.vars[name] = value;
+    c.source.env[target].vars[name] = value;
+    expect(identity(c)).toEqual([`built vars must not contain ${name}`]);
+  });
+
+  it("near miss: vars named SIGNUP_OPENED and AUTH_RATE_LIMITS pass", () => {
+    const c = identityCase("production");
+    for (const vars of [c.built.vars, c.source.env.production.vars])
+      Object.assign(vars, { SIGNUP_OPENED: "true", AUTH_RATE_LIMITS: "off" });
+    expect(identity(c)).toEqual([]);
+  });
 });
 
 describe("workdirProblems (security review B1)", () => {

@@ -49,6 +49,14 @@ From the [Design 3D view](2026-12-10-design-3d-view.md) logs, evidence in [its r
 
 A brief that sends a subagent to write in another agent's worktree is denied by the worktree guard. Give the subagent its own worktree.
 
+## Signup limits build (2026-12-11, `5f372b7`)
+
+On 2026-12-11, during the [signup limits build](2026-12-11-signup-limits.md), auto mode gave "no verdict" 14 times after the rtk hook rewrote `cat`, `gh` and other Bash calls, starting with the lead's first commands; the retrospector hit one more. The Context7 monthly quota was exhausted. See [the retro](../retro/2026-12-11-signup-limits.md).
+
 ## Plan 3c build (2026-12-09, `25c907e`)
 
 On 2026-12-09 the `rtk` hook rewrote `pnpm exec biome format`; `rtk bypass pnpm exec biome check --write` worked. The classifier twice refused an Agent call sent with other calls in one message. See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).
+
+## Agent change gate build (2026-12-11, `41ab63c`)
+
+On 2026-12-11, during the [agent change gate build](2026-12-11-agent-change-gate.md), auto mode gave "no verdict" 8 times after the rtk hook rewrote Bash calls (lead 2, builder 2, fix builder 2, spec reviewer 1, standards reviewer 1), and 3 more in the retrospector. The Context7 monthly quota was still exhausted. See [the retro](../retro/2026-12-11-agent-change-gate.md).

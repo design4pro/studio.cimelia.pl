@@ -32,6 +32,8 @@ worker-configuration.d.ts
 .claude/settings.local.json
 CLAUDE.local.md
 /.claude/agent-memory-local/
+# Agent change gate: cached runs and transcripts (they hold local paths), never committed
+/.claude/agent-gate/
 # Agent worktrees: nested biome.json files in them break lint in the main checkout
 /.claude/worktrees/
 /.playwright-mcp/

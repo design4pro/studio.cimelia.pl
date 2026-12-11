@@ -4,6 +4,7 @@ import { data, useFetcher } from "react-router";
 import { toast } from "sonner";
 import { DesignListView } from "~/components/designer/design-list-view";
 import type { DesignListItem } from "~/components/designer/types";
+import { capMessage } from "~/lib/cap-message";
 import { designErrorKey } from "~/lib/designer/error-key";
 import { designFilterSchema } from "~/lib/schemas";
 import { getDb } from "~/server/db/client";
@@ -58,14 +59,15 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Designs({ loaderData }: Route.ComponentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fetcher = useFetcher<typeof action>();
 
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data || !("error" in fetcher.data)) return;
     const { error } = fetcher.data;
-    toast.error(t(designErrorKey(error)));
-  }, [fetcher.state, fetcher.data, t]);
+    // A copy can be refused by the cap on images too (its Reference image is copied), which is also a `limit`.
+    toast.error(capMessage(t, i18n.language, fetcher.data) ?? t(designErrorKey(error)));
+  }, [fetcher.state, fetcher.data, t, i18n.language]);
 
   const onDuplicate = (d: DesignListItem) =>
     fetcher.submit({ intent: "duplicate", id: d.id, name: t("designs.list.copyName", { name: d.name }).slice(0, 120) }, { method: "post" });

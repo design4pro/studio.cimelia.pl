@@ -5,11 +5,12 @@ import { MAX_STOCK_AMOUNT, stockImportSchema, type StockImportInput } from "~/li
 import type { StockImportMode } from "~/lib/stock-import";
 import type { Db } from "../db/client";
 import { bead, item } from "../db/schema";
+import { userCaps, type Caps } from "./caps";
 import { categoryService } from "./categories";
 import { matchCategoryId } from "./import-item";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { countedStockText, isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
+import { countedStockText, isForeignKeyViolation, isNotNullViolation, isUniqueViolation, storedItemText } from "./sql";
 
 /** `over_limit`: the row would take its Item past the stock limit. */
 export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived" | "over_limit";
@@ -54,9 +55,9 @@ const NEW_ITEMS_SQL = `
   insert into item (id, user_id, category_id, name, brand, series, manufacturer_code, size_label, size_mm, hole_mm, shape,
     material, color_name, color_family, finish, unit, package_size, quantity, price, currency, supplier, source_url, tags,
     bead_id, created_at, updated_at)
-  select j.value ->> 0, ?2, j.value ->> 2, b.name, b.brand, b.series, b.manufacturer_code, b.size_label, b.diameter_mm,
-    b.hole_mm, b.shape, b.material, b.color_name, b.color_family, b.finish, b.unit, b.package_size, 0, b.price, b.currency,
-    b.supplier, b.source_url, '[]', b.id, ?3, ?3
+  select j.value ->> 0, ?2, j.value ->> 2, b.name, ${storedItemText("b.brand")}, b.series,
+    ${storedItemText("b.manufacturer_code")}, b.size_label, b.diameter_mm, b.hole_mm, b.shape, b.material, b.color_name,
+    b.color_family, b.finish, b.unit, b.package_size, 0, b.price, b.currency, b.supplier, b.source_url, '[]', b.id, ?3, ?3
   from json_each(?1) as j
   left join bead as b on b.id = j.value ->> 1 and +b.user_id = ?2`;
 
@@ -170,7 +171,7 @@ function packOf(packageSize: number | null) {
   return packageSize !== null && round3(packageSize) > 0 ? round3(packageSize) : null;
 }
 
-export function stockImportService(db: Db, userId: string) {
+export function stockImportService(db: Db, userId: string, caps: Caps = userCaps(db, userId)) {
   /** What each row would do, and the Beads it read. Two reads for all rows (ADR 0007); writes nothing. */
   async function match(input: StockImportInput): Promise<{ rows: StockImportPreviewRow[]; beads: BeadRecord[] }> {
     const [items, beads] = await Promise.all([
@@ -253,6 +254,11 @@ export function stockImportService(db: Db, userId: string) {
       } else itemId = row.itemId;
       changes.push([itemId, row.amount, crypto.randomUUID()]);
     }
+
+    // All or nothing, like the rest of an apply: an import that would pass a cap writes no row.
+    // The rows that record a movement: a new Item with stock, and an Item whose quantity changes.
+    const moving = rows.filter((r) => (r.outcome === "new_item" ? r.amount > 0 : r.outcome === "item" && !r.noChange)).length;
+    await caps.assertRoom({ items: newItems.length, stockMovements: moving });
 
     const now = Date.now();
     const statement = (sql: string, json: unknown) => db.$client.prepare(sql).bind(JSON.stringify(json), userId, now);

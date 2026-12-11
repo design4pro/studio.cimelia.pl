@@ -4,6 +4,7 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import { fitReference } from "~/lib/beading/reference-image";
 import { toReferenceJpeg } from "~/lib/beading/reference-image.client";
+import { capText } from "~/lib/cap-message";
 import { MAX_IMAGE_MB } from "~/lib/images";
 import { removeReference, uploadReference, type ReferenceResult } from "./reference-image-requests";
 
@@ -15,7 +16,7 @@ import { removeReference, uploadReference, type ReferenceResult } from "./refere
  * `settle` sends the placement still waiting to be saved, so that it can't land on the next picture.
  */
 export function useReferenceImage(designId: string, layout: { width: number; height: number }, settle: () => Promise<void>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { revalidate } = useRevalidator();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -40,14 +41,16 @@ export function useReferenceImage(designId: string, layout: { width: number; hei
             ? t("item.errors.imageTooLarge", { mb: MAX_IMAGE_MB })
             : result === "not_image"
               ? t("designs.editor.reference.cannotOpen")
-              : failed;
+              : result === "image_cap"
+                ? capText(t, i18n.language, "images")
+                : failed;
         toast.error(message, { id });
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [revalidate, settle, t],
+    [revalidate, settle, t, i18n.language],
   );
 
   const choose = useCallback(() => fileRef.current?.click(), []);

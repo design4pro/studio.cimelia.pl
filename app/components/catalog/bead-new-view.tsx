@@ -9,6 +9,9 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { SubmitAlert } from "~/components/submit-alert";
+import { capText } from "~/lib/cap-message";
+import type { UserCap } from "~/lib/user-caps";
 import type { ImportErrorCode } from "~/server/import";
 import { BeadForm } from "./bead-form";
 
@@ -35,6 +38,8 @@ export type NewBeadActionData =
       errors?: Record<string, string[] | undefined>;
       /** Set on 409: the bead that already has this brand + code. */
       duplicate?: { id: string; archived: boolean } | null;
+      /** Set on 409 when a per-user cap refused it. */
+      cap?: UserCap;
       /** saveImport only: send the preview back on 400/409 so the photo, notices and form stay on screen. */
       preview?: ImportPreview;
     };
@@ -54,7 +59,7 @@ const MANUAL_DEFAULTS = { unit: "g", currency: "PLN" };
 
 /** `/catalog/new`: two tabs, "From shop link" (default) and "By hand" (`?tab=manual`). */
 export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const navigation = useNavigation();
   const fetching = navigation.state === "submitting" && navigation.formData?.get("intent") === "import";
@@ -67,7 +72,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
   const lastUrl = importError ? importError.url : (preview?.url ?? "");
 
   const duplicateAlert = saveResult?.duplicate !== undefined && (
-    <Alert variant="destructive">
+    <SubmitAlert variant="destructive" answer={saveResult}>
       <CircleAlertIcon />
       <AlertTitle>{t("catalog.new.duplicate")}</AlertTitle>
       {saveResult.duplicate?.archived && <AlertDescription>{t("catalog.new.existsArchived")}</AlertDescription>}
@@ -78,7 +83,14 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
           </Button>
         </AlertAction>
       )}
-    </Alert>
+    </SubmitAlert>
+  );
+
+  const capAlert = saveResult?.cap && (
+    <SubmitAlert variant="destructive" answer={saveResult}>
+      <CircleAlertIcon />
+      <AlertTitle>{capText(t, i18n.language, saveResult.cap)}</AlertTitle>
+    </SubmitAlert>
   );
 
   return (
@@ -179,6 +191,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
                 )}
               </div>
               {saveResult?.intent === "saveImport" && duplicateAlert}
+              {saveResult?.intent === "saveImport" && capAlert}
               <BeadForm
                 key={preview.url}
                 values={saveResult?.intent === "saveImport" ? saveResult.values : preview.draft}
@@ -194,6 +207,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
 
         <TabsContent value="manual" className="flex flex-col gap-6">
           {saveResult?.intent === "create" && duplicateAlert}
+          {saveResult?.intent === "create" && capAlert}
           <BeadForm
             values={saveResult?.intent === "create" ? saveResult.values : MANUAL_DEFAULTS}
             errors={saveResult?.intent === "create" ? saveResult.errors : undefined}

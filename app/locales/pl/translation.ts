@@ -50,6 +50,12 @@ const pl = {
     dark: "Ciemny",
     system: "Systemowy",
   },
+  caps: {
+    items: "Możesz mieć najwyżej {{max}} produktów, łącznie z zarchiwizowanymi.",
+    beads: "W katalogu może być najwyżej {{max}} koralików. Usuń któryś, żeby dodać nowy.",
+    stockMovements: "Historia stanu wszystkich produktów może mieć łącznie najwyżej {{max}} zmian, więc tej zmiany nie da się zapisać.",
+    images: "Możesz mieć najwyżej {{max}} zdjęć. Usuń któreś, żeby dodać nowe.",
+  },
   auth: {
     signIn: "Zaloguj się",
     signUp: "Załóż konto",
@@ -61,12 +67,15 @@ const pl = {
     passwordHint: "Co najmniej 8 znaków.",
     noAccount: "Nie masz konta?",
     haveAccount: "Masz już konto?",
+    signupClosedTitle: "Rejestracja jest zamknięta",
+    signupClosed: "Na razie nie można zakładać nowych kont. Jeśli masz już konto, zaloguj się.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "Nieprawidłowy e-mail lub hasło.",
       USER_ALREADY_EXISTS: "Konto z tym adresem e-mail już istnieje.",
       USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Konto z tym adresem e-mail już istnieje.",
       PASSWORD_TOO_SHORT: "Hasło jest za krótkie.",
       INVALID_EMAIL: "Podaj poprawny adres e-mail.",
+      TOO_MANY_REQUESTS: "Zbyt wiele prób. Poczekaj kilka sekund i spróbuj ponownie.",
       generic: "Coś poszło nie tak. Spróbuj ponownie.",
     },
   },

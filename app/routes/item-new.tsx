@@ -5,18 +5,21 @@ import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { toast } from "sonner";
 import { ItemForm, refErrors } from "~/components/item-form";
 import { PageHeader } from "~/components/page-header";
+import { SubmitAlert } from "~/components/submit-alert";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
+import { capParams, capText } from "~/lib/cap-message";
 import { formObject, stockLimitParams } from "~/lib/format";
 import { formInput } from "~/lib/form-input";
 import { itemCreateSchema } from "~/lib/schemas";
+import type { UserCap } from "~/lib/user-caps";
 import { getDb } from "~/server/db/client";
 import { importFromUrl, ImportError, type ImportedProduct } from "~/server/import";
-import { inventory, InventoryError } from "~/server/inventory";
+import { capOfError, inventory, InventoryError } from "~/server/inventory";
 import { INVENTORY_ERROR_STATUS } from "~/server/inventory-error";
 import { importedToItemInput, saveImported, suggestCategoryId } from "~/server/inventory/import-item";
 import { requireUser } from "~/server/session";
@@ -46,9 +49,18 @@ type ActionResult =
   | {
       intent: "addToExisting";
       error: "limit" | "invalid" | "unreadable_stock";
-      message: "item.errors.limit" | "item.errors.unreadable_stock" | "import.addFailed";
+      message: "item.errors.limit" | "item.errors.unreadable_stock" | "import.addFailed" | `caps.${UserCap}`;
+      /** Set when a per-user cap refused it. */
+      cap?: UserCap;
     }
-  | { intent: "create"; values: Record<string, string>; errors?: Record<string, string[] | undefined>; duplicateId?: string };
+  | {
+      intent: "create";
+      values: Record<string, string>;
+      errors?: Record<string, string[] | undefined>;
+      duplicateId?: string;
+      /** Set on 409 when a per-user cap refused it. */
+      cap?: UserCap;
+    };
 
 export async function action({ request, context }: Route.ActionArgs) {
   const user = requireUser(context);
@@ -69,10 +81,12 @@ export async function action({ request, context }: Route.ActionArgs) {
       try {
         addedTo = (await saveImported(inv, user.id, product, { packages: 1 })).item.id;
       } catch (e) {
-        // The package would take the Item past the stock limit, is over it by itself, or the Item's stock is no number.
+        // The package would take the Item past the stock limit, is over it by itself, or the Item's stock is no number;
+        // or a per-user cap is reached.
         if (e instanceof InventoryError && (e.code === "limit" || e.code === "invalid" || e.code === "unreadable_stock")) {
-          const message = e.code === "invalid" ? "import.addFailed" : (`item.errors.${e.code}` as const);
-          return data<ActionResult>({ intent: "addToExisting", error: e.code, message }, { status: INVENTORY_ERROR_STATUS[e.code] });
+          const cap = capOfError(e) ?? undefined;
+          const message = cap ? (`caps.${cap}` as const) : e.code === "invalid" ? "import.addFailed" : (`item.errors.${e.code}` as const);
+          return data<ActionResult>({ intent: "addToExisting", error: e.code, message, cap }, { status: INVENTORY_ERROR_STATUS[e.code] });
         }
         throw e;
       }
@@ -114,6 +128,8 @@ export async function action({ request, context }: Route.ActionArgs) {
         { status: INVENTORY_ERROR_STATUS.invalid },
       );
     }
+    const cap = capOfError(e);
+    if (cap) return data<ActionResult>({ intent: "create", values, cap }, { status: INVENTORY_ERROR_STATUS.limit });
     throw e;
   }
   throw redirect(`/items/${itemId}?created=1`);
@@ -126,7 +142,10 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
   const imported = actionData?.intent === "import" && actionData.ok ? actionData : null;
 
   useEffect(() => {
-    if (actionData?.intent === "addToExisting") toast.error(t(actionData.message, stockLimitParams(i18n.language)));
+    if (actionData?.intent === "addToExisting") {
+      const params = actionData.cap ? capParams(actionData.cap, i18n.language) : stockLimitParams(i18n.language);
+      toast.error(t(actionData.message, params));
+    }
     if (actionData?.intent !== "import") return;
     if (actionData.ok) toast.success(t("import.success"));
     else toast.error(t("import.failed"));
@@ -186,7 +205,7 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
       </Card>
 
       {actionData?.intent === "create" && actionData.duplicateId !== undefined && (
-        <Alert variant="destructive">
+        <SubmitAlert variant="destructive" answer={actionData}>
           <AlertTitle>{t("item.duplicate")}</AlertTitle>
           {actionData.duplicateId && (
             <AlertAction>
@@ -195,7 +214,13 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
               </Button>
             </AlertAction>
           )}
-        </Alert>
+        </SubmitAlert>
+      )}
+
+      {actionData?.intent === "create" && actionData.cap && (
+        <SubmitAlert variant="destructive" answer={actionData}>
+          <AlertTitle>{capText(t, i18n.language, actionData.cap)}</AlertTitle>
+        </SubmitAlert>
       )}
 
       {imported?.imageUrl && (
