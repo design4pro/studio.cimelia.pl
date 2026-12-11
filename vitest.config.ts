@@ -19,6 +19,10 @@ export default defineConfig(async () => {
             // extra trusted origin without depending on the shipped wrangler.jsonc values.
             AUTH_EXTRA_ORIGINS: "https://extra.example.test",
             REDIRECT_HOSTS: "legacy.example.test",
+            // Tests make accounts, many of them from one IP (app/server/auth-settings.ts). The deployed behaviour,
+            // closed and limited, is tested in test/signup-closed.test.ts and test/auth-rate-limit.test.ts.
+            SIGNUP_OPEN: "true",
+            AUTH_RATE_LIMIT: "off",
           },
         },
       }),

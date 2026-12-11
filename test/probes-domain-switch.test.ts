@@ -47,6 +47,8 @@ function makeAuth(baseURL: string, trustedOrigins: string[] = []) {
       baseURL,
       trustedOrigins,
       secret: env.BETTER_AUTH_SECRET,
+      signupOpen: true,
+      rateLimit: false,
     }),
   );
 }
