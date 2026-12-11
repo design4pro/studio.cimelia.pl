@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { AuthForm } from "~/components/auth-form";
 import { AuthShell } from "~/components/auth-shell";
-import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { authPageAction, authPageLoader } from "~/server/auth-actions";
 import { getAuthSettings } from "~/server/auth-settings";
@@ -22,15 +21,12 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
   const qs = loaderData.oauthQuery ? `?${loaderData.oauthQuery}` : loaderData.next ? `?next=${encodeURIComponent(loaderData.next)}` : "";
   if (!loaderData.signupOpen) {
     return (
-      <AuthShell title={t("auth.signupClosedTitle")} description={t("app.tagline")}>
-        <div className="flex flex-col gap-6">
-          <Alert>
-            <AlertDescription>{t("auth.signupClosed")}</AlertDescription>
-          </Alert>
-          <Button asChild>
-            <Link to={`/login${qs}`}>{t("auth.signIn")}</Link>
-          </Button>
-        </div>
+      // The message is the card's description, not an Alert: it is the page's content, not an error, and a bordered box
+      // inside the card would nest a card in a card.
+      <AuthShell title={t("auth.signupClosedTitle")} description={t("auth.signupClosed")}>
+        <Button asChild className="w-full">
+          <Link to={`/login${qs}`}>{t("auth.signIn")}</Link>
+        </Button>
       </AuthShell>
     );
   }

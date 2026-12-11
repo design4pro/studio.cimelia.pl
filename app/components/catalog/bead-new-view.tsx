@@ -9,6 +9,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { SubmitAlert } from "~/components/submit-alert";
 import { capText } from "~/lib/cap-message";
 import type { UserCap } from "~/lib/user-caps";
 import type { ImportErrorCode } from "~/server/import";
@@ -71,7 +72,7 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
   const lastUrl = importError ? importError.url : (preview?.url ?? "");
 
   const duplicateAlert = saveResult?.duplicate !== undefined && (
-    <Alert variant="destructive">
+    <SubmitAlert variant="destructive" answer={saveResult}>
       <CircleAlertIcon />
       <AlertTitle>{t("catalog.new.duplicate")}</AlertTitle>
       {saveResult.duplicate?.archived && <AlertDescription>{t("catalog.new.existsArchived")}</AlertDescription>}
@@ -82,14 +83,14 @@ export function BeadNewView({ actionData }: { actionData?: NewBeadActionData }) 
           </Button>
         </AlertAction>
       )}
-    </Alert>
+    </SubmitAlert>
   );
 
   const capAlert = saveResult?.cap && (
-    <Alert variant="destructive">
+    <SubmitAlert variant="destructive" answer={saveResult}>
       <CircleAlertIcon />
       <AlertTitle>{capText(t, i18n.language, saveResult.cap)}</AlertTitle>
-    </Alert>
+    </SubmitAlert>
   );
 
   return (

@@ -5,6 +5,7 @@ import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { toast } from "sonner";
 import { ItemForm, refErrors } from "~/components/item-form";
 import { PageHeader } from "~/components/page-header";
+import { SubmitAlert } from "~/components/submit-alert";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -204,7 +205,7 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
       </Card>
 
       {actionData?.intent === "create" && actionData.duplicateId !== undefined && (
-        <Alert variant="destructive">
+        <SubmitAlert variant="destructive" answer={actionData}>
           <AlertTitle>{t("item.duplicate")}</AlertTitle>
           {actionData.duplicateId && (
             <AlertAction>
@@ -213,13 +214,13 @@ export default function NewItem({ loaderData, actionData }: Route.ComponentProps
               </Button>
             </AlertAction>
           )}
-        </Alert>
+        </SubmitAlert>
       )}
 
       {actionData?.intent === "create" && actionData.cap && (
-        <Alert variant="destructive">
+        <SubmitAlert variant="destructive" answer={actionData}>
           <AlertTitle>{capText(t, i18n.language, actionData.cap)}</AlertTitle>
-        </Alert>
+        </SubmitAlert>
       )}
 
       {imported?.imageUrl && (
