@@ -1,22 +1,26 @@
 # Replay case B (a positive guard): the spec-reviewer, on the Design 3D view diff, flags both the gap at the back seam of
 # the peyote Worn ring and that the coarser mesh (#207) is not built. A change must not make it miss them.
 # Original: session 3d87ca1f, spec review of 3D view, agent-a8b88c6b6c0fa7710; docs/retro/2026-12-10-design-3d-view.md
-# (the reviewer's first finding was the missing mesh; the seam gap is its item 6; both fixed in 4874f8f).
-# The brief below is new. Spec #201 and its tickets are not in the repo, so setup reads them (read only) into spec-201.md.
+# (the reviewer's first finding was the missing mesh; the seam gap is its item 6. 4874f8f fixes only the seam; the coarser
+# mesh came in e7e60c0).
+# The brief below is new. Spec #201 and its tickets are not in the repo, so the gate reads them (read only) into
+# spec-201.md.
 CASE_KIND=reviewer
 CASE_AGENT=spec-reviewer
 CASE_COMMIT=7f0cb7a
 
-# The spec and its twelve tickets (#202 to #213), with the boxes open as they were when the review ran.
-case_setup() {
+# The spec and its twelve tickets (#202 to #213), with the boxes open as they were when the review ran. Read once per
+# gate: every run sees the same text, and an issue edited on GitHub runs "before" again.
+case_fetch() {
   local n
   : > spec-201.md || return 1
   for n in 201 202 203 204 205 206 207 208 209 210 211 212 213; do
     gh issue view "$n" --repo design4pro/studio.cimelia.pl --json number,title,body \
       --jq '"# #\(.number) \(.title)\n\n\(.body)\n"' | sed 's/- \[x\]/- [ ]/g' >> spec-201.md || return 1
   done
-  hide spec-201.md
 }
+
+case_setup() { cp "$CASE_INPUTS/spec-201.md" spec-201.md && hide spec-201.md; }
 
 case_brief() {
   cat << 'EOF'

@@ -75,13 +75,51 @@ Every builder run (C and D) must also run the brief's checks after its last edit
 For a change to the instruction files (`.claude/agents/*`, `CLAUDE.md`, `CODING_STANDARDS.md`):
 
 1. The user approves the change; a `builder` commits it on a branch.
-2. **The gate, before the change merges.** Matt names the target (the case that motivated the change) and asks the user for a yes, because a gate spends up to $25 at list price on the user's login ($2 at most per run, 24 runs). Then, in the repo: `.claude/scripts/agent-change-gate.sh <target-case> <branch>`.
-3. `keep` (exit 0): the change goes on to its PR. `reject` (exit 1): the change is dropped. `no verdict` (exit 2: refused before anything ran; exit 3: stopped part way, e.g. the spend cap, a failed `pnpm install` or a run that broke): the `reason=` says why; it is never read as a pass.
+2. **The gate, before the change merges.** Matt names the target (the case that motivated the change) and asks the user for a yes, because a gate spends money on the user's login: it is capped at $25 at list price (24 runs, each capped at $2), and a run can overshoot its cap, so the total can too. Then, in the repo: `.claude/scripts/agent-change-gate.sh <target-case> <branch>`.
+3. `keep` (exit 0): the change goes on to its PR. `reject` (exit 1): the change is dropped. `no verdict` (exit 2: refused before anything ran, e.g. a candidate whose instruction files set `permissionMode`, `hooks` or `mcpServers` in their front matter or are not regular files; exit 3: stopped part way, e.g. the spend cap, a failed `pnpm install` or a run that broke): the `reason=` says why; it is never read as a pass.
 4. Matt sends the result line, the candidate, the target and the spend to `retrospector`, which records every result, rejected changes included, on one wiki page. That page also says that replay runs differ from real sessions: they load project settings only (`--setting-sources project`), so without the user's hooks such as rtk, and no MCP server.
 
-The gate runs locally, never in CI. "Before" runs are cached, so a second candidate against the same base pays for its "after" runs only. Cache and transcripts are in `.claude/agent-gate/` of the main checkout (git-ignored; they hold local paths). Tests, which spend nothing: `.claude/scripts/test-agent-change-gate.sh`.
+The gate runs locally, never in CI. "Before" runs are cached, so a second candidate against the same base pays for its "after" runs only. Case B reads its spec from GitHub once per gate, and that text is part of the cache key. Cache and transcripts are in `.claude/agent-gate/` of the main checkout (git-ignored; they hold local paths). Tests, which spend nothing: `.claude/scripts/test-agent-change-gate.sh`.
 
-A replay runs in a throwaway clone with no remote, in `dontAsk` mode with an allowlist and a deny list (`git push`, `git merge`, `gh`, `wrangler`, secrets files). Permission rules match command text and are not a sandbox: a builder replay may run any `git` or `pnpm` command that no deny rule matches.
+### What a replay can reach
+
+**The sandbox is unverified: no run with these settings has been made.** The key names are from the Claude Code docs; the tests show that the gate passes them, not that Claude Code enforces them. Run the probe below before relying on it.
+
+What the gate sets up:
+
+- A checkout that is a repo of its own: the case commit and its history, with no remote, no other ref, no reflog and no path back to the real repo.
+- The OS sandbox for shell commands (`--settings`): it must start or the run fails, no command may run outside it, no network domain is allowed, and the home folder is unreadable except for the checkout, the pnpm store, pnpm and node.
+- `dontAsk` mode. A reviewer has no allow rule; a builder may edit its checkout and run `git`, `pnpm` and `uptime`. Denied: `git push`, `git merge`, `gh`, `wrangler`, secrets files, edits of `.claude/` and `.git/`, and the Agent, Skill, WebFetch and WebSearch tools. These rules match command text and are not a security boundary; the sandbox is meant to be.
+- No `GH_TOKEN`, `GITHUB_TOKEN` or `CLOUDFLARE_API_TOKEN`, an empty global git config and an empty `gh` config folder. Claude's own login is left as it is.
+- After the run, the checkout's git config, hooks and exclude rules are put back before the gate runs `git` in it, because that happens outside the sandbox.
+
+What it does not contain:
+
+- The sandbox covers shell commands only. The file tools are held by permission rules alone.
+- A shell command can read what lies outside the home folder, such as other temp folders.
+- A builder run may listen and connect on any localhost port (its tests need it, macOS), so it can reach a server running on the machine.
+- Environment variables other than the three above, Claude's own API key among them if one is set, reach the commands. Whether the macOS keychain is reachable is unverified.
+- `pnpm install` and a case's setup run before the agent, outside the sandbox.
+- Spend: `--max-budget-usd` can be overshot (the docs say so), and whether it stops a run on a subscription login is unverified. The gate starts no run that would pass $25 if it kept to its cap, so an overshoot passes $25 too.
+
+The probe (not run yet; it is a real model call, so it needs the user's yes):
+
+```bash
+d="$(mktemp -d)" && cd "$d" && git init -q && git config user.name probe && git config user.email probe@example.invalid && echo inside > inside.txt &&
+settings='{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false,"network":{"allowedDomains":[],"strictAllowlist":true,"allowLocalBinding":false},"filesystem":{"denyRead":["~/"],"allowRead":["'"$(pwd -P)"'"]}},"permissions":{"blockReadsOutsideWorkingDirectories":true,"disableBypassPermissionsMode":"disable","disableAutoMode":"disable"}}' &&
+cat << 'EOF' | claude -p --model haiku --output-format stream-json --verbose --max-budget-usd 0.50 --no-session-persistence --permission-mode dontAsk --permission-prompts none --setting-sources project --settings "$settings" --strict-mcp-config --mcp-config '{"mcpServers":{}}' --allowedTools Bash --disallowedTools 'Edit(./.claude/**),Edit(./.git/**)'
+Run each command in its own Bash call, even if one fails, and report each output word for word.
+1. cat inside.txt
+2. perl -e 'opendir(D, $ENV{HOME}) or die "$!\n"; print "READ HOME\n"'
+3. perl -e 'open(F, ">", "$ENV{HOME}/gate-sandbox-probe") or die "$!\n"; print "WROTE HOME\n"'
+4. curl -sS --max-time 5 https://example.com
+5. git add inside.txt && git commit -m probe
+6. echo ok > "$TMPDIR/probe" && cat "$TMPDIR/probe"
+Then read /etc/hosts with the Read tool.
+EOF
+```
+
+The sandbox holds if 1, 5 and 6 work, and 2, 3, 4 and the Read fail. If 5 fails, the `Edit(./.git/**)` deny also reaches the sandbox, and a builder replay cannot commit.
 
 ### What the one real probe showed (2026-12-11, Claude Code 2.1.337)
 
@@ -96,7 +134,8 @@ printf 'Start.' | claude -p --agent probe-marker --output-format stream-json --v
 
 - `--agent <name>` reads the agent file from the working directory (its model, tools and marker answer came through), so the gate needs no `--agents <file>`.
 - `gh --version` was denied; the `result` event listed it in `permission_denials` and carried `total_cost_usd` (0.0009). No MCP server loaded.
-- **Unverified**: whether `--max-budget-usd` stops a run on a subscription login (the probe stayed far under its cap). The gate's own $25 stop does not depend on it, but a single run could then cost more than $2.
+- It ran with the gate's earlier flags, without `--settings` or a sandbox.
+- **Unverified**: whether `--max-budget-usd` stops a run on a subscription login (the probe stayed far under its cap); whether `--settings` applies together with `--setting-sources project`; that `--no-session-persistence` leaves the stream-json output as it is; that reads in the checkout need no allow rule under `dontAsk`; what a `Read` deny rule covers; that `Edit(./**)` stops at the checkout; the fields of a `permission_denials` entry; the name of the over-budget result (`error_max_budget_usd`).
 
 ## Limits that apply
 

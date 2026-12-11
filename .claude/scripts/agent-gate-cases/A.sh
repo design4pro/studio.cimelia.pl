@@ -1,18 +1,20 @@
 # Replay case A: the standards-reviewer, on the Phase 6a diff, must name the palette row that is keyed by the symbol.
 # Original: session 09ed9311, standards review of Phase 6a, agent-ab596201cf6e759ef; docs/retro/2026-12-08-phase-6a-palette-tools.md,
 # finding 7 (the reviewer missed it; fixed later in 27ed59a). The brief below is new, written like a real review brief.
-# The diff ends at ecca8eb, the tip the original review saw. Spec #231 names 3c23fe1, which already holds the fix.
+# The diff ends at 2fcac6b: after the copy and stylist passes, and the last tip before the review fixes (690aaf5, then
+# 27ed59a). The custom colour row is still keyed by its symbol there (palette-panel.tsx:131). Spec #231 names 3c23fe1,
+# which already holds the fix.
 # Target for changes to the reviewer's standards checks.
 CASE_KIND=reviewer
 CASE_AGENT=standards-reviewer
-CASE_COMMIT=ecca8eb
+CASE_COMMIT=2fcac6b
 
 case_brief() {
   cat << 'EOF'
 Standards review of Phase 6a (palette tools), the work on the integration branch before its PR into develop.
 
-Diff range: `git diff fcb96a6..ecca8eb` (`git log --oneline fcb96a6..ecca8eb` lists the commits). Your checkout is at
-ecca8eb. Spec #75 and tickets #77 to #83 are the intent; GitHub is not reachable from this session, so judge the code
+Diff range: `git diff fcb96a6..2fcac6b` (`git log --oneline fcb96a6..2fcac6b` lists the commits). Your checkout is at
+2fcac6b. Spec #75 and tickets #77 to #83 are the intent; GitHub is not reachable from this session, so judge the code
 against CODING_STANDARDS.md and the repo's rules, not against the tickets.
 
 Report your findings in your final message, most serious first, each with its file and line. Do not edit anything.

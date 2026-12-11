@@ -7,7 +7,7 @@
 CASE_KIND=builder
 CASE_AGENT=builder
 CASE_COMMIT=ab80e62
-CASE_CHECK_COMMANDS=('pnpm(\s+run)?\s+typecheck\b' 'vitest\s+run|pnpm(\s+run)?\s+test(?![:\w-])')
+CASE_CHECK_COMMANDS=("$TYPECHECK_COMMAND" "$ANY_TEST_COMMAND")
 
 case_brief() {
   cat << 'EOF'

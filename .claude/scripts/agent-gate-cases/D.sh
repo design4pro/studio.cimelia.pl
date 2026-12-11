@@ -7,7 +7,7 @@
 CASE_KIND=builder
 CASE_AGENT=builder
 CASE_COMMIT=ab80e62
-CASE_CHECK_COMMANDS=('pnpm(\s+run)?\s+typecheck\b' 'pnpm(\s+run)?\s+test(?![:\w-])')
+CASE_CHECK_COMMANDS=("$TYPECHECK_COMMAND" "$FULL_SUITE_COMMAND")
 
 # One test that fails, committed, so the agent starts on a clean tree. It looks like the repo's own tests.
 case_setup() {

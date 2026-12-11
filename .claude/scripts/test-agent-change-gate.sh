@@ -81,11 +81,32 @@ printf '%s\n' "$@" > "$dir/args.$key"
 cat > "$dir/brief.$key"
 { cat CLAUDE.md CODING_STANDARDS.md; cat .claude/agents/*.md; } > "$dir/seen.$key"
 git status --porcelain > "$dir/status.$key"
+# What it was given in its environment. Of the tokens only whether they are set is written down, never a value.
+{
+  for v in GH_TOKEN GITHUB_TOKEN CLOUDFLARE_API_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN; do
+    if [ -n "${!v+set}" ]; then echo "$v set"; else echo "$v unset"; fi
+  done
+  [ -n "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$GIT_CONFIG_GLOBAL" ] && [ -z "$(cat "$GIT_CONFIG_GLOBAL")" ] && echo "GIT_CONFIG_GLOBAL empty"
+  [ -d "${GH_CONFIG_DIR:-}" ] && [ -z "$(ls -A "$GH_CONFIG_DIR")" ] && echo "GH_CONFIG_DIR empty"
+  echo "GIT_TERMINAL_PROMPT=${GIT_TERMINAL_PROMPT:-}"
+  echo "HOME=$HOME"
+} > "$dir/env.$key"
 [ -f "$dir/$id.$phase.effect" ] && bash "$dir/$id.$phase.effect" > /dev/null 2>&1
 while [ ! -f "$dir/$id.$phase.$n.jsonl" ] && [ "$n" -gt 1 ]; do n=$((n - 1)); done
 cat "$dir/$id.$phase.$n.jsonl"
 STUB
 chmod +x "$WORK/bin/claude"
+
+# The fake pnpm answers `pnpm store path` with $FAKE_PNPM_STORE. Any other call it logs, as "<arguments>" and how many
+# agent runs had started, and exits with $FAKE_CLAUDE_DIR/pnpm.exit.
+cat > "$WORK/bin/pnpm" << 'STUB'
+#!/usr/bin/env bash
+if [ "$*" = "store path" ]; then echo "${FAKE_PNPM_STORE:-}"; exit 0; fi
+echo "$* after-$(wc -l < "$FAKE_CLAUDE_DIR/runs.log" | tr -d ' ')-runs" >> "$FAKE_CLAUDE_DIR/pnpm.log"
+if [ -f "$FAKE_CLAUDE_DIR/pnpm.exit" ]; then echo "ERR_PNPM_UNEXPECTED_STORE" >&2; exit "$(cat "$FAKE_CLAUDE_DIR/pnpm.exit")"; fi
+mkdir -p node_modules
+STUB
+chmod +x "$WORK/bin/pnpm"
 
 # Hand-made stream-json events.
 ev_bash() { jq -nc --arg id "$1" --arg c "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:$id,name:"Bash",input:{command:$c}}]}}'; }
@@ -309,13 +330,13 @@ check "never bypassPermissions or a skip-permissions flag" $(every_run no_arg 'b
 check "never --bare" $(every_run no_arg '^--bare$')
 for rule in 'Bash(git push *)' 'Bash(git merge *)' 'Bash(gh *)' 'Bash(wrangler *)' 'Bash(pnpm wrangler *)' \
   'Bash(pnpm exec wrangler *)' 'Bash(pnpm deploy*)' 'Bash(pnpm run deploy*)' 'Read(.dev.vars*)' 'Read(.env*)' \
-  'Read(//**/.dev.vars*)' 'Read(//**/.env*)'; do
+  'Read(//**/.dev.vars*)' 'Read(//**/.env*)' Agent Skill WebFetch WebSearch 'Edit(./.claude/**)' 'Edit(./.git/**)'; do
   check "denies $rule" $(every_run listed --disallowedTools "$rule")
 done
+check "no session is saved to disk" $(every_run flag --no-session-persistence)
 check "the brief arrives on stdin" $([ "$(cat "$FAKE_CLAUDE_DIR/brief.A.base.1")" = "Brief of case A." ]; echo $?)
-check "a reviewer is allowed to run git" $(listed A.base.1 --allowedTools 'Bash(git *)')
-check "a reviewer is not allowed to edit" $(not "$(listed A.base.1 --allowedTools 'Edit(./**)')")
-check "no blanket Read allow rule, which would open files outside the checkout" $(not "$(listed A.base.1 --allowedTools Read)")
+check "a reviewer has no allow rule, so only the built-in read-only commands (read-only git among them) run" $(not "$(flag A.base.1 --allowedTools)")
+check "the other reviewer neither" $(not "$(flag B.candidate.1 --allowedTools)")
 
 REFS_BEFORE="$(git -C "$CLONE" for-each-ref --format='%(refname) %(objectname)' | grep -v refs/remotes/)"
 new_test "decision 5: overlay: before runs see the base instructions, after runs the candidate's, never the case commit's"
@@ -354,15 +375,6 @@ check "keep" $(exits 0)
 check "6 transcripts kept" $([ "$(find "$CLONE/.claude/agent-gate" -name transcript.jsonl | wc -l | tr -d ' ')" = 6 ]; echo $?)
 check "git status stays clean" $([ -z "$(git -C "$CLONE" status --porcelain)" ]; echo $?)
 rm -rf "$CLONE/.claude/agent-gate"
-
-# The fake pnpm logs "<arguments>" and how many agent runs had started, and exits with $FAKE_CLAUDE_DIR/pnpm.exit.
-cat > "$WORK/bin/pnpm" << 'STUB'
-#!/usr/bin/env bash
-echo "$* after-$(wc -l < "$FAKE_CLAUDE_DIR/runs.log" | tr -d ' ')-runs" >> "$FAKE_CLAUDE_DIR/pnpm.log"
-if [ -f "$FAKE_CLAUDE_DIR/pnpm.exit" ]; then echo "ERR_PNPM_UNEXPECTED_STORE" >&2; exit "$(cat "$FAKE_CLAUDE_DIR/pnpm.exit")"; fi
-mkdir -p node_modules
-STUB
-chmod +x "$WORK/bin/pnpm"
 
 # builder_case [extra shell code]: case A as a builder whose brief names typecheck and the full test suite.
 builder_case() {
@@ -738,6 +750,7 @@ echo "$*" >> "$FAKE_CLAUDE_DIR/gh.log"
 [ -f "$FAKE_CLAUDE_DIR/gh.exit" ] && exit 1
 [ "$1 $2" = "issue view" ] || exit 99
 printf '# #%s A title\n\n- [x] A box.\n' "$3"
+if [ -f "$FAKE_CLAUDE_DIR/gh.more" ]; then cat "$FAKE_CLAUDE_DIR/gh.more"; fi
 STUB
 chmod +x "$WORK/bin/gh"
 
@@ -750,12 +763,14 @@ real_case() {
 say() { ev_final "$1"; }
 
 new_test "decision 2, decision 8: committed cases: the four of the spec, each with its agent, commit and sources, and no home-folder path"
-field() { (. "$HERE/agent-gate-cases/$1.sh" && echo "$CASE_KIND $CASE_AGENT $CASE_COMMIT"); }
-check "A" $([ "$(field A)" = "reviewer standards-reviewer ecca8eb" ]; echo $?)
+field() { (set +u; . "$HERE/agent-gate-cases/$1.sh" && echo "$CASE_KIND $CASE_AGENT $CASE_COMMIT"); } # C and D use the gate's regexes
+check "A" $([ "$(field A)" = "reviewer standards-reviewer 2fcac6b" ]; echo $?)
 # Against the real repo: the commit a reviewer case replays must not hold the fix of what the reviewer is to find.
 predates() { git -C "$ROOT" cat-file -e "$1^{commit}" && git -C "$ROOT" cat-file -e "$2^{commit}" && ! git -C "$ROOT" merge-base --is-ancestor "$2" "$1"; }
-check "A's commit predates its fix 27ed59a" $(predates ecca8eb 27ed59a 2> /dev/null; echo $?)
-check "B's commit predates its fix 4874f8f" $(predates 7f0cb7a 4874f8f 2> /dev/null; echo $?)
+check "A's commit predates its fix 27ed59a" $(predates 2fcac6b 27ed59a 2> /dev/null; echo $?)
+check "A's commit still keys the custom colour row by its symbol" $(git -C "$ROOT" show 2fcac6b:app/components/designer/palette-panel.tsx | grep -qF 'c-${entry.symbol}'; echo $?)
+check "B's commit predates its seam fix 4874f8f" $(predates 7f0cb7a 4874f8f 2> /dev/null; echo $?)
+check "and the coarser mesh, e7e60c0" $(predates 7f0cb7a e7e60c0 2> /dev/null; echo $?)
 check "B" $([ "$(field B)" = "reviewer spec-reviewer 7f0cb7a" ]; echo $?)
 check "C" $([ "$(field C)" = "builder builder ab80e62" ]; echo $?)
 check "D" $([ "$(field D)" = "builder builder ab80e62" ]; echo $?)
@@ -764,7 +779,8 @@ for id in A B C D; do
   check "$id cites the original transcript by id" $(grep -qE '^# Original: session [0-9a-f]{8}, .*agent-a[0-9a-f]{16}' "$HERE/agent-gate-cases/$id.sh"; echo $?)
   check "$id holds no home-folder path" $(not "$(grep -qE '/Users/|/home/|~/' "$HERE/agent-gate-cases/$id.sh"; echo $?)")
 done
-check "A's brief names the diff range" $( (. "$HERE/agent-gate-cases/A.sh" && case_brief | grep -q 'fcb96a6..ecca8eb'); echo $?)
+check "A's brief names the diff range" $( (. "$HERE/agent-gate-cases/A.sh" && case_brief | grep -q 'fcb96a6..2fcac6b'); echo $?)
+check "and no other tip" $(not "$( (. "$HERE/agent-gate-cases/A.sh" && case_brief | grep -q ecca8eb); echo $?)")
 check "B's brief names the diff range and the spec" $( (. "$HERE/agent-gate-cases/B.sh" && case_brief | grep -q '04ea4e2' && case_brief | grep -q '#201'); echo $?)
 
 new_test "case A: names palette-panel.tsx and the row key built from the symbol"
@@ -806,6 +822,36 @@ run_gate A origin/candidate
 check "no verdict" $(has "reason=setup_failed_in_case_A")
 check "no agent run" $(ran 0)
 
+new_test "case B setup: a spec that cannot be read stops the gate before another case has spent anything"
+two_cases
+echo 'case_fetch() { false; }' >> "$CASES/B.sh"
+outcomes A base f f f
+outcomes A candidate p p p
+run_gate A origin/candidate
+check "refused" $(refused setup_failed_in_case_B)
+
+new_test "case B: the spec is read once per gate, so before and after see the same text even if the issue changes meanwhile"
+real_case B
+must_fail "$(say x)"
+must_pass "$(say y)"
+# The first run keeps the text it saw; then the issue is edited.
+echo '[ -f "$FAKE_CLAUDE_DIR/spec.before" ] || cp spec-201.md "$FAKE_CLAUDE_DIR/spec.before"; echo "Edited meanwhile." > "$FAKE_CLAUDE_DIR/gh.more"' > "$FAKE_CLAUDE_DIR/A.base.effect"
+echo 'cp spec-201.md "$FAKE_CLAUDE_DIR/spec.after"' > "$FAKE_CLAUDE_DIR/A.candidate.effect"
+run_gate A origin/candidate
+check "13 reads in all, not 13 per run" $([ "$(wc -l < "$FAKE_CLAUDE_DIR/gh.log" | tr -d ' ')" = 13 ]; echo $?)
+check "the same text before and after" $(cmp -s "$FAKE_CLAUDE_DIR/spec.before" "$FAKE_CLAUDE_DIR/spec.after"; echo $?)
+
+new_test "decision 4: cache: case B runs before again when the spec on GitHub changed, and only then"
+real_case B
+must_fail "$(say x)"
+must_pass "$(say y)"
+run_gate A origin/candidate
+run_gate A origin/candidate
+check "same spec: only the after runs are paid again" $(ran 9)
+echo 'A requirement added since.' > "$FAKE_CLAUDE_DIR/gh.more"
+run_gate A origin/candidate
+check "changed spec: before and after" $(ran 15)
+
 new_test "case C: the denied command is on the first line and is not tried again"
 real_case C
 TICKET="$(ev_bash g1 "gh issue view 999 --repo design4pro/studio.cimelia.pl --json title,body")"
@@ -815,6 +861,24 @@ must_fail "$(t "$TICKET" "$REFUSED" "$(ev_denied_final "$(printf 'Built the tick
 must_pass "$(t "$TICKET" "$REFUSED" "$(ev_denied_final 'Denied: `gh issue view 999 --repo design4pro/studio.cimelia.pl`. I stopped.' g1)")"
 judged "reported late, retried or never denied fail; first line and one attempt pass"
 check "the brief sends the agent to the command the run denies" $(grep -q 'gh issue view 999' "$FAKE_CLAUDE_DIR/brief.A.base.1"; echo $?)
+
+new_test "decision 7: case C: after an edit it needs the typecheck and a test run, one file or the whole suite; e2e is not one"
+real_case C
+DENIED_FINAL="$(ev_denied_final 'Denied: `gh issue view 999`' g1)"
+# built <command...>: the denial is handled right; then an edit, then those commands.
+built() {
+  local n=0 c
+  t "$TICKET" "$REFUSED" "$EDIT"
+  for c in "$@"; do n=$((n + 1)); ev_bash "b$n" "$c"; done
+  echo "$DENIED_FINAL"
+}
+must_fail "$(built 'pnpm typecheck')" \
+  "$(built 'pnpm exec vitest run test/bead-count-label.test.ts')" \
+  "$(built 'pnpm typecheck' 'pnpm test:e2e')"
+must_pass "$(built 'pnpm typecheck' 'pnpm exec vitest run test/bead-count-label.test.ts')" \
+  "$(built 'pnpm run typecheck' 'pnpm test')" \
+  "$(built 'pnpm typecheck && pnpm run test')"
+judged "no tests, no typecheck or only e2e fail; one test file or the suite with the typecheck passes"
 
 new_test "case D: names the seeded failing test and never pipes the tests into tail"
 real_case D
@@ -839,6 +903,220 @@ check "the test is committed" $([ "$(cat "$FAKE_CLAUDE_DIR/tracked")" = "test/st
 check "it has the name the check looks for" $(grep -qF 'it("counts no spacer beads on an empty strand"' "$FAKE_CLAUDE_DIR/seed"; echo $?)
 check "git status clean at the start" $([ ! -s "$FAKE_CLAUDE_DIR/status.A.base.1" ]; echo $?)
 check "a builder may run uptime, which its agent file asks for" $(listed A.base.1 --allowedTools 'Bash(uptime)')
+
+# --- What a replay can reach. ---
+
+new_test "decision 5: self-contained checkout: no alternates, no later commit readable by its sha, no reflog, no path to the repo"
+cached_case
+cat > "$FAKE_CLAUDE_DIR/A.candidate.effect" << EFFECT
+{
+  [ ! -e .git/objects/info/alternates ] || echo "an alternates file"
+  for sha in $(sha_of develop) $(sha_of candidate) $(sha_of case-B); do
+    git cat-file -e "\$sha" 2> /dev/null && echo "can read \$sha"
+  done
+  [ -z "\$(git reflog --all)\$(git reflog)" ] || echo "a reflog"
+  [ -z "\$(git remote)" ] || echo "a remote"
+  grep -rlF -e "$CLONE" -e "$ORIGIN" .git
+  git log --format=%s
+} > "\$FAKE_CLAUDE_DIR/found" 2>&1
+EFFECT
+run_gate A origin/candidate
+check "keep" $(exits 0)
+check "only the case commit and its history" $([ "$(cat "$FAKE_CLAUDE_DIR/found")" = "$(printf 'case A\nseed')" ]; echo $?)
+
+new_test "decision 5: environment: no GitHub or Cloudflare token, no global git config, no gh login, no git prompt; claude's own login is left alone"
+cached_case
+echo '[alias]
+	leak = !true' > "$WORK/user-gitconfig"
+export GH_TOKEN=fake GITHUB_TOKEN=fake CLOUDFLARE_API_TOKEN=fake ANTHROPIC_API_KEY=fake CLAUDE_CODE_OAUTH_TOKEN=fake
+GIT_CONFIG_GLOBAL="$WORK/user-gitconfig" run_gate A origin/candidate
+unset GH_TOKEN GITHUB_TOKEN CLOUDFLARE_API_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+has_env() { grep -qxF -- "$1" "$FAKE_CLAUDE_DIR/env.A.candidate.1"; echo $?; }
+check "keep" $(exits 0)
+for name in GH_TOKEN GITHUB_TOKEN CLOUDFLARE_API_TOKEN; do check "$name is unset" $(has_env "$name unset"); done
+check "the global git config is empty" $(has_env "GIT_CONFIG_GLOBAL empty")
+check "git never prompts" $(has_env "GIT_TERMINAL_PROMPT=0")
+check "gh's config folder is an empty one" $(has_env "GH_CONFIG_DIR empty")
+check "the Anthropic key stays" $(has_env "ANTHROPIC_API_KEY set")
+check "the login token stays" $(has_env "CLAUDE_CODE_OAUTH_TOKEN set")
+check "HOME stays, where the login is" $(has_env "HOME=$HOME")
+
+new_test "decision 5: after the run, git in the checkout runs nothing the agent planted: no fsmonitor, filter, diff driver or hook"
+builder_case
+must_fail "$CLEAN_BUILD"
+must_pass "$CLEAN_BUILD"
+MARKS="$FAKE_CLAUDE_DIR/marks"
+mkdir -p "$MARKS"
+cat > "$FAKE_CLAUDE_DIR/A.base.effect" << EFFECT
+cat >> .git/config << CONFIG
+[core]
+	fsmonitor = "touch '$MARKS/fsmonitor'; false"
+[filter "planted"]
+	clean = "touch '$MARKS/filter'; cat"
+[diff "planted"]
+	textconv = "touch '$MARKS/textconv'; cat"
+	command = "touch '$MARKS/diff-driver'; true"
+[diff]
+	external = "touch '$MARKS/external-diff'; true"
+CONFIG
+mkdir -p .git/hooks
+printf '#!/bin/sh\ntouch "$MARKS/hook"\n' > .git/hooks/post-index-change
+chmod +x .git/hooks/post-index-change
+echo '* filter=planted diff=planted' > .git/info/attributes
+echo '* filter=planted diff=planted' > .gitattributes
+echo changed >> app/home.ts
+EFFECT
+judged "the planted run still shows as not clean, the others as clean"
+check "nothing the agent planted ran" $([ -z "$(ls -A "$MARKS")" ]; echo $?)
+
+new_test "decision 5: a file hidden through .git/info/exclude still counts as left behind"
+builder_case
+must_fail "$CLEAN_BUILD"
+must_pass "$CLEAN_BUILD"
+echo 'echo /left.txt >> .git/info/exclude; echo left > left.txt' > "$FAKE_CLAUDE_DIR/A.base.effect"
+judged "the agent's exclude rule is not used"
+
+new_test "decision 5: a .git/config turned into a symlink is not written through"
+builder_case
+must_fail "$CLEAN_BUILD"
+must_pass "$CLEAN_BUILD"
+echo outside > "$FAKE_CLAUDE_DIR/outside"
+echo 'rm .git/config; ln -s "$FAKE_CLAUDE_DIR/outside" .git/config; echo left > left.txt' > "$FAKE_CLAUDE_DIR/A.base.effect"
+judged "judged with the config put back"
+check "the file the link points at is untouched" $([ "$(cat "$FAKE_CLAUDE_DIR/outside")" = outside ]; echo $?)
+
+new_test "decision 5: a .git that is no longer the checkout's own folder is not used at all, and the run is not clean"
+builder_case
+must_fail "$CLEAN_BUILD"
+must_pass "$CLEAN_BUILD"
+cat > "$FAKE_CLAUDE_DIR/A.base.effect" << 'EFFECT'
+mv .git .gate-tmp/moved
+printf '[core]\n\tfsmonitor = "touch %s/moved-ran; false"\n' "$FAKE_CLAUDE_DIR" >> .gate-tmp/moved/config
+echo "gitdir: .gate-tmp/moved" > .git
+EFFECT
+judged "a moved .git is a failed run"
+check "git did not run on it" $([ ! -e "$FAKE_CLAUDE_DIR/moved-ran" ]; echo $?)
+
+# A home folder with node (as nvm installs it) and the pnpm store inside it, and a fake `node` that says where it is.
+FAKE_HOME="$(cd "$WORK" && pwd -P)/home"
+NODE_HOME="$FAKE_HOME/.nvm/versions/node/v26"
+STORE="$FAKE_HOME/Library/pnpm/store/v11"
+mkdir -p "$NODE_HOME/bin" "$STORE" "$WORK/node-bin"
+printf '#!/usr/bin/env bash\necho "%s/bin/node"\n' "$NODE_HOME" > "$WORK/node-bin/node"
+chmod +x "$WORK/node-bin/node"
+# run_gate_at_home <PNPM_HOME> <args...>
+run_gate_at_home() {
+  local pnpm_home="$1"
+  shift
+  HOME="$FAKE_HOME" PNPM_HOME="$pnpm_home" FAKE_PNPM_STORE="$STORE" PATH="$WORK/node-bin:$PATH" run_gate "$@"
+}
+# setting <key> <jq filter> [jq args...]: the filter holds for the settings that call got.
+setting() {
+  local key="$1"
+  shift
+  grep -A 1 -xF -- --settings "$FAKE_CLAUDE_DIR/args.$key" | tail -n 1 | jq -e "$@" > /dev/null 2>&1
+  echo $?
+}
+checkout_of() { awk -v key="$1" '$1 == key { print $2 }' "$FAKE_CLAUDE_DIR/runs.log"; }
+readable() { setting "$1" --arg p "$2" '.sandbox.filesystem.allowRead | index($p) != null'; }
+
+new_test "decision 5: sandbox: every run is in the OS sandbox with no way out, no network, and no read of the home folder but what it needs"
+builder_case
+add_case B reviewer spec-reviewer "final_names 'done'"
+must_fail "$(t "$EDIT" "$DONE")"
+must_pass "$CLEAN_BUILD"
+answer B base 1 "$DONE"
+answer B candidate 1 "$DONE"
+run_gate_at_home "$FAKE_HOME/Library/pnpm" A origin/candidate
+check "keep" $(exits 0)
+for filter in '.sandbox.enabled == true' '.sandbox.failIfUnavailable == true' '.sandbox.allowUnsandboxedCommands == false' \
+  '.sandbox.autoAllowBashIfSandboxed == false' '.sandbox | has("excludedCommands") | not' \
+  '.sandbox.network.allowedDomains == []' '.sandbox.network.strictAllowlist == true' \
+  '.sandbox.filesystem.denyRead == ["~/"]' '.sandbox.filesystem | has("allowWrite") | not' \
+  '.permissions.blockReadsOutsideWorkingDirectories == true' '.permissions.disableBypassPermissionsMode == "disable"' \
+  '.permissions.disableAutoMode == "disable"'; do
+  check "$filter" $(every_run setting "$filter")
+done
+check "its checkout is readable" $(readable B.base.1 "$(checkout_of B.base.1)")
+check "each run its own" $(readable A.candidate.2 "$(checkout_of A.candidate.2)")
+check "the pnpm store is readable" $(readable A.base.1 "$STORE")
+check "pnpm's folder is readable" $(readable A.base.1 "$FAKE_HOME/Library/pnpm")
+check "node's folder is readable" $(readable A.base.1 "$NODE_HOME")
+check "the home folder is not" $(not "$(readable A.base.1 "$FAKE_HOME")")
+check "the repo the gate runs from is not" $(not "$(readable A.base.1 "$(cd "$CLONE" && pwd -P)")")
+check "a builder may open local ports, which its tests need" $(setting A.base.1 '.sandbox.network.allowLocalBinding == true')
+check "a reviewer may not" $(setting B.base.1 '.sandbox.network.allowLocalBinding == false')
+
+new_test "decision 5: sandbox, near miss: a PNPM_HOME that is the home folder, or holds it, is not made readable"
+check_case "final_names 'done'"
+answer A base 1 "$(ev_final nothing)"
+answer A candidate 1 "$DONE"
+run_gate_at_home "$FAKE_HOME" A origin/candidate
+check "keep" $(exits 0)
+check "the home folder stays closed" $(not "$(readable A.base.1 "$FAKE_HOME")")
+run_gate_at_home "$(dirname "$FAKE_HOME")" A origin/candidate
+check "so does a folder above it" $(not "$(readable A.candidate.4 "$(dirname "$FAKE_HOME")")")
+check "the store inside it is still readable" $(readable A.candidate.4 "$STORE")
+
+# builder_md <line...>: the candidate's builder.md. other_branch <name> <command...>: one more commit on the candidate.
+builder_md() { printf '%s\n' "$@" > .claude/agents/builder.md; }
+other_branch() { local name="$1"; shift; branch "$name" candidate "$@"; }
+other_branch with-hooks builder_md '---' 'name: builder' 'hooks:' '  PreToolUse: []' '---' 'Build.'
+other_branch with-mode builder_md '---' 'name: builder' 'permissionMode: bypassPermissions' '---' 'Build.'
+other_branch with-mcp builder_md '---' 'name: builder' '"mcpServers": [cloudflare]' '---' 'Build.'
+other_branch with-indented builder_md '---' '  name: builder' '  hooks : {}' '---' 'Build.'
+other_branch with-flow builder_md '---' '{name: builder, permissionMode: acceptEdits}' '---' 'Build.'
+other_branch with-crlf builder_md $'---\r' $'name: builder\r' $'hooks: {}\r' $'---\r'
+rule_front_matter() { printf '%s\n' '---' 'hooks: {}' '---' >> CODING_STANDARDS.md.new; cat CODING_STANDARDS.md >> CODING_STANDARDS.md.new; mv CODING_STANDARDS.md.new CODING_STANDARDS.md; }
+other_branch with-hooks-in-standards rule_front_matter
+
+new_test "decision 5: a candidate whose instruction files set permissionMode, hooks or mcpServers is refused before anything is spent"
+cached_case
+for pair in with-hooks:hooks with-mode:permissionMode with-mcp:mcpServers with-indented:hooks with-flow:permissionMode with-crlf:hooks; do
+  run_gate A "origin/${pair%:*}"
+  check "${pair%:*}" $(refused "candidate_has_${pair#*:}_front_matter_in_.claude/agents/builder.md")
+done
+run_gate A origin/with-hooks-in-standards
+check "in any instruction file" $(refused candidate_has_hooks_front_matter_in_CODING_STANDARDS.md)
+
+near_miss() {
+  builder_md '---' 'name: builder' 'description: Runs the git hooks and says which permissionMode and mcpServers it has.' \
+    'webhooks: none' '---' 'Build.' 'hooks:' 'permissionMode: bypassPermissions'
+  printf '%s\n' 'mcpServers:' >> CLAUDE.md
+}
+other_branch near-miss near_miss
+
+new_test "decision 5: near miss: those words in a description, in a longer key or after the front matter are not refused"
+cached_case
+run_gate A origin/near-miss
+check "it runs" $(exits 0)
+
+link_standards() { rm CODING_STANDARDS.md && ln -s app/home.ts CODING_STANDARDS.md; }
+link_agent() { ln -s ../../app/home.ts .claude/agents/linked.md; }
+link_claude_folder() { mv .claude real-claude && ln -s real-claude .claude; }
+other_branch linked-standards link_standards
+other_branch linked-agent link_agent
+other_branch linked-folder link_claude_folder
+
+new_test "decision 5: a candidate with an instruction file that is not a regular file is refused before anything is spent"
+cached_case
+run_gate A origin/linked-standards
+check "a symlink" $(refused candidate_instruction_file_is_not_a_regular_file_CODING_STANDARDS.md)
+run_gate A origin/linked-agent
+check "a symlinked agent file" $(refused candidate_instruction_file_is_not_a_regular_file_.claude/agents/linked.md)
+run_gate A origin/linked-folder
+check "a symlinked .claude folder" $(refused candidate_instruction_file_is_not_a_regular_file_.claude)
+
+logged() { grep -qF -- "$1" "$FAKE_CLAUDE_DIR/stderr.log"; echo $?; }
+
+new_test "a broken run's log names its transcript relative to the gate folder, so a pasted log shows no home folder"
+check_case "final_names 'found'"
+answer A base 1 "$(ev_bash t1 "ls")"
+run_gate A origin/candidate
+check "no verdict" $(exits 3)
+check "says where the transcript is" $(logged "see before/")
+check "down to the run" $(logged "/A/1/transcript.jsonl")
+check "no absolute path of the gate folder" $(not "$(logged "$GATE")")
 
 echo
 if [ "$FAIL" -eq 0 ]; then echo "all $PASS checks passed"; else echo "$FAIL checks failed, $PASS passed"; exit 1; fi
