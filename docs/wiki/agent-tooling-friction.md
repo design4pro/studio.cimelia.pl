@@ -45,6 +45,10 @@ From the [Design 3D view](2026-12-10-design-3d-view.md) logs, evidence in [its r
 - A 5-hour usage limit stopped a builder mid-run; `SendMessage` after the reset resumed it.
 - 24 "gave no verdict" refusals from rtk rewrites in the other subagents' logs.
 
+## Writing in another agent's worktree (2026-12-10, `5bfe76e`)
+
+A brief that sends a subagent to write in another agent's worktree is denied by the worktree guard. Give the subagent its own worktree.
+
 ## Plan 3c build (2026-12-09, `25c907e`)
 
 On 2026-12-09 the `rtk` hook rewrote `pnpm exec biome format`; `rtk bypass pnpm exec biome check --write` worked. The classifier twice refused an Agent call sent with other calls in one message. See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).
