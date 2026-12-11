@@ -7,8 +7,8 @@ import { createdId, signUp, uid } from "./helpers";
 // A 1 x 1 PNG: the smallest valid photo the catalog accepts.
 const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-/** A catalog Bead with its facts and a photo, and a 20 x 20 loom with it as A and a custom red as B. */
-async function seed(page: Page, tag: string) {
+/** A catalog Bead with its facts and a photo, and a 20 x 20 loom with it as A and a custom red as B (painted, unless `paint` is false). */
+async function seed(page: Page, tag: string, paint = true) {
   const bead = `Cobalt ${tag}`;
   const beadId = await createdId(page, "/catalog/new", {
     intent: "create",
@@ -48,7 +48,7 @@ async function seed(page: Page, tag: string) {
     { kind: "custom", hex: "#c0392b", label: "Red", symbol: "B" },
   ];
   const saved = await page.request.post(`/designs/${id}/save`, {
-    data: { revision, cols: 20, rows: 20, grid: "0".repeat(300) + "1".repeat(100), mask: null, palette },
+    data: { revision, cols: 20, rows: 20, grid: paint ? "0".repeat(300) + "1".repeat(100) : ".".repeat(400), mask: null, palette },
   });
   expect(saved.status(), "save grid").toBe(200);
   return { id, bead, code: `TR-${tag}` };
@@ -984,29 +984,33 @@ test("ticket #240: opening another row's preview closes the one the 3D toggle pi
   await expect(page.getByRole("button", { name: "Details of Red" })).toBeFocused();
 });
 
+/** A catalog bead at 100 beads per gram, with `stock` grams linked as a stock item (none when null). */
+async function catalogBead(page: Page, name: string, code: string, size: string, stock: number | null) {
+  const beadId = await createdId(page, "/catalog/new", {
+    intent: "create",
+    name,
+    brand: "TOHO",
+    manufacturerCode: code,
+    sizeLabel: size,
+    beadsPerGram: "100",
+    unit: "g",
+    colorHex: "#2980b9",
+  });
+  if (stock != null) {
+    const itemId = await createdId(page, "/items/new", { intent: "create", name: `Stock ${name}`, unit: "g", quantity: String(stock) });
+    const linked = await page.request.post(`/catalog/${beadId}`, { form: { intent: "linkItem", itemId } });
+    expect(linked.status(), "link stock").toBeLessThan(400);
+  }
+  return beadId;
+}
+
 /**
  * A 20 x 20 loom (11/0) with 20 painted cells per colour of four catalog beads and a custom colour, at 100 beads per gram, so each
  * bead needs 0.2 g: one short of stock (0.05 g), one of another size (15/0), one archived, one with no stock item.
  */
 async function seedStates(page: Page, tag: string) {
-  const bead = async (name: string, size: string, stock: number | null) => {
-    const beadId = await createdId(page, "/catalog/new", {
-      intent: "create",
-      name,
-      brand: "TOHO",
-      manufacturerCode: `ST-${tag}-${name.split(" ")[0]}`,
-      sizeLabel: size,
-      beadsPerGram: "100",
-      unit: "g",
-      colorHex: "#2980b9",
-    });
-    if (stock != null) {
-      const itemId = await createdId(page, "/items/new", { intent: "create", name: `Stock ${name}`, unit: "g", quantity: String(stock) });
-      const linked = await page.request.post(`/catalog/${beadId}`, { form: { intent: "linkItem", itemId } });
-      expect(linked.status(), "link stock").toBeLessThan(400);
-    }
-    return beadId;
-  };
+  const bead = (name: string, size: string, stock: number | null) =>
+    catalogBead(page, name, `ST-${tag}-${name.split(" ")[0]}`, size, stock);
   const names = { short: `Short ${tag}`, other: `Other ${tag}`, archived: `Old ${tag}`, none: `Bare ${tag}` };
   const ids = {
     short: await bead(names.short, "11/0", 0.05),
@@ -1071,3 +1075,226 @@ test("ticket #240: the details the slim row dropped are in the popover, each sta
   await expect(preview(page, "Red")).toBeVisible();
   await expect(preview(page, "Red").locator("[data-preview-status]")).toHaveCount(0);
 });
+
+test("ticket #240: the radio says every state in words, 'Not in stock' (no icon) included, and no state it does not have", async ({
+  page,
+}) => {
+  await signUp(page);
+  const { id, names } = await seedStates(page, uid());
+  await openEditor(page, id);
+  const radio = (name: string) => row(page, name).getByRole("radio");
+
+  await expect(radio(names.none)).toHaveAccessibleName(/Not in stock/);
+  await expect(row(page, names.none).locator("[data-palette-status]")).toHaveCount(0);
+  await expect(radio(names.short)).toHaveAccessibleName(/Short/);
+  await expect(radio(names.other)).toHaveAccessibleName(/Other size · 15\/0/);
+  await expect(radio(names.archived)).toHaveAccessibleName(/Archived/);
+  // Near misses: a bead with its stock linked is not "not in stock", and the plain custom colour has no state word.
+  await expect(radio(names.short)).not.toHaveAccessibleName(/Not in stock/);
+  await expect(radio(names.other)).not.toHaveAccessibleName(/Not in stock/);
+  await expect(radio("Red")).not.toHaveAccessibleName(/Not in stock|Short|Archived|Other size/);
+});
+
+// A row that goes away takes its preview with it (the cleanup in `BeadPreviewRow`). Its popover leaves the page with the row
+// either way, so the check that can fail is on the store the rows share: read from the app's own module (the dev server
+// serves one instance of it by this path, which the "not null while open" line below proves).
+const storeOpenId = (page: Page) =>
+  page.evaluate<string | null>("import('/app/components/designer/preview-open.ts').then((m) => m.openPreviewId())");
+
+test("ticket #240: a row removed with ×, its preview open from keyboard focus or from hover, leaves no preview open", async ({ page }) => {
+  await signUp(page);
+  // Nothing painted, so × removes at once (a colour in use asks first, and the dialog would take the focus and close the preview).
+  const { id, bead } = await seed(page, uid(), false);
+  await openEditor(page, id);
+  const remove = (name: string) => row(page, name).getByRole("button", { name: new RegExp(`^Remove ${name}`) });
+
+  // Opened by the keyboard's focus on ×; Enter removes the row.
+  await page.keyboard.press("Tab");
+  await remove(bead).focus();
+  await expect(preview(page, bead)).toBeVisible();
+  expect(await storeOpenId(page), "the store names the open row").not.toBeNull();
+  await page.keyboard.press("Enter");
+  await expect(row(page, bead)).toHaveCount(0);
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(0);
+  expect(await storeOpenId(page), "the store after the row went").toBeNull();
+
+  // Opened by hover (the last row, so no other row comes under the pointer), removed from the keyboard.
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  expect(await storeOpenId(page)).not.toBeNull();
+  await remove("Red").focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Red")).toHaveCount(0);
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(0);
+  expect(await storeOpenId(page), "the store after the hovered row went").toBeNull();
+});
+
+test("ticket #240: a preview pinned from the keyboard and closed by another row's gives the focus back to its info button", async ({
+  page,
+}) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+
+  // Pinned with the keyboard: the focus is in the card.
+  await page.keyboard.press("Tab");
+  const info = page.getByRole("button", { name: `Details of ${bead}` });
+  await info.focus();
+  await page.keyboard.press("Enter");
+  await expect(preview(page, bead)).toBeFocused();
+
+  // Another row's preview opens (by hover) and closes it: the focus would be lost with the card, so it goes to its button.
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(info).toBeFocused();
+  // Giving it back must not reopen the first row's preview over the one the user is on.
+  await page.waitForTimeout(700);
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(page.locator(OPEN_PREVIEWS)).toHaveCount(1);
+});
+
+test("ticket #240: near misses for the focus giving-back: the focus the user left the card for, or put in the new card, stays", async ({
+  page,
+}) => {
+  await signUp(page);
+  const { id, bead } = await seed(page, uid());
+  await openEditor(page, id);
+  const info = page.getByRole("button", { name: `Details of ${bead}` });
+
+  // The focus is nowhere in the card (it was dropped to the page): closing the card has no focus to give back.
+  await info.click();
+  await expect(preview(page, bead)).toBeFocused();
+  await page.evaluate("document.activeElement.blur()");
+  await row(page, "Red").hover();
+  await expect(preview(page, "Red")).toBeVisible();
+  await expect(preview(page, bead)).toBeHidden();
+  await expect(info).not.toBeFocused();
+
+  // The press that opened the other row's preview put the focus in its card: it stays there.
+  // (Each look comes after the closing card's exit is over: that is when a focus would be given back, late, over the new card's.)
+  await page.getByRole("button", { name: "Details of Red" }).click();
+  await expect(preview(page, "Red")).toBeFocused();
+  await info.click();
+  await expect(preview(page, bead)).toBeVisible();
+  await expect(preview(page, "Red")).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(preview(page, bead)).toBeFocused();
+  await page.getByRole("button", { name: "Details of Red" }).click();
+  await expect(preview(page, bead)).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(preview(page, "Red")).toBeFocused();
+});
+
+/**
+ * The row's own boxes: criterion 1 of issue #240 (the name, the count, the status icon and the controls never overlap, and
+ * the name keeps room) is the one a layout change breaks without a word. Names are long, so the old row had overlapped.
+ */
+async function seedLongRows(page: Page, tag: string) {
+  const names = {
+    short: `Toho Round Metallic Iris Purple Rainbow ${tag}`,
+    other: `Miyuki Delica Silver Lined Crystal ${tag}`,
+    archived: `Preciosa Charlotte Gold ${tag}`,
+    both: `Toho Round Transparent Rainbow Frosted Light Topaz ${tag}`,
+  };
+  const ids = {
+    short: await catalogBead(page, names.short, `LR-${tag}-1`, "11/0", 0.2),
+    other: await catalogBead(page, names.other, `LR-${tag}-2`, "15/0", 50),
+    archived: await catalogBead(page, names.archived, `LR-${tag}-3`, "11/0", 50),
+    both: await catalogBead(page, names.both, `LR-${tag}-4`, "15/0", 0.1),
+  };
+  const archive = await page.request.post(`/catalog/${ids.archived}`, { form: { intent: "archive" } });
+  expect(archive.status(), "archive").toBeLessThan(400);
+
+  const id = await createdId(page, "/designs/new", {
+    intent: "create",
+    name: `Rows ${tag}`,
+    stitch: "loom",
+    bead: "round-11",
+    cols: "20",
+    rows: "20",
+    wristCm: "16,5",
+  });
+  const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
+  const palette = [
+    { kind: "bead", beadId: ids.short, symbol: "A" },
+    { kind: "bead", beadId: ids.other, symbol: "B" },
+    { kind: "bead", beadId: ids.archived, symbol: "C" },
+    { kind: "bead", beadId: ids.both, symbol: "D" },
+    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "E" },
+  ];
+  // 80 cells per colour: 0.8 g each at 100 beads per gram.
+  const grid = ["0", "1", "2", "3", "4"].map((c) => c.repeat(80)).join("");
+  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: 20, rows: 20, grid, mask: null, palette } });
+  expect(saved.status(), "save grid").toBe(200);
+  return { id, names };
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Every part of a row that must keep its own room: the name, the count, the status icon, and each control (not the radio itself). */
+async function rowParts(li: Locator) {
+  const parts: Record<string, Box> = {};
+  const add = async (key: string, target: Locator) => {
+    const box = await target.boundingBox();
+    if (box) parts[key] = box;
+  };
+  await add("name", li.locator("[data-palette-name]"));
+  await add("count", li.locator("[data-palette-count]"));
+  await add("icon", li.locator("[data-palette-status]"));
+  const controls = li.locator("button:not([role=radio])");
+  for (let i = 0; i < (await controls.count()); i++) await add(`control ${i}`, controls.nth(i));
+  return parts;
+}
+
+/** The pairs of parts whose boxes share more than half a pixel in both directions. */
+function overlapping(parts: Record<string, Box>): string[] {
+  const keys = Object.keys(parts);
+  const found: string[] = [];
+  for (const [i, a] of keys.entries()) {
+    for (const b of keys.slice(i + 1)) {
+      const p = parts[a];
+      const q = parts[b];
+      const across = Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x);
+      const down = Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y);
+      if (across > 0.5 && down > 0.5) found.push(`${a} / ${b}`);
+    }
+  }
+  return found;
+}
+
+// The stylist measured the old row's name at about 0 to 40 px at 375 px on touch. The floors are the least the slim row keeps
+// (the name is cut at two lines, never to nothing); measured here it is 65.9 px at 1024, 97.9 px at 1280 and 41.9 px at 375.
+const ROW_WIDTHS = [
+  { label: "1024 px, mouse", viewport: { width: 1024, height: 800 }, touch: false, minName: 60 },
+  { label: "1280 px, mouse", viewport: { width: 1280, height: 800 }, touch: false, minName: 60 },
+  { label: "375 px, touch", viewport: { width: 375, height: 812 }, touch: true, minName: 40 },
+];
+
+for (const width of ROW_WIDTHS) {
+  test.describe(`ticket #240, criterion 1, ${width.label}`, () => {
+    test.use({ viewport: width.viewport, hasTouch: width.touch, isMobile: width.touch });
+
+    test("no two of a row's name, count, status icon and controls overlap, and the name keeps its room", async ({ page }) => {
+      await signUp(page);
+      const { id, names } = await seedLongRows(page, uid());
+      await page.goto(`/designs/${id}`, { waitUntil: "networkidle" });
+      if (width.touch) await page.getByRole("button", { name: /^Palette: / }).click();
+
+      // The rows: a long name short of stock, another size, archived, and a long name both short and of another size.
+      for (const name of Object.values(names)) {
+        await expect(async () => {
+          const parts = await rowParts(row(page, name));
+          // Not vacuous: each of these rows has a status icon, and the five controls.
+          expect(Object.keys(parts), `${name}: parts found`).toEqual(expect.arrayContaining(["name", "count", "icon", "control 4"]));
+          expect(overlapping(parts), `${name}: overlapping parts`).toEqual([]);
+          expect(parts.name.width, `${name}: name width`).toBeGreaterThanOrEqual(width.minName);
+        }, name).toPass({ timeout: 10_000 });
+      }
+      // The narrowest name of these rows, kept in the report: the figures in DESIGN.md's "Palette row" come from here.
+      const widths = await Promise.all(Object.values(names).map(async (n) => (await rowParts(row(page, n))).name.width));
+      test.info().annotations.push({ type: "name width", description: `${width.label}: ${Math.min(...widths).toFixed(1)} px` });
+    });
+  });
+}

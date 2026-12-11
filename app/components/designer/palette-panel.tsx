@@ -3,6 +3,7 @@ import {
   DiameterIcon,
   EllipsisIcon,
   EllipsisVerticalIcon,
+  type LucideIcon,
   PaletteIcon,
   PlusIcon,
   SwatchBookIcon,
@@ -31,7 +32,14 @@ import { BeadPreviewButton, BeadPreviewRow } from "./bead-preview";
 import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
 import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
-import { type PaletteStatus, paletteStatus } from "./palette-status";
+import {
+  type PaletteState,
+  type PaletteStateIcon,
+  paletteStateLabel,
+  paletteStates,
+  paletteStatus,
+  rowStatusState,
+} from "./palette-status";
 import { SymbolPicker } from "./symbol-picker";
 import type { ColorStat, PaletteView } from "./types";
 
@@ -241,13 +249,9 @@ function PaletteRow({
 }) {
   const { t, i18n } = useTranslation();
   const count = stat?.count ?? 0;
-  const status = paletteStatus(entry, stat, design.beadSize);
+  const states = paletteStates(paletteStatus(entry, stat, design.beadSize));
   // Every state, in words, for the radio's accessible name and the icon's tooltip; the popover spells them out too.
-  const states = [
-    status.short && t("designs.stats.short"),
-    status.otherSize && `${t("designs.palette.otherSize")} · ${status.otherSize}`,
-    status.archived && t("designs.palette.archived"),
-  ].filter((s): s is string => Boolean(s));
+  const words = states.map((state) => paletteStateLabel(state, t));
 
   return (
     <BeadPreviewRow
@@ -283,13 +287,17 @@ function PaletteRow({
           className={cn(active && "ring-2 ring-foreground ring-offset-2 ring-offset-accent")}
         />
         {/* Two lines before it is cut: the side column leaves the name little width beside five controls. */}
-        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium break-words">{entry.label}</span>
+        <span data-palette-name className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium break-words">
+          {entry.label}
+        </span>
         {/* The count, with the one status icon under it: no wider than the count, so it never takes the name's room. */}
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="text-sm font-medium tabular-nums">{formatNumber(count, i18n.language, 0)}</span>
-          <StatusIcon status={status} title={states.join("\n")} />
+          <span data-palette-count className="text-sm font-medium tabular-nums">
+            {formatNumber(count, i18n.language, 0)}
+          </span>
+          <StatusIcon state={rowStatusState(states)} title={words.join("\n")} />
         </span>
-        {states.length > 0 && <span className="sr-only">{states.join(", ")}</span>}
+        {words.length > 0 && <span className="sr-only">{words.join(", ")}</span>}
       </button>
       {symbolPicker}
       <BeadPreviewButton />
@@ -307,15 +315,26 @@ function PaletteRow({
   );
 }
 
+const STATE_ICONS: Record<PaletteStateIcon, LucideIcon> = {
+  alert: TriangleAlertIcon,
+  diameter: DiameterIcon,
+  archive: ArchiveIcon,
+};
+
 /**
- * The row's one status mark, the most pressing state first: short of stock (warning), a bead of another size, an
- * archived bead. Decorative to a screen reader (the radio says the states in words); the preview popover spells them out.
+ * The row's one status mark: the state `rowStatusState` picks (short of stock first, then another size, then archived).
+ * Decorative to a screen reader (the radio says the states in words); the preview popover spells them out.
  */
-function StatusIcon({ status, title }: { status: PaletteStatus; title: string }) {
-  const Icon = status.short ? TriangleAlertIcon : status.otherSize ? DiameterIcon : status.archived ? ArchiveIcon : null;
-  if (!Icon) return null;
+function StatusIcon({ state, title }: { state: PaletteState | null; title: string }) {
+  if (!state?.icon) return null;
+  const Icon = STATE_ICONS[state.icon];
   return (
-    <span aria-hidden title={title} data-palette-status className={cn("flex", status.short ? "text-warning" : "text-muted-foreground")}>
+    <span
+      aria-hidden
+      title={title}
+      data-palette-status
+      className={cn("flex", state.tone === "warning" ? "text-warning" : "text-muted-foreground")}
+    >
       <Icon className="size-3.5" />
     </span>
   );
