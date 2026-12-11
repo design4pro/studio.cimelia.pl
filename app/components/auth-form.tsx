@@ -15,7 +15,8 @@ export function AuthForm({
   mode: "signin" | "signup";
   error?: string | null;
   hidden: Record<string, string>;
-  switchHref: string;
+  /** The other auth page. Absent when there is none to offer: signup is closed. */
+  switchHref?: string;
 }) {
   const { t } = useTranslation();
   const busy = useNavigation().state === "submitting";
@@ -57,12 +58,14 @@ export function AuthForm({
             {busy && <Spinner data-icon="inline-start" />}
             {mode === "signup" ? t("auth.signUp") : t("auth.signIn")}
           </Button>
-          <FieldDescription className="text-center">
-            {mode === "signup" ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
-            <Link to={switchHref} className="underline underline-offset-4">
-              {mode === "signup" ? t("auth.signIn") : t("auth.signUp")}
-            </Link>
-          </FieldDescription>
+          {switchHref && (
+            <FieldDescription className="text-center">
+              {mode === "signup" ? t("auth.haveAccount") : t("auth.noAccount")}{" "}
+              <Link to={switchHref} className="underline underline-offset-4">
+                {mode === "signup" ? t("auth.signIn") : t("auth.signUp")}
+              </Link>
+            </FieldDescription>
+          )}
         </Field>
       </FieldGroup>
     </Form>

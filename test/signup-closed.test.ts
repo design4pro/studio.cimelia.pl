@@ -97,6 +97,27 @@ describe("signup closed", () => {
     expect(html).toContain('href="/login"');
   });
 
+  const loginPage = async (query = "") =>
+    (await callWorker(new Request(`${ORIGIN}/login${query}`, { headers: { accept: "text/html", "accept-language": "en" } }))).text();
+
+  it("decision 1: the sign-in page offers no link to create an account", async () => {
+    const html = await loginPage("?next=%2Fdesigns");
+
+    expect(html).toContain('name="password"');
+    expect(html).not.toContain('href="/signup');
+    expect(html).not.toContain("Create account");
+  });
+
+  it("near miss: with signup open the sign-in page links to it, keeping where the visitor was going", async () => {
+    const vars = env as { SIGNUP_OPEN?: string };
+    vars.SIGNUP_OPEN = "true";
+    try {
+      expect(await loginPage("?next=%2Fdesigns")).toContain('href="/signup?next=%2Fdesigns"');
+    } finally {
+      delete vars.SIGNUP_OPEN;
+    }
+  });
+
   it("decision 1: a POST of the signup form is refused and no user row is created", async () => {
     const before = await userCount();
 
