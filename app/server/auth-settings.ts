@@ -6,7 +6,7 @@ import { env } from "cloudflare:workers";
 export interface AuthVars {
   /** "true" lets a visitor create an account. */
   SIGNUP_OPEN?: string;
-  /** "off" stops rate limiting sign-in and signup. For Vitest and e2e only, which send everything from one IP. */
+  /** "off" stops the auth rate limits (app/server/auth-options.ts). For Vitest and e2e only, which send everything from one IP. */
   AUTH_RATE_LIMIT?: string;
 }
 

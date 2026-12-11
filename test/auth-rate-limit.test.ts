@@ -123,6 +123,13 @@ describe("rate limit on sign-in and signup", () => {
     expect(await statuses(4, () => signIn(ip, undefined, { "x-forwarded-for": `198.51.100.${++forged}` }))).toEqual([401, 401, 401, 429]);
   });
 
+  it("decision 2: IPv6 addresses in one /64 share a limit; the neighbouring /64 has its own", async () => {
+    await statuses(3, () => signIn("2001:db8:64:a::1"));
+
+    expect((await signIn("2001:db8:64:a:ffff:ffff:ffff:ffff")).status).toBe(429);
+    expect((await signIn("2001:db8:64:b::1")).status).toBe(401);
+  });
+
   it("decision 2: a trailing slash does not give the same visitor a new limit", async () => {
     const ip = newIp();
     await statuses(3, () => signIn(ip));
@@ -144,9 +151,9 @@ describe("rate limit on sign-in and signup", () => {
     expect([404, 429]).toContain((await signIn(ip, path)).status);
   });
 
-  it("near miss: other auth endpoints are not limited, OAuth client registration included", async () => {
+  it("decision 2: the 6th OAuth client registration from one IP within a minute is refused; another IP can still register", async () => {
     const ip = newIp();
-    const register = () =>
+    const register = (visitor: string) =>
       post(
         "/api/auth/oauth2/register",
         JSON.stringify({
@@ -156,15 +163,52 @@ describe("rate limit on sign-in and signup", () => {
           token_endpoint_auth_method: "none",
         }),
         "application/json",
-        { "cf-connecting-ip": ip },
+        { "cf-connecting-ip": visitor },
       );
+
+    const answers = await statuses(6, () => register(ip));
+
+    expect(answers.slice(0, 5).every((status) => status < 300)).toBe(true);
+    expect(answers[5]).toBe(429);
+    expect((await register(newIp())).status).toBeLessThan(300);
+  });
+
+  it.each([
+    ["/api/auth/change-password", { currentPassword: "not-the-password", newPassword: "long-enough-password" }],
+    ["/api/auth/change-email", { newEmail: "someone@example.test" }],
+  ])("decision 2: the 4th POST to %s from one IP within 10 s is refused", async (path, body) => {
+    const ip = newIp();
+
+    const answers = await statuses(4, () => post(path, JSON.stringify(body), "application/json", { "cf-connecting-ip": ip }));
+
+    expect(answers.slice(0, 3)).not.toContain(429);
+    expect(answers[3]).toBe(429);
+  });
+
+  // Each count is one past the limit the library's OAuth plugin would apply by itself: 20 token requests and 30
+  // authorize requests a minute.
+  it.each([
+    [
+      "/oauth2/token",
+      21,
+      (ip: string) =>
+        post("/api/auth/oauth2/token", "grant_type=refresh_token&refresh_token=made-up&client_id=made-up", "application/x-www-form-urlencoded", {
+          "cf-connecting-ip": ip,
+        }),
+    ],
+    [
+      "/oauth2/authorize",
+      31,
+      (ip: string) =>
+        callWorker(new Request(`${ORIGIN}/api/auth/oauth2/authorize?client_id=made-up&response_type=code`, { headers: { "cf-connecting-ip": ip } })),
+    ],
+  ])("near miss: %s, which MCP clients call, is not limited", async (_, times, send) => {
+    const ip = newIp();
     const before = await rows(schema.rateLimit);
 
-    // Past both limits the library would apply by itself: 3 here, 5 registrations a minute in its OAuth plugin.
-    const answers = await statuses(7, register);
+    const answers = await statuses(times, () => send(ip));
 
-    expect(answers.filter((status) => status === 429)).toEqual([]);
-    expect(answers.every((status) => status < 300)).toBe(true);
+    expect(answers).not.toContain(429);
     expect(await rows(schema.rateLimit)).toBe(before);
   });
 }, 30_000);

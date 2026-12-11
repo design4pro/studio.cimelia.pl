@@ -5,8 +5,14 @@ import { cimd } from "@better-auth/cimd";
 
 export const MCP_PATH = "/mcp";
 
-/** Sign-in and signup, each: 3 requests per visitor IP, counted until 10 s pass without an allowed one. */
+/**
+ * Sign-in, signup, password change and email change, each: 3 requests per visitor IP, counted until 10 s pass without
+ * an allowed one.
+ */
 const SIGN_IN_LIMIT = { window: 10, max: 3 };
+
+/** OAuth client registration, which needs no session: 5 per visitor IP, counted until a minute passes without an allowed one. */
+const REGISTER_LIMIT = { window: 60, max: 5 };
 
 /**
  * Fetches an MCP client's Client ID Metadata Document. Workers' fetch cannot
@@ -29,7 +35,7 @@ export interface AuthConfig {
   hooks?: BetterAuthOptions["hooks"];
   /** Whether the email signup endpoint creates accounts. Closed unless the caller opens it (app/server/auth-settings.ts). */
   signupOpen?: boolean;
-  /** Whether sign-in and signup are rate limited. On unless the caller switches it off (test setups only). */
+  /** Whether the rate limits of `rateLimit` below apply. On unless the caller switches it off (test setups only). */
   rateLimit?: boolean;
 }
 
@@ -54,18 +60,27 @@ export function buildAuthOptions(config: AuthConfig) {
       expiresIn: 60 * 60 * 24 * 30,
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
-    // Counted in D1, so the limit holds across isolates (docs/adr/0015). Only sign-in and signup are limited: "**" turns
-    // the library's other limits off, the OAuth endpoints MCP clients call included. The first matching key wins, so
-    // "**" stays last.
+    // Counted in D1, so the limit holds across isolates (docs/adr/0015). Only the paths named here are limited: "**"
+    // turns the library's other limits off, those on the OAuth token and authorize endpoints MCP clients call included.
+    // The first matching key wins, so "**" stays last.
     rateLimit: {
       enabled: rateLimit,
       storage: "database",
-      customRules: { "/sign-in/email": SIGN_IN_LIMIT, "/sign-up/email": SIGN_IN_LIMIT, "**": false },
+      customRules: {
+        "/sign-in/email": SIGN_IN_LIMIT,
+        "/sign-up/email": SIGN_IN_LIMIT,
+        "/change-password": SIGN_IN_LIMIT,
+        "/change-email": SIGN_IN_LIMIT,
+        "/oauth2/register": REGISTER_LIMIT,
+        "**": false,
+      },
     },
     advanced: {
       // Cookies stay on the host that set them (host-only, no Domain attribute); never shared with the Shopify apex.
       crossSubDomainCookies: { enabled: false },
-      // The visitor's address as Cloudflare saw it. A client cannot set this header; it can set X-Forwarded-For.
+      // "CF-Connecting-IP provides the client IP address connecting to Cloudflare to the origin web server"
+      // (https://developers.cloudflare.com/fundamentals/reference/http-headers/). Unverified: that Cloudflare replaces a
+      // value the client sends; that page does not say so. X-Forwarded-For keeps what the client sent (same page).
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     databaseHooks,
