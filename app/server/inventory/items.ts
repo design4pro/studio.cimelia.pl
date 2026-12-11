@@ -19,7 +19,7 @@ import { ImageError, images, ownsImage, type ImageStore } from "../images";
 import { bead, category, item, location, stockMovement, type Item } from "../db/schema";
 import { categoryService } from "./categories";
 import { parseInput } from "./parse";
-import { brandAndCode, countedStock, escapeLike, isUniqueViolation } from "./sql";
+import { brandAndCode, countedStock, escapeLike, isStoredText, isUniqueViolation } from "./sql";
 import { restockReport, type RestockReport } from "./restock";
 import { insertMovementFromItem } from "./stock-movement";
 
@@ -147,8 +147,13 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     return row ?? null;
   }
 
-  async function findByCode(manufacturerCode: string, brand?: string | null) {
-    const conds = [own, eq(sql`lower(${item.manufacturerCode})`, manufacturerCode.toLowerCase())];
+  /**
+   * The Item with this brand + code, case ignored. The input is compared as an Item stores it, without control
+   * characters; the stored text as it is, so a row from before that still holds them is not found by cleaned input.
+   */
+  async function findByCode(rawCode: string, rawBrand?: string | null) {
+    const brand = rawBrand && stripControls(rawBrand);
+    const conds = [own, eq(sql`lower(${item.manufacturerCode})`, stripControls(rawCode).toLowerCase())];
     if (brand) conds.push(eq(sql`lower(${item.brand})`, brand.toLowerCase()));
     const [row] = await db
       .select()
@@ -320,9 +325,13 @@ export function itemService(db: Db, userId: string, store: ImageStore = images(u
     // quantity changes only through adjustStock; the bead link only through beads.linkItem.
     const { quantity, beadId: _beadId, ...rest } = input;
     await assertRefs(rest);
+    // Brand and code as they are stay what they are, so the Item has not moved.
+    if (isStoredText(rest.manufacturerCode, current.manufacturerCode)) delete rest.manufacturerCode;
+    if (isStoredText(rest.brand, current.brand)) delete rest.brand;
     const code = rest.manufacturerCode !== undefined ? rest.manufacturerCode : current.manufacturerCode;
     const brand = rest.brand !== undefined ? rest.brand : current.brand;
-    if (code) {
+    const moves = rest.manufacturerCode !== undefined || rest.brand !== undefined;
+    if (code && moves) {
       const clash = await findByCode(code, brand);
       if (clash && clash.id !== id) throw new InventoryError("duplicate", `An item with code ${code} already exists`);
     }

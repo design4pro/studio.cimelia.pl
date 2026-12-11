@@ -1,7 +1,6 @@
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { stripControls } from "~/lib/beading/palette";
 import { normalizeSizeLabel, resolveGeometry, resolveSizeAndShape, type BeadGeometry } from "~/lib/beading/geometry";
 import type { BeadShapeForDesign, Unit } from "~/lib/domain";
 import { beadCreateSchema, beadUpdateSchema, itemCreateSchema, type BeadFilter, type BeadInput, type BeadUpdate } from "~/lib/schemas";
@@ -13,7 +12,7 @@ import { categoryService } from "./categories";
 import { beadToItemInput, importedToBeadInput, suggestCategoryId } from "./import-item";
 import { InventoryError, itemService } from "./items";
 import { parseInput } from "./parse";
-import { anyPaletteEntry, brandAndCode, escapeLike, isUniqueViolation } from "./sql";
+import { anyPaletteEntry, brandAndCode, escapeLike, isStoredText, isUniqueViolation } from "./sql";
 
 /** The stock item linked to a catalog bead. itemName: the stock panel on /catalog/:id shows it. */
 export type BeadStock = { itemId: string; itemName: string; quantity: number; unit: Unit; lowStock: boolean; archived: boolean };
@@ -287,13 +286,9 @@ export function beadService(db: Db, userId: string, store: ImageStore = images(u
     const current = await getRow(id);
     if (!current) throw new InventoryError("not_found", "Bead not found");
     const values = pickWritable(input);
-    // Brand and code as they are stay what they are: the edit form posts both every time, already stripped, so a Bead
-    // stored with control characters gets them back equal once stripped. That is no move: the column is left out of the
-    // write (no backfill) and the Bead is not a duplicate of a stripped twin made since.
-    const unchanged = (posted: string | null | undefined, stored: string | null) =>
-      posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
-    if (unchanged(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
-    if (unchanged(values.brand, current.brand)) delete values.brand;
+    // Brand and code as they are stay what they are, so the Bead has not moved.
+    if (isStoredText(values.manufacturerCode, current.manufacturerCode)) delete values.manufacturerCode;
+    if (isStoredText(values.brand, current.brand)) delete values.brand;
     const code = values.manufacturerCode !== undefined ? values.manufacturerCode : current.manufacturerCode;
     const brand = values.brand !== undefined ? values.brand : current.brand;
     const moves = values.manufacturerCode !== undefined || values.brand !== undefined;

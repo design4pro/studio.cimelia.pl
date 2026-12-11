@@ -9,7 +9,7 @@ import { categoryService } from "./categories";
 import { matchCategoryId } from "./import-item";
 import { InventoryError } from "./items";
 import { parseInput } from "./parse";
-import { countedStockText, isForeignKeyViolation, isNotNullViolation, isUniqueViolation } from "./sql";
+import { countedStockText, isForeignKeyViolation, isNotNullViolation, isUniqueViolation, storedItemText } from "./sql";
 
 /** `over_limit`: the row would take its Item past the stock limit. */
 export type StockImportReason = "not_in_catalog" | "ambiguous" | "bad_quantity" | "duplicate_row" | "archived" | "over_limit";
@@ -54,9 +54,9 @@ const NEW_ITEMS_SQL = `
   insert into item (id, user_id, category_id, name, brand, series, manufacturer_code, size_label, size_mm, hole_mm, shape,
     material, color_name, color_family, finish, unit, package_size, quantity, price, currency, supplier, source_url, tags,
     bead_id, created_at, updated_at)
-  select j.value ->> 0, ?2, j.value ->> 2, b.name, b.brand, b.series, b.manufacturer_code, b.size_label, b.diameter_mm,
-    b.hole_mm, b.shape, b.material, b.color_name, b.color_family, b.finish, b.unit, b.package_size, 0, b.price, b.currency,
-    b.supplier, b.source_url, '[]', b.id, ?3, ?3
+  select j.value ->> 0, ?2, j.value ->> 2, b.name, ${storedItemText("b.brand")}, b.series,
+    ${storedItemText("b.manufacturer_code")}, b.size_label, b.diameter_mm, b.hole_mm, b.shape, b.material, b.color_name,
+    b.color_family, b.finish, b.unit, b.package_size, 0, b.price, b.currency, b.supplier, b.source_url, '[]', b.id, ?3, ?3
   from json_each(?1) as j
   left join bead as b on b.id = j.value ->> 1 and +b.user_id = ?2`;
 
