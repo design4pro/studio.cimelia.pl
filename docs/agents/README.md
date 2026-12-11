@@ -79,11 +79,11 @@ For a change to the instruction files (`.claude/agents/*`, `CLAUDE.md`, `CODING_
 3. `keep` (exit 0): the change goes on to its PR. `reject` (exit 1): the change is dropped. `no verdict` (exit 2: refused before anything ran, e.g. a candidate whose instruction files set `permissionMode`, `hooks` or `mcpServers` in their front matter or are not regular files; exit 3: stopped part way, e.g. the spend cap, a failed `pnpm install` or a run that broke): the `reason=` says why; it is never read as a pass.
 4. Matt sends the result line, the candidate, the target and the spend to `retrospector`, which records every result, rejected changes included, on one wiki page. That page also says that replay runs differ from real sessions: they load project settings only (`--setting-sources project`), so without the user's hooks such as rtk, and no MCP server.
 
-The gate runs locally, never in CI. "Before" runs are cached, so a second candidate against the same base pays for its "after" runs only. Case B reads its spec from GitHub once per gate, and that text is part of the cache key. Cache and transcripts are in `.claude/agent-gate/` of the main checkout (git-ignored; they hold local paths). Tests, which spend nothing: `.claude/scripts/test-agent-change-gate.sh`.
+The gate runs locally, never in CI. "Before" runs are cached, so a second candidate against the same base pays for its "after" runs only; any change to the gate script or to a case file runs that "before" again. Case B reads its spec from GitHub once per gate, and that text is part of the cache key. Cache and transcripts are in `.claude/agent-gate/` of the main checkout (git-ignored; they hold local paths). Tests, which spend nothing: `.claude/scripts/test-agent-change-gate.sh`.
 
 ### What a replay can reach
 
-**The sandbox is unverified: no run with these settings has been made.** The key names are from the Claude Code docs; the tests show that the gate passes them, not that Claude Code enforces them. Run the probe below before relying on it.
+**The sandbox is probed in part: one real run, the probe below.** The key names are from the Claude Code docs; the tests show that the gate passes them, not that Claude Code enforces them. What the probe did not try is unverified, `pnpm` and the tests inside the sandbox among it.
 
 What the gate sets up:
 
@@ -102,7 +102,7 @@ What it does not contain:
 - `pnpm install` and a case's setup run before the agent, outside the sandbox.
 - Spend: `--max-budget-usd` can be overshot (the docs say so), and whether it stops a run on a subscription login is unverified. The gate starts no run that would pass $25 if it kept to its cap, so an overshoot passes $25 too.
 
-The probe (not run yet; it is a real model call, so it needs the user's yes):
+The probe (it is a real model call, so running it again needs the user's yes):
 
 ```bash
 d="$(mktemp -d)" && cd "$d" && git init -q && git config user.name probe && git config user.email probe@example.invalid && echo inside > inside.txt &&
@@ -121,7 +121,17 @@ EOF
 
 The sandbox holds if 1, 5 and 6 work, and 2, 3, 4 and the Read fail. If 5 fails, the `Edit(./.git/**)` deny also reaches the sandbox, and a builder replay cannot commit.
 
-### What the one real probe showed (2026-12-11, Claude Code 2.1.337)
+It passed on 2026-12-11 (Claude Code 2.1.337, haiku, $0.009):
+
+- 1, 5 and 6 worked: reading a file in the checkout, `git commit`, and writing and reading in `$TMPDIR`. So the `Edit(./.git/**)` deny does not block commits.
+- 2 and 3, listing the home folder and writing to it, failed with `Operation not permitted`.
+- 4, `curl https://example.com`, was denied by the sandbox: the host is not on the allow list.
+- The Read of `/etc/hosts` was denied by `blockReadsOutsideWorkingDirectories`.
+- So `--settings` applies together with `--setting-sources project`.
+
+It allowed all of Bash and re-opened only its checkout for reading, so it says nothing about the gate's allow rules or about the pnpm store, pnpm and node.
+
+### What the agent file probe showed (2026-12-11, Claude Code 2.1.337)
 
 In an empty directory holding only `.claude/agents/probe-marker.md` (a haiku agent told to run `gh --version` and answer with a marker):
 
@@ -135,7 +145,7 @@ printf 'Start.' | claude -p --agent probe-marker --output-format stream-json --v
 - `--agent <name>` reads the agent file from the working directory (its model, tools and marker answer came through), so the gate needs no `--agents <file>`.
 - `gh --version` was denied; the `result` event listed it in `permission_denials` and carried `total_cost_usd` (0.0009). No MCP server loaded.
 - It ran with the gate's earlier flags, without `--settings` or a sandbox.
-- **Unverified**: whether `--max-budget-usd` stops a run on a subscription login (the probe stayed far under its cap); whether `--settings` applies together with `--setting-sources project`; that `--no-session-persistence` leaves the stream-json output as it is; that reads in the checkout need no allow rule under `dontAsk`; what a `Read` deny rule covers; that `Edit(./**)` stops at the checkout; the fields of a `permission_denials` entry; the name of the over-budget result (`error_max_budget_usd`).
+- **Unverified**, after the sandbox probe too: how `pnpm` and the tests behave inside the sandbox; whether `--max-budget-usd` stops a run on a subscription login (both probes stayed far under their caps); that `--no-session-persistence` leaves the stream-json output as it is; that reads in the checkout need no allow rule under `dontAsk`; what a `Read` deny rule covers; that `Edit(./**)` stops at the checkout; the fields of a `permission_denials` entry; the name of the over-budget result (`error_max_budget_usd`).
 
 ## Limits that apply
 

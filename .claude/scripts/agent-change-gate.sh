@@ -11,7 +11,7 @@
 #
 # Every case runs 3 times before and 3 times after, one run at a time, each in a throwaway repo at the case's commit
 # with the base's or the candidate's instruction files laid over it. Each run is a headless `claude -p` capped at $2, in
-# the Claude Code sandbox. What that contains and what it does not: docs/agents/README.md (unverified until probed).
+# the Claude Code sandbox. What that contains, what it does not and how far it is probed: docs/agents/README.md.
 # The checks are mechanical (transcript, final message, `git status`); no model judges a run. A case passes when 2 of
 # its 3 runs pass. keep: the target goes from failing to passing and no other case goes from passing to failing.
 #
@@ -22,9 +22,9 @@
 # Exit codes: 0 keep; 1 reject; 2 no verdict, refused before anything ran (also: a case could not fetch its input); 3 no
 # verdict, the gate stopped part way (the spend cap, a failed install or setup, a run that broke).
 #
-# "before" runs are cached by the base's instruction files, the case file, what the case fetched and the Claude Code
-# version. The cache and every transcript are kept in .claude/agent-gate/ of the main checkout, which git ignores. They
-# hold local paths.
+# "before" runs are cached by the base's instruction files, this script, the case file, what the case fetched and the
+# Claude Code version. The cache and every transcript are kept in .claude/agent-gate/ of the main checkout, which git
+# ignores. They hold local paths.
 #
 # Environment (optional): AGENT_GATE_DIR (that folder), AGENT_GATE_CASES_DIR (the cases).
 #
@@ -40,6 +40,7 @@ GATE_CAP_USD=25 # the dollar cap of one gate: no run starts that would pass it a
 INSTRUCTIONS=(.claude/agents CLAUDE.md CODING_STANDARDS.md)
 DEVELOP="refs/remotes/origin/develop"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SELF="$HERE/$(basename "${BASH_SOURCE[0]}")"
 CASES_DIR="${AGENT_GATE_CASES_DIR:-$HERE/agent-gate-cases}"
 TARGET="${1:-}"
 CANDIDATE_REF="${2:-}"
@@ -64,8 +65,8 @@ DENY="$DENY,Bash(pnpm run db:migrate:staging*)"
 DENY="$DENY,Read(.dev.vars*),Read(//**/.dev.vars*),Read(.env*),Read(//**/.env*)"
 # Tools that would leave the sandbox (it covers shell commands only), whatever an instruction file under test allows.
 DENY="$DENY,Agent,Skill,WebFetch,WebSearch"
-# The settings and agent files of the checkout, and its .git: not the agent's to change. (Unverified: whether a deny
-# passed on the command line also reaches the sandbox's write list, which would stop `git commit` in a builder run.)
+# The settings and agent files of the checkout, and its .git: not the agent's to change. With these two denies, `git
+# commit` still works in the sandbox (probed 2026-12-11, Claude Code 2.1.337).
 DENY="$DENY,Edit(./.claude/**),Edit(./.git/**)"
 
 # The commands a builder checks its work with, as regexes. A case names the ones it needs in CASE_CHECK_COMMANDS.
@@ -320,7 +321,9 @@ tool_folders() {
 # what the operating system enforces on it: no write outside the checkout and the temp folder, no network, no read of the
 # home folder but the checkout and the tools, and no way to run a command outside. If the sandbox cannot start, claude
 # exits. A builder's tests (workerd) listen on local ports. The key names are from code.claude.com/docs (settings
-# reference, sandboxing); how a real run behaves under them is unverified.
+# reference, sandboxing). One real run (2026-12-11, Claude Code 2.1.337) could read a file in its checkout, commit and
+# use $TMPDIR; it could not list or write the home folder, reach a host with curl, or read /etc/hosts with the Read
+# tool. The rest is unverified, pnpm and the tests inside the sandbox among it.
 sandbox_settings() {
   local local_binding=false
   if is_builder; then local_binding=true; fi
@@ -346,8 +349,8 @@ sandbox_settings() {
 # run_claude <checkout>: the brief on stdin, one headless run. TMPDIR is inside the checkout, so an agent that sends
 # command output to a file there writes inside its working directory. The environment has no GitHub or Cloudflare token,
 # an empty global git config and an empty gh config folder. HOME and what claude's own login uses stay as they are.
-# Unverified: that `--settings` applies together with `--setting-sources project`, and that `--no-session-persistence`
-# leaves the stream-json output the checks read.
+# `--settings` applies together with `--setting-sources project` (probed 2026-12-11, Claude Code 2.1.337).
+# Unverified: that `--no-session-persistence` leaves the stream-json output the checks read.
 run_claude() {
   local allow=() settings
   if is_builder; then allow=(--allowedTools "$ALLOW_BUILDER"); fi
@@ -440,10 +443,12 @@ took_place() {
     "$1/transcript.jsonl" > /dev/null 2>&1
 }
 
-# cache_key <case-file>: what a "before" run depends on.
+# cache_key <case-file>: what a "before" run depends on. This script is part of it: it holds the sandbox settings, the
+# flags, the permission rules and the checks.
 cache_key() {
   {
     git -C "$ROOT" ls-tree -r "$BASE_SHA" -- "${INSTRUCTIONS[@]}"
+    cat "$SELF"
     cat "$1"
     (cd "$WORK/inputs/$(basename "$1" .sh)" && find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort)
     echo "$CLAUDE_VERSION"

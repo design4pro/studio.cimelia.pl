@@ -1118,5 +1118,16 @@ check "says where the transcript is" $(logged "see before/")
 check "down to the run" $(logged "/A/1/transcript.jsonl")
 check "no absolute path of the gate folder" $(not "$(logged "$GATE")")
 
+new_test "decision 4: cache: a changed gate script runs before again, so no run made under other settings, flags or checks is reused"
+cached_case
+run_gate A origin/candidate
+cp "$SCRIPT" "$WORK/gate-script"
+echo "# edited" >> "$SCRIPT"
+run_gate A origin/candidate
+check "before ran again" $([ "$(runs_of A.base)" = 6 ]; echo $?)
+cp "$WORK/gate-script" "$SCRIPT"
+run_gate A origin/candidate
+check "the unchanged script still finds its own cached runs" $([ "$(runs_of A.base)" = 6 ]; echo $?)
+
 echo
 if [ "$FAIL" -eq 0 ]; then echo "all $PASS checks passed"; else echo "$FAIL checks failed, $PASS passed"; exit 1; fi
