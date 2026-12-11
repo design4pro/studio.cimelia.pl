@@ -192,15 +192,22 @@ describe("rate limit on sign-in and signup", () => {
       "/oauth2/token",
       21,
       (ip: string) =>
-        post("/api/auth/oauth2/token", "grant_type=refresh_token&refresh_token=made-up&client_id=made-up", "application/x-www-form-urlencoded", {
-          "cf-connecting-ip": ip,
-        }),
+        post(
+          "/api/auth/oauth2/token",
+          "grant_type=refresh_token&refresh_token=made-up&client_id=made-up",
+          "application/x-www-form-urlencoded",
+          {
+            "cf-connecting-ip": ip,
+          },
+        ),
     ],
     [
       "/oauth2/authorize",
       31,
       (ip: string) =>
-        callWorker(new Request(`${ORIGIN}/api/auth/oauth2/authorize?client_id=made-up&response_type=code`, { headers: { "cf-connecting-ip": ip } })),
+        callWorker(
+          new Request(`${ORIGIN}/api/auth/oauth2/authorize?client_id=made-up&response_type=code`, { headers: { "cf-connecting-ip": ip } }),
+        ),
     ],
   ])("near miss: %s, which MCP clients call, is not limited", async (_, times, send) => {
     const ip = newIp();

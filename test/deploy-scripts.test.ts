@@ -849,7 +849,8 @@ describe("identityProblems", () => {
 
   it("near miss: vars named SIGNUP_OPENED and AUTH_RATE_LIMITS pass", () => {
     const c = identityCase("production");
-    for (const vars of [c.built.vars, c.source.env.production.vars]) Object.assign(vars, { SIGNUP_OPENED: "true", AUTH_RATE_LIMITS: "off" });
+    for (const vars of [c.built.vars, c.source.env.production.vars])
+      Object.assign(vars, { SIGNUP_OPENED: "true", AUTH_RATE_LIMITS: "off" });
     expect(identity(c)).toEqual([]);
   });
 });
