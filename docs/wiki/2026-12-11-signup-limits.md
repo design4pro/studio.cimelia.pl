@@ -36,6 +36,10 @@ On 2026-12-11 the after-deploy check had not been done:
 - Send a different forged `cf-connecting-ip` with each wrong sign-in on staging; the 4th should still be refused. That Cloudflare replaces a client-sent value was unverified.
 - The 4th quick wrong sign-in is refused, and another network is not blocked.
 
+## Update 2026-12-11: released to production
+
+Later on 2026-12-11 the code went to production (`3e62167`, PR #236), which supersedes the "not on `main`" claim under Signup. The user ran the staging check first; the forged-header requests answered `403` rather than refusing only the 4th, and the "another network is not blocked" check was not reported. See the [production release](2026-12-11-signup-limits-production-release.md).
+
 ## Open follow-ups on 2026-12-11
 
 - #233: a per-account sign-in limit, and limits on the other OAuth endpoints.
