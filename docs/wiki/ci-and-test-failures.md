@@ -26,3 +26,7 @@ On 2026-12-11, during the [signup limits build](2026-12-11-signup-limits.md), lo
 ## Plan 3c build (2026-12-09, `25c907e`)
 
 On 2026-12-09 machine load of 150-290 (Spotlight indexing of worktrees) made builders skip full suites and e2e; `editor-ruler-grid.spec.ts` (phone) failed on develop alone, fixed in `648e93f`; an e2e run under load found a missing memo dependency (`25c907e`). See [Plan 3c](2026-12-09-plan-3c-multi-drop.md).
+
+## Agent change gate build (2026-12-11, `41ab63c`)
+
+On 2026-12-11, during the [agent change gate build](2026-12-11-agent-change-gate.md), one local `pnpm test` run saw the load go from 22 to 225, and 5 test files failed on timeouts; e2e was not run then. A later run at normal load passed, as did CI on PR #237. The worker limit offered after the signup limits build was not in `vitest.config.ts`. See [the retro](../retro/2026-12-11-agent-change-gate.md).
