@@ -36,6 +36,13 @@ const CONTROL_CODES = [...Array.from({ length: 31 }, (_, i) => i + 1), ...Array.
 const withoutControls = (text: SQLWrapper): SQL =>
   CONTROL_CODES.reduce<SQL>((acc, code) => sql`replace(${acc}, char(${sql.raw(String(code))}), '')`, sql`${text}`);
 
+/**
+ * `column` as an Item stores a brand or code (without control characters, trimmed, null when blank), as SQL text for
+ * the statements written by hand (Stock import copies them from a Bead, which may be a row from before ADR 0009).
+ */
+export const storedItemText = (column: string) =>
+  `nullif(trim(${CONTROL_CODES.reduce((acc, code) => `replace(${acc}, char(${code}), '')`, column)}), '')`;
+
 /** SQL: `text` holds a control character. A glob, so the rows that hold none are not run through `withoutControls`. */
 const hasControls = (text: SQLWrapper): SQL =>
   sql`${text} glob ('*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*')`;
@@ -58,6 +65,16 @@ export function brandAndCode(columns: { brand: SQLWrapper; code: SQLWrapper }, r
   const conds = [sameText(columns.code, wanted(rawCode))];
   if (rawBrand && stripControls(rawBrand)) conds.push(sameText(columns.brand, wanted(rawBrand)));
   return conds;
+}
+
+/**
+ * True when an update posts a brand or code as it is stored, compared without control characters: an edit form posts
+ * both every time, already stripped, so a row from before that holds them gets them back equal once stripped. That is
+ * no change: an update leaves the column out of the write (no backfill) and does not refuse the row for a stripped twin
+ * made since.
+ */
+export function isStoredText(posted: string | null | undefined, stored: string | null) {
+  return posted !== undefined && (posted === null ? stored === null : stored !== null && stripControls(stored) === posted);
 }
 
 /** Escapes `\`, `%` and `_` for a LIKE pattern used with `escape '\'`, so user text is matched literally. */
