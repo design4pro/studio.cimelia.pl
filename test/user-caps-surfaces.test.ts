@@ -216,13 +216,13 @@ describe("the message of a cap", () => {
     ],
     [
       "beads",
-      "Your catalog holds at most 5,000 beads. Delete one to add another.",
+      "Your catalog can hold at most 5,000 beads. Delete one to add another.",
       "W katalogu może być najwyżej 5000 koralików. Usuń któryś, żeby dodać nowy.",
     ],
     [
       "stockMovements",
-      "Your stock history is full: it holds at most 100,000 changes, so no more can be saved.",
-      "Historia stanu jest pełna: mieści najwyżej 100 000 zmian, więc nie da się zapisać kolejnej.",
+      "Your stock history can hold at most 100,000 changes across all items, so this change can't be saved.",
+      "Historia stanu wszystkich produktów może mieć łącznie najwyżej 100 000 zmian, więc tej zmiany nie da się zapisać.",
     ],
     [
       "images",

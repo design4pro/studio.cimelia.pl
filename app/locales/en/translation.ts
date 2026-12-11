@@ -52,8 +52,8 @@ export default {
   /** A refusal by a per-user cap, wherever it happens. `{{max}}` comes formatted. */
   caps: {
     items: "You can have at most {{max}} items, archived ones included.",
-    beads: "Your catalog holds at most {{max}} beads. Delete one to add another.",
-    stockMovements: "Your stock history is full: it holds at most {{max}} changes, so no more can be saved.",
+    beads: "Your catalog can hold at most {{max}} beads. Delete one to add another.",
+    stockMovements: "Your stock history can hold at most {{max}} changes across all items, so this change can't be saved.",
     images: "You can have at most {{max}} photos. Remove one to add another.",
   },
   auth: {
@@ -68,7 +68,7 @@ export default {
     noAccount: "No account yet?",
     haveAccount: "Already have an account?",
     signupClosedTitle: "Signup is closed",
-    signupClosed: "New accounts are not being accepted at the moment. If you already have an account, you can sign in.",
+    signupClosed: "New accounts cannot be created right now. If you already have one, sign in.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "Wrong email or password.",
       USER_ALREADY_EXISTS: "An account with this email already exists.",

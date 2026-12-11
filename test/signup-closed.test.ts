@@ -85,8 +85,8 @@ describe("signup closed", () => {
   });
 
   it.each([
-    ["en", "New accounts are not being accepted at the moment."],
-    ["pl", "Obecnie nie przyjmujemy nowych kont."],
+    ["en", "New accounts cannot be created right now."],
+    ["pl", "Na razie nie można zakładać nowych kont."],
   ])("decision 1: the signup page tells a visitor signup is closed and offers no form (%s)", async (lang, message) => {
     const res = await callWorker(new Request(`${ORIGIN}/signup`, { headers: { accept: "text/html", "accept-language": lang } }));
     const html = await res.text();

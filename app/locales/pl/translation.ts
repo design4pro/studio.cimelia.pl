@@ -53,7 +53,7 @@ const pl = {
   caps: {
     items: "Możesz mieć najwyżej {{max}} produktów, łącznie z zarchiwizowanymi.",
     beads: "W katalogu może być najwyżej {{max}} koralików. Usuń któryś, żeby dodać nowy.",
-    stockMovements: "Historia stanu jest pełna: mieści najwyżej {{max}} zmian, więc nie da się zapisać kolejnej.",
+    stockMovements: "Historia stanu wszystkich produktów może mieć łącznie najwyżej {{max}} zmian, więc tej zmiany nie da się zapisać.",
     images: "Możesz mieć najwyżej {{max}} zdjęć. Usuń któreś, żeby dodać nowe.",
   },
   auth: {
@@ -68,7 +68,7 @@ const pl = {
     noAccount: "Nie masz konta?",
     haveAccount: "Masz już konto?",
     signupClosedTitle: "Rejestracja jest zamknięta",
-    signupClosed: "Obecnie nie przyjmujemy nowych kont. Jeśli masz już konto, możesz się zalogować.",
+    signupClosed: "Na razie nie można zakładać nowych kont. Jeśli masz już konto, zaloguj się.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "Nieprawidłowy e-mail lub hasło.",
       USER_ALREADY_EXISTS: "Konto z tym adresem e-mail już istnieje.",
