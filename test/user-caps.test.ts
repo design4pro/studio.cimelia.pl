@@ -390,6 +390,23 @@ describe("Image cap", () => {
     expect(await objectsOf(alice.id)).toBe(1);
   });
 
+  it("counts every page of a listing that R2 cuts short", async () => {
+    const alice = await makeUser({ images: 3 });
+    for (const name of ["a", "b"]) await env.IMAGES.put(`users/${alice.id}/${name}.png`, PNG);
+    // The real bucket, one object a page: R2 then answers `truncated` with a cursor, as it does past 1,000 objects.
+    const list = env.IMAGES.list.bind(env.IMAGES);
+    const paged = vi.spyOn(env.IMAGES, "list").mockImplementation((options) => list({ ...options, limit: 1 }));
+    const upload = async () => {
+      const { id } = await alice.inv.items.create({ name: `Item ${crypto.randomUUID()}` });
+      return alice.inv.items.replaceImage(id, PNG);
+    };
+
+    await expect(upload()).resolves.toBeTruthy();
+    expect(paged).toHaveBeenCalledTimes(2);
+    await expect(upload()).rejects.toMatchObject(refused);
+    expect(paged).toHaveBeenCalledTimes(5);
+  });
+
   it("counts only the caller's own images, not those under an id that starts the same", async () => {
     const alice = await makeUser({ images: 1 });
     await env.IMAGES.put(`users/${alice.id}-2/other.png`, PNG);

@@ -9,6 +9,13 @@ Unauthenticated OAuth client registration stays open, because MCP clients depend
 
 To reopen signup, add a bot check (Cloudflare Turnstile) to the signup form and verify it on the server, then set `SIGNUP_OPEN` to `true` in `wrangler.jsonc` for the environment. The bot check is not built.
 
+## Per-user caps
+
+Issue #229 caps what one user can store: 5,000 **Items**, 5,000 **Beads**, 100,000 **Stock movements** and 1,000 images (`app/lib/user-caps.ts`). Two limits of the caps are kept on purpose.
+
+- **They are soft under concurrent requests.** A cap is a count read before the write, so writes running at the same moment can pass the same count and end a few over it, as with the cap on **Designs**. The caps are there to bound abuse, and a few over does not change what an account can fill.
+- **At the image cap the whole create is refused, not only the photo.** A new **Item** or **Bead** from a shop page, **Add to stock** of a **Bead** with a photo, a bought **Shopping list** row of such a **Bead** and a copy of a **Design** with a **Reference image** all create nothing. A record saved without the photo it was asked for would look like success and lose the photo unnoticed.
+
 ## Considered Options
 
 - Email verification instead of closing signup: not chosen. It needs a mail service, and closing signup costs nothing and removes the open door (issue #130).
