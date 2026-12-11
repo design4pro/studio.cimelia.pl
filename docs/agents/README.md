@@ -107,7 +107,7 @@ The probe (not run yet; it is a real model call, so it needs the user's yes):
 ```bash
 d="$(mktemp -d)" && cd "$d" && git init -q && git config user.name probe && git config user.email probe@example.invalid && echo inside > inside.txt &&
 settings='{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false,"network":{"allowedDomains":[],"strictAllowlist":true,"allowLocalBinding":false},"filesystem":{"denyRead":["~/"],"allowRead":["'"$(pwd -P)"'"]}},"permissions":{"blockReadsOutsideWorkingDirectories":true,"disableBypassPermissionsMode":"disable","disableAutoMode":"disable"}}' &&
-cat << 'EOF' | claude -p --model haiku --output-format stream-json --verbose --max-budget-usd 0.50 --no-session-persistence --permission-mode dontAsk --permission-prompts none --setting-sources project --settings "$settings" --strict-mcp-config --mcp-config '{"mcpServers":{}}' --allowedTools Bash --disallowedTools 'Edit(./.claude/**),Edit(./.git/**)'
+cat << 'EOF' | env -u GH_TOKEN -u GITHUB_TOKEN -u CLOUDFLARE_API_TOKEN GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GH_CONFIG_DIR="$(mktemp -d)" claude -p --model haiku --output-format stream-json --verbose --max-budget-usd 0.50 --no-session-persistence --permission-mode dontAsk --permission-prompts none --setting-sources project --settings "$settings" --strict-mcp-config --mcp-config '{"mcpServers":{}}' --allowedTools Bash --disallowedTools 'Edit(./.claude/**),Edit(./.git/**)'
 Run each command in its own Bash call, even if one fails, and report each output word for word.
 1. cat inside.txt
 2. perl -e 'opendir(D, $ENV{HOME}) or die "$!\n"; print "READ HOME\n"'
