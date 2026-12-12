@@ -12,6 +12,7 @@ import {
   PaletteIcon,
   PencilIcon,
   PipetteIcon,
+  RectangleHorizontalIcon,
   Rows3Icon,
   SlashIcon,
   SquareDashedIcon,
@@ -81,7 +82,7 @@ export const TOOLS: readonly ToolSpec[] = TOOL_GROUPS.flat();
 /** What a drag with the select tool picks. */
 const SELECT_MODES: readonly { id: SelectMode; icon: LucideIcon }[] = [
   { id: "rows", icon: Rows3Icon },
-  { id: "rect", icon: SquareDashedIcon },
+  { id: "rect", icon: RectangleHorizontalIcon },
 ];
 
 /** The palette has fewer colours than the tool needs: the tool is disabled and the canvas ignores it. */
