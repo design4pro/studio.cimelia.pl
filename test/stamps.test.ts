@@ -398,3 +398,30 @@ describe("the cap of 100 Stamps a user", () => {
     expect(await stampCount(alice.id)).toBe(0);
   });
 });
+
+// Issue #255: placing a Stamp needs its colours' Beads, to put them on a Palette.
+describe("one Stamp with the Beads of its colours", () => {
+  const twoBeads = (ids: string[]) => motif({ colors: ids.map((beadId) => ({ kind: "bead" as const, beadId })) });
+
+  it("decision 5: comes with each Bead still there, a deleted one's colour as a custom colour", async () => {
+    const alice = await makeUser();
+    const { bead: kept } = await makeBead(alice, { code: "TR-08-8" });
+    const gone = await alice.inv.beads.create({ name: "Gone", colorHex: "#445566" });
+    const saved = await alice.inv.stamps.create(twoBeads([kept.id, gone.id]));
+    await alice.inv.beads.remove(gone.id);
+
+    const { stamp: got, beads } = await alice.inv.stamps.get(saved.id);
+    expect(got.colors).toEqual([saved.colors[0], { kind: "custom", hex: "#445566", label: "Gone" }]);
+    expect(beads.map((b) => b.id)).toEqual([kept.id]);
+  });
+
+  it("is not found for another user, nor when it is gone", async () => {
+    const alice = await makeUser();
+    const bob = await makeUser();
+    const hers = await alice.inv.stamps.create(motif());
+
+    await expect(bob.inv.stamps.get(hers.id)).rejects.toMatchObject({ code: "not_found" });
+    await expect(alice.inv.stamps.get("no-such-stamp")).rejects.toMatchObject({ code: "not_found" });
+    expect((await alice.inv.stamps.get(hers.id)).stamp).toEqual(hers);
+  });
+});

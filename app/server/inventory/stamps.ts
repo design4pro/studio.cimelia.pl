@@ -49,12 +49,16 @@ export function stampService(db: Db, userId: string, maxStamps: number = USER_CA
   const rowOf = (id: string) => and(own, eq(stamp.id, id));
   const notFound = () => new InventoryError("not_found", "Stamp not found");
 
-  /** A bead colour shows its Bead as it is now, or comes back as a custom colour when the Bead is gone. */
-  async function views(rows: Stamp[]): Promise<StampView[]> {
-    const beads = await beadMap(
+  /** The user's Beads that the colours of `rows` name; a deleted one is not among them. */
+  const beadsOf = (rows: Stamp[]) =>
+    beadMap(
       getMany,
       rows.flatMap((r) => r.colors),
     );
+
+  /** A bead colour shows its Bead as it is now, or comes back as a custom colour when the Bead is gone. */
+  async function views(rows: Stamp[], found?: Map<string, BeadWithStock>): Promise<StampView[]> {
+    const beads = found ?? (await beadsOf(rows));
     return rows.map(({ userId: _userId, colors, ...row }) => ({
       ...row,
       colors: colors.map((c) => {
@@ -117,6 +121,14 @@ export function stampService(db: Db, userId: string, maxStamps: number = USER_CA
     return views(rows);
   }
 
+  /** One Stamp to place, with the Beads of its colours that are still there. */
+  async function get(id: string): Promise<{ stamp: StampView; beads: BeadWithStock[] }> {
+    const [row] = await db.select().from(stamp).where(rowOf(id));
+    if (!row) throw notFound();
+    const beads = await beadsOf([row]);
+    return { stamp: (await views([row], beads))[0], beads: [...beads.values()] };
+  }
+
   async function rename(id: string, input: StampRenameInput): Promise<StampView> {
     const { name } = parseInput(stampRenameSchema, input);
     const [row] = await db.update(stamp).set({ name }).where(rowOf(id)).returning();
@@ -128,5 +140,5 @@ export function stampService(db: Db, userId: string, maxStamps: number = USER_CA
     if (!row) throw notFound();
   }
 
-  return { create, list, rename, remove };
+  return { create, list, get, rename, remove };
 }
