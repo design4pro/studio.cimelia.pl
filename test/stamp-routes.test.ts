@@ -96,13 +96,13 @@ describe("another user's Stamps", () => {
   it("cannot be written to by naming the user in the request, nor use that user's Bead", async () => {
     const alice = await makeUser("stamp-routes");
     const bob = await makeUser("stamp-routes");
-    const { beadId } = await makeBead(alice, { code: "1" });
+    const { bead } = await makeBead(alice, { code: "1" });
 
     expect(await save(bob, draft({ userId: alice.id }))).toMatchObject({ status: 200 });
     expect(await names(alice)).toEqual([]);
     expect(await names(bob)).toEqual(["Leaf"]);
 
-    const stolen = await save(bob, draft({ colors: [{ kind: "bead", beadId }] }));
+    const stolen = await save(bob, draft({ colors: [{ kind: "bead", beadId: bead.id }] }));
     expect(stolen).toMatchObject({ status: 400, body: { error: "invalid", field: "colors" } });
   });
 });
