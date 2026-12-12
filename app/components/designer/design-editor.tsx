@@ -879,7 +879,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
-  const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), [dispatch]);
+  const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), []);
   const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
   // The 2b options, the same for both placements.
   const options = {

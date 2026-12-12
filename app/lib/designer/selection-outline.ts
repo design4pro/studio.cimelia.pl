@@ -13,7 +13,10 @@ const key = (v: number) => Math.round(v * 1e6) / 1e6;
 /** Adds a box's edge to its line: +1 where the box starts it, -1 where a box ends on it. */
 function addEdge(lines: Map<number, Map<number, number>>, line: number, from: number, to: number, side: 1 | -1) {
   let at = lines.get(line);
-  if (!at) lines.set(line, (at = new Map()));
+  if (!at) {
+    at = new Map();
+    lines.set(line, at);
+  }
   at.set(from, (at.get(from) ?? 0) + side);
   at.set(to, (at.get(to) ?? 0) - side);
 }

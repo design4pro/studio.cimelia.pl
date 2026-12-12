@@ -13,9 +13,7 @@ function picture(s: EditorState): string[] | null {
   const { selection } = s;
   if (!selection) return null;
   const { cols, rows } = s.doc.grid;
-  return Array.from({ length: rows }, (_, r) =>
-    Array.from({ length: cols }, (_, c) => (selection[r * cols + c] ? "x" : ".")).join(""),
-  );
+  return Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (selection[r * cols + c] ? "x" : ".")).join(""));
 }
 const drag = (from: number, ...to: number[]): EditorAction[] => [
   { type: "strokeStart", cell: from },

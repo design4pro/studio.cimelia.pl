@@ -315,7 +315,6 @@ describe("zoom", () => {
 // reached through the loose helpers below, so this file typechecks both before and after 2b.4.
 // =============================================================================================
 
-type Rows = { top: number; bottom: number };
 /** The 2b fields of EditorState (§3.15.3). */
 type State2b = EditorState & {
   symmetry: { h: boolean; v: boolean };
