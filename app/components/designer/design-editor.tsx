@@ -24,6 +24,7 @@ import {
   RulerIcon,
   ScalingIcon,
   SettingsIcon,
+  StampIcon,
   SwatchBookIcon,
   Trash2Icon,
   TypeIcon,
@@ -84,6 +85,7 @@ import {
   type SelectMode,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
+import { selectionStamp } from "~/lib/designer/stamp-cut";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
@@ -110,6 +112,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { Design3dDialog } from "./design-3d-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
+import { type StampChoice, StampDialogs } from "./stamps";
 import { StatsPanel } from "./stats-panel";
 import { sizeLabel } from "./size-label";
 import { stitchLabel } from "./stitch-label";
@@ -266,6 +269,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [shareOpen, setShareOpen] = useState(false);
   const [view3dOpen, setView3dOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [stampsOpen, setStampsOpen] = useState(false);
+  // The cut being named in "Save as stamp", taken when the dialog opens.
+  const [savingStamp, setSavingStamp] = useState<StampChoice | null>(null);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -401,6 +407,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     // `rows` is null unless the Selection is whole rows: row copy and Repeat are for those only.
     return { bounds, rows: selectedRows(state.selection, cols) };
   }, [state.selection, cols]);
+  // "Save as stamp" (#254): the selected beads of the Current colourway.
+  const stampCut = useMemo(
+    () => (state.selection ? selectionStamp({ stitch, drop, grid: state.doc.grid, fringeRows, palette }, state.selection) : null),
+    [state.selection, stitch, drop, state.doc.grid, fringeRows, palette],
+  );
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null);
   const buttonPasteRow = pasteRow("button", null, selection?.bounds ?? null);
   // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
@@ -761,6 +772,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                 <DropdownMenuItem onSelect={() => setView3dOpen(true)}>
                   <Rotate3dIcon />
                   {t("designs.view3d.menu")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setStampsOpen(true)}>
+                  <StampIcon />
+                  {t("designs.stamps.menu")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* The photo actions together: both are for grid stitches only (a strand shows no picture). */}
@@ -1261,6 +1276,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   pasteBlocked={pasteBlocked}
                   repeatBlocked={repeatBlocked}
                   fringeBlocked={fringeBlocked}
+                  stampBlocked={stampCut?.blocked}
+                  onSaveStamp={() => stampCut?.cut && setSavingStamp(stampCut)}
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
@@ -1304,6 +1321,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {wordChartDialog}
       {shareImageDialog}
       {design3dDialog}
+      <StampDialogs
+        stitch={stitch}
+        drop={drop}
+        geometry={geometry}
+        saving={savingStamp}
+        onSavingChange={setSavingStamp}
+        libraryOpen={stampsOpen}
+        onLibraryOpenChange={setStampsOpen}
+        returnFocusRef={moreTriggerRef}
+      />
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
       {photoOpen && stitch !== "stringing" && (
         <PhotoPatternDialog

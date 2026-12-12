@@ -667,6 +667,7 @@ export default {
         repeatTimes: "How many times",
         repeatHint: "Paints copies of the selected rows below them, over what's there. Anything past the last row is cut off.",
         clear: "Clear selection",
+        saveStamp: "Save as stamp",
       },
       resize: {
         title: "Resize grid",
@@ -1149,6 +1150,35 @@ export default {
         "In brick stitch, paste an even number of rows away from the original and repeat an even number of rows. Otherwise the pattern shifts by half a bead.",
       brickFringeRows:
         "Paste and repeat do not move rows from the body into the Fringe or from the Fringe into the body, and the selection must not hold both.",
+      stampEmpty: "A stamp needs at least one bead. Select some beads to save.",
+      stampRegion: "A stamp can't hold beads from both the body and the Fringe. Select beads from one of them.",
+    },
+    /** Stamps in the editor (issue #254): saving a Selection, and the library. */
+    stamps: {
+      menu: "Stamps",
+      title: "Stamps",
+      description: "Your saved stamps for this stitch and drop count.",
+      empty: "No stamps for this stitch and drop count yet. Select some beads and choose Save as stamp.",
+      loading: "Loading stamps",
+      retry: "Try again",
+      size: "{{cols}} × {{rows}}",
+      fringe: "Fringe",
+      rename: "Rename {{name}}",
+      delete: "Delete {{name}}",
+      deleteDescription: "The stamp is removed from your library. Designs stay as they are.",
+      name: "Stamp name",
+      saveName: "Save name",
+      saveTitle: "Save as stamp",
+      saveDescription: "Saves the selected beads with their colours. Empty cells stay see-through.",
+      save: "Save stamp",
+      saved: "Saved “{{name}}” to your stamps.",
+      errors: {
+        load: "Your stamps could not be loaded.",
+        save: "The stamp could not be saved. Try again.",
+        rename: "The stamp could not be renamed. Try again.",
+        delete: "The stamp could not be deleted. Try again.",
+        gone: "That stamp is no longer there.",
+      },
     },
   },
   /** Bead Mode (spec #26, ticket #30): the full-screen view for following a design bead by bead. */

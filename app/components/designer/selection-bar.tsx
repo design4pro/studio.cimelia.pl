@@ -1,4 +1,4 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, XIcon } from "lucide-react";
+import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, StampIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -33,6 +33,12 @@ export type SelectionBarProps = {
   repeatBlocked?: boolean;
   /** Brick with Fringe: a blocked Paste or Repeat is blocked because it would move rows between the body and the Fringe; the hint says so (`designs.selection.brickFringeRows`). */
   fringeBlocked?: boolean;
+  /**
+   * Why the Selection cannot be saved as a Stamp: no bead in it, or beads from both body rows and Fringe rows. Disables
+   * "Save as stamp" and shows `designs.selection.stampEmpty` or `stampRegion` above the buttons.
+   */
+  stampBlocked?: "empty" | "region" | null;
+  onSaveStamp: () => void;
   onCopy: () => void;
   /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
   onPaste: () => void;
@@ -46,6 +52,7 @@ export type SelectionBarProps = {
  * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Any other Selection: its size
  * ("Area 4 × 3"), Paste when something is copied, and Clear; copy and Repeat work on whole rows. Below sm the buttons are icons with
  * tooltips; every button is 44 × 44 px on touch.
+ * "Save as stamp" shows for every Selection, whole rows or not.
  * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
  * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
  */
@@ -57,6 +64,8 @@ export function SelectionBar({
   pasteBlocked = false,
   repeatBlocked = false,
   fringeBlocked = false,
+  stampBlocked = null,
+  onSaveStamp,
   onCopy,
   onPaste,
   onRepeat,
@@ -77,6 +86,7 @@ export function SelectionBar({
       });
   const hintId = useId();
   const blocked = pasteBlocked || repeatBlocked;
+  const stampHintId = useId();
 
   return (
     <div
@@ -88,6 +98,12 @@ export function SelectionBar({
       {blocked && (
         <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
           {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
+        </p>
+      )}
+      {stampBlocked && (
+        // `w-0 min-w-full`: the hint wraps to the bar's width instead of widening it.
+        <p id={stampHintId} className="w-0 min-w-full px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
         </p>
       )}
       <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
@@ -114,6 +130,15 @@ export function SelectionBar({
             {rows && <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />}
           </>
         )}
+        {!rows && !canPaste && <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />}
+        <BarAction
+          label={t("designs.editor.selection.saveStamp")}
+          onClick={onSaveStamp}
+          disabled={!!stampBlocked}
+          aria-describedby={stampBlocked ? stampHintId : undefined}
+        >
+          <StampIcon />
+        </BarAction>
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
         <Tooltip>
           <TooltipTrigger asChild>

@@ -40,6 +40,8 @@ export default [
     route("designs/:id/reference-image", "routes/design-reference-image.ts"),
     route("designs/:id/reference-image/placement", "routes/design-reference-placement.ts"),
     route("designs/:id/candidates", "routes/design-candidates.ts"),
+    route("stamps", "routes/stamps.ts"),
+    route("stamps/:id", "routes/stamp.ts"),
     route("shopping-list", "routes/shopping-list.tsx"),
     route("settings", "routes/settings.tsx"),
   ]),
