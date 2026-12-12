@@ -1250,14 +1250,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   // What the grid does with input. A Stamp in hand is placed by it: the tool, the hand and the Selection's arrows stand
   // aside (the arrows move the Stamp's preview).
-  const gridInput: Pick<GridCanvasProps, "disabled" | "onStroke" | "onArrow" | "mode" | "onHover"> = placing.stamp
-    ? { disabled: false, onStroke: placing.onStroke, onArrow: undefined, mode: "paint", onHover: placing.onHover }
+  const gridInput: Pick<GridCanvasProps, "disabled" | "onStroke" | "onArrow" | "mode" | "onAim"> = placing.stamp
+    ? { disabled: false, onStroke: placing.onStroke, onArrow: undefined, mode: "paint", onAim: placing.onAim }
     : {
         disabled: needsMoreColors(state.tool, palette.length),
         onStroke,
         onArrow: state.tool === "select" ? moveByArrow : undefined,
         mode: state.tool === "hand" ? "pan" : "paint",
-        onHover: undefined,
+        onAim: undefined,
       };
 
   return (
@@ -1334,7 +1334,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             <StampPlacementBar
               name={placing.stamp.name}
               hint={placing.hint}
-              keys={placing.keys}
+              showKeys={placing.showKeys}
               onStop={() => {
                 stopPlacing();
                 frameRef.current?.focus();

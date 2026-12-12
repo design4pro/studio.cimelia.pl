@@ -1288,10 +1288,10 @@ const pl = {
         keys: "Z klawiatury: strzałki, potem spacja.",
         noFringe: "Ten stempel pochodzi z frędzli, a ten projekt nie ma frędzli.",
         refused: {
-          stamp: "Ten stempel pasuje do innego ściegu lub innej liczby koralików w ściegu.",
+          otherStitch: "Ten stempel pasuje do innego ściegu lub innej liczby koralików w ściegu.",
           body: "Ten stempel pochodzi z korpusu. Wstaw go w rzędach korpusu.",
           fringe: "Ten stempel pochodzi z frędzli. Wstaw go w rzędach frędzli.",
-          empty: "Tu nie wstawi się żaden koralik: pola są zablokowane albo wypadają poza wzór.",
+          empty: "Tu nie wstawi się żaden koralik: pola są zablokowane albo wypadają poza krawędź projektu.",
           palette: "Paleta przekroczyłaby limit {{max}} kolorów. Najpierw usuń nieużywane kolory.",
         },
       },

@@ -129,7 +129,7 @@ describe("placing a Stamp", () => {
   it("is refused on another Stitch or another Drop count", () => {
     const start = design(BLANK(4, 4), { stitch: "peyote", drop: 2 });
     for (const other of [stamp(["0"], [red], { stitch: "brick", drop: 2 }), stamp(["0"], [red], { stitch: "peyote" })]) {
-      expect(planStamp(start, other, 0)).toEqual({ refusal: "stamp" });
+      expect(planStamp(start, other, 0)).toEqual({ refusal: "other-stitch" });
       expect(place(start, other, 0, 0)).toBe(start);
     }
   });

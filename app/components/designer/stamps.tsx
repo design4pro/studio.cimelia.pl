@@ -218,11 +218,11 @@ function StampLibraryDialog({
   const picked = useRef(false);
   const sizeId = useId();
   // A read still under way when the dialog closes places nothing.
-  const open = useRef(true);
+  const mounted = useRef(true);
   useEffect(() => {
-    open.current = true;
+    mounted.current = true;
     return () => {
-      open.current = false;
+      mounted.current = false;
     };
   }, []);
 
@@ -276,12 +276,12 @@ function StampLibraryDialog({
     setPicking(id);
     try {
       const { stamp, beads } = await readStamp(id);
-      if (!open.current) return;
+      if (!mounted.current) return;
       picked.current = true;
       onPlace(placingStamp(stamp, beads));
       onClose();
     } catch (e) {
-      if (!open.current) return;
+      if (!mounted.current) return;
       onFailed(e, t("designs.stamps.errors.place"));
       setPicking(null);
     }
@@ -301,8 +301,7 @@ function StampLibraryDialog({
           setRenaming(null);
         }}
       >
-        {/* On touch the close button is 44 px and would sit on the description's first line. */}
-        <DialogHeader className="pointer-coarse:pr-10">
+        <DialogHeader>
           <DialogTitle>{t("designs.stamps.title")}</DialogTitle>
           <DialogDescription>{t("designs.stamps.description")}</DialogDescription>
         </DialogHeader>

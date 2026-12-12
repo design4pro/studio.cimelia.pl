@@ -23,6 +23,11 @@ export function customLabel(label: string, hex: string): string {
   return stripControls(label.slice(0, MAX_LABEL)).trim() || hex;
 }
 
+/** What a bead colour whose Bead is gone comes back as: a custom colour a Design can take, from the copy it kept. */
+export function orphanColor({ hex, label }: { hex: string; label: string }): Extract<StampColor, { kind: "custom" }> {
+  return { kind: "custom", hex, label: customLabel(label, hex) };
+}
+
 /**
  * Which rows of its Design a cut takes: the body's, the Fringe's (the last `fringeRows` rows, ADR 0010), or both, which no
  * Stamp may, as no row move does. A Design with no Fringe is all body.

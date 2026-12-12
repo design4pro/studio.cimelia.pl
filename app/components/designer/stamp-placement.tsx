@@ -9,11 +9,10 @@ import { MAX_COLORS } from "~/lib/beading/grid";
 import { fringeRowsOf } from "~/lib/beading/stitches";
 import type { EditorAction, EditorState } from "~/lib/designer/editor-state";
 import { type PlacingStamp, planStamp, type StampRefusal } from "~/lib/designer/stamp-place";
-import { cn } from "~/lib/utils";
 import type { CursorReason, StrokePhase } from "./grid-canvas";
 
 const REFUSALS = {
-  stamp: "designs.stamps.place.refused.stamp",
+  "other-stitch": "designs.stamps.place.refused.otherStitch",
   "body-only": "designs.stamps.place.refused.body",
   "fringe-only": "designs.stamps.place.refused.fringe",
   empty: "designs.stamps.place.refused.empty",
@@ -100,12 +99,12 @@ export function useStampPlacement(state: EditorState, dispatch: Dispatch<EditorA
     preview: plan && plan.refusal === undefined ? plan.beads : null,
     hint,
     // The keys are worth saying only while nothing is in the way.
-    keys: !noFringe && !plan?.refusal,
+    showKeys: !noFringe && !plan?.refusal,
     start,
     stop,
     onStroke,
     onCursor,
-    onHover: setAt,
+    onAim: setAt,
   };
 }
 
@@ -113,23 +112,18 @@ export function useStampPlacement(state: EditorState, dispatch: Dispatch<EditorA
 export function StampPlacementBar({
   name,
   hint,
-  keys,
+  showKeys,
   onStop,
-  className,
 }: {
   name: string;
   hint: string;
   /** Whether to add how the keyboard places it; hidden on touch. */
-  keys: boolean;
+  showKeys: boolean;
   onStop: () => void;
-  className?: string;
 }) {
   const { t } = useTranslation();
   return (
-    <section
-      aria-label={t("designs.stamps.place.label")}
-      className={cn("flex items-center gap-3 border-t bg-background py-1.5 pr-2 pl-3", className)}
-    >
+    <section aria-label={t("designs.stamps.place.label")} className="flex items-center gap-3 border-t bg-background py-1.5 pr-2 pl-3">
       <StampIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       {/* Room for the name and two lines of hint (three on a phone), so the bar keeps its height as the hint changes under
           a moving pointer, and the grid above it does not move. */}
@@ -137,7 +131,7 @@ export function StampPlacementBar({
         <p className="truncate text-sm font-medium">{t("designs.stamps.place.title", { name })}</p>
         <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
           {hint}
-          {keys && <span className="pointer-coarse:hidden"> {t("designs.stamps.place.keys")}</span>}
+          {showKeys && <span className="pointer-coarse:hidden"> {t("designs.stamps.place.keys")}</span>}
         </p>
       </div>
       <Button variant="outline" size="sm" className="shrink-0" aria-keyshortcuts="Escape" onClick={onStop}>

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createdId, signUp, uid } from "./helpers";
 
 // Stamps in the editor (issue #254): "Save as stamp" for a Selection, and the library with rename and delete. The cut and
@@ -215,5 +215,34 @@ test.describe("on a narrow phone", () => {
       await expect.poll(async () => (await button())!.width).toBeGreaterThanOrEqual(44);
       expect((await button())!.x + (await button())!.width).toBeLessThanOrEqual(360);
     }
+  });
+
+  test("no dialog description runs under the close button", async ({ page }) => {
+    await openDesign(page, "loom");
+    await page.getByRole("button", { name: "More tools" }).click();
+    await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await drag(page, [0, 3], [1, 3]);
+
+    // The close button is 44 px on touch and reaches down to the description's first line.
+    const underClose = async (dialog: Locator) => {
+      const close = (await dialog.getByRole("button", { name: "Close" }).boundingBox())!;
+      const box = (await dialog.locator('[data-slot="dialog-description"]').boundingBox())!;
+      // A string, as in design-3d.spec.ts: e2e has no DOM types.
+      const padding = await page.evaluate<number>(
+        `parseFloat(getComputedStyle(document.querySelector('[data-slot="dialog-description"]')).paddingRight)`,
+      );
+      return box.y < close.y + close.height ? Math.max(0, Math.round(box.x + box.width - padding - close.x)) : 0;
+    };
+
+    await bar(page).getByRole("button", { name: "Save as stamp" }).click();
+    const save = page.getByRole("dialog", { name: "Save as stamp" });
+    // Polled: the dialog scales up as it opens.
+    await expect.poll(() => underClose(save)).toBe(0);
+    await save.getByRole("button", { name: "Cancel" }).click();
+    await expect(save).toHaveCount(0);
+
+    const library = await openLibrary(page);
+    await expect.poll(() => underClose(library)).toBe(0);
   });
 });

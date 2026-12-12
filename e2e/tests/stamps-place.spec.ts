@@ -6,29 +6,33 @@ import { createdId, signUp, uid } from "./helpers";
 
 const COLS = 8;
 const ROWS = 6;
+/** A strand as long as the grid, so both save and read back as the same text. It is drawn in lines of 40. */
+const STRAND = COLS * ROWS;
+const WRAP = 40;
 /** The canvas margin round the drawing, in CSS px. */
 const PAD = 24;
 const EMPTY_ROW = ".".repeat(COLS);
 const RED = { kind: "custom", hex: "#c0392b", label: "Red" };
 const GREEN = { kind: "custom", hex: "#16a34a", label: "Green" };
 
-/** An 8 × 6 design with one colour (empty unless told), made through the app's own routes, and opened. */
-async function openDesign(page: Page, stitch: "loom" | "brick", fringeRows = 0, grid = EMPTY_ROW.repeat(ROWS)) {
+/** An 8 × 6 design (or a strand) with one colour (empty unless told), made through the app's own routes, and opened. */
+async function openDesign(page: Page, stitch: "loom" | "brick" | "stringing", fringeRows = 0, grid = EMPTY_ROW.repeat(ROWS)) {
+  const [cols, rows] = stitch === "stringing" ? [1, STRAND] : [COLS, ROWS];
   const id = await createdId(page, "/designs/new", {
     intent: "create",
     name: `Place ${uid()}`,
     stitch,
     bead: "round-11",
-    cols: String(COLS),
-    rows: String(ROWS),
+    cols: String(cols),
+    rows: String(rows),
     wristCm: "16,5",
   });
   const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
   const saved = await page.request.post(`/designs/${id}/save`, {
     data: {
       revision,
-      cols: COLS,
-      rows: ROWS,
+      cols,
+      rows,
       grid,
       mask: null,
       palette: [{ ...RED, symbol: "A" }],
@@ -80,6 +84,19 @@ async function beadAt(page: Page, [row, col]: [number, number], stitch: "loom" |
     y: box.y + PAD + ((row + 0.5) * (box.height - 2 * PAD)) / ROWS,
   };
 }
+
+/** A point on bead `i` of the strand: lines of 40 like text, with 0.6 of a bead's height between them. */
+async function strandBeadAt(page: Page, i: number) {
+  const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
+  const beadH = (box.height - 2 * PAD) / (1 + (Math.ceil(STRAND / WRAP) - 1) * 1.6);
+  return {
+    x: box.x + PAD + (((i % WRAP) + 0.5) * (box.width - 2 * PAD)) / WRAP,
+    y: box.y + PAD + (Math.floor(i / WRAP) * 1.6 + 0.5) * beadH,
+  };
+}
+
+/** Three beads of a strand: red, a see-through one, green. */
+const RUN = { stitch: "stringing", cols: 1, rows: 3, designRows: STRAND, cells: "0.1" };
 
 /** Whether the overlay has anything drawn at a page point. A string, as in design-3d.spec.ts: e2e has no DOM types. */
 const drawnAt = (page: Page, { x, y }: { x: number; y: number }) =>
@@ -152,6 +169,32 @@ test("places from the keyboard, and Escape puts the Stamp away", async ({ page }
   await expect(placeBar(page)).toHaveCount(0);
 });
 
+test("on a strand the preview follows the mouse and the arrow keys, onto its second line", async ({ page }) => {
+  const id = await openDesign(page, "stringing");
+  await makeStamp(page, "Run", RUN);
+  await pickStamp(page, "Run");
+
+  // Pointed at the third bead of the second line (bead 42): the green bead lands two beads further on.
+  const aim = await strandBeadAt(page, 42);
+  const green = await strandBeadAt(page, 44);
+  expect(await drawnAt(page, green)).toBe(false);
+  await page.mouse.move(aim.x, aim.y);
+  await expect.poll(() => drawnAt(page, green)).toBe(true);
+  await page.mouse.click(aim.x, aim.y);
+  // Read back eight beads to a row, so bead 42 is the third of the sixth row.
+  await expect.poll(async () => (await saved(page, id)).rows.slice(4)).toEqual([EMPTY_ROW, "..0.1..."]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await saved(page, id)).rows.slice(4)).toEqual([EMPTY_ROW, EMPTY_ROW]);
+
+  // The first arrow puts the cursor on the first bead, "down" goes a line on.
+  await page.getByRole("region", { name: "Bead grid" }).focus();
+  for (const key of ["ArrowRight", "ArrowDown", "ArrowRight"]) await page.keyboard.press(key);
+  const byKeys = await strandBeadAt(page, 43);
+  await expect.poll(() => drawnAt(page, byKeys)).toBe(true);
+  await page.keyboard.press(" ");
+  await expect.poll(async () => (await saved(page, id)).rows.slice(4)).toEqual([EMPTY_ROW, ".0.1...."]);
+});
+
 test("places a Fringe Stamp in Fringe rows only", async ({ page }) => {
   // The last two rows are Fringe.
   const id = await openDesign(page, "brick", 2);
@@ -217,6 +260,78 @@ test("the Ruler hides the grid from the Stamp: no preview under its band, and a 
   await expect.poll(async () => (await saved(page, id)).rows).toEqual(placedOnce);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await saved(page, id)).rows).toEqual(Array(ROWS).fill(EMPTY_ROW));
+});
+
+test("a release off the grid places nothing, and the preview goes with the pointer", async ({ page }) => {
+  const id = await openDesign(page, "loom");
+  await makeStamp(page, "Leaf");
+  await pickStamp(page, "Leaf");
+
+  const on = await beadAt(page, [2, 2]);
+  const second = await beadAt(page, [3, 3]);
+  const drawing = (await page.locator("[data-grid-drawing]").boundingBox())!;
+  // Off the beads on the margin round them, and off the grid's frame altogether.
+  const margin = { x: drawing.x + 8, y: on.y };
+  const outside = { x: 2, y: 2 };
+  for (const off of [margin, outside]) {
+    await page.mouse.move(on.x, on.y);
+    await page.mouse.down();
+    await expect.poll(() => drawnAt(page, second)).toBe(true);
+    await page.mouse.move(off.x, off.y, { steps: 6 });
+    await expect.poll(() => drawnAt(page, second)).toBe(false);
+    await page.mouse.up();
+  }
+  // A release off the grid that no move came before, sent as raw input: Playwright's mouse moves first.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...margin, button: "left", clickCount: 1 });
+
+  // A drag that leaves the grid and comes back places there. Only this place is in the design.
+  await page.mouse.move(on.x, on.y);
+  await page.mouse.down();
+  await page.mouse.move(margin.x, margin.y, { steps: 6 });
+  await page.mouse.move(on.x, on.y, { steps: 6 });
+  await expect.poll(() => drawnAt(page, second)).toBe(true);
+  await page.mouse.up();
+  const placedOnce = [EMPTY_ROW, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW];
+  await expect.poll(async () => (await saved(page, id)).rows).toEqual(placedOnce);
+
+  // The other tools paint as before: a pencil drag that ends off the grid keeps the beads it crossed.
+  await placeBar(page).getByRole("button", { name: "Stop" }).click();
+  // The bar is gone, so the frame is taller and the grid moves down to stay in its middle.
+  await expect.poll(async () => (await page.locator("[data-grid-drawing]").boundingBox())!.y).toBeGreaterThan(drawing.y);
+  const [first, third] = [await beadAt(page, [0, 0]), await beadAt(page, [0, 2])];
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(third.x, third.y, { steps: 6 });
+  await page.mouse.move(outside.x, outside.y);
+  await page.mouse.up();
+  await expect.poll(async () => (await saved(page, id)).rows[0]).toBe("000.....");
+});
+
+test("a release past the frame of a scrolled grid places nothing", async ({ page }) => {
+  const id = await openDesign(page, "loom");
+  await makeStamp(page, "Leaf");
+  await pickStamp(page, "Leaf");
+
+  // Zoom in as far as it goes and scroll the top row out of the frame, so the drawing reaches past the frame's edge.
+  for (let i = 0; i < 20; i++) await page.keyboard.press("+");
+  const frame = (await page.getByRole("region", { name: "Bead grid" }).boundingBox())!;
+  const topRowY = async () => (await beadAt(page, [0, 2])).y - frame.y;
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await page.mouse.wheel(0, (await topRowY()) + 10);
+  await expect.poll(topRowY).toBeLessThan(0);
+  const past = await beadAt(page, [0, 2]);
+  expect(past.y, "still on the page").toBeGreaterThan(0);
+  const shown = await beadAt(page, [2, 2]);
+
+  await page.mouse.move(shown.x, shown.y);
+  await page.mouse.down();
+  await page.mouse.move(past.x, past.y, { steps: 8 });
+  await page.mouse.up();
+
+  await page.mouse.click(shown.x, shown.y);
+  await expect.poll(async () => (await saved(page, id)).rows).toEqual([EMPTY_ROW, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
 });
 
 test("while one stamp is read, the other rows stay enabled and a press on them is ignored", async ({ page }) => {
@@ -291,6 +406,45 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "More tools" }).click();
     await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).click();
     await expect(placeBar(page)).toHaveCount(0);
+  });
+
+  test("aims along a strand with a finger drag across its lines", async ({ page }) => {
+    const id = await openDesign(page, "stringing");
+    await makeStamp(page, "Run", RUN);
+    await pickStamp(page, "Run");
+
+    const cdp = await page.context().newCDPSession(page);
+    const from = await strandBeadAt(page, 1);
+    const to = await strandBeadAt(page, 42);
+    const green = await strandBeadAt(page, 44);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+    await expect.poll(() => drawnAt(page, green)).toBe(true);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => (await saved(page, id)).rows.slice(4)).toEqual([EMPTY_ROW, "..0.1..."]);
+  });
+
+  test("a finger lifted off the grid places nothing", async ({ page }) => {
+    const id = await openDesign(page, "loom");
+    await makeStamp(page, "Leaf");
+    await pickStamp(page, "Leaf");
+
+    const cdp = await page.context().newCDPSession(page);
+    const on = await beadAt(page, [2, 2]);
+    const second = await beadAt(page, [3, 3]);
+    const drawing = (await page.locator("[data-grid-drawing]").boundingBox())!;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [on] });
+    await expect.poll(() => drawnAt(page, second)).toBe(true);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: drawing.x + 8, y: on.y }] });
+    await expect.poll(() => drawnAt(page, second)).toBe(false);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+    // Only a place made after it is in the design.
+    const corner = await beadAt(page, [0, 0]);
+    await page.touchscreen.tap(corner.x, corner.y);
+    await expect
+      .poll(async () => (await saved(page, id)).rows)
+      .toEqual(["0.......", ".1......", EMPTY_ROW, EMPTY_ROW, EMPTY_ROW, EMPTY_ROW]);
   });
 });
 

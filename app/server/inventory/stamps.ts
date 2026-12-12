@@ -1,7 +1,7 @@
 // Stamps (issue #253, spec #247). Every query is scoped by `userId`.
 import { and, asc, desc, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
 import { stripControls } from "~/lib/beading/palette";
-import { customLabel, cutRegion, padToStagger, type StampColor } from "~/lib/beading/stamp";
+import { cutRegion, orphanColor, padToStagger, type StampColor } from "~/lib/beading/stamp";
 import {
   stampCreateSchema,
   stampMatchSchema,
@@ -28,11 +28,6 @@ type BeadColor = Extract<StampColor, { kind: "bead" }>;
 function beadColor(b: BeadWithStock): BeadColor {
   const { symbol: _symbol, ...entry } = beadEntry({ beadId: b.id, symbol: "" }, b);
   return { ...entry, brand: b.brand === null ? null : stripControls(b.brand) };
-}
-
-/** What a bead colour whose Bead is gone comes back as: a custom colour a Design can take. */
-function orphanColor({ hex, label }: BeadColor): StampColor {
-  return { kind: "custom", hex, label: customLabel(label, hex) };
 }
 
 /** `values` as the select list of an `insert … select`: one parameter per column, so the insert can carry a `where`. */

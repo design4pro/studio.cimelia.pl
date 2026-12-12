@@ -3,7 +3,7 @@ import type { PickerBead } from "~/components/designer/types";
 import { GRID_ALPHABET, MAX_COLORS } from "~/lib/beading/grid";
 import { nextSymbol } from "~/lib/beading/palette";
 import type { Patch } from "~/lib/beading/pattern";
-import { customLabel } from "~/lib/beading/stamp";
+import { orphanColor } from "~/lib/beading/stamp";
 import { fringeRowsOf, placementSteps } from "~/lib/beading/stitches";
 import type { DesignStitch } from "~/lib/domain";
 import { beadPaletteEntry } from "./bead-entry";
@@ -22,8 +22,8 @@ export type PlacingStamp = {
   colors: NewPaletteView[];
 };
 
-/** "stamp": cut on another Stitch or Drop count. "empty": no bead of it would land. */
-export type StampRefusal = "stamp" | "body-only" | "fringe-only" | "empty" | "palette-full";
+/** "other-stitch": cut on another Stitch or Drop count. "empty": no bead of it would land. */
+export type StampRefusal = "other-stitch" | "body-only" | "fringe-only" | "empty" | "palette-full";
 
 /** `beads`: what would land, for the preview. `added`: the entries the Palette gains, which `patch` counts on. */
 export type StampPlan =
@@ -48,7 +48,7 @@ export function placingStamp(
     colors: colors.map((c): NewPaletteView => {
       if (c.kind === "custom") return { kind: "custom", hex: c.hex, label: c.label, bead: null };
       const bead = beads.find((b) => b.id === c.beadId);
-      return bead ? beadPaletteEntry(bead) : { kind: "custom", hex: c.hex, label: customLabel(c.label, c.hex), bead: null };
+      return bead ? beadPaletteEntry(bead) : { ...orphanColor(c), bead: null };
     }),
   };
 }
@@ -61,7 +61,7 @@ function sameColor(p: NewPaletteView, c: NewPaletteView): boolean {
 
 /** What placing `stamp` with the pointer on the cell `at` would change. */
 export function planStamp({ stitch, drop, doc }: Design, stamp: PlacingStamp, at: number): StampPlan {
-  if (stamp.stitch !== stitch || stamp.drop !== drop) return { refusal: "stamp" };
+  if (stamp.stitch !== stitch || stamp.drop !== drop) return { refusal: "other-stitch" };
   const { grid, palette } = doc;
   const input = { stitch, drop, cols: grid.cols, rows: grid.rows, fringeRows: doc.fringeRows };
   const body = grid.rows - fringeRowsOf(input);
