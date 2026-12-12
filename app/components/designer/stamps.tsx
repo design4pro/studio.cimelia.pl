@@ -267,7 +267,10 @@ function StampLibraryDialog({
     }
   }
 
-  /** Reads the Stamp and its colours' Beads as they are now, then hands it to the grid. */
+  /**
+   * Reads the Stamp and its colours' Beads as they are now, then hands it to the grid. One at a time: a press during a
+   * read does nothing, and no row is disabled, which would give no reason.
+   */
   async function pick(id: string) {
     if (picking) return;
     setPicking(id);
@@ -337,7 +340,6 @@ function StampLibraryDialog({
                         aria-label={t("designs.stamps.place.action", { name: s.name })}
                         aria-describedby={`${sizeId}-${s.id}`}
                         aria-busy={picking === s.id || undefined}
-                        disabled={picking !== null}
                         onClick={() => void pick(s.id)}
                       >
                         <StampPreview stamp={s} geometry={geometry} className="size-16" />

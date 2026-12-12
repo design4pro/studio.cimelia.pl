@@ -90,25 +90,24 @@ export function planStamp({ stitch, drop, doc }: Design, stamp: PlacingStamp, at
   if (!targets.length) return { refusal: "empty" };
 
   // Only the colours that land somewhere join the Palette, after the entries it has.
-  const added: PaletteView[] = [];
+  const entries: PaletteView[] = [...palette];
   const entryOf = new Map<number, number>();
   for (const { color } of targets) {
     if (entryOf.has(color)) continue;
     const c = stamp.colors[color];
-    let entry = [...palette, ...added].findIndex((p) => sameColor(p, c));
+    let entry = entries.findIndex((p) => sameColor(p, c));
     if (entry < 0) {
-      if (palette.length + added.length >= MAX_COLORS) return { refusal: "palette-full" };
-      const symbol = nextSymbol([...palette, ...added].map((p) => p.symbol))!;
-      entry = palette.length + added.push({ ...c, symbol } as PaletteView) - 1;
+      if (entries.length >= MAX_COLORS) return { refusal: "palette-full" };
+      const symbol = nextSymbol(entries.map((p) => p.symbol))!;
+      entry = entries.push({ ...c, symbol } as PaletteView) - 1;
     }
     entryOf.set(color, entry);
   }
 
   const changed = targets.filter(({ cell, color }) => grid.cells[cell] !== entryOf.get(color));
-  const entries = [...palette, ...added];
   return {
     beads: targets.map(({ cell, color }) => ({ cell, hex: entries[entryOf.get(color)!].hex })),
-    added,
+    added: entries.slice(palette.length),
     patch: {
       index: Int32Array.from(changed, (t) => t.cell),
       before: Int8Array.from(changed, (t) => grid.cells[t.cell]),

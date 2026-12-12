@@ -38,6 +38,7 @@ export function useStampPlacement(state: EditorState, dispatch: Dispatch<EditorA
     setAt(-1);
   }, []);
   const stop = useCallback(() => setStamp(null), []);
+  const refusalText = useCallback((refusal: StampRefusal) => t(REFUSALS[refusal], { max: MAX_COLORS }), [t]);
 
   // A tool key puts the Stamp away, like a press on the tool bar.
   const toolRef = useRef(state.tool);
@@ -72,10 +73,10 @@ export function useStampPlacement(state: EditorState, dispatch: Dispatch<EditorA
       setAt(-1);
       if (phase !== "end" || cell < 0 || !stamp) return;
       const { refusal } = planStamp(stateRef.current, stamp, cell);
-      if (refusal) toast.error(t(REFUSALS[refusal], { max: MAX_COLORS }), { id: "stamp-refused" });
+      if (refusal) toast.error(refusalText(refusal), { id: "stamp-refused" });
       else dispatch({ type: "placeStamp", stamp, at: cell });
     },
-    [stamp, dispatch, t],
+    [stamp, dispatch, refusalText],
   );
 
   /** The keyboard cursor takes the preview along. After Space ("paint") the outline stays away, as after a click. */
@@ -91,7 +92,7 @@ export function useStampPlacement(state: EditorState, dispatch: Dispatch<EditorA
     : noFringe
       ? t("designs.stamps.place.noFringe")
       : plan?.refusal
-        ? t(REFUSALS[plan.refusal], { max: MAX_COLORS })
+        ? refusalText(plan.refusal)
         : t(stamp.fromFringe ? "designs.stamps.place.hintFringe" : "designs.stamps.place.hint");
 
   return {

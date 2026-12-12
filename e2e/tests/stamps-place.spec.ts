@@ -168,6 +168,85 @@ test("places a Fringe Stamp in Fringe rows only", async ({ page }) => {
   await expect.poll(async () => (await saved(page, id)).rows).toEqual([EMPTY_ROW, EMPTY_ROW, EMPTY_ROW, EMPTY_ROW, "...0....", "...1...."]);
 });
 
+test("the Ruler hides the grid from the Stamp: no preview under its band, and a release there places nothing", async ({ page }) => {
+  const id = await openDesign(page, "loom");
+  await makeStamp(page, "Leaf");
+  await page.getByRole("button", { name: "Ruler", exact: true }).click();
+  await pickStamp(page, "Leaf");
+
+  // Zoom in as far as it goes, so the frame scrolls, then scroll the middle of the top row under the top band (16 px).
+  for (let i = 0; i < 20; i++) await page.keyboard.press("+");
+  const frame = (await page.getByRole("region", { name: "Bead grid" }).boundingBox())!;
+  const topRowY = async () => (await beadAt(page, [0, 2])).y - frame.y;
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await page.mouse.wheel(0, (await topRowY()) - 8);
+  await expect.poll(topRowY).toBeLessThan(16);
+  const hidden = await beadAt(page, [0, 2]);
+  const shown = await beadAt(page, [2, 2]);
+  // Where the green bead shows for a Stamp pointed at the top row and at the third row.
+  const [underTop, underShown] = [await beadAt(page, [1, 3]), await beadAt(page, [3, 3])];
+  const previews = async () => [await drawnAt(page, underTop), await drawnAt(page, underShown)];
+
+  // Hover.
+  await page.mouse.move(shown.x, shown.y);
+  await expect.poll(previews).toEqual([false, true]);
+  await page.mouse.move(hidden.x, hidden.y);
+  await expect.poll(previews).toEqual([false, false]);
+
+  // A drag into the band loses the preview, and the release there puts nothing down.
+  await page.mouse.move(shown.x, shown.y);
+  await page.mouse.down();
+  await page.mouse.move(hidden.x, hidden.y, { steps: 8 });
+  await expect.poll(previews).toEqual([false, false]);
+  await page.mouse.up();
+
+  // A release in the band that no move came before, sent as raw input: Playwright's mouse moves first.
+  const cdp = await page.context().newCDPSession(page);
+  const lower = await beadAt(page, [3, 2]);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...lower, button: "left", clickCount: 1 });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...hidden, button: "left", clickCount: 1 });
+
+  // A drag that comes back out has its preview again, and places there. Only this place is in the design.
+  await page.mouse.move(shown.x, shown.y);
+  await page.mouse.down();
+  await page.mouse.move(hidden.x, hidden.y, { steps: 8 });
+  await page.mouse.move(shown.x, shown.y, { steps: 8 });
+  await expect.poll(previews).toEqual([false, true]);
+  await page.mouse.up();
+  const placedOnce = [EMPTY_ROW, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW];
+  await expect.poll(async () => (await saved(page, id)).rows).toEqual(placedOnce);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await saved(page, id)).rows).toEqual(Array(ROWS).fill(EMPTY_ROW));
+});
+
+test("while one stamp is read, the other rows stay enabled and a press on them is ignored", async ({ page }) => {
+  await openDesign(page, "loom");
+  await makeStamp(page, "Leaf");
+  await makeStamp(page, "Bud");
+
+  // Hold the read of the picked Stamp.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const reads: string[] = [];
+  await page.route(/\/stamps\/[^/?]+$/, async (route) => {
+    reads.push(route.request().url());
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Stamps" }).click();
+  const library = page.getByRole("dialog", { name: "Stamps" });
+  await library.getByRole("button", { name: "Place Leaf" }).click();
+  await expect.poll(() => reads.length).toBe(1);
+
+  const other = library.getByRole("button", { name: "Place Bud" });
+  await expect(other).toBeEnabled();
+  await other.click();
+  release();
+  await expect(placeBar(page)).toContainText("Placing Leaf");
+  expect(reads).toHaveLength(1);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 

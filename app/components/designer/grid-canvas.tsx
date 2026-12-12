@@ -1512,9 +1512,12 @@ export const GridCanvas = memo(function GridCanvas({
     const events = typeof e.nativeEvent.getCoalescedEvents === "function" ? e.nativeEvent.getCoalescedEvents() : [];
     const points = events.length ? events : [e.nativeEvent];
     for (const p of points) {
-      if (s.ruler && underRulerBand(p.clientX, p.clientY, s.ruler)) continue; // the bead there is hidden by the Ruler
-      const cell = cellAt(s, p);
-      if (cell !== s.last && cell >= 0) {
+      // The bead under a Ruler band is hidden, so a move there does nothing. A preview (`onHover`) is told it is
+      // pointing at no cell instead, so it goes, and a release there places nothing.
+      const hidden = s.ruler != null && underRulerBand(p.clientX, p.clientY, s.ruler);
+      if (hidden && !onHover) continue;
+      const cell = hidden ? -1 : cellAt(s, p);
+      if (cell !== s.last && (hidden || cell >= 0)) {
         s.last = cell;
         onStroke("move", cell);
       }
@@ -1529,7 +1532,9 @@ export const GridCanvas = memo(function GridCanvas({
     if (!s || s.pointerId !== e.pointerId) return;
     paint.stroke = null;
     probe.stroke(false);
-    onStroke("end", s.last);
+    // A preview's release is where it places, so the Ruler is asked again: no move need come before it.
+    const hidden = onHover && s.ruler && underRulerBand(e.clientX, e.clientY, s.ruler);
+    onStroke("end", hidden ? -1 : s.last);
   };
 
   const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {

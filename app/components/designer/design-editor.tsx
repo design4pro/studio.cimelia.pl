@@ -96,7 +96,7 @@ import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
-import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import { GridCanvas, type CursorReason, type GridCanvasProps, type StrokePhase } from "./grid-canvas";
 import type { CursorDir } from "~/lib/designer/canvas-view";
 import type { PaletteMenuAction } from "./palette-menu";
 import { useMatchToBeads } from "./match-to-beads";
@@ -1248,6 +1248,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [view3dOpen, meta.name, design.beadSize, design.beadShape, stitch, cols, rows, drop, fringeRows, view3dCells, palette],
   );
 
+  // What the grid does with input. A Stamp in hand is placed by it: the tool, the hand and the Selection's arrows stand
+  // aside (the arrows move the Stamp's preview).
+  const gridInput: Pick<GridCanvasProps, "disabled" | "onStroke" | "onArrow" | "mode" | "onHover"> = placing.stamp
+    ? { disabled: false, onStroke: placing.onStroke, onArrow: undefined, mode: "paint", onHover: placing.onHover }
+    : {
+        disabled: needsMoreColors(state.tool, palette.length),
+        onStroke,
+        onArrow: state.tool === "select" ? moveByArrow : undefined,
+        mode: state.tool === "hand" ? "pan" : "paint",
+        onHover: undefined,
+      };
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -1294,17 +1306,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             guideEvery={isGrid ? 10 : 0}
             ruler={isGrid && ruler}
             grid={isGrid && gridOn}
-            disabled={!placing.stamp && needsMoreColors(state.tool, palette.length)}
-            onStroke={placing.stamp ? placing.onStroke : onStroke}
+            {...gridInput}
             label={canvasLabel}
             summary={gridSummary}
             cursor={cursor}
             onCursor={onGridCursor}
-            // While a Stamp is in hand the arrows move its preview, not the Selection.
-            onArrow={state.tool === "select" && !placing.stamp ? moveByArrow : undefined}
-            mode={state.tool === "hand" && !placing.stamp ? "pan" : "paint"}
             preview={placing.preview}
-            onHover={placing.stamp ? placing.onHover : undefined}
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
             symbols={symbols}
