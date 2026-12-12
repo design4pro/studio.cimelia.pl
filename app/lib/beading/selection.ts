@@ -27,12 +27,51 @@ export function sameSelection(a: Selection, b: Selection): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-/** Of an empty mask, which no Selection is: `top` and `bottom` -1, `left` `cols`, `right` -1. */
-export function selectionBounds(selection: Selection, cols: number): Bounds {
+/** Every cell that shows the Palette entry `color`; none for an empty cell, which shows no entry. */
+export function colorSelection(cells: Int8Array, color: number): Selection | null {
+  return color < 0 ? null : someOf(Uint8Array.from(cells, (v) => (v === color ? 1 : 0)));
+}
+
+/** How a gesture with the select tool changes the Selection it started from. */
+export type SelectOp = "replace" | "add" | "subtract";
+
+/** `picked` alone, added to `base` or taken out of it. */
+export function combineSelection(base: Selection | null, picked: Selection | null, op: SelectOp): Selection | null {
+  if (op === "replace") return picked;
+  if (!picked) return base;
+  if (!base) return op === "add" ? picked : null;
+  return someOf(base.map((v, i) => (op === "add" ? v | picked[i] : v & ~picked[i])));
+}
+
+/** The cells of a grid of `length` cells that are not in the Selection. */
+export function invertSelection(selection: Selection | null, length: number): Selection | null {
+  return someOf(selection ? selection.map((v) => v ^ 1) : new Uint8Array(length).fill(1));
+}
+
+/** The mask, or null when nothing is in it: a Selection is never all zero. */
+function someOf(mask: Uint8Array): Selection | null {
+  return mask.some((v) => v !== 0) ? mask : null;
+}
+
+export type SelectionDescription = {
+  /** The smallest block of rows and columns holding the Selection. */
+  bounds: Bounds;
+  /** Its rows when it is whole rows with no gap, which is what row copy and Repeat work on; else null. */
+  rows: RowRange | null;
+  /** Every cell of `bounds` is selected. */
+  rectangle: boolean;
+  /** How many cells are selected. */
+  count: number;
+};
+
+/** What a Selection of a grid `cols` wide is; null for none (or an empty mask, which no Selection is). */
+export function describeSelection(selection: Selection | null, cols: number): SelectionDescription | null {
+  if (!selection) return null;
   let top = -1;
   let bottom = -1;
   let left = cols;
   let right = -1;
+  let count = 0;
   for (let i = 0; i < selection.length; i++) {
     if (!selection[i]) continue;
     const r = Math.floor(i / cols);
@@ -41,15 +80,10 @@ export function selectionBounds(selection: Selection, cols: number): Bounds {
     bottom = r;
     if (c < left) left = c;
     if (c > right) right = c;
+    count++;
   }
-  return { top, bottom, left, right };
-}
-
-/** The rows of a Selection made of whole rows with no gap, which is what row copy and Repeat work on; else (or for none, or an empty mask) null. */
-export function selectedRows(selection: Selection | null, cols: number): RowRange | null {
-  if (!selection) return null;
-  const { top, bottom } = selectionBounds(selection, cols);
-  if (top < 0) return null;
-  for (let i = top * cols; i < (bottom + 1) * cols; i++) if (!selection[i]) return null;
-  return { top, bottom };
+  if (!count) return null;
+  const rectangle = count === (bottom - top + 1) * (right - left + 1);
+  const wholeRows = rectangle && left === 0 && right === cols - 1;
+  return { bounds: { top, bottom, left, right }, rows: wholeRows ? { top, bottom } : null, rectangle, count };
 }

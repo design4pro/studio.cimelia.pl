@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { resolveGeometry } from "~/lib/beading/geometry";
 import { decodeGrid, GRID_ALPHABET } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, SYMBOLS } from "~/lib/beading/palette";
-import { selectedRows } from "~/lib/beading/selection";
+import { describeSelection } from "~/lib/beading/selection";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
 import {
@@ -334,7 +334,7 @@ const locked = (s: EditorState) => {
 const kinds = (s: EditorState) => s.undo.map((e) => (e as { kind: string }).kind);
 const EMPTY20 = new Array(20).fill(-1);
 /** The whole rows the Selection holds (issue #248: it is a cell mask). */
-const rowsOf = (s: EditorState) => s.selection && selectedRows(s.selection, s.doc.grid.cols);
+const rowsOf = (s: EditorState) => s.selection && describeSelection(s.selection, s.doc.grid.cols)!.rows;
 
 /** 5 × 4 loom, colours 0 (A) and 1 (B), with cells 0–4 (row 0) painted 0 and cell 10 painted 1. */
 function painted() {
