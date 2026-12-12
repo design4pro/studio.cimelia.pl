@@ -6,7 +6,7 @@
 import { EMPTY, type Grid } from "./grid";
 import type { Patch } from "./pattern";
 import { describeSelection, type Selection } from "./selection";
-import { placementRefusal, type StitchInput } from "./stitches";
+import { moveRefusal, placementRefusal, type StitchInput } from "./stitches";
 
 export type Shift = { rows: number; cols: number };
 
@@ -44,7 +44,7 @@ export function allowedShift(input: StitchInput, lift: Lift, asked: Shift): Shif
   const rows = boundsOf(lift.beads, input.cols);
   const along = (axis: keyof Shift, min: number, max: number) => {
     let n = Math.min(Math.max(asked[axis], min), max);
-    while (n !== 0 && placementRefusal(input, rows, { rows: 0, cols: 0, [axis]: n })) n -= Math.sign(n);
+    while (n !== 0 && moveRefusal(input, rows, { rows: 0, cols: 0, [axis]: n })) n -= Math.sign(n);
     return n;
   };
   return { rows: along("rows", -top, input.rows - 1 - bottom), cols: along("cols", -left, input.cols - 1 - right) };

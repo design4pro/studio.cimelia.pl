@@ -415,8 +415,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, [cursorState, cursor, t]);
 
   // --- Selection, clipboard ------------------------------------------------------------------------------
-  // With the select tool the arrow keys move a Selection that holds beads; else they stay the keyboard cursor's. A
-  // strand has one column, so left and right go along it, like up and down.
+  // With the select tool and New selection the arrow keys move a Selection that holds beads (`canMove`); else they stay
+  // the keyboard cursor's. A strand has one column, so left and right go along it, like up and down.
   const movableRef = useRef(false);
   movableRef.current = state.tool === "select" && canMove(state);
   const moveByArrow = useCallback(

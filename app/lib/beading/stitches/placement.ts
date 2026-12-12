@@ -40,6 +40,20 @@ export function placementRefusal(
 }
 
 /**
+ * The same for a move, which carries every bead or none: none may end in the Fringe from the body. A paste clips what
+ * passes an edge and is judged by its top row alone, so it stays with `placementRefusal`.
+ */
+export function moveRefusal(
+  input: StitchInput,
+  beads: { top: number; bottom: number },
+  shift: { rows: number; cols: number },
+): PlacementRefusal | null {
+  const body = input.rows - fringeRowsOf(input);
+  if (beads.bottom < body && body < input.rows && beads.bottom + shift.rows >= body) return "fringe";
+  return placementRefusal(input, beads, shift);
+}
+
+/**
  * The same for a block of whole rows (row paste, Repeat). The rows must all be on one side of the Fringe, whatever the
  * shift. With no block named only the stagger counts, which tells apart why a block is refused.
  */

@@ -501,14 +501,17 @@ function liftOf(state: EditorState): Lift | null {
   return beads && { selection, beads };
 }
 
-/** Whether the Selection holds a bead a move would take. */
+/**
+ * Whether the arrow keys move the Selection: it holds a bead a move would take, and the choice is New selection. With Add
+ * or Subtract on they stay the cursor's, which is how the keyboard builds a Selection.
+ */
 export function canMove(state: EditorState): boolean {
-  return liftOf(state) !== null;
+  return state.selectOp === "replace" && liftOf(state) !== null;
 }
 
 /** One arrow key: one allowed step, one undo entry; nothing at an edge, at the Fringe or before a Locked cell. */
 function moveSelection(state: EditorState, direction: Shift): EditorState {
-  const from = state.stroke ? null : liftOf(state);
+  const from = !state.stroke && canMove(state) ? liftOf(state) : null;
   if (!from) return state;
   const { grid, mask } = state.doc;
   const input = rulesInput(state);

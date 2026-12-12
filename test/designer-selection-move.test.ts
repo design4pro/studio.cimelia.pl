@@ -2,7 +2,7 @@
  * Moving a Selection (issue #251, spec #247, ADR 0016): the reducer, by arrow key and by drag. Pure modules.
  */
 import { describe, expect, it } from "vitest";
-import { editorReducer, initEditor, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
+import { canMove, editorReducer, initEditor, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
 import { customColor, makeDoc } from "./designer-fixtures";
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
@@ -154,6 +154,30 @@ describe("the allowed steps of a move", () => {
     expect(move(low, 1, 0)).toBe(low);
   });
 
+  it("brick with Fringe: a block of body beads stops while all of it is above the Fringe", () => {
+    // 8 rows of which 3 are the Fringe, so the body is rows 0-4. The block is two rows tall.
+    const block = design(["0.......", "0.......", ...empty(8, 6)], { stitch: "brick", fringeRows: 3 });
+    const s = select(block, [0, 0], [1, 0]);
+    // By arrow: down two to rows 2-3; two more would put its lower row in row 5, which is Fringe.
+    const low = move(s, 1, 0);
+    expect(picture(low)).toEqual(["........", "........", "0.......", "0.......", "........", "........", "........", "........"]);
+    expect(move(low, 1, 0)).toBe(low);
+    // By drag, however far: it goes no farther than the arrows.
+    expect(picture(drag(s, [0, 0], [4, 0]))).toEqual(picture(low));
+    expect(picture(drag(s, [0, 0], [7, 0]))).toEqual(picture(low));
+  });
+
+  it("stringing: one bead at a time along the strand, stopping at its ends", () => {
+    const s = select(design(["0", "1", ".", "."], { stitch: "stringing" }), [0, 0], [1, 0]);
+    const once = move(s, 1, 0);
+    expect(picture(once)).toEqual([".", "0", "1", "."]);
+    const end = move(once, 1, 0);
+    expect(picture(end)).toEqual([".", ".", "0", "1"]);
+    expect(move(end, 1, 0)).toBe(end);
+    expect(move(s, -1, 0)).toBe(s);
+    expect(picture(drag(s, [0, 0], [3, 0]))).toEqual(picture(end));
+  });
+
   it("brick with Fringe: Fringe beads move by one row and one column, and never into the body", () => {
     const s = select(
       design(["........", "........", "........", "00......", "........", "........"], { stitch: "brick", drop: 2, fringeRows: 3 }),
@@ -268,6 +292,13 @@ describe("a drag with the other select choices", () => {
     const s = drag(run(before, { type: "setSelectOp", op }), [0, 1], [1, 1]);
     expect(picture(s)).toEqual(picture(before));
     expect(s.undo).toHaveLength(0);
+  });
+
+  it.each(["add", "subtract"] as const)("leaves the arrow keys to the cursor, so they can build the Selection: %s", (op) => {
+    const s = run(two(), { type: "setSelectOp", op });
+    expect(canMove(s)).toBe(false);
+    expect(move(s, 1, 0)).toBe(s);
+    expect(canMove(run(s, { type: "setSelectOp", op: "replace" }))).toBe(true);
   });
 
   it("changes the Selection with a modifier key held too", () => {

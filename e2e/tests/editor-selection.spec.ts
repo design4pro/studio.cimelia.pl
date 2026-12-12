@@ -348,6 +348,47 @@ test("a Selection moves with the arrow keys and by a drag, stops at the edge, an
   await expectSaved(["00000000", "00000000", blank, blank, blank, blank]);
 });
 
+test("with Add on, the arrow keys move the cursor, so the keyboard can build a Selection", async ({ page }) => {
+  await openDesign(page, SCATTERED);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select rectangle" }).click();
+  const grid = page.getByRole("region", { name: "Bead grid" });
+  await grid.focus();
+  // The first arrow places the cursor on the first cell, which holds a bead; Space selects it.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(bar(page)).toContainText("Area 1 × 1");
+
+  await page.getByRole("radio", { name: "Add to selection" }).click();
+  await grid.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(bar(page)).toContainText("2 cells");
+  // Nothing moved on the way, so there is nothing to undo.
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("on a strand all four arrows move a bead Selection one bead along it", async ({ page }) => {
+  const strand = { stitch: "stringing", cols: 1, rows: 6 };
+  await openDesign(page, "0.0...", strand);
+  const expectSaved = watchSaves(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select by colour" }).click();
+  const { x, y } = await beadAt(page, [0, 0], strand.rows, strand.cols);
+  await page.mouse.click(x, y);
+  await expect(bar(page)).toContainText("2 beads");
+
+  await page.keyboard.press("ArrowRight");
+  await expectSaved([".0.0.."]);
+  await page.keyboard.press("ArrowDown");
+  await expectSaved(["..0.0."]);
+  await page.keyboard.press("ArrowLeft");
+  await expectSaved([".0.0.."]);
+  await page.keyboard.press("ArrowUp");
+  await expectSaved(["0.0..."]);
+});
+
 test.describe("on a touch screen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
