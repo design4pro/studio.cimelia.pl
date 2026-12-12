@@ -241,6 +241,13 @@ describe("add and subtract end with the Selection", () => {
     expect(s.selectOp).toBe("replace");
   });
 
+  // A pinch or pan cancels the stroke its first finger started.
+  it.each(["add", "subtract"] as const)("a cancelled press keeps %s picked with nothing selected", (op) => {
+    const s = run(rect(ready()), { type: "setSelectOp", op }, { type: "strokeStart", cell: 0 }, { type: "strokeCancel" });
+    expect(s.selection).toBeNull();
+    expect(s.selectOp).toBe(op);
+  });
+
   it("subtract picked with nothing selected gives way after one press", () => {
     const s = run(rect(ready()), subtract, ...drag(0));
     expect(s.selectOp).toBe("replace");

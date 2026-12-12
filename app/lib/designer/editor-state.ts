@@ -747,7 +747,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   const next = reduce(state, action);
   // Once a Selection is gone, or a select stroke ends with none, add and subtract end too: subtracting from nothing
   // would make every press select nothing, with no selection bar to say why. Not mid-stroke: a drag may come back.
-  const had = state.selection ?? state.stroke?.selection ?? (state.tool === "select" && state.stroke);
+  // A cancelled stroke (a pinch or pan) puts the Selection back, so only one it started with can be lost.
+  const had =
+    action.type === "strokeCancel"
+      ? state.stroke?.selection
+      : (state.selection ?? state.stroke?.selection ?? (state.tool === "select" && state.stroke));
   return had && !next.selection && !next.stroke && next.selectOp !== "replace" ? { ...next, selectOp: "replace" } : next;
 }
 
