@@ -1,17 +1,11 @@
 // The drawing of one Stamp in the library (issue #254): the editor's own layout, one path per colour. Pure.
 import { GRID_ALPHABET } from "~/lib/beading/grid";
+import type { StampColor, StampCut } from "~/lib/beading/stamp";
 import { stitchLayout } from "~/lib/beading/stitches";
-import type { DesignStitch } from "~/lib/domain";
 
 /** The fields of a Stamp its drawing reads. */
-export type StampShape = {
-  stitch: DesignStitch;
-  drop: number;
-  cols: number;
-  rows: number;
-  cells: string;
-  fromFringe: boolean;
-  colors: { hex: string }[];
+export type StampShape = Pick<StampCut, "stitch" | "drop" | "cols" | "rows" | "cells" | "fromFringe"> & {
+  colors: Pick<StampColor, "hex">[];
 };
 
 /** Sizes in mm. `gap` is the space kept around a bead, so neighbours of one colour stay apart. */

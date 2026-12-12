@@ -1230,8 +1230,8 @@ const pl = {
     stamps: {
       menu: "Stemple",
       title: "Stemple",
-      description: "Twoje stemple pasujące do tego ściegu i liczby nabieranych koralików.",
-      empty: "Nie masz jeszcze stempli dla tego ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
+      description: "Twoje stemple o tym samym ściegu i tej samej liczbie koralików w ściegu.",
+      empty: "Nie masz jeszcze stempli o tym samym ściegu i tej samej liczbie koralików w ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
       loading: "Wczytywanie stempli",
       retry: "Spróbuj ponownie",
       size: "{{cols}} × {{rows}}",

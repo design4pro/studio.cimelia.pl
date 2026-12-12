@@ -82,6 +82,7 @@ test("saves a Selection, lists it for the same stitch, renames and deletes it", 
   await openDesign(page, "loom");
   await selectRows(page, 0, 1);
   await saveAs(page, "Arch");
+  await expect(bar(page).getByRole("button", { name: "Save as stamp" })).toBeFocused();
 
   let library = await openLibrary(page);
   await expect(library.getByRole("listitem")).toHaveCount(1);
@@ -111,6 +112,23 @@ test("saves a Selection, lists it for the same stitch, renames and deletes it", 
   await openDesign(page, "brick");
   library = await openLibrary(page);
   await expect(library).toContainText("No stamps for this stitch and drop count yet.");
+});
+
+test("a rename of a Stamp deleted elsewhere says so, and leaves Escape to the library", async ({ page }) => {
+  await openDesign(page, "loom");
+  await selectRows(page, 0, 1);
+  await saveAs(page, "Ghost");
+  const { stamps } = (await (await page.request.get("/stamps?stitch=loom&drop=1")).json()) as { stamps: { id: string }[] };
+
+  const library = await openLibrary(page);
+  await library.getByRole("button", { name: "Rename Ghost" }).click();
+  expect((await page.request.post(`/stamps/${stamps[0].id}`, { data: { intent: "delete" } })).ok()).toBe(true);
+  await library.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("That stamp is no longer there.")).toBeVisible();
+  await expect(library).toContainText("No stamps for this stitch and drop count yet.");
+
+  await page.keyboard.press("Escape");
+  await expect(library).toHaveCount(0);
 });
 
 test("sends designRows and fringeRows, and refuses body and Fringe beads together", async ({ page }) => {
@@ -143,6 +161,7 @@ test("a signed-out request reaches no Stamp", async ({ page, playwright, baseURL
   for (const res of [
     await anonymous.get("/stamps?stitch=loom&drop=1", { maxRedirects: 0 }),
     await anonymous.post("/stamps", { ...json, data: { name: "x" } }),
+    await anonymous.post(`/stamps/${stamps[0].id}`, { ...json, data: { intent: "rename", name: "Theirs" } }),
     await anonymous.post(`/stamps/${stamps[0].id}`, { ...json, data: { intent: "delete" } }),
   ]) {
     expect(res.status()).toBe(302);

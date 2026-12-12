@@ -175,6 +175,21 @@ describe("POST /stamps", () => {
   });
 });
 
+describe("a body over the default limit", () => {
+  it("is refused with 413 by save and by rename, and changes nothing", async () => {
+    const alice = await makeUser("stamp-routes");
+    const id = (await save(alice, draft())).body!.stamp.id;
+    const padding = "x".repeat(DEFAULT_BODY_LIMIT);
+
+    expect(await save(alice, draft({ name: "Big", padding }))).toMatchObject({ status: 413, body: { error: "too_large" } });
+    expect(await change(alice, id, { intent: "rename", name: "Big", padding })).toMatchObject({
+      status: 413,
+      body: { error: "too_large" },
+    });
+    expect(await names(alice)).toEqual(["Leaf"]);
+  });
+});
+
 describe("POST /stamps/:id", () => {
   it("renames and deletes the user's own", async () => {
     const alice = await makeUser("stamp-routes");

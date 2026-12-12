@@ -1,10 +1,9 @@
 // The editor's calls to the Stamp routes (/stamps). Plain `fetch`, like autosave, so no page loader runs again.
-import type { StampColor } from "~/lib/beading/stamp";
+import type { StampView } from "~/server/inventory/stamps";
 import type { StampDraft } from "./stamp-cut";
-import type { StampShape } from "./stamp-preview";
 
-/** A Stamp as the routes answer it (`StampView`, the fields the editor reads). */
-export type LibraryStamp = StampShape & { id: string; name: string; colors: StampColor[] };
+/** A Stamp as the routes answer it: the fields of `StampView` the editor reads. */
+export type LibraryStamp = Pick<StampView, "id" | "name" | "stitch" | "drop" | "cols" | "rows" | "cells" | "fromFringe" | "colors">;
 
 /** A refused or failed call. `answer` is the route's JSON body, null when there is none (offline, signed out). */
 export class StampRequestError extends Error {

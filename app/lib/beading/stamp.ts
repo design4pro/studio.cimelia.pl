@@ -4,6 +4,8 @@
 // stagger boundary, so placing the Stamp in the steps resize follows keeps the stagger of every bead.
 import { resizeStep } from "~/lib/designer/resize";
 import type { DesignStitch } from "~/lib/domain";
+import { MAX_LABEL } from "~/lib/schemas";
+import { stripControls } from "./palette";
 
 /**
  * One colour of a Stamp. A bead entry keeps brand, code, hex and name beside the bead id, so that deleting the Bead is
@@ -12,6 +14,14 @@ import type { DesignStitch } from "~/lib/domain";
 export type StampColor =
   | { kind: "bead"; beadId: string; hex: string; brand: string | null; code: string | null; label: string }
   | { kind: "custom"; hex: string; label: string };
+
+/**
+ * The label of a custom colour made from another label, which may be longer than a custom colour's: cut to fit (a halved
+ * surrogate pair is then dropped by `stripControls`), and the hex when nothing is left.
+ */
+export function customLabel(label: string, hex: string): string {
+  return stripControls(label.slice(0, MAX_LABEL)).trim() || hex;
+}
 
 /**
  * Which rows of its Design a cut takes: the body's, the Fringe's (the last `fringeRows` rows, ADR 0010), or both, which no

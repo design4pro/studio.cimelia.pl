@@ -48,6 +48,7 @@ describe("selectionStamp", () => {
         ],
       },
       hexes: ["#0000ff", "#ff0000"],
+      fromFringe: false,
     });
   });
 
@@ -74,6 +75,7 @@ describe("selectionStamp", () => {
 
     const result = selectionStamp(s, rectSelection(4, 6, 3 * 4, 5 * 4 + 3));
     expect(result.cut).toMatchObject({ row: 3, rows: 3, col: 2, cols: 1, designRows: 6, fringeRows: 3 });
+    expect(result.fromFringe).toBe(true);
     // The schema the server parses it with takes it: the cut ends on the Design's last row, not past it.
     expect(stampCreateSchema.safeParse({ name: "x", ...result.cut }).success).toBe(true);
     // The same cut sent one row lower ends past the Design's last row, and is refused.

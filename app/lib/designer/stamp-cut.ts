@@ -1,10 +1,9 @@
 // What "Save as stamp" sends for the editor's Selection (issue #254). Pure.
 import { GRID_ALPHABET, type Grid } from "~/lib/beading/grid";
-import { stripControls } from "~/lib/beading/palette";
 import { selectionBounds, type Selection } from "~/lib/beading/selection";
-import { cutRegion } from "~/lib/beading/stamp";
+import { customLabel, cutRegion } from "~/lib/beading/stamp";
 import type { DesignStitch } from "~/lib/domain";
-import { MAX_LABEL, type StampCreateInput } from "~/lib/schemas";
+import type { StampCreateInput } from "~/lib/schemas";
 import type { PaletteView } from "./editor-state";
 
 /** What a Stamp is cut from: the Design's fixed facts, its grid and the Current colourway's Palette. */
@@ -15,11 +14,11 @@ export type StampDraft = Omit<StampCreateInput, "name">;
 
 /**
  * The draft, or why there is none: no selected bead, or beads from both body rows and Fringe rows. `hexes`: the colour
- * of each entry of `cut.colors` (a bead colour carries none), for showing the cut before it is saved.
+ * of each entry of `cut.colors` (a bead colour carries none) and `fromFringe`: for showing the cut before it is saved.
  */
 export type StampCutResult =
-  | { cut: StampDraft; hexes: string[]; blocked?: never }
-  | { cut?: never; hexes?: never; blocked: "empty" | "region" };
+  | { cut: StampDraft; hexes: string[]; fromFringe: boolean; blocked?: never }
+  | { cut?: never; hexes?: never; fromFringe?: never; blocked: "empty" | "region" };
 
 /**
  * A Bead by its id (the server copies the rest), a Custom colour by its hex and label. An entry whose Bead is gone goes
@@ -27,8 +26,7 @@ export type StampCutResult =
  */
 function stampColor(p: PaletteView): StampDraft["colors"][number] {
   if (p.kind === "bead" && p.bead) return { kind: "bead", beadId: p.beadId };
-  const label = stripControls(p.label.slice(0, MAX_LABEL)).trim();
-  return { kind: "custom", hex: p.hex, label: label || p.hex };
+  return { kind: "custom", hex: p.hex, label: customLabel(p.label, p.hex) };
 }
 
 /**
@@ -44,7 +42,8 @@ export function selectionStamp(source: StampSource, selection: Selection | null)
   if (top < 0) return { blocked: "empty" };
 
   const box = { col: left, row: top, cols: right - left + 1, rows: bottom - top + 1, designRows: grid.rows, fringeRows };
-  if (cutRegion(box) === "both") return { blocked: "region" };
+  const region = cutRegion(box);
+  if (region === "both") return { blocked: "region" };
 
   const colors: StampDraft["colors"] = [];
   const hexes: string[] = [];
@@ -66,5 +65,5 @@ export function selectionStamp(source: StampSource, selection: Selection | null)
       cells += GRID_ALPHABET[to];
     }
   }
-  return { cut: { stitch, drop, ...box, cells, colors }, hexes };
+  return { cut: { stitch, drop, ...box, cells, colors }, hexes, fromFringe: region === "fringe" };
 }

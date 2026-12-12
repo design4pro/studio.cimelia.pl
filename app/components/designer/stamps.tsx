@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldError, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
-import { cutRegion, padToStagger } from "~/lib/beading/stamp";
+import { padToStagger } from "~/lib/beading/stamp";
 import { capMessage } from "~/lib/cap-message";
 import { createStamp, deleteStamp, type LibraryStamp, listStamps, renameStamp, StampRequestError } from "~/lib/designer/stamp-api";
 import type { StampDraft } from "~/lib/designer/stamp-cut";
@@ -31,7 +31,7 @@ import { cn } from "~/lib/utils";
 import { returnFocusTo } from "./return-focus";
 
 /** A cut picked to be saved: what the save sends, and its colours to show. */
-export type StampChoice = { cut: StampDraft; hexes: string[] };
+export type StampChoice = { cut: StampDraft; hexes: string[]; fromFringe: boolean };
 
 type Geometry = { beadW: number; beadH: number };
 
@@ -104,9 +104,10 @@ function SaveStampDialog({ choice, geometry, onClose }: { choice: StampChoice; g
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { cut, hexes } = choice;
+  const { cut, hexes, fromFringe } = choice;
+  // The dialog has no DialogTrigger: read on the first render, before the name field takes focus.
+  const [openerRef] = useState(() => ({ current: document.activeElement as HTMLElement | null }));
   // As it will be stored: padded to the stagger boundary, like the server does.
-  const fromFringe = cutRegion(cut) === "fringe";
   const preview: StampShape = {
     stitch: cut.stitch,
     drop: cut.drop,
@@ -132,7 +133,7 @@ function SaveStampDialog({ choice, geometry, onClose }: { choice: StampChoice; g
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md" onCloseAutoFocus={returnFocusTo(openerRef)}>
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{t("designs.stamps.saveTitle")}</DialogTitle>
@@ -208,6 +209,7 @@ function StampLibraryDialog({
   function onFailed(e: unknown, fallback: string) {
     if (e instanceof StampRequestError && e.status === 404) {
       toast.error(t("designs.stamps.errors.gone"));
+      setRenaming(null);
       void load();
     } else toast.error(errorText(e, fallback));
   }
