@@ -9,6 +9,7 @@ import { designService } from "./designs";
 import { itemService } from "./items";
 import { locationService } from "./locations";
 import { shoppingService } from "./shopping";
+import { stampService } from "./stamps";
 import { stockImportService } from "./stock-import";
 
 export { capOfError } from "./caps";
@@ -30,6 +31,7 @@ export function inventory(db: Db, userId: string, opts: { images?: ImageStore; c
     locations: locationService(db, userId),
     beads: beadService(db, userId, store, caps),
     designs,
+    stamps: stampService(db, userId, opts.caps?.stamps),
     shopping: shoppingService(db, userId, designs, store, caps),
     stockImport: stockImportService(db, userId, caps),
     connectedApps: connectedAppService(db, userId),

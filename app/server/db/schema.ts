@@ -3,6 +3,7 @@ import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-or
 import type { Colorway, PaletteEntry } from "~/lib/beading/palette";
 import type { Preview } from "~/lib/beading/preview";
 import type { ReferenceImage } from "~/lib/beading/reference-image";
+import type { StampColor } from "~/lib/beading/stamp";
 import type {
   BeadShapeForDesign,
   BeadUnit,
@@ -283,6 +284,30 @@ export const shoppingItem = sqliteTable(
   (t) => [uniqueIndex("shopping_item_user_bead_uq").on(t.userId, t.beadId)],
 );
 
+/**
+ * A Stamp (issue #253): `cells` is a grid string (~/lib/beading/grid) of cols × rows that starts on a stagger boundary,
+ * its indexes pointing into `colors`. `fromFringe` is true for a cut from a brick design's Fringe rows, false for one from
+ * body rows (every other Stitch has only those). No key on a bead id in there, so deleting a Bead is never blocked.
+ * Written only by the stamp service, which holds a user to the Stamp cap.
+ */
+export const stamp = sqliteTable(
+  "stamp",
+  {
+    id: id(),
+    userId: userId(),
+    name: text("name").notNull(),
+    stitch: text("stitch").$type<Stitch>().notNull(),
+    drop: integer("drop").notNull(),
+    cols: integer("cols").notNull(),
+    rows: integer("rows").notNull(),
+    cells: text("cells").notNull(),
+    fromFringe: integer("from_fringe", { mode: "boolean" }).notNull(),
+    colors: text("colors", { mode: "json" }).$type<StampColor[]>().notNull(),
+    ...timestamps,
+  },
+  (t) => [index("stamp_user_match_idx").on(t.userId, t.stitch, t.drop)],
+);
+
 export type Bead = typeof bead.$inferSelect;
 export type NewBead = typeof bead.$inferInsert;
 export type Category = typeof category.$inferSelect;
@@ -294,3 +319,4 @@ export type Design = typeof design.$inferSelect;
 export type NewDesign = typeof design.$inferInsert;
 export type DesignDeduction = typeof designDeduction.$inferSelect;
 export type ShoppingItem = typeof shoppingItem.$inferSelect;
+export type Stamp = typeof stamp.$inferSelect;

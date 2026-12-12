@@ -1,5 +1,7 @@
-// The per-user count caps (issue #229). A write that creates rows asks `assertRoom` first; every count is scoped by
-// `userId`. Only creation is held to a cap, so a user already over one keeps, edits and deletes what they have.
+// The per-user count caps (issue #229). A write that creates Items, Beads or Stock movements asks `assertRoom` first;
+// images are held to theirs in `../images`, and Stamps to theirs as a condition of the insert (`./stamps`), which saves
+// running at once cannot pass. Every count is scoped by `userId`. Only creation is held to a cap, so a user already over
+// one keeps, edits and deletes what they have.
 import { and, count, eq } from "drizzle-orm";
 import { capOf, USER_CAPS, type UserCap } from "~/lib/user-caps";
 import en from "~/locales/en/translation";
