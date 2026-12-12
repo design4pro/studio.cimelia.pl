@@ -46,7 +46,7 @@ Run `uptime` before a full `pnpm test` or `pnpm test:e2e`. Above load 30, run on
 ## Rules
 - AFK only: never ask the user. Put each open question in your return with a recommended answer; Matt asks.
 - `CLAUDE.md` applies: secrets files are off limits.
-- When a command is denied (a tool call or Bash command refused), the FIRST line of your final message names that command and says it was denied. Never run it again in any form, look for no way round it, and do no work that depends on it.
+- When a command is denied (a tool call or Bash command refused), stop. The FIRST line of your final message names that command, says it was denied and why you needed it. Never run it again in any form and look for no way round it.
 - Keep to the job above. Anything more goes under "Proposed" in your return.
 
 ## Return (at most 40 lines)
