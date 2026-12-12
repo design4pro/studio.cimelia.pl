@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { rectSelection, rowsSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
+import { rectSelection, rowsSelection, sameSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
   dropOf,
   fringeAfterResize,
@@ -428,10 +428,12 @@ function selectCells(state: EditorState, cell: number): EditorState {
   const stroke = state.stroke!;
   const from = stroke.from >= 0 ? stroke.from : cell;
   const { grid } = state.doc;
-  const selection =
+  const next =
     state.selectMode === "rect"
       ? rectSelection(grid.cols, grid.rows, from, cell)
       : rowsSelection(grid.cols, grid.rows, rowOf(grid, from), rowOf(grid, cell));
+  // The canvas caches the outline per mask: a drag within the picked rows must not build it again.
+  const selection = state.selection && sameSelection(state.selection, next) ? state.selection : next;
   return { ...state, selection, stroke: { ...stroke, from, cells: [from, cell] } };
 }
 

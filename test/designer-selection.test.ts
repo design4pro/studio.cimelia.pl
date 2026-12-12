@@ -95,3 +95,26 @@ describe("a resize drops the Selection", () => {
     expect(s.selection).toBeNull();
   });
 });
+
+// The canvas caches the outline per mask, so a drag must keep the same mask while the picked cells stay the same.
+describe("an unchanged Selection keeps its identity", () => {
+  it("a drag along a row, and back into it, keeps the mask until another row is picked", () => {
+    const pressed = run(ready(), { type: "strokeStart", cell: 6 });
+    const along = run(pressed, { type: "strokeMove", cell: 7 }, { type: "strokeMove", cell: 9 });
+    expect(along.selection).toBe(pressed.selection);
+    const down = run(along, { type: "strokeMove", cell: 12 });
+    expect(down.selection).not.toBe(along.selection);
+    expect(run(down, { type: "strokeMove", cell: 13 }).selection).toBe(down.selection);
+  });
+
+  it("pressing inside the same rows again keeps it", () => {
+    const first = run(ready(), ...drag(6));
+    expect(run(first, ...drag(8)).selection).toBe(first.selection);
+  });
+
+  it("a rectangle drag changes it with every new cell", () => {
+    const pressed = run(rect(ready()), { type: "strokeStart", cell: 6 });
+    const moved = run(pressed, { type: "strokeMove", cell: 7 });
+    expect(picture(moved)).toEqual([".....", ".xx..", ".....", "....."]);
+  });
+});

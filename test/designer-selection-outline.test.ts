@@ -60,14 +60,25 @@ describe("outlineLoops", () => {
     expect(loops([box(0, 0, 0.1 + 0.2, 1), box(0.3, 0, 0.3, 1)])).toHaveLength(1);
   });
 
-  // The real boxes of each grid Stitch: a filled block of cells is one loop, whatever the stagger.
-  it.each(["loom", "peyote", "brick"] as const)("a %s rectangle is one loop", (stitch) => {
+  // The real boxes of each grid Stitch, beads 1.6 x 1.3: rows 1 to 3, columns 2 to 4. One loop whatever the stagger.
+  it.each([
+    ["loom", "a plain rectangle", "3.2,1.3 8,1.3 8,5.2 3.2,5.2"],
+    // Column 3 sits half a bead lower, so the top and bottom step there.
+    [
+      "peyote",
+      "steps along top and bottom",
+      "3.2,1.3 4.8,1.3 4.8,1.95 6.4,1.95 6.4,1.3 8,1.3 8,5.2 6.4,5.2 6.4,5.85 4.8,5.85 4.8,5.2 3.2,5.2",
+    ],
+    // A brick bead is 1.3 wide and 1.6 tall (holes along the work). Rows 1 and 3 sit half a bead right.
+    [
+      "brick",
+      "steps down the sides",
+      "2.6,3.2 3.25,3.2 3.25,1.6 7.15,1.6 7.15,3.2 6.5,3.2 6.5,4.8 7.15,4.8 7.15,6.4 3.25,6.4 3.25,4.8 2.6,4.8",
+    ],
+  ] as const)("a %s rectangle is one loop: %s", (stitch, _shape, outline) => {
     const layout = stitchLayout({ stitch, cols: 8, rows: 8, beadW: 1.6, beadH: 1.3 });
     const boxes = [1, 2, 3].flatMap((r) => [2, 3, 4].map((c) => layout.box(r * 8 + c)));
-    const got = outlineLoops(boxes);
-    expect(got).toHaveLength(1);
-    // Loom is a plain rectangle; peyote steps along the top and bottom, brick down the sides.
-    expect(got[0].length / 2).toBe(stitch === "loom" ? 4 : 12);
+    expect(loops(boxes)).toEqual([outline]);
   });
 
   it("a strand range over a line end is one loop per drawn line, as the lines have a gap between them", () => {

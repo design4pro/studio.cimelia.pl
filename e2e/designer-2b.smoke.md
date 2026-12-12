@@ -525,7 +525,7 @@ sent with CDP `Input.dispatchTouchEvent`):
 **Row 13** (`hits`, seed `small`, the same touch context). Numbers are in N6.
 - Every tool is reachable from the bottom bar.
   - At 375: Pencil, Eraser, Fill and Hand are in the bar. The rest are in "More tools": Eyedropper, Line, Rectangle,
-    Ellipse, Gradient, Select rows, Lock beads, both mirrors, Filled shapes, Second colour, Zoom in, Zoom out.
+    Ellipse, Gradient, Select, Lock beads, both mirrors, Filled shapes, Second colour, Zoom in, Zoom out.
   - At 768 the zoom buttons are in the bar instead.
 - Each control got a CDP tap 2 px inside the far corner of its measured hit box. Each tap did its job: picked the
   tool, opened the menu or sheet, stepped undo or redo, toggled the option, or zoomed.

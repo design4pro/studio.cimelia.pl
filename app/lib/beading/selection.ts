@@ -22,6 +22,11 @@ export function rowsSelection(cols: number, rows: number, top: number, bottom: n
   return rectSelection(cols, rows, top * cols, bottom * cols + cols - 1);
 }
 
+/** The same cells of the same grid. */
+export function sameSelection(a: Selection, b: Selection): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /** Of an empty mask, which no Selection is: `top` and `bottom` -1, `left` `cols`, `right` -1. */
 export function selectionBounds(selection: Selection, cols: number): Bounds {
   let top = -1;
