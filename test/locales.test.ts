@@ -72,4 +72,12 @@ describe("locales", () => {
 
     expect(i18n.t("designs.photoPattern.colors", countParams(count, lng))).toBe(caption);
   });
+
+  // Issue #255: a Design is „projekt” in the UI; „wzór” is its picture, so the two must not take turns in one bar.
+  it("the Stamp placement strings of pl call a Design „projekt”, not „wzór”", () => {
+    const { place } = resources.pl.translation.designs.stamps;
+    expect(place.noFringe).toContain("projekt");
+    expect(place.refused.empty).toContain("projektu");
+    expect(JSON.stringify(place)).not.toMatch(/wz(ór|or)/i);
+  });
 });

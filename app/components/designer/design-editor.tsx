@@ -91,13 +91,14 @@ import {
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { selectionStamp } from "~/lib/designer/stamp-cut";
+import type { PlacingStamp } from "~/lib/designer/stamp-place";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
-import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import { GridCanvas, type CursorReason, type GridCanvasProps, type StrokePhase } from "./grid-canvas";
 import type { CursorDir } from "~/lib/designer/canvas-view";
 import type { PaletteMenuAction } from "./palette-menu";
 import { useMatchToBeads } from "./match-to-beads";
@@ -118,6 +119,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { Design3dDialog } from "./design-3d-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
+import { StampPlacementBar, useStampPlacement } from "./stamp-placement";
 import { type StampChoice, StampDialogs } from "./stamps";
 import { StatsPanel } from "./stats-panel";
 import { sizeLabel } from "./size-label";
@@ -405,6 +407,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onCursor = useCallback(
     (cell: number, _reason: CursorReason) => setCursorState((prev) => ({ cell, cols, rows, n: (prev?.n ?? 0) + 1 })),
     [cols, rows],
+  );
+  // --- Placing a Stamp (#255): while one is in hand, the grid's presses place it instead of using the tool -----
+  const placing = useStampPlacement(state, dispatch);
+  const { start: startPlacing, stop: stopPlacing, onCursor: placingCursor } = placing;
+  const onGridCursor = useCallback(
+    (cell: number, reason: CursorReason) => {
+      onCursor(cell, reason);
+      placingCursor(cell, reason);
+    },
+    [onCursor, placingCursor],
+  );
+  const onPlaceStamp = useCallback(
+    (stamp: PlacingStamp) => {
+      setMovingImage(false);
+      startPlacing(stamp);
+    },
+    [setMovingImage, startPlacing],
   );
   // Read only when the cursor moves or Space paints (a new `cursorState`), not when a mouse stroke elsewhere
   // changes the cell. Space dispatches the paint and the cursor update in one event, so the text has the new colour.
@@ -933,11 +952,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   const onTool = useCallback(
     (tool: EditorTool) => {
-      // Picking the tool already in use is also the way back from "Move image".
+      // Picking the tool already in use is also the way back from "Move image", and from a Stamp in hand.
       setMovingImage(false);
+      stopPlacing();
       dispatch({ type: "setTool", tool });
     },
-    [dispatch, setMovingImage],
+    [dispatch, setMovingImage, stopPlacing],
   );
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
@@ -1232,6 +1252,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [view3dOpen, meta.name, design.beadSize, design.beadShape, stitch, cols, rows, drop, fringeRows, view3dCells, palette],
   );
 
+  // What the grid does with input. A Stamp in hand is placed by it: the tool, the hand and the Selection's arrows stand
+  // aside (the arrows move the Stamp's preview).
+  const gridInput: Pick<GridCanvasProps, "disabled" | "onStroke" | "onArrow" | "mode" | "onAim"> = placing.stamp
+    ? { disabled: false, onStroke: placing.onStroke, onArrow: undefined, mode: "paint", onAim: placing.onAim }
+    : {
+        disabled: needsMoreColors(state.tool, palette.length),
+        onStroke,
+        onArrow: state.tool === "select" ? moveByArrow : undefined,
+        mode: state.tool === "hand" ? "pan" : "paint",
+        onAim: undefined,
+      };
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -1278,14 +1310,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             guideEvery={isGrid ? 10 : 0}
             ruler={isGrid && ruler}
             grid={isGrid && gridOn}
-            disabled={needsMoreColors(state.tool, palette.length)}
-            onStroke={onStroke}
+            {...gridInput}
             label={canvasLabel}
             summary={gridSummary}
             cursor={cursor}
-            onCursor={onCursor}
-            onArrow={state.tool === "select" ? moveByArrow : undefined}
-            mode={state.tool === "hand" ? "pan" : "paint"}
+            onCursor={onGridCursor}
+            preview={placing.preview}
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
             symbols={symbols}
@@ -1304,7 +1334,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty || offsetHint || fringeGaps > 0) && (
+          {placing.stamp && (
+            <StampPlacementBar
+              name={placing.stamp.name}
+              hint={placing.hint}
+              showKeys={placing.showKeys}
+              onStop={() => {
+                stopPlacing();
+                frameRef.current?.focus();
+              }}
+            />
+          )}
+          {!placing.stamp && (selection || paletteEmpty || offsetHint || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none @container absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
               {offsetHint && (
@@ -1390,6 +1431,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         libraryOpen={stampsOpen}
         onLibraryOpenChange={setStampsOpen}
         returnFocusRef={moreTriggerRef}
+        onPlace={onPlaceStamp}
+        gridRef={frameRef}
       />
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
       {photoOpen && stitch !== "stringing" && (

@@ -14,7 +14,7 @@ import { makeBead, makeUser, type U } from "./design-materials-fixtures";
 type Handler = (args: unknown) => Promise<unknown>;
 type Body = { stamp: { id: string; name: string }; stamps: { name: string }[] };
 const listRoute = async () => (await import("~/routes/stamps")) as unknown as { loader: Handler; action: Handler };
-const oneRoute = async () => (await import("~/routes/stamp")) as unknown as { action: Handler };
+const oneRoute = async () => (await import("~/routes/stamp")) as unknown as { loader: Handler; action: Handler };
 beforeAll(async () => {
   await Promise.all([listRoute(), oneRoute()]).catch(() => undefined);
 }, 30_000);
@@ -96,13 +96,13 @@ describe("another user's Stamps", () => {
   it("cannot be written to by naming the user in the request, nor use that user's Bead", async () => {
     const alice = await makeUser("stamp-routes");
     const bob = await makeUser("stamp-routes");
-    const { beadId } = await makeBead(alice, { code: "1" });
+    const { bead } = await makeBead(alice, { code: "1" });
 
     expect(await save(bob, draft({ userId: alice.id }))).toMatchObject({ status: 200 });
     expect(await names(alice)).toEqual([]);
     expect(await names(bob)).toEqual(["Leaf"]);
 
-    const stolen = await save(bob, draft({ colors: [{ kind: "bead", beadId }] }));
+    const stolen = await save(bob, draft({ colors: [{ kind: "bead", beadId: bead.id }] }));
     expect(stolen).toMatchObject({ status: 400, body: { error: "invalid", field: "colors" } });
   });
 });
@@ -212,5 +212,33 @@ describe("POST /stamps/:id", () => {
     expect(await change(alice, id, null)).toMatchObject({ status: 400, body: { error: "invalid" } });
     expect(await change(alice, id, "intent=delete", "application/x-www-form-urlencoded")).toMatchObject({ status: 415 });
     expect(await names(alice)).toEqual(["Leaf"]);
+  });
+});
+
+// Issue #255: the editor reads one Stamp to place it.
+describe("GET /stamps/:id", () => {
+  const read = async (u: U | null, id: string) => call((await oneRoute()).loader, u, new Request(`http://localhost/stamps/${id}`), { id });
+
+  it("answers with the Stamp and its colours' Beads as the bead picker shows them", async () => {
+    const alice = await makeUser("stamp-routes");
+    const { bead } = await makeBead(alice, { code: "1" });
+    const id = (await save(alice, draft({ colors: [{ kind: "bead", beadId: bead.id }] }))).body!.stamp.id;
+
+    const { status, body } = await read(alice, id);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      stamp: { id, colors: [{ kind: "bead", beadId: bead.id }] },
+      beads: [{ id: bead.id, geometry: expect.any(Object), archived: false }],
+    });
+    expect(body!.stamp).not.toHaveProperty("userId");
+  });
+
+  it("is for its owner only", async () => {
+    const alice = await makeUser("stamp-routes");
+    const bob = await makeUser("stamp-routes");
+    const id = (await save(alice, draft())).body!.stamp.id;
+
+    expect(await read(null, id)).toMatchObject({ status: 302, location: "/login" });
+    expect(await read(bob, id)).toMatchObject({ status: 404, body: { error: "not_found" } });
   });
 });

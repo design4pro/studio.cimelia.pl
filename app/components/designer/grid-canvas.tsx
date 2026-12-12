@@ -107,6 +107,15 @@ export type GridCanvasProps = {
    * Ignored when its length is not `cells.length`.
    */
   selection?: Selection | null;
+  /** Beads about to be placed (a Stamp, #255), drawn over the grid on the overlay with a dashed outline; null for none. */
+  preview?: { cell: number; hex: string }[] | null;
+  /**
+   * Turns on aiming, where a press places rather than paints. Called with the cell under a mouse or pen with no button
+   * down, -1 when it leaves the grid. A stroke then reports -1 off the grid too: in a "move", and in the "end", which
+   * carries the cell of the release itself. A pointer the browser takes away sends "cancel" rather than "end". As with
+   * `onArrow`, a press on the drawing gives the frame focus, so the arrow keys follow a click elsewhere (e.g. Undo).
+   */
+  onAim?: (cell: number) => void;
   /**
    * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
    * is an outline, so the picture shows through.
@@ -257,6 +266,8 @@ type Stroke = {
   stale: boolean;
   /** Page position of the frame's corner while the Ruler is on, read once at the press; null when it is off. */
   ruler: { left: number; top: number } | null;
+  /** The frame's box on the page, read once at a press that aims (`onAim`); null when the press paints. */
+  clip: { left: number; top: number; right: number; bottom: number } | null;
 };
 /** Hand tool drag: where the pointer and the frame's scroll were when it went down. */
 type Pan = { pointerId: number; x: number; y: number; left: number; top: number };
@@ -317,6 +328,8 @@ export const GridCanvas = memo(function GridCanvas({
   mask = null,
   symbols = null,
   selection = null,
+  preview = null,
+  onAim,
   reference = null,
   onReferenceAdjust,
   ref,
@@ -372,6 +385,7 @@ export const GridCanvas = memo(function GridCanvas({
     offY,
     cur,
     sel,
+    preview,
     onZoomGesture,
     onReferenceAdjust,
   });
@@ -392,6 +406,7 @@ export const GridCanvas = memo(function GridCanvas({
     offY,
     cur,
     sel,
+    preview,
     onZoomGesture,
     onReferenceAdjust,
   };
@@ -584,6 +599,7 @@ export const GridCanvas = memo(function GridCanvas({
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     drawGuides(g, v);
     drawGrid(g, v);
+    drawPreview(g, v);
     drawSelection(g, v);
     drawCursor(g, v);
     drawRuler(g, v);
@@ -702,9 +718,18 @@ export const GridCanvas = memo(function GridCanvas({
   const drawSelection = (g: CanvasRenderingContext2D, v: View) => {
     const loops = selectionLoops();
     if (!loops.length) return;
-    const t = Math.max(2, Math.round(1.5 * v.dpr));
-    const o = Math.max(1, Math.round(v.dpr));
-    const dash = Math.round(6 * v.dpr);
+    const path = loopPath(v, loops);
+    g.save();
+    g.globalAlpha = 0.14;
+    g.fillStyle = paint.ink.fg;
+    g.fill(path, "evenodd");
+    g.globalAlpha = 1;
+    strokeOutline(g, v, path);
+    g.restore();
+  };
+
+  /** Outline loops in layout mm as one path in the view's device pixels. */
+  const loopPath = (v: View, loops: number[][]): Path2D => {
     const path = new Path2D();
     for (const loop of loops) {
       for (let p = 0; p < loop.length; p += 2) {
@@ -715,11 +740,14 @@ export const GridCanvas = memo(function GridCanvas({
       }
       path.closePath();
     }
-    g.save();
-    g.globalAlpha = 0.14;
-    g.fillStyle = paint.ink.fg;
-    g.fill(path, "evenodd");
-    g.globalAlpha = 1;
+    return path;
+  };
+
+  /** The Selection's and the preview's outline round `path`. Clips `g`, so the caller saves and restores it. */
+  const strokeOutline = (g: CanvasRenderingContext2D, v: View, path: Path2D) => {
+    const t = Math.max(2, Math.round(1.5 * v.dpr));
+    const o = Math.max(1, Math.round(v.dpr));
+    const dash = Math.round(6 * v.dpr);
     const outside = new Path2D();
     outside.rect(0, 0, g.canvas.width, g.canvas.height);
     outside.addPath(path);
@@ -735,6 +763,31 @@ export const GridCanvas = memo(function GridCanvas({
       g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
       g.stroke(path);
     }
+  };
+
+  /** The beads about to be placed, as they would look, in the Selection's dashed outline without its wash. */
+  const drawPreview = (g: CanvasRenderingContext2D, v: View) => {
+    const { layout, preview, shape, cells } = live.current;
+    // Every layout, the strand too: unlike the guides, the preview needs only each cell's box.
+    if (!preview || layout.cols * layout.rows !== cells.length) return;
+    const sprites = new Map<string, Sprite>();
+    const boxes: Rect[] = [];
+    for (const { cell, hex } of preview) {
+      if (cell >= cells.length) continue; // a preview from before a resize
+      boxes.push(layout.box(cell));
+      const r = cellRect(layout, v, cell);
+      if (r.x + r.w <= 0 || r.y + r.h <= 0 || r.x >= g.canvas.width || r.y >= g.canvas.height) continue;
+      const key = `${hex} ${r.w} ${r.h}`;
+      let s = sprites.get(key);
+      if (!s) {
+        const fill = toCanvasColor(hex, CANVAS_TOKEN_FALLBACKS.beadEmpty);
+        s = drawSprite(r.w, r.h, fill, paint.tokens.edge, shape, { hatch: null, symbol: null, ink: fill });
+        sprites.set(key, s);
+      }
+      g.drawImage(s, r.x, r.y);
+    }
+    g.save();
+    strokeOutline(g, v, loopPath(v, outlineLoops(boxes)));
     g.restore();
   };
 
@@ -1264,11 +1317,11 @@ export const GridCanvas = memo(function GridCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur]);
 
-  // A new selection only redraws the overlay; it never scrolls.
+  // A new selection or preview only redraws the overlay; it never scrolls.
   useLayoutEffect(() => {
     if (paint.view) drawOverlay(paint.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, layout]);
+  }, [sel, layout, preview]);
 
   // --- Scrolling ----------------------------------------------------------------------------------------
   const onScroll = () => {
@@ -1290,7 +1343,11 @@ export const GridCanvas = memo(function GridCanvas({
 
   // --- Pointer input -----------------------------------------------------------------------------------
   // All in CSS pixels from the drawing element's corner, so the pixel ratio plays no part.
+  /** The cell a stroke points at; -1 off the grid, under a Ruler band, or (aiming) past the frame's edge. */
   const cellAt = (s: Stroke, e: { clientX: number; clientY: number }) => {
+    if (s.ruler && underRulerBand(e.clientX, e.clientY, s.ruler)) return -1;
+    const c = s.clip;
+    if (c && !(e.clientX >= c.left && e.clientX < c.right && e.clientY >= c.top && e.clientY < c.bottom)) return -1;
     if (s.stale && drawingRef.current) {
       const rect = drawingRef.current.getBoundingClientRect();
       s.left = rect.left;
@@ -1397,6 +1454,36 @@ export const GridCanvas = memo(function GridCanvas({
     if (paint.touches.size === 0) paint.pinchLock = false;
   };
 
+  /** Page position of the frame's corner, inside its border. */
+  const frameCorner = (f: HTMLElement) => {
+    const box = f.getBoundingClientRect();
+    return { left: box.left + f.clientLeft, top: box.top + f.clientTop };
+  };
+
+  /** Page position of the frame's corner while the Ruler is on, to tell what its bands hide; null when it is off. */
+  const readRulerOrigin = (): Stroke["ruler"] => {
+    const f = frameRef.current;
+    return ruler && f ? frameCorner(f) : null;
+  };
+
+  /** The frame's visible box on the page, without its scrollbars: what of the drawing a pointer can see. */
+  const readClip = (): Stroke["clip"] => {
+    const f = frameRef.current;
+    if (!f) return null;
+    const { left, top } = frameCorner(f);
+    return { left, top, right: left + f.clientWidth, bottom: top + f.clientHeight };
+  };
+
+  /** A mouse or pen over the grid with no button down (`onAim`). */
+  const aim = (e: React.PointerEvent<HTMLDivElement>, to: (cell: number) => void) => {
+    const v = paint.view;
+    if (!v) return;
+    const origin = readRulerOrigin();
+    if (origin && underRulerBand(e.clientX, e.clientY, origin)) return to(-1);
+    const rect = e.currentTarget.getBoundingClientRect();
+    to(pointToCell(live.current.layout, v, e.clientX - rect.left, e.clientY - rect.top));
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     // A second finger (pinch started by the frame), a third finger, or a finger left down after a pinch.
     if (paint.pinch || paint.pinchLock) return;
@@ -1412,19 +1499,15 @@ export const GridCanvas = memo(function GridCanvas({
     if (disabled || paint.stroke) return;
     // Under a Ruler band the bead is hidden, so a press there paints nothing (and neither does a move over one, below).
     // The frame's corner is read once here, with the rest, so a move costs no forced layout.
-    let rulerOrigin: Stroke["ruler"] = null;
-    if (ruler && frameRef.current) {
-      const f = frameRef.current;
-      const box = f.getBoundingClientRect();
-      rulerOrigin = { left: box.left + f.clientLeft, top: box.top + f.clientTop };
-      if (underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
-    }
+    const rulerOrigin = readRulerOrigin();
+    if (rulerOrigin && underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
     e.preventDefault();
-    if (onArrow) frameRef.current?.focus({ preventScroll: true });
+    if (onArrow || onAim) frameRef.current?.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
     const rect = e.currentTarget.getBoundingClientRect();
-    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false, ruler: rulerOrigin };
+    const clip = onAim ? readClip() : null;
+    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false, ruler: rulerOrigin, clip };
     paint.stroke = s;
     probe.stroke(true);
     const cell = cellAt(s, e);
@@ -1443,15 +1526,16 @@ export const GridCanvas = memo(function GridCanvas({
       return;
     }
     const s = paint.stroke;
+    if (!s && onAim && e.pointerType !== "touch") return aim(e, onAim);
     if (!s || s.pointerId !== e.pointerId) return;
     const t0 = performance.now();
     // Coalesced events keep fast drags smooth; Safari before 18 lacks them (feature-detect).
     const events = typeof e.nativeEvent.getCoalescedEvents === "function" ? e.nativeEvent.getCoalescedEvents() : [];
     const points = events.length ? events : [e.nativeEvent];
     for (const p of points) {
-      if (s.ruler && underRulerBand(p.clientX, p.clientY, s.ruler)) continue; // the bead there is hidden by the Ruler
+      // A move to no cell does nothing to painting. Aiming is told of it, so the preview goes.
       const cell = cellAt(s, p);
-      if (cell !== s.last && cell >= 0) {
+      if (cell !== s.last && (onAim || cell >= 0)) {
         s.last = cell;
         onStroke("move", cell);
       }
@@ -1466,7 +1550,20 @@ export const GridCanvas = memo(function GridCanvas({
     if (!s || s.pointerId !== e.pointerId) return;
     paint.stroke = null;
     probe.stroke(false);
-    onStroke("end", s.last);
+    // Aiming places where it is released, so the release is read itself: no move need come before it.
+    onStroke("end", onAim ? cellAt(s, e) : s.last);
+  };
+
+  const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = paint.stroke;
+    if (!onAim || s?.pointerId !== e.pointerId) return endPointer(e);
+    paint.stroke = null;
+    probe.stroke(false);
+    onStroke("cancel", -1);
+  };
+
+  const onPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch" && !paint.stroke) onAim?.(-1);
   };
 
   // --- "Move image" -------------------------------------------------------------------------------------
@@ -1573,7 +1670,8 @@ export const GridCanvas = memo(function GridCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endPointer}
-            onPointerCancel={endPointer}
+            onPointerCancel={onPointerCancel}
+            onPointerLeave={onPointerLeave}
             onLostPointerCapture={endPointer}
           />
           {/* "Move image": over the drawing, so no pointer reaches the beads. */}

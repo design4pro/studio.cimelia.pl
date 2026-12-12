@@ -62,6 +62,7 @@ import { MAX_COLORWAYS } from "~/lib/schemas";
 import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
 import type { ColorwayView, DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
+import { planStamp, type PlacingStamp } from "./stamp-place";
 
 export type { ColorwayView, DesignDoc, Edges, PaletteView, Selection };
 
@@ -250,6 +251,8 @@ export type EditorAction =
   /** One allowed step of the Selection's beads (an arrow key): `rows` and `cols` give the direction. */
   | { type: "move"; rows: -1 | 0 | 1; cols: -1 | 0 | 1 }
   | { type: "repeat"; times: number }
+  /** Places a Stamp with the pointer on the cell `at`, its colours joining the Palette as needed, as one undo step. */
+  | { type: "placeStamp"; stamp: PlacingStamp; at: number }
   | { type: "resize"; edges: Edges }
   /**
    * Sets the Fringe length of a brick design (ADR 0010, #148) as one undo step; 0 for none. The grid gains or loses rows at the
@@ -1091,6 +1094,20 @@ function reduce(state: EditorState, action: EditorAction): EditorState {
       const { grid, mask } = state.doc;
       const until = copyLimit(state, sel.top);
       return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times, until }, { mask }));
+    }
+    case "placeStamp": {
+      if (state.stroke) return state;
+      const plan = planStamp(state, action.stamp, action.at);
+      if (plan.refusal !== undefined) return state;
+      const { patch, added } = plan;
+      if (!added.length) return commitCells(state, patch);
+      // New entries go on the end of every Colourway's Palette: one doc change with the beads that use them.
+      return commitDoc(state, {
+        ...state.doc,
+        grid: applyPatch(state.doc.grid, patch, "forward"),
+        palette: [...state.doc.palette, ...added],
+        colorways: inEveryColorway(state.doc, (other) => [...other, ...added]),
+      });
     }
     case "resize": {
       if (state.stroke) return state;

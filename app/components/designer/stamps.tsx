@@ -1,7 +1,7 @@
-// Stamps in the editor (issue #254): "Save as stamp" for the Selection, and the library of the Stamps this Design can
-// use. Placing one is issue #255.
+// Stamps in the editor (issues #254, #255): "Save as stamp" for the Selection, and the library of the Stamps this Design
+// can use, where one is picked to be placed (stamp-placement.tsx).
 import { CheckIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
-import { type FormEvent, type RefObject, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -21,8 +21,17 @@ import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { padToStagger } from "~/lib/beading/stamp";
 import { capMessage } from "~/lib/cap-message";
-import { createStamp, deleteStamp, type LibraryStamp, listStamps, renameStamp, StampRequestError } from "~/lib/designer/stamp-api";
+import {
+  createStamp,
+  deleteStamp,
+  type LibraryStamp,
+  listStamps,
+  readStamp,
+  renameStamp,
+  StampRequestError,
+} from "~/lib/designer/stamp-api";
 import type { StampDraft } from "~/lib/designer/stamp-cut";
+import { type PlacingStamp, placingStamp } from "~/lib/designer/stamp-place";
 import { stampDrawing, type StampShape } from "~/lib/designer/stamp-preview";
 import type { DesignStitch } from "~/lib/domain";
 import { formatNumber } from "~/lib/format";
@@ -46,6 +55,9 @@ export type StampDialogsProps = {
   onLibraryOpenChange: (open: boolean) => void;
   /** The control that opened the library (a menu item, gone by the time it closes): focus goes back here. */
   returnFocusRef: RefObject<HTMLElement | null>;
+  /** A Stamp of the library was picked to be placed: the library closes and focus goes to the grid. */
+  onPlace: (stamp: PlacingStamp) => void;
+  gridRef: RefObject<HTMLElement | null>;
 };
 
 export function StampDialogs({
@@ -57,6 +69,8 @@ export function StampDialogs({
   libraryOpen,
   onLibraryOpenChange,
   returnFocusRef,
+  onPlace,
+  gridRef,
 }: StampDialogsProps) {
   return (
     <>
@@ -68,6 +82,8 @@ export function StampDialogs({
           geometry={geometry}
           onClose={() => onLibraryOpenChange(false)}
           returnFocusRef={returnFocusRef}
+          onPlace={onPlace}
+          gridRef={gridRef}
         />
       )}
     </>
@@ -79,7 +95,8 @@ function StampPreview({ stamp, geometry, className }: { stamp: StampShape; geome
   const { width, height, paths } = stampDrawing(stamp, geometry, Math.min(geometry.beadW, geometry.beadH) * 0.06);
   return (
     <div className={cn("flex shrink-0 items-center justify-center rounded-md bg-muted p-1.5", className)}>
-      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden className="h-full w-full">
+      {/* "size-" keeps a Button around the preview from sizing the picture like an icon. */}
+      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden className="size-full">
         {paths.map((p) => (
           <path key={p.index} d={p.d} fill={p.fill} stroke="var(--swatch-edge)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         ))}
@@ -176,12 +193,16 @@ function StampLibraryDialog({
   geometry,
   onClose,
   returnFocusRef,
+  onPlace,
+  gridRef,
 }: {
   stitch: DesignStitch;
   drop: number;
   geometry: Geometry;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
+  onPlace: (stamp: PlacingStamp) => void;
+  gridRef: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useStampErrorText();
@@ -191,6 +212,19 @@ function StampLibraryDialog({
   // Kept while the confirm closes, so its title does not go blank.
   const [target, setTarget] = useState<LibraryStamp | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The Stamp being read to be placed.
+  const [picking, setPicking] = useState<string | null>(null);
+  // Set by a pick, so focus then goes to the grid rather than back to the menu.
+  const picked = useRef(false);
+  const sizeId = useId();
+  // A read still under way when the dialog closes places nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -233,13 +267,33 @@ function StampLibraryDialog({
     }
   }
 
+  /**
+   * Reads the Stamp and its colours' Beads as they are now, then hands it to the grid. One at a time: a press during a
+   * read does nothing, and no row is disabled, which would give no reason.
+   */
+  async function pick(id: string) {
+    if (picking) return;
+    setPicking(id);
+    try {
+      const { stamp, beads } = await readStamp(id);
+      if (!mounted.current) return;
+      picked.current = true;
+      onPlace(placingStamp(stamp, beads));
+      onClose();
+    } catch (e) {
+      if (!mounted.current) return;
+      onFailed(e, t("designs.stamps.errors.place"));
+      setPicking(null);
+    }
+  }
+
   const format = (n: number) => formatNumber(n, i18n.language, 0);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-md"
-        onCloseAutoFocus={returnFocusTo(returnFocusRef)}
+        onCloseAutoFocus={(e) => returnFocusTo(picked.current ? gridRef : returnFocusRef)(e)}
         // While a name is being edited, Escape leaves the field, not the dialog. Radix reads the key before the field does.
         onEscapeKeyDown={(e) => {
           if (!renaming) return;
@@ -271,18 +325,32 @@ function StampLibraryDialog({
             <ul aria-label={t("designs.stamps.title")} className="flex flex-col divide-y">
               {stamps.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 py-2">
-                  <StampPreview stamp={s} geometry={geometry} className="size-16" />
                   {renaming === s.id ? (
-                    <RenameForm stamp={s} onSave={(name) => rename(s.id, name)} onCancel={() => setRenaming(null)} />
+                    <>
+                      <StampPreview stamp={s} geometry={geometry} className="size-16" />
+                      <RenameForm stamp={s} onSave={(name) => rename(s.id, name)} onCancel={() => setRenaming(null)} />
+                    </>
                   ) : (
                     <>
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium">{s.name}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {t("designs.stamps.size", { cols: format(s.cols), rows: format(s.rows) })}
-                          {s.fromFringe && ` · ${t("designs.stamps.fringe")}`}
+                      {/* The picture and the name pick the Stamp to place it. */}
+                      <Button
+                        variant="ghost"
+                        className="h-auto min-w-0 flex-1 justify-start gap-3 px-1 py-1 text-left whitespace-normal"
+                        aria-label={t("designs.stamps.place.action", { name: s.name })}
+                        aria-describedby={`${sizeId}-${s.id}`}
+                        aria-busy={picking === s.id || undefined}
+                        onClick={() => void pick(s.id)}
+                      >
+                        <StampPreview stamp={s} geometry={geometry} className="size-16" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium">{s.name}</span>
+                          <span id={`${sizeId}-${s.id}`} className="text-xs font-normal text-muted-foreground tabular-nums">
+                            {t("designs.stamps.size", { cols: format(s.cols), rows: format(s.rows) })}
+                            {s.fromFringe && ` · ${t("designs.stamps.fringe")}`}
+                          </span>
                         </span>
-                      </div>
+                        {picking === s.id && <Spinner aria-label={t("designs.stamps.loading")} />}
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon"

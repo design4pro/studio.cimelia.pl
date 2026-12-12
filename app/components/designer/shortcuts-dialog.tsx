@@ -118,7 +118,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl">
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle>{t("designs.editor.shortcuts.title")}</DialogTitle>
           <DialogDescription>{k("description")}</DialogDescription>
         </DialogHeader>
