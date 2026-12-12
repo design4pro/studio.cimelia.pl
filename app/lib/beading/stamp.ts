@@ -13,17 +13,40 @@ export type StampColor =
   | { kind: "bead"; beadId: string; hex: string; brand: string | null; code: string | null; label: string }
   | { kind: "custom"; hex: string; label: string };
 
+/**
+ * Which rows of its Design a cut takes: the body's, the Fringe's (the last `fringeRows` rows, ADR 0010), or both, which no
+ * Stamp may, as no row move does. A Design with no Fringe is all body.
+ */
+export function cutRegion(cut: { designRows: number; fringeRows: number; row: number; rows: number }): "body" | "fringe" | "both" {
+  const body = cut.designRows - cut.fringeRows;
+  if (cut.row + cut.rows <= body) return "body";
+  return cut.row >= body ? "fringe" : "both";
+}
+
 /** A cut of a Design's grid: `col` and `row` of its top left cell there, and its own cols × rows cells. */
-export type StampCut = { stitch: DesignStitch; drop: number; col: number; row: number; cols: number; rows: number; cells: string };
+export type StampCut = {
+  stitch: DesignStitch;
+  drop: number;
+  col: number;
+  row: number;
+  cols: number;
+  rows: number;
+  cells: string;
+  fromFringe: boolean;
+};
 
 /**
  * The cut widened to the left and top, with empty cells, to the stagger boundary at or before it: the steps of a resize
  * at those edges (brick even rows and multiples of the Drop count in columns, peyote multiples of 2 × Drop count in
- * columns, loom and stringing any).
+ * columns, loom and stringing any). Fringe rows hang straight, so a cut from them needs no row padding.
  */
-export function padToStagger({ stitch, drop, col, row, cols, rows, cells }: StampCut): { cols: number; rows: number; cells: string } {
+export function padToStagger({ stitch, drop, col, row, cols, rows, cells, fromFringe }: StampCut): {
+  cols: number;
+  rows: number;
+  cells: string;
+} {
   const left = col % resizeStep(stitch, drop, "left");
-  const top = row % resizeStep(stitch, drop, "top");
+  const top = fromFringe ? 0 : row % resizeStep(stitch, drop, "top");
   const lines = Array.from({ length: rows }, (_, k) => ".".repeat(left) + cells.slice(k * cols, (k + 1) * cols));
   return { cols: cols + left, rows: rows + top, cells: ".".repeat((cols + left) * top) + lines.join("") };
 }

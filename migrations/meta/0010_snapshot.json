@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "71480245-00eb-4c8e-9c5d-65caadda99e6",
+  "id": "14f94597-2100-4fe3-9b33-7b0e77dae145",
   "prevId": "b2050d37-bff4-485d-85b9-4d1b797c18bb",
   "tables": {
     "bead": {
@@ -1283,6 +1283,13 @@
         "cells": {
           "name": "cells",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_fringe": {
+          "name": "from_fringe",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

@@ -162,10 +162,10 @@ export type DesignSummary = Pick<
  * Bead entries get their current hex, code and label from the bead row, with control characters and lone surrogates
  * dropped (ADR 0009): a Bead stored before the Bead schemas dropped them still gives a Palette entry without them.
  */
-function beadEntry(
+export function beadEntry(
   entry: { beadId: string; symbol: string },
   b: Pick<BeadWithStock, "colorHex" | "manufacturerCode" | "name">,
-): PaletteEntry {
+): Extract<PaletteEntry, { kind: "bead" }> {
   return {
     kind: "bead",
     beadId: entry.beadId,
@@ -174,6 +174,13 @@ function beadEntry(
     code: b.manufacturerCode === null ? null : stripControls(b.manufacturerCode),
     label: stripControls(b.name),
   };
+}
+
+/** The Beads that the bead entries of `entries` name, by id; one that is gone is left out. */
+export async function beadMap(getMany: (ids: string[]) => Promise<BeadWithStock[]>, entries: readonly { kind: string; beadId?: string }[]) {
+  const ids = entries.flatMap((p) => (p.kind === "bead" && p.beadId ? [p.beadId] : []));
+  const rows = ids.length ? await getMany(ids) : [];
+  return new Map(rows.map((b) => [b.id, b]));
 }
 
 /** The palette as it is stored: a bead entry takes its copies from the Bead row, which `beads` must hold. */
@@ -345,7 +352,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
    * names a Bead that is not this user's.
    */
   async function ownBeads(palette: readonly SavePaletteEntry[]): Promise<Map<string, BeadWithStock>> {
-    const map = await beadMap(palette);
+    const map = await beadMap(deps.getMany, palette);
     if (palette.some((p) => p.kind === "bead" && !map.has(p.beadId))) throw beadNotFound();
     return map;
   }
@@ -373,12 +380,6 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
       .from(design)
       .where(and(own, eq(design.id, id)));
     return row ?? null;
-  }
-
-  async function beadMap(palette: readonly { kind: string; beadId?: string }[]) {
-    const ids = palette.flatMap((p) => (p.kind === "bead" && p.beadId ? [p.beadId] : []));
-    const rows = ids.length ? await deps.getMany(ids) : [];
-    return new Map(rows.map((b) => [b.id, b]));
   }
 
   /** A soft cap: a create running at the same moment can pass the same count (accepted race). */
@@ -484,7 +485,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     const row = await getRow(id);
     if (!row) return null;
     const { palette: stored, colorways: others, preview: _preview, referenceImage, ...rest } = row;
-    const beads = await beadMap(everyEntry(stored, others));
+    const beads = await beadMap(deps.getMany, everyEntry(stored, others));
     return {
       ...rest,
       palette: viewPalette(stored, beads),
@@ -854,7 +855,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   async function materialColors(row: Design, known?: Map<string, BeadWithStock>): Promise<{ index: number; color: MaterialColor }[]> {
     const grid = decodeGrid(row.grid, row.cols, row.rows, row.palette.length);
     const counts = grid ? countColors(grid, row.palette.length) : row.palette.map(() => 0);
-    const beads = known ?? (await beadMap(row.palette));
+    const beads = known ?? (await beadMap(deps.getMany, row.palette));
     // This Palette's Beads only: `known` may hold other Colourways' too, more than D1 binds in one query.
     const itemIds = row.palette.flatMap((p) => (p.kind === "bead" ? (beads.get(p.beadId)?.stock?.itemId ?? []) : []));
     const itemRows = itemIds.length
@@ -925,7 +926,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
     // The row as it prints: the Colourway asked for in the Palette's place.
     const row = asked ? { ...stored, palette: asked.palette } : stored;
     // One lookup for the printed Colourway and for the swatches of the others.
-    const beads = await beadMap(everyEntry(stored.palette, stored.colorways));
+    const beads = await beadMap(deps.getMany, everyEntry(stored.palette, stored.colorways));
     const colorways = [{ name: stored.colorwayName, palette: stored.palette }, ...(stored.colorways ?? [])].map((c) => ({
       name: c.name,
       swatches: viewPalette(c.palette, beads).map((p) => p.hex),
@@ -1052,7 +1053,7 @@ export function designService(db: Db, userId: string, given: Partial<DesignDeps>
   async function exportDesign(id: string): Promise<DesignFile> {
     const row = await getRow(id);
     if (!row) throw new InventoryError("not_found", "Design not found");
-    return toDesignFile(row, await beadMap(row.palette));
+    return toDesignFile(row, await beadMap(deps.getMany, row.palette));
   }
 
   /** Whether the design has a Deduction; false for a design that is not this user's. */

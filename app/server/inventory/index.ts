@@ -31,7 +31,7 @@ export function inventory(db: Db, userId: string, opts: { images?: ImageStore; c
     locations: locationService(db, userId),
     beads: beadService(db, userId, store, caps),
     designs,
-    stamps: stampService(db, userId, undefined, opts.caps?.stamps),
+    stamps: stampService(db, userId, opts.caps?.stamps),
     shopping: shoppingService(db, userId, designs, store, caps),
     stockImport: stockImportService(db, userId, caps),
     connectedApps: connectedAppService(db, userId),

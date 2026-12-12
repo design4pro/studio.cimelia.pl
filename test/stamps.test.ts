@@ -24,6 +24,8 @@ const motif = (over: Record<string, unknown> = {}) => ({
   row: 0,
   cols: 2,
   rows: 2,
+  designRows: 50,
+  fringeRows: 0,
   cells: "01.0",
   colors: [custom("#ff0000", "Red"), custom("#00ff00", "Green")],
   ...over,
@@ -146,9 +148,47 @@ describe("cells stored from a stagger boundary", () => {
   it("takes a cut in the far corner of the largest Design", async () => {
     const alice = await makeUser();
     const saved = await alice.inv.stamps.create(
-      motif({ stitch: "brick", drop: 3, col: 149, row: 199, cols: 1, rows: 1, cells: "0", colors: [custom("#000000")] }),
+      motif({ stitch: "brick", drop: 3, col: 149, row: 199, designRows: 200, cols: 1, rows: 1, cells: "0", colors: [custom("#000000")] }),
     );
     expect(saved).toMatchObject({ cols: 3, rows: 2, cells: ".....0" });
+  });
+});
+
+describe("body rows and Fringe rows", () => {
+  // A brick Design of 10 rows, the last 4 Fringe: rows 0 to 5 are body, 6 to 9 Fringe.
+  const brick = (over: Record<string, unknown>) => motif({ stitch: "brick", designRows: 10, fringeRows: 4, ...over });
+
+  it.each([
+    ["the top of the body", 0, false],
+    ["the last two body rows", 4, false],
+    ["the first two Fringe rows", 6, true],
+    ["the last two Fringe rows", 8, true],
+  ])("records the region of a cut from %s", async (_, row, fromFringe) => {
+    const alice = await makeUser();
+    const saved = await alice.inv.stamps.create(brick({ row }));
+    expect(saved.fromFringe).toBe(fromFringe);
+    expect(await alice.inv.stamps.list({ stitch: "brick", drop: 1 })).toEqual([saved]);
+  });
+
+  it("refuses a cut that spans both", async () => {
+    const alice = await makeUser();
+    for (const over of [{ row: 5 }, { row: 0, rows: 10, cols: 1, cells: "0".repeat(10), colors: [custom("#000000")] }]) {
+      await expect(alice.inv.stamps.create(brick(over))).rejects.toMatchObject({ code: "invalid", field: "rows" });
+    }
+    expect(await alice.inv.stamps.list({ stitch: "brick", drop: 1 })).toEqual([]);
+  });
+
+  it("counts a Design with no Fringe as all body", async () => {
+    const alice = await makeUser();
+    expect((await alice.inv.stamps.create(motif())).fromFringe).toBe(false);
+    expect((await alice.inv.stamps.create(motif({ stitch: "brick", row: 48 }))).fromFringe).toBe(false);
+  });
+
+  // Fringe rows hang straight, so an odd one is no other boundary than an even one; the columns keep the brick step.
+  it("pads a Fringe cut in columns but not in rows", async () => {
+    const alice = await makeUser();
+    const one = { col: 3, row: 7, cols: 1, rows: 1, cells: "0", colors: [custom("#000000")] };
+    expect(await alice.inv.stamps.create(brick({ ...one, drop: 2 }))).toMatchObject({ cols: 2, rows: 1, cells: ".0" });
   });
 });
 
@@ -165,8 +205,13 @@ describe("what a Stamp refuses", () => {
     ["a colour no cell uses", { cells: "00.0" }],
     ["no bead at all", { cells: "....", colors: [] }],
     ["a cut past the widest Design", { col: 149 }],
-    ["a cut past the longest Design", { row: 999 }],
-    ["a cut past the most cells a Design has", { col: 148, row: 200 }],
+    ["a cut past the last row of its Design", { row: 49 }],
+    ["a Design longer than the longest", { designRows: 1001 }],
+    ["a cut in a Design of more cells than one has", { col: 148, designRows: 201 }],
+    ["no Design length", { designRows: undefined }],
+    ["no Fringe length", { fringeRows: undefined }],
+    ["Fringe on a Stitch that has none", { fringeRows: 4 }],
+    ["Fringe that leaves no body row", { stitch: "brick", fringeRows: 50 }],
     ["a cut before the grid", { col: -1 }],
     ["a second column on stringing", { stitch: "stringing" }],
     ["a hex that is not a colour", { colors: [custom("red", "Red"), custom("#00ff00", "Green")] }],
@@ -258,6 +303,33 @@ describe("the colours of a Stamp", () => {
     const listed = await alice.inv.stamps.list(loomMatch);
     expect(listed.flatMap((x) => x.colors).filter((c) => c.kind === "bead")).toHaveLength(124);
   });
+
+  // The most one list can name: 100 Stamps have room for 6 200 colours, and a catalog holds 5 000 Beads.
+  it("reads every Bead of the largest list, 5 000 of them", async () => {
+    const alice = await makeUser();
+    const ids = Array.from({ length: USER_CAPS.beads }, () => crypto.randomUUID());
+    for (let i = 0; i < ids.length; i += 10) {
+      await db.insert(bead).values(ids.slice(i, i + 10).map((id) => ({ id, userId: alice.id, name: id, colorHex: "#123456" })));
+    }
+    // Saved with another hex, so a colour that reads "#123456" came from its Bead.
+    const stale = (beadId: string) => ({ kind: "bead" as const, beadId, hex: "#000000", brand: null, code: null, label: "old" });
+    const rows = Array.from({ length: USER_CAPS.stamps }, (_, i) => ({
+      userId: alice.id,
+      name: "x",
+      stitch: "loom" as const,
+      drop: 1,
+      cols: 50,
+      rows: 1,
+      cells: GRID_ALPHABET.slice(0, 50),
+      fromFringe: false,
+      colors: ids.slice(i * 50, (i + 1) * 50).map(stale),
+    }));
+    for (let i = 0; i < rows.length; i += 9) await db.insert(stamp).values(rows.slice(i, i + 9));
+
+    const listed = (await alice.inv.stamps.list(loomMatch)).flatMap((x) => x.colors);
+    expect(listed).toHaveLength(5_000);
+    expect(listed.filter((c) => c.kind === "bead" && c.hex === "#123456")).toHaveLength(5_000);
+  });
 });
 
 describe("the cap of 100 Stamps a user", () => {
@@ -265,8 +337,18 @@ describe("the cap of 100 Stamps a user", () => {
 
   /** `n` Stamps straight into the table, to fill a user without 100 saves. */
   async function fill(userId: string, n: number) {
-    const row = { userId, name: "x", stitch: "loom" as const, drop: 1, cols: 1, rows: 1, cells: "0", colors: [custom("#000000")] };
-    for (let i = 0; i < n; i += 10) await db.insert(stamp).values(Array.from({ length: Math.min(10, n - i) }, () => row));
+    const row = {
+      userId,
+      name: "x",
+      stitch: "loom" as const,
+      drop: 1,
+      cols: 1,
+      rows: 1,
+      cells: "0",
+      fromFringe: false,
+      colors: [custom("#000000")],
+    };
+    for (let i = 0; i < n; i += 9) await db.insert(stamp).values(Array.from({ length: Math.min(9, n - i) }, () => row));
   }
   const stampCount = async (userId: string) => (await db.select().from(stamp).where(eq(stamp.userId, userId))).length;
 

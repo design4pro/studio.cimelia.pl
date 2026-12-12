@@ -286,8 +286,9 @@ export const shoppingItem = sqliteTable(
 
 /**
  * A Stamp (issue #253): `cells` is a grid string (~/lib/beading/grid) of cols × rows that starts on a stagger boundary,
- * its indexes pointing into `colors`. No key on a bead id in there, so deleting a Bead is never blocked. Written only by
- * the stamp service, which holds a user to the Stamp cap.
+ * its indexes pointing into `colors`. `fromFringe` is true for a cut from a brick design's Fringe rows, false for one from
+ * body rows (every other Stitch has only those). No key on a bead id in there, so deleting a Bead is never blocked.
+ * Written only by the stamp service, which holds a user to the Stamp cap.
  */
 export const stamp = sqliteTable(
   "stamp",
@@ -300,6 +301,7 @@ export const stamp = sqliteTable(
     cols: integer("cols").notNull(),
     rows: integer("rows").notNull(),
     cells: text("cells").notNull(),
+    fromFringe: integer("from_fringe", { mode: "boolean" }).notNull(),
     colors: text("colors", { mode: "json" }).$type<StampColor[]>().notNull(),
     ...timestamps,
   },

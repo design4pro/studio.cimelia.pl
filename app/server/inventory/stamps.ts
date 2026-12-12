@@ -1,7 +1,7 @@
 // Stamps (issue #253, spec #247). Every query is scoped by `userId`.
 import { and, asc, desc, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
-import { NO_COLOR_HEX, stripControls } from "~/lib/beading/palette";
-import { padToStagger, type StampColor } from "~/lib/beading/stamp";
+import { stripControls } from "~/lib/beading/palette";
+import { cutRegion, padToStagger, type StampColor } from "~/lib/beading/stamp";
 import {
   MAX_LABEL,
   stampCreateSchema,
@@ -16,6 +16,7 @@ import type { Db } from "../db/client";
 import { stamp, type Stamp } from "../db/schema";
 import { beadService, type BeadWithStock } from "./beads";
 import { capError } from "./caps";
+import { beadEntry, beadMap } from "./designs";
 import { InventoryError } from "./error";
 import { parseInput } from "./parse";
 
@@ -24,16 +25,10 @@ export type StampView = Omit<Stamp, "userId">;
 
 type BeadColor = Extract<StampColor, { kind: "bead" }>;
 
-/** The copies a bead colour keeps of its Bead, with control characters dropped as in a Palette entry (ADR 0009). */
+/** The copies a bead colour keeps of its Bead: those of a Palette entry (`beadEntry`), without a symbol, and the brand. */
 function beadColor(b: BeadWithStock): BeadColor {
-  return {
-    kind: "bead",
-    beadId: b.id,
-    hex: b.colorHex ?? NO_COLOR_HEX,
-    brand: b.brand === null ? null : stripControls(b.brand),
-    code: b.manufacturerCode === null ? null : stripControls(b.manufacturerCode),
-    label: stripControls(b.name),
-  };
+  const { symbol: _symbol, ...entry } = beadEntry({ beadId: b.id, symbol: "" }, b);
+  return { ...entry, brand: b.brand === null ? null : stripControls(b.brand) };
 }
 
 /**
@@ -51,25 +46,19 @@ function selectionOf(values: Stamp) {
   return Object.fromEntries(entries) as Record<keyof Stamp, SQL.Aliased>;
 }
 
-export function stampService(
-  db: Db,
-  userId: string,
-  getMany: (ids: string[]) => Promise<BeadWithStock[]> = beadService(db, userId).getMany,
-  maxStamps: number = USER_CAPS.stamps,
-) {
+/** `maxStamps`: a smaller cap than `USER_CAPS.stamps`, for tests. */
+export function stampService(db: Db, userId: string, maxStamps: number = USER_CAPS.stamps) {
+  const { getMany } = beadService(db, userId);
   const own = eq(stamp.userId, userId);
   const rowOf = (id: string) => and(own, eq(stamp.id, id));
   const notFound = () => new InventoryError("not_found", "Stamp not found");
 
-  /** The user's own Beads that these colours name, read in as few queries as D1 allows. */
-  async function beadsOf(colors: readonly { kind: string; beadId?: string }[]) {
-    const ids = colors.flatMap((c) => (c.kind === "bead" && c.beadId ? [c.beadId] : []));
-    return new Map((ids.length ? await getMany(ids) : []).map((b) => [b.id, b]));
-  }
-
   /** A bead colour shows its Bead as it is now, or comes back as a custom colour when the Bead is gone. */
   async function views(rows: Stamp[]): Promise<StampView[]> {
-    const beads = await beadsOf(rows.flatMap((r) => r.colors));
+    const beads = await beadMap(
+      getMany,
+      rows.flatMap((r) => r.colors),
+    );
     return rows.map(({ userId: _userId, colors, ...row }) => ({
       ...row,
       colors: colors.map((c) => {
@@ -90,8 +79,10 @@ export function stampService(
    * once cannot pass it.
    */
   async function create(input: StampCreateInput): Promise<StampView> {
-    const { name, stitch, drop, col, row: cutRow, cols, rows, cells, colors } = parseInput(stampCreateSchema, input);
-    const beads = await beadsOf(colors);
+    const v = parseInput(stampCreateSchema, input);
+    const { name, stitch, drop, colors } = v;
+    const fromFringe = cutRegion(v) === "fringe";
+    const beads = await beadMap(getMany, colors);
     const stored = colors.map((c): StampColor => {
       if (c.kind === "custom") return c;
       const b = beads.get(c.beadId);
@@ -105,7 +96,8 @@ export function stampService(
       name,
       stitch,
       drop,
-      ...padToStagger({ stitch, drop, col, row: cutRow, cols, rows, cells }),
+      fromFringe,
+      ...padToStagger({ ...v, fromFringe }),
       colors: stored,
       createdAt: now,
       updatedAt: now,

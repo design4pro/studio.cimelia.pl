@@ -7,6 +7,7 @@ CREATE TABLE `stamp` (
 	`cols` integer NOT NULL,
 	`rows` integer NOT NULL,
 	`cells` text NOT NULL,
+	`from_fringe` integer NOT NULL,
 	`colors` text NOT NULL,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	`updated_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
