@@ -98,7 +98,10 @@ export function SelectionBar({
         aria-label={t("designs.editor.selection.label")}
         className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3 max-[359px]:flex-wrap max-[359px]:justify-center max-[359px]:pl-1"
       >
-        <span className="min-w-0 truncate text-sm font-medium tabular-nums max-[359px]:basis-full max-[359px]:pt-1 max-[359px]:text-center" aria-live="polite">
+        <span
+          className="min-w-0 truncate text-sm font-medium tabular-nums max-[359px]:basis-full max-[359px]:pt-1 max-[359px]:text-center"
+          aria-live="polite"
+        >
           {title}
         </span>
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[359px]:hidden" />
