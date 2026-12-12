@@ -33,6 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
+import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
 import { rectSelection, rowsSelection, sameSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
   dropOf,
@@ -87,9 +88,6 @@ export type SelectMode = "rows" | "rect";
 
 export type { RowRange };
 
-/** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
-export type RowClipboard = Grid & { fromRow: number };
-
 /**
  * The document, and what one doc undo step keeps of it. `palette` and `colorwayName` are the Current colourway's;
  * `colorways` the other ones, empty when there is one Colourway (spec #105, ADR 0008). Symbols are shared and `palette`
@@ -138,8 +136,8 @@ export type EditorState = {
   selectMode: SelectMode;
   /** The selected cells (ADR 0016), the size of the grid; null for none. Not saved. */
   selection: Selection | null;
-  /** Full-width rows copied with `copy`. The editor's own, never the system clipboard. */
-  clipboard: RowClipboard | null;
+  /** What `copy` or `cut` took. The editor's own, never the system clipboard. */
+  clipboard: Clipboard | null;
   /**
    * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
    * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
@@ -196,7 +194,10 @@ export type EditorAction =
   /** Selects the whole rows, or clears the Selection with null. */
   | { type: "select"; rows: RowRange | null }
   | { type: "copy" }
-  | { type: "paste"; atRow: number }
+  /** Copy that also takes the beads off the grid, as one undo step. Locked beads stay and are not taken. */
+  | { type: "cut" }
+  /** `atCol` (default 0) is ignored for copied whole rows, which paste from the first column. */
+  | { type: "paste"; atRow: number; atCol?: number }
   | { type: "repeat"; times: number }
   | { type: "resize"; edges: Edges }
   /**
@@ -265,7 +266,17 @@ export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
 }
 
-/** The row (exclusive) a paste or repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
+/** The current grid as the stitch geometry reads it. */
+function rulesInput({ stitch, drop, doc }: Pick<EditorState, "stitch" | "drop" | "doc">) {
+  return { stitch, drop, cols: doc.grid.cols, rows: doc.grid.rows, fringeRows: doc.fringeRows };
+}
+
+/** Why the clipboard may not be pasted with its top-left corner at `at`, or null; null too with nothing copied. */
+export function pasteRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "clipboard">, at: Cell) {
+  return state.clipboard && clipboardRefusal(rulesInput(state), state.clipboard, at);
+}
+
+/** The row (exclusive) a repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
 function copyLimit(state: Pick<EditorState, "stitch" | "doc">, row: number): number {
   const { rows } = state.doc.grid;
   const body = rows - fringeRowsOf({ stitch: state.stitch, rows, fringeRows: state.doc.fringeRows });
@@ -323,7 +334,7 @@ function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
   return { ...state, undo, redo: [] };
 }
 
-/** A one-shot change to the cells (fill, paste, repeat): one undo entry, nothing when the patch is empty. */
+/** A one-shot change to the cells (fill, cut, paste, repeat): one undo entry, nothing when the patch is empty. */
 function commitCells(state: EditorState, patch: Patch): EditorState {
   if (patch.index.length === 0) return state;
   const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, patch, "forward") }, version: state.version + 1 };
@@ -843,21 +854,21 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, selection: rowsSelection(cols, rows, r.top, r.bottom) };
     }
     case "copy": {
-      const { cols, cells } = state.doc.grid;
-      const sel = selectedRows(state.selection, cols);
-      if (!sel) return state;
-      const rows = sel.bottom - sel.top + 1;
-      return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols), fromRow: sel.top } };
+      const clipboard = state.selection && copyCells(state.doc.grid, state.selection);
+      return clipboard ? { ...state, clipboard } : state;
+    }
+    case "cut": {
+      const { grid, mask } = state.doc;
+      const cut = !state.stroke && state.selection ? cutCells(grid, state.selection, mask) : null;
+      return cut ? commitCells({ ...state, clipboard: cut.clipboard }, cut.patch) : state;
     }
     case "paste": {
       const { clipboard } = state;
       const { grid, mask } = state.doc;
-      if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
-      // Brick: rows moved by an odd distance would flip their stagger, and body rows may not move into the Fringe or back.
-      const moved = { top: clipboard.fromRow, bottom: clipboard.fromRow + clipboard.rows - 1 };
-      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow, moved)) return state;
-      const until = copyLimit(state, action.atRow);
-      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
+      const at = { row: action.atRow, col: action.atCol ?? 0 };
+      const inGrid = (v: number, n: number) => Number.isInteger(v) && v >= 0 && v < n;
+      if (state.stroke || !clipboard || !inGrid(at.row, grid.rows) || !inGrid(at.col, grid.cols)) return state;
+      return commitCells(state, pastePatch(rulesInput(state), grid, clipboard, at, mask));
     }
     case "repeat": {
       const sel = selectedRows(state.selection, state.doc.grid.cols);

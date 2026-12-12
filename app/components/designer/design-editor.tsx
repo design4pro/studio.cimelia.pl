@@ -66,7 +66,7 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
 import { selectedRows, selectionBounds } from "~/lib/beading/selection";
-import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
+import { fringeGapStrands, mirrorHalfBeadOff, placementSteps, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
@@ -77,6 +77,7 @@ import {
   gradientColor2,
   initEditor,
   INITIAL_ZOOM,
+  pasteRefusal,
   pasteRow,
   rulesFor,
   type EditorAction,
@@ -170,8 +171,10 @@ type ShortcutContext = {
   state: EditorState;
   dispatch: (action: EditorAction) => void;
   colorCount: number;
-  /** The row ⌘V pastes at: the cursor's row, else the selection's top row; -1 for none. */
-  pasteRow: number;
+  /** Where ⌘V pastes: the cursor's cell, else the selection's top-left cell; row -1 for none. */
+  pasteAt: { row: number; col: number };
+  /** Why ⌘V may not paste there, to say so; null when it may. */
+  pasteHint: string | null;
   openShortcuts: () => void;
   /** Ruler and Grid keys (issue #151); null where the stitch has no grid to show them on. */
   viewToggles: { ruler: () => void; grid: () => void } | null;
@@ -189,7 +192,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(KEY_OWNERS)) return;
-      const { state, dispatch, colorCount, pasteRow, openShortcuts, viewToggles } = ref.current;
+      const { state, dispatch, colorCount, pasteAt, pasteHint, openShortcuts, viewToggles } = ref.current;
       const key = e.key.toLowerCase();
       const act = (action: EditorAction) => {
         e.preventDefault();
@@ -199,9 +202,15 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.metaKey || e.ctrlKey) {
         if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
         if (key === "y" && e.ctrlKey) return act({ type: "redo" });
-        // Without a selection (or nothing copied) the browser keeps its own copy and paste.
-        if (key === "c" && !e.shiftKey && selectedRows(state.selection, state.doc.grid.cols)) return act({ type: "copy" });
-        if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
+        // Without a selection (or nothing copied) the browser keeps its own cut, copy and paste.
+        if (key === "x" && !e.shiftKey && state.selection) return act({ type: "cut" });
+        if (key === "c" && !e.shiftKey && state.selection) return act({ type: "copy" });
+        if (key === "v" && !e.shiftKey && state.clipboard && pasteAt.row >= 0) {
+          if (!pasteHint) return act({ type: "paste", atRow: pasteAt.row, atCol: pasteAt.col });
+          e.preventDefault();
+          toast.error(pasteHint);
+          return;
+        }
         return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
       }
 
@@ -398,24 +407,46 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const selection = useMemo(() => {
     if (!state.selection) return null;
     const bounds = selectionBounds(state.selection, cols);
-    // `rows` is null unless the Selection is whole rows: row copy and Repeat are for those only.
+    // `rows` is null unless the Selection is whole rows: Repeat is for those only.
     return { bounds, rows: selectedRows(state.selection, cols) };
   }, [state.selection, cols]);
-  const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null);
-  const buttonPasteRow = pasteRow("button", null, selection?.bounds ?? null);
-  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
-  // and the Fringe (the reducer refuses both too). `fringeBlocked` says the Fringe is the reason, for the hint.
-  const clip = state.clipboard;
-  const pasteShift = clip ? buttonPasteRow - clip.fromRow : 0;
-  const pasteRows = clip ? { top: clip.fromRow, bottom: clip.fromRow + clip.rows - 1 } : undefined;
-  const pasteBlocked = !!clip && buttonPasteRow >= 0 && !rules.rowShiftAllowed(pasteShift, pasteRows);
+  // Paste lands with the clipboard's top-left on one cell. The button always takes the selection's; ⌘V the cursor's first.
+  const shortcutPaste = {
+    row: pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null),
+    col: cursor != null ? cursor % cols : (selection?.bounds.left ?? 0),
+  };
+  const buttonPaste = { row: pasteRow("button", null, selection?.bounds ?? null), col: selection?.bounds.left ?? 0 };
+  // Why Paste may not go there (the reducer refuses it too): it would break the stagger, or cross into or out of the Fringe.
+  const pasteHintAt = (at: { row: number; col: number }) => {
+    const reason = at.row >= 0 ? pasteRefusal(state, at) : null;
+    if (!reason) return null;
+    // Copied rows keep the row rules, and their words.
+    if (!state.clipboard!.transparent)
+      return t(reason === "fringe" ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs");
+    if (reason === "fringe") return t("designs.selection.pasteFringe");
+    const { cols: step } = placementSteps({ stitch, cols, rows, drop });
+    if (stitch === "peyote") return t("designs.selection.pastePeyote", { cols: step });
+    return step > 1 ? t("designs.selection.pasteBrickColumns", { cols: step }) : t("designs.selection.pasteBrick");
+  };
+  // Brick: Repeat moves whole rows; an odd distance would flip the stagger, and rows may not move between the body and the
+  // Fringe.
   const repeatRows = selection?.rows;
   const repeatShift = repeatRows ? repeatRows.bottom - repeatRows.top + 1 : 0;
-  const repeatBlocked = !!repeatRows && !rules.rowShiftAllowed(repeatShift, repeatRows);
-  const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
+  const repeatHint =
+    !repeatRows || rules.rowShiftAllowed(repeatShift, repeatRows)
+      ? null
+      : t(rules.rowShiftAllowed(repeatShift) ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs");
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const viewToggles = useMemo(() => (isGrid ? { ruler: toggleRuler, grid: toggleGrid } : null), [isGrid, toggleRuler, toggleGrid]);
-  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts, viewToggles });
+  useEditorShortcuts({
+    state,
+    dispatch,
+    colorCount: palette.length,
+    pasteAt: shortcutPaste,
+    pasteHint: pasteHintAt(shortcutPaste),
+    openShortcuts,
+    viewToggles,
+  });
 
   // --- Leaving: useAutosave saves before an in-app navigation and opens `leave` if that save failed ---
   useEffect(() => () => probe.r7("unmount", window.location.pathname), []);
@@ -1257,12 +1288,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   rows={selection.rows}
                   bounds={selection.bounds}
                   stitch={stitch}
-                  canPaste={!!state.clipboard && buttonPasteRow >= 0}
-                  pasteBlocked={pasteBlocked}
-                  repeatBlocked={repeatBlocked}
-                  fringeBlocked={fringeBlocked}
+                  canPaste={!!state.clipboard && buttonPaste.row >= 0}
+                  pasteHint={pasteHintAt(buttonPaste)}
+                  repeatHint={repeatHint}
+                  onCut={() => dispatch({ type: "cut" })}
                   onCopy={() => dispatch({ type: "copy" })}
-                  onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
+                  onPaste={() => dispatch({ type: "paste", atRow: buttonPaste.row, atCol: buttonPaste.col })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
                   onClear={() => dispatch({ type: "select", rows: null })}
                 />
