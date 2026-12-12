@@ -85,6 +85,8 @@ import {
   type EditorAction,
   type EditorState,
   type SelectMode,
+  flippedOff,
+  flipRefusal,
   type SelectOp,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
@@ -325,6 +327,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const mirrorOffset =
     (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "h" })) ||
     (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "v" }));
+  // The same words say that a flip of the Selection landed half a bead off (#252).
+  const offsetHint = mirrorOffset || flippedOff(state);
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -1341,10 +1345,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               }}
             />
           )}
-          {!placing.stamp && (selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
+          {!placing.stamp && (selection || paletteEmpty || offsetHint || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
-              {mirrorOffset && (
+            <div className="pointer-events-none @container absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
+              {offsetHint && (
                 <p
                   role="status"
                   className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
@@ -1375,6 +1379,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => dispatch({ type: "paste", atRow: buttonPaste.row, atCol: buttonPaste.col })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
+                  flipHint={flipRefusal(state, "v") ? t("designs.selection.flipFringe") : null}
+                  onFlip={(axis) => dispatch({ type: "flip", axis })}
                   onInvert={() => dispatch({ type: "invertSelection" })}
                   onClear={() => dispatch({ type: "select", rows: null })}
                 />
