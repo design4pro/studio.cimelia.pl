@@ -86,7 +86,7 @@ export function PhotoPatternDialog({
         onCloseAutoFocus={returnFocusTo(returnFocusRef)}
         className="flex max-h-[min(56rem,calc(100dvh-2rem))] flex-col sm:max-w-3xl"
       >
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle>{t("designs.photoPattern.title")}</DialogTitle>
           <DialogDescription>{t("designs.photoPattern.description")}</DialogDescription>
         </DialogHeader>

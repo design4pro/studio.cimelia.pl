@@ -49,6 +49,12 @@ From the [Design 3D view](2026-12-10-design-3d-view.md) logs, evidence in [its r
 
 A brief that sends a subagent to write in another agent's worktree is denied by the worktree guard. Give the subagent its own worktree.
 
+On 2026-12-11, during the [first gate run session](2026-12-11-agent-change-gate.md) (`design4pro/studio.cimelia.pl@4326cea`, as Matt reported it), it happened again: a second subagent, briefed by Matt to work in another agent's worktree, was denied the write by the isolation hook. Resume the agent that owns the worktree, or give the new one a fresh worktree.
+
+## A brief that names a wrong set to change (2026-12-11, `f9983a4`)
+
+On 2026-12-11 Matt's cleanup brief for the [agent change gate](2026-12-11-agent-change-gate.md) said three checks in `.claude/scripts/test-agent-change-gate.sh` shared one label (as Matt reported it). The builder renamed all three, which mislabelled two, and `warden` caught it. `design4pro/studio.cimelia.pl@f9983a4` gave those two their own cause.
+
 ## Signup limits build (2026-12-11, `5f372b7`)
 
 On 2026-12-11, during the [signup limits build](2026-12-11-signup-limits.md), auto mode gave "no verdict" 14 times after the rtk hook rewrote `cat`, `gh` and other Bash calls, starting with the lead's first commands; the retrospector hit one more. The Context7 monthly quota was exhausted. See [the retro](../retro/2026-12-11-signup-limits.md).

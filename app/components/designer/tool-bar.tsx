@@ -12,9 +12,15 @@ import {
   PaletteIcon,
   PencilIcon,
   PipetteIcon,
+  RectangleHorizontalIcon,
+  Rows3Icon,
   SlashIcon,
   SquareDashedIcon,
+  SquareDashedMousePointerIcon,
   SquareIcon,
+  SquaresSubtractIcon,
+  SquaresUniteIcon,
+  WandIcon,
   ZoomInIcon,
   ZoomOutIcon,
   type LucideIcon,
@@ -44,7 +50,7 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { PaletteSwatch } from "./palette-swatch";
-import type { EditorTool, PaletteView } from "./types";
+import type { EditorTool, PaletteView, SelectMode, SelectOp } from "./types";
 
 /**
  * One tool: its icon, its shortcut key (plan §3.15.6; the gradient has none) and how many palette colours it needs
@@ -76,6 +82,54 @@ export const TOOL_GROUPS: readonly (readonly ToolSpec[])[] = [
   ],
 ];
 export const TOOLS: readonly ToolSpec[] = TOOL_GROUPS.flat();
+
+/** What a gesture with the select tool picks. */
+const SELECT_MODES: readonly { id: SelectMode; icon: LucideIcon }[] = [
+  { id: "rows", icon: Rows3Icon },
+  { id: "rect", icon: RectangleHorizontalIcon },
+  { id: "color", icon: WandIcon },
+];
+/** What it does to the Selection, and the modifier key that does the same for one gesture. */
+const SELECT_OPS: readonly { id: SelectOp; icon: LucideIcon; key: string | null }[] = [
+  { id: "replace", icon: SquareDashedMousePointerIcon, key: null },
+  { id: "add", icon: SquaresUniteIcon, key: "Shift" },
+  { id: "subtract", icon: SquaresSubtractIcon, key: "Alt / ⌥" },
+];
+
+/** One of the select tool's two choices, the same in the rail and in "More tools". */
+type SelectChoice = {
+  name: string;
+  value: string;
+  onPick: (id: string) => void;
+  items: { id: string; icon: LucideIcon; label: string; key: string | null }[];
+};
+
+/** The select tool's choices, while it is the tool and there is something to choose. A strand has no rectangle. */
+function useSelectChoices({ tool, strand, selectMode, onSelectMode, selectOp, onSelectOp }: ToolBarProps): SelectChoice[] {
+  const { t } = useTranslation();
+  if (tool !== "select") return [];
+  const choices: SelectChoice[] = [];
+  if (onSelectMode && selectMode)
+    choices.push({
+      name: t("designs.editor.selectMode.label"),
+      value: selectMode,
+      onPick: (id) => onSelectMode(id as SelectMode),
+      items: SELECT_MODES.filter(({ id }) => !(strand && id === "rect")).map(({ id, icon }) => ({
+        id,
+        icon,
+        label: t(`designs.editor.selectMode.${strand && id === "rows" ? "beads" : id}`),
+        key: null,
+      })),
+    });
+  if (onSelectOp && selectOp)
+    choices.push({
+      name: t("designs.editor.selectOp.label"),
+      value: selectOp,
+      onPick: (id) => onSelectOp(id as SelectOp),
+      items: SELECT_OPS.map(({ id, icon, key }) => ({ id, icon, key, label: t(`designs.editor.selectOp.${id}`) })),
+    });
+  return choices;
+}
 
 /** The palette has fewer colours than the tool needs: the tool is disabled and the canvas ignores it. */
 export function needsMoreColors(tool: EditorTool, colorCount: number): boolean {
@@ -124,6 +178,13 @@ export type ToolBarProps = {
   /** Rectangle and ellipse are filled. The toggle shows while one of them is the tool. */
   shapeFilled?: boolean;
   onShapeFilled?: (filled: boolean) => void;
+  /** What the select tool picks, and what a gesture does to the Selection. The choices show while it is the tool. */
+  selectMode?: SelectMode;
+  onSelectMode?: (mode: SelectMode) => void;
+  selectOp?: SelectOp;
+  onSelectOp?: (op: SelectOp) => void;
+  /** A strand: one column, so no rectangle, and its rows are called beads. */
+  strand?: boolean;
   /**
    * The colour the gradient ends with (palette index, -1 for none): the picked one or the default (gradientColor2).
    * The picker shows while the gradient is the tool.
@@ -184,14 +245,7 @@ function ToolItems({ specs, colorCount, side }: { specs: readonly ToolSpec[]; co
         <TooltipTrigger asChild>
           {/* The span keeps the tooltip working on a disabled tool, which explains why it's disabled. */}
           <span className="inline-flex">
-            {/* `size="lg"` sets min-w-9, which beats tap-target's min-width; the variant restores 44 px on touch. */}
-            <ToggleGroupItem
-              value={spec.id}
-              disabled={disabled}
-              aria-label={label(spec.id)}
-              aria-keyshortcuts={spec.key ?? undefined}
-              className="pointer-coarse:min-w-11"
-            >
+            <ToggleGroupItem value={spec.id} disabled={disabled} aria-label={label(spec.id)} aria-keyshortcuts={spec.key ?? undefined}>
               <Icon />
             </ToggleGroupItem>
           </span>
@@ -206,22 +260,24 @@ function ToolItems({ specs, colorCount, side }: { specs: readonly ToolSpec[]; co
 
 // --- Rail (lg and up) ---------------------------------------------------------------------------------
 
-function ToolRail({
-  tool,
-  colorCount,
-  active,
-  onTool,
-  onPanel,
-  symmetry,
-  onSymmetry,
-  mirrorH = true,
-  shapeFilled,
-  onShapeFilled,
-  palette,
-  color2 = -1,
-  onColor2,
-}: ToolBarProps) {
+function ToolRail(props: ToolBarProps) {
+  const {
+    tool,
+    colorCount,
+    active,
+    onTool,
+    onPanel,
+    symmetry,
+    onSymmetry,
+    mirrorH = true,
+    shapeFilled,
+    onShapeFilled,
+    palette,
+    color2 = -1,
+    onColor2,
+  } = props;
   const { t } = useTranslation();
+  const selectChoices = useSelectChoices(props);
   const shapeTool = tool === "rect" || tool === "ellipse";
   const showMirror = !!onSymmetry && !!symmetry;
   const showFilled = !!onShapeFilled && shapeTool;
@@ -243,6 +299,37 @@ function ToolRail({
           </ToolGroupSlot>
         ))}
       </ToggleGroup>
+
+      {selectChoices.map((choice) => (
+        <Fragment key={choice.name}>
+          <Separator className="my-1 w-8" />
+          <ToggleGroup
+            type="single"
+            size="lg"
+            orientation="vertical"
+            spacing={1}
+            value={choice.value}
+            onValueChange={(v) => v && choice.onPick(v)}
+            aria-label={choice.name}
+          >
+            {choice.items.map(({ id, icon: Icon, label, key }) => (
+              <Tooltip key={id}>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <ToggleGroupItem value={id} aria-label={label}>
+                      <Icon />
+                    </ToggleGroupItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  {label}
+                  {key && <TipKey>{key}</TipKey>}
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
+        </Fragment>
+      ))}
 
       {(showMirror || showFilled) && (
         <>
@@ -436,23 +523,25 @@ function SwatchGrid({
 
 // --- Bottom bar (below lg) -----------------------------------------------------------------------------
 
-function BottomBar({
-  tool,
-  colorCount,
-  active,
-  onTool,
-  onPanel,
-  onZoom,
-  symmetry,
-  onSymmetry,
-  mirrorH = true,
-  shapeFilled,
-  onShapeFilled,
-  palette,
-  color2 = -1,
-  onColor2,
-}: ToolBarProps) {
+function BottomBar(props: ToolBarProps) {
+  const {
+    tool,
+    colorCount,
+    active,
+    onTool,
+    onPanel,
+    onZoom,
+    symmetry,
+    onSymmetry,
+    mirrorH = true,
+    shapeFilled,
+    onShapeFilled,
+    palette,
+    color2 = -1,
+    onColor2,
+  } = props;
   const { t } = useTranslation();
+  const selectChoices = useSelectChoices(props);
   const label = useToolLabel();
   const barSpecs = TOOLS.filter((s) => BAR_TOOLS.has(s.id));
   const moreSpecs = TOOLS.filter((s) => !BAR_TOOLS.has(s.id));
@@ -532,6 +621,20 @@ function BottomBar({
               );
             })}
           </DropdownMenuRadioGroup>
+
+          {selectChoices.map((choice) => (
+            <Fragment key={choice.name}>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup value={choice.value} onValueChange={choice.onPick} aria-label={choice.name}>
+                {choice.items.map(({ id, icon: Icon, label }) => (
+                  <DropdownMenuRadioItem key={id} value={id}>
+                    <Icon />
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </Fragment>
+          ))}
 
           {onSymmetry && symmetry && (
             <>

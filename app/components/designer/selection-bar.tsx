@@ -1,13 +1,28 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, XIcon } from "lucide-react";
+import {
+  ClipboardPasteIcon,
+  CopyIcon,
+  FlipHorizontal2Icon,
+  FlipVertical2Icon,
+  MinusIcon,
+  PlusIcon,
+  Repeat2Icon,
+  ScissorsIcon,
+  SquaresExcludeIcon,
+  StampIcon,
+  XIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
+import type { FlipAxis } from "~/lib/beading/flip";
+import type { SelectionDescription } from "~/lib/beading/selection";
 import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 
@@ -15,58 +30,91 @@ import { cn } from "~/lib/utils";
 const MAX_TIMES = 999;
 
 export type SelectionBarProps = {
-  /** Selected rows, both included, 0-based (`state.selection`). Shown 1-based. */
-  selection: { top: number; bottom: number };
+  /** The Selection. Whole rows are named by their numbers (shown 1-based), a rectangle by its size, any other by its count. */
+  selection: SelectionDescription;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
-  /** Something has been copied (`state.clipboard` is set). */
+  /** Something has been cut or copied (`state.clipboard` is set) and there is a place to paste it. */
   canPaste: boolean;
+  /** Why Paste is blocked here (the stagger or the Fringe), shown above the buttons; null when it is not. */
+  pasteHint?: string | null;
+  /** The same for Repeat. */
+  repeatHint?: string | null;
+  onCut: () => void;
   /**
-   * Brick only: Paste would move rows by an odd number (`!rules.rowShiftAllowed(pasteRow − clipboard.fromRow)`),
-   * which flips the stagger. Disables Paste and shows `designs.selection.brickRowPairs` above the buttons.
+   * Why the Selection cannot be saved as a Stamp: no bead in it, or beads from both body rows and Fringe rows. Disables
+   * "Save as stamp" and shows `designs.selection.stampEmpty` or `stampRegion` above the buttons.
    */
-  pasteBlocked?: boolean;
-  /** Brick only: the selection is an odd number of rows high (`!rules.rowShiftAllowed(height)`). Same effect on Repeat. */
-  repeatBlocked?: boolean;
-  /** Brick with Fringe: a blocked Paste or Repeat is blocked because it would move rows between the body and the Fringe; the hint says so (`designs.selection.brickFringeRows`). */
-  fringeBlocked?: boolean;
+  stampBlocked?: "empty" | "region" | null;
+  onSaveStamp: () => void;
   onCopy: () => void;
-  /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
+  /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
+  /** Why "Flip top and bottom" is blocked (the Fringe), shown with the other hints; null when it is not. */
+  flipHint?: string | null;
+  onFlip: (axis: FlipAxis) => void;
+  onInvert: () => void;
   onClear: () => void;
   className?: string;
 };
 
 /**
- * The selection bar (plan §3.15.7): shows while rows are selected, floating over the bottom of the canvas.
- * "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Below sm the buttons are icons with
- * tooltips; every button is 44 × 44 px on touch.
- * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
- * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
+ * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
+ * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times). Any other Selection is titled by its
+ * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, Flip (a menu of the
+ * two directions; a strand has only top to bottom), "Save as stamp", Invert and Clear. In a frame narrower than 48rem
+ * the buttons are icons with tooltips; every button is 44 × 44 px on touch.
+ * A disabled Paste or Repeat (nothing copied yet, the stagger or the Fringe) has its reason as a line of text above the
+ * buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
-  selection,
+  selection: { rows, bounds, rectangle, count },
   stitch,
   canPaste,
-  pasteBlocked = false,
-  repeatBlocked = false,
-  fringeBlocked = false,
+  pasteHint = null,
+  repeatHint = null,
+  onCut,
+  stampBlocked = null,
+  onSaveStamp,
   onCopy,
   onPaste,
   onRepeat,
+  flipHint = null,
+  onFlip,
+  onInvert,
   onClear,
   className,
 }: SelectionBarProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const range = {
-    from: formatNumber(selection.top + 1, lang, 0),
-    to: formatNumber(selection.bottom + 1, lang, 0),
-  };
-  const title = stitch === "stringing" ? t("designs.editor.selection.beads", range) : t("designs.editor.selection.rows", range);
-  const hintId = useId();
-  const blocked = pasteBlocked || repeatBlocked;
+  const format = (n: number) => formatNumber(n, lang, 0);
+  const title = rows
+    ? t(stitch === "stringing" ? "designs.editor.selection.beads" : "designs.editor.selection.rows", {
+        from: format(rows.top + 1),
+        to: format(rows.bottom + 1),
+      })
+    : rectangle
+      ? t("designs.editor.selection.area", {
+          cols: format(bounds.right - bounds.left + 1),
+          rows: format(bounds.bottom - bounds.top + 1),
+        })
+      : t(stitch === "stringing" ? "designs.editor.selection.beadCount" : "designs.editor.selection.cellCount", {
+          count,
+          number: format(count),
+        });
+  const pasteHintId = useId();
+  const repeatHintId = useId();
+  const flipHintId = useId();
+  const pasteReason = canPaste ? pasteHint : t("designs.editor.selection.pasteEmpty");
+  // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
+  const describedByRepeat = repeatHint && repeatHint === pasteReason ? pasteHintId : repeatHintId;
+  const hints = [
+    { id: pasteHintId, text: pasteReason },
+    { id: describedByRepeat, text: repeatHint },
+    { id: flipHintId, text: flipHint },
+  ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
+  const stampHintId = useId();
 
   return (
     <div
@@ -75,29 +123,68 @@ export function SelectionBar({
         className,
       )}
     >
-      {blocked && (
-        <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
-          {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
+      {hints.map((h) => (
+        <p key={h.id} id={h.id} className="max-w-md px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {h.text}
+        </p>
+      ))}
+      {stampBlocked && (
+        // `w-0 min-w-full`: the hint wraps to the bar's width instead of widening it.
+        <p id={stampHintId} className="w-0 min-w-full px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
         </p>
       )}
-      <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
-        <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
+      {/* Below 480 px the buttons leave no room for the title, so it takes its own line and the separators go. Buttons that still do not fit wrap. */}
+      <div
+        role="toolbar"
+        aria-label={t("designs.editor.selection.label")}
+        className="flex max-w-full flex-wrap items-center justify-center gap-1 py-1 pr-1 pl-3 max-[479px]:gap-0.5 max-[479px]:pl-1"
+      >
+        <span
+          className="min-w-0 truncate text-sm font-medium tabular-nums max-[479px]:basis-full max-[479px]:pt-1 max-[479px]:text-center"
+          aria-live="polite"
+        >
           {title}
         </span>
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
+        <BarAction label={t("designs.editor.selection.cut")} onClick={onCut}>
+          <ScissorsIcon />
+        </BarAction>
         <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
           <CopyIcon />
         </BarAction>
         <BarAction
           label={t("designs.editor.selection.paste")}
           onClick={onPaste}
-          disabled={!canPaste || pasteBlocked}
-          aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
+          disabled={!!pasteReason}
+          aria-describedby={pasteReason ? pasteHintId : undefined}
         >
           <ClipboardPasteIcon />
         </BarAction>
-        <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        {rows && <RepeatAction onRepeat={onRepeat} disabled={!!repeatHint} describedBy={repeatHint ? describedByRepeat : undefined} />}
+        <FlipAction
+          strand={stitch === "stringing"}
+          onFlip={onFlip}
+          verticalBlocked={!!flipHint}
+          describedBy={flipHint ? flipHintId : undefined}
+        />
+        <BarAction
+          label={t("designs.editor.selection.saveStamp")}
+          onClick={onSaveStamp}
+          disabled={!!stampBlocked}
+          aria-describedby={stampBlocked ? stampHintId : undefined}
+        >
+          <StampIcon />
+        </BarAction>
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>
+              <SquaresExcludeIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("designs.editor.selection.invert")}</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -118,7 +205,7 @@ export function SelectionBar({
   );
 }
 
-/** An action with an icon; its text shows from sm up, and is the tooltip below that. */
+/** An action with an icon and a tooltip; its text shows too where the canvas frame is wide enough. */
 function BarAction({ label, children, ...props }: React.ComponentProps<typeof Button> & { label: string }) {
   return (
     <Tooltip>
@@ -127,18 +214,68 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
         <span className="inline-flex">
           <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label} {...props}>
             {children}
-            <span className="hidden sm:inline">{label}</span>
+            <span className="hidden @3xl:inline">{label}</span>
           </Button>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="sm:hidden">
-        {label}
-      </TooltipContent>
+      <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
   );
 }
 
-/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row-pair rule. */
+/** "Flip": a menu of the two directions, named as the direction the beads move, like the mirror options. */
+function FlipAction({
+  strand,
+  onFlip,
+  verticalBlocked,
+  describedBy,
+}: {
+  strand: boolean;
+  onFlip: (axis: FlipAxis) => void;
+  verticalBlocked: boolean;
+  describedBy?: string;
+}) {
+  const { t } = useTranslation();
+  const label = t("designs.editor.selection.flip");
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label}>
+                <FlipHorizontal2Icon />
+                <span className="hidden @3xl:inline">{label}</span>
+              </Button>
+            </DropdownMenuTrigger>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{label}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="top" className="w-auto">
+        {/* A strand is one column: it has nothing to flip sideways. */}
+        {!strand && (
+          <DropdownMenuItem onSelect={() => onFlip("h")}>
+            <FlipHorizontal2Icon />
+            {t("designs.editor.selection.flipH")}
+          </DropdownMenuItem>
+        )}
+        {/* `aria-disabled`, not `disabled`: the menu skips a disabled item, and then nothing reads why it is blocked. */}
+        <DropdownMenuItem
+          onSelect={(event) => (verticalBlocked ? event.preventDefault() : onFlip("v"))}
+          aria-disabled={verticalBlocked || undefined}
+          aria-describedby={describedBy}
+          className="aria-disabled:opacity-50"
+        >
+          <FlipVertical2Icon />
+          {t("designs.editor.selection.flipV")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row rule. */
 function RepeatAction({
   onRepeat,
   disabled = false,
@@ -179,14 +316,12 @@ function RepeatAction({
                 aria-describedby={describedBy}
               >
                 <Repeat2Icon />
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden @3xl:inline">{label}</span>
               </Button>
             </PopoverTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="sm:hidden">
-          {label}
-        </TooltipContent>
+        <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
       <PopoverContent side="top" className="w-64 p-3">
         <form

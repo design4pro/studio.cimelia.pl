@@ -154,6 +154,11 @@ _Avoid_: mask, frozen cells, protected cells
 One photo shown under a **Design**'s grid in the editor to trace or compare against, with its own opacity, place, scale and lock; at most one per **Design**. It is not part of the pattern: no **Design file**, **Print page**, **Share image** or **Bead Mode** shows it.
 _Avoid_: background, overlay, underlay, photo layer, tracing image
 
+**Selection**:
+The set of cells of a **Design**'s grid that the editor's select tool has picked, empty cells included (ADR 0016); the tool picks whole rows, a rectangle or every cell of one **Palette entry**, and a pick can be added to the Selection, subtracted from it, or the whole Selection inverted. Any Selection can be cut, copied and pasted; only its beads are placed, so its empty cells are transparent. Copied whole rows are the exception: they paste as rows, empty cells included, and Repeat works on whole rows only. A plain drag from a selected cell, or an arrow key with the select tool, moves its beads in the allowed steps of the **Stitch**, stopping at the edge; **Locked cells** never change. It is not saved. Selecting changes no bead, unlike **Locked cells**. A flip reflects its beads within the rows and columns holding it, as one undo step: a Locked bead stays, so does a bead that would land on one or on a bead outside the Selection, a bead that stays keeps its cell selected, and body and **Fringe** beads never cross.
+_Polish_: zaznaczenie
+_Avoid_: marquee, region, highlight
+
 ## Palette tools
 
 **Palette**:
@@ -209,6 +214,13 @@ _Avoid_: sample, swatch, tested
 **Bulk action**:
 One change applied at once to the **Items** the user selects in the stock list.
 _Avoid_: batch edit, mass edit, bulk edit
+
+## Stamps
+
+**Stamp**:
+A named motif a user saves from a **Design**, at most 100 per user, usable only on a **Design** with the same stitch and **Drop count**. It holds its cells, starting on a stagger boundary, and their colours, and is cut from body rows or from **Fringe** rows, never both; a colour keeps its **Bead**'s brand, code and hex, so deleting a **Bead** is never blocked by a Stamp. Placing it puts its beads on a **Design** in the stitch's stagger steps, only in the rows it was cut from (body or **Fringe**), and adds the colours the **Palette** does not have. Table `stamp`, module `stamps.ts`.
+_Polish_: stempel
+_Avoid_: motif (as a user word), template, brush
 
 ## Loom threads and endings
 

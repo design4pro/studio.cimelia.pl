@@ -112,12 +112,17 @@ test("stories 1, 3, 5, 6, 7, 14 and 15: add a second Colourway, recolour it, swi
   await page.getByRole("menuitem", { name: "Replace…" }).click();
   await page.getByRole("dialog", { name: "Replace Red" }).getByRole("button", { name: second.bead }).click();
   await expect(rows(page).nth(1)).toContainText(second.bead);
-  await expect(rows(page).nth(1)).toContainText("7 g");
+  // The stock is in the row's preview (issue #240 moved it out of the row).
+  await rows(page).nth(1).hover();
+  await expect(page.getByRole("dialog", { name: second.bead, exact: true })).toContainText("7 g");
 
   await pick(page, "Original", "menuitemradio");
   await expect(trigger(page)).toHaveText("ColourwayOriginal");
   await expect(rows(page).nth(1)).toContainText("Red");
-  await expect(rows(page).nth(1)).not.toContainText("7 g");
+  await page.mouse.move(5, 5);
+  await rows(page).nth(1).hover();
+  await expect(page.getByRole("dialog", { name: "Red", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Red", exact: true })).not.toContainText("7 g");
 
   await saved(page);
   await openEditor(page, id);

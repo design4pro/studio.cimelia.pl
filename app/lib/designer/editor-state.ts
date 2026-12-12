@@ -33,6 +33,21 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
+import { flip, type FlipAxis, type FlipBlock } from "~/lib/beading/flip";
+import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
+import { allowedShift, movableBeads, moveLift, stepShift, type Lift, type Shift } from "~/lib/beading/move";
+import {
+  colorSelection,
+  combineSelection,
+  describeSelection,
+  invertSelection,
+  rectSelection,
+  rowsSelection,
+  sameSelection,
+  type RowRange,
+  type Selection,
+  type SelectOp,
+} from "~/lib/beading/selection";
 import {
   dropOf,
   fringeAfterResize,
@@ -47,8 +62,9 @@ import { MAX_COLORWAYS } from "~/lib/schemas";
 import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEntries } from "./colorways";
 import type { ColorwayView, DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
+import { planStamp, type PlacingStamp } from "./stamp-place";
 
-export type { ColorwayView, DesignDoc, Edges, PaletteView };
+export type { ColorwayView, DesignDoc, Edges, PaletteView, Selection };
 
 export type EditorTool =
   | "pencil"
@@ -81,11 +97,13 @@ export type PatternResult = { grid: Grid; palette: Extract<NewPaletteView, { kin
 export type PatternMode = "replace" | "fill";
 export type PatternRefusal = "palette-full" | "size";
 
-/** Rows, both included. */
-export type RowRange = { top: number; bottom: number };
+/**
+ * What a gesture with the select tool picks: whole rows, the rectangle between a drag's ends, or every cell of the
+ * pressed cell's Palette entry.
+ */
+export type SelectMode = "rows" | "rect" | "color";
 
-/** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
-export type RowClipboard = Grid & { fromRow: number };
+export type { RowRange, SelectOp };
 
 /**
  * The document, and what one doc undo step keeps of it. `palette` and `colorwayName` are the Current colourway's;
@@ -105,8 +123,14 @@ type DocSnapshot = {
   colorwayName: string | null;
   colorways: ColorwayView[];
 };
+/**
+ * The Selection a move or a flip left or started from; a move also says which beads its next step takes, and `block` is
+ * that Selection's `lastFlip` block, if it has one.
+ */
+type Landing = Pick<Lift, "selection"> & Partial<Lift> & { block?: FlipBlock };
 export type HistoryEntry =
-  | { kind: "cells"; patch: Patch }
+  /** `moved` is set for a move and a flip: Undo and Redo take the Selection back and forth with the beads. */
+  | { kind: "cells"; patch: Patch; moved?: { before: Landing; after: Landing } }
   | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
   /**
    * Palette, symbol and resize changes. `order` is set when entries moved or went (see `remapPalette`): Undo and Redo
@@ -131,16 +155,35 @@ export type EditorState = {
   symmetry: { h: boolean; v: boolean };
   /** View setting: rect and ellipse are filled. Not saved. */
   shapeFilled: boolean;
-  /** Selected rows. Not saved. */
-  selection: RowRange | null;
-  /** Full-width rows copied with `copy`. The editor's own, never the system clipboard. */
-  clipboard: RowClipboard | null;
+  /** View setting of the select tool. Not saved. */
+  selectMode: SelectMode;
+  /** View setting of the select tool: what a gesture without a modifier key does to the Selection. Not saved. */
+  selectOp: SelectOp;
+  /** The selected cells (ADR 0016), the size of the grid; null for none. Not saved. */
+  selection: Selection | null;
+  /** What `copy` or `cut` took. The editor's own, never the system clipboard. */
+  clipboard: Clipboard | null;
+  /** The last flip that landed half a bead off (`flippedOff`): the Selection it left, and the version it made. */
+  offFlip: { selection: Selection; version: number } | null;
+  /**
+   * The block the last flip reflected within, so that flipping the Selection it left flips back, even where that
+   * Selection is narrower (a bead stayed). It counts only while the Selection is that one. Undo and Redo bring it back
+   * with the Selection (`Landing.block`).
+   */
+  lastFlip: { selection: Selection; block: FlipBlock } | null;
+  /**
+   * The last move: the Selection it left and the beads it took there, so the next move takes the same beads and not
+   * one that now lies under an empty cell of the Selection. It counts only while the Selection and `grid` are still the
+   * ones it left.
+   */
+  lift: (Lift & { grid: Grid }) | null;
   /**
    * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
    * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
    * For the mask tool `patch` holds mask values (0 free, 1 locked).
+   * `selection` is the Selection when the stroke started and `op` what the select tool does to it.
    */
-  stroke: { cells: number[]; patch: Patch; base: Grid; from: number } | null;
+  stroke: { cells: number[]; patch: Patch; base: Grid; from: number; selection: Selection | null; op: SelectOp; move?: MoveStroke } | null;
   /** At most HISTORY_LIMIT entries; the oldest are dropped. */
   undo: HistoryEntry[];
   redo: HistoryEntry[];
@@ -154,8 +197,13 @@ export type EditorState = {
   zoom: number;
 };
 
+/** A select stroke that started on the Selection: what it moves, where that is now, and whether the drag left its cell. */
+type MoveStroke = { from: Lift; to: Lift; dragged: boolean };
+
 export type EditorAction =
-  | { type: "strokeStart" | "strokeMove"; cell: number }
+  /** `op` is the modifier key held with the press; without one the select tool follows `selectOp`. */
+  | { type: "strokeStart"; cell: number; op?: SelectOp }
+  | { type: "strokeMove"; cell: number }
   | { type: "strokeEnd" }
   /** A second finger landed during a stroke: put back what it changed, no undo entry. */
   | { type: "strokeCancel" }
@@ -187,10 +235,24 @@ export type EditorAction =
   | { type: "renameColorway"; name: string }
   /** Deletes the Current colourway; the first remaining one in list order becomes current. Never the last one. */
   | { type: "deleteColorway" }
+  | { type: "setSelectMode"; mode: SelectMode }
+  | { type: "setSelectOp"; op: SelectOp }
+  /** Selects the other cells of the grid instead. */
+  | { type: "invertSelection" }
+  /** Selects the whole rows, or clears the Selection with null (which also ends add and subtract). */
   | { type: "select"; rows: RowRange | null }
   | { type: "copy" }
-  | { type: "paste"; atRow: number }
+  /** Copy that also takes the beads off the grid, as one undo step. Locked beads stay and are not taken. */
+  | { type: "cut" }
+  /** Flips the Selection's beads, and the Selection, within its bounds, as one undo step; nothing when no bead moves. */
+  | { type: "flip"; axis: FlipAxis }
+  /** `atCol` (default 0) is ignored for copied whole rows, which paste from the first column. */
+  | { type: "paste"; atRow: number; atCol?: number }
+  /** One allowed step of the Selection's beads (an arrow key): `rows` and `cols` give the direction. */
+  | { type: "move"; rows: -1 | 0 | 1; cols: -1 | 0 | 1 }
   | { type: "repeat"; times: number }
+  /** Places a Stamp with the pointer on the cell `at`, its colours joining the Palette as needed, as one undo step. */
+  | { type: "placeStamp"; stamp: PlacingStamp; at: number }
   | { type: "resize"; edges: Edges }
   /**
    * Sets the Fringe length of a brick design (ADR 0010, #148) as one undo step; 0 for none. The grid gains or loses rows at the
@@ -231,8 +293,13 @@ export function initEditor(design: DesignDoc): EditorState {
     color2: -1,
     symmetry: { h: false, v: false },
     shapeFilled: false,
+    selectMode: "rows",
+    selectOp: "replace",
     selection: null,
     clipboard: null,
+    offFlip: null,
+    lastFlip: null,
+    lift: null,
     stroke: null,
     undo: [],
     redo: [],
@@ -257,7 +324,17 @@ export function isDirty(state: EditorState): boolean {
   return state.version !== state.savedVersion;
 }
 
-/** The row (exclusive) a paste or repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
+/** The current grid as the stitch geometry reads it. */
+function rulesInput({ stitch, drop, doc }: Pick<EditorState, "stitch" | "drop" | "doc">) {
+  return { stitch, drop, cols: doc.grid.cols, rows: doc.grid.rows, fringeRows: doc.fringeRows };
+}
+
+/** Why the clipboard may not be pasted with its top-left corner at `at`, or null; null too with nothing copied. */
+export function pasteRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "clipboard">, at: Cell) {
+  return state.clipboard && clipboardRefusal(rulesInput(state), state.clipboard, at);
+}
+
+/** The row (exclusive) a repeat that starts in `row` stops at: a brick body ends where its Fringe starts, the Fringe and every other design at the last row. */
 function copyLimit(state: Pick<EditorState, "stitch" | "doc">, row: number): number {
   const { rows } = state.doc.grid;
   const body = rows - fringeRowsOf({ stitch: state.stitch, rows, fringeRows: state.doc.fringeRows });
@@ -304,6 +381,31 @@ function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">):
 const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
 const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
 
+/** The block a flip of this Selection reflects within, when the last flip left it. */
+const blockOf = (state: Pick<EditorState, "lastFlip">, selection: Selection) =>
+  state.lastFlip?.selection === selection ? state.lastFlip.block : undefined;
+
+/** The flip of the Selection along `axis`, within the block of the flip that left it, if one did. */
+function flipSelection(
+  state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection" | "lastFlip">,
+  selection: Selection,
+  axis: FlipAxis,
+) {
+  return flip(rulesInput(state), state.doc.grid, selection, state.doc.mask, axis, blockOf(state, selection));
+}
+
+/** Why the Selection may not be flipped along `axis`, or null; null too with no Selection. */
+export function flipRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection" | "lastFlip">, axis: FlipAxis) {
+  if (!state.selection) return null;
+  const result = flipSelection(state, state.selection, axis);
+  return "refusal" in result ? result.refusal : null;
+}
+
+/** True right after a flip that landed half a bead off, until the grid or the Selection changes. */
+export function flippedOff(state: Pick<EditorState, "offFlip" | "selection" | "version">): boolean {
+  return state.offFlip?.version === state.version && state.offFlip.selection === state.selection;
+}
+
 /** A mask with nothing locked is null, so undo gives back exactly what was there. */
 function normMask(mask: Uint8Array | null): Uint8Array | null {
   return mask && mask.some((v) => v !== 0) ? mask : null;
@@ -315,11 +417,11 @@ function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
   return { ...state, undo, redo: [] };
 }
 
-/** A one-shot change to the cells (fill, paste, repeat): one undo entry, nothing when the patch is empty. */
-function commitCells(state: EditorState, patch: Patch): EditorState {
+/** A one-shot change to the cells (fill, cut, paste, repeat): one undo entry, nothing when the patch is empty. */
+function commitCells(state: EditorState, patch: Patch, moved?: { before: Landing; after: Landing }): EditorState {
   if (patch.index.length === 0) return state;
   const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, patch, "forward") }, version: state.version + 1 };
-  return pushHistory(next, { kind: "cells", patch });
+  return pushHistory(next, { kind: "cells", patch, moved });
 }
 
 /** A new mask with the patch's mask values applied forward or back. */
@@ -415,21 +517,99 @@ function previewShape(state: EditorState, cell: number): EditorState {
   };
 }
 
-/** Select: the rows between the stroke's first row and `cell`'s row. */
-function selectRows(state: EditorState, cell: number): EditorState {
+/**
+ * Select: what the stroke picks (the rows or the rectangle between its first cell and `cell`, or the first cell's
+ * colour), alone, added to the Selection the stroke started from or taken out of it.
+ */
+function selectCells(state: EditorState, cell: number): EditorState {
   const stroke = state.stroke!;
   const from = stroke.from >= 0 ? stroke.from : cell;
-  const a = rowOf(state.doc.grid, from);
-  const b = rowOf(state.doc.grid, cell);
-  return { ...state, selection: { top: Math.min(a, b), bottom: Math.max(a, b) }, stroke: { ...stroke, from, cells: [from, cell] } };
+  const { grid } = state.doc;
+  const picked =
+    state.selectMode === "color"
+      ? colorSelection(grid.cells, grid.cells[from])
+      : state.selectMode === "rect"
+        ? rectSelection(grid.cols, grid.rows, from, cell)
+        : rowsSelection(grid.cols, grid.rows, rowOf(grid, from), rowOf(grid, cell));
+  const next = combineSelection(stroke.selection, picked, stroke.op);
+  // The canvas caches the outline per mask: a drag within the picked rows must not build it again.
+  const selection = state.selection && next && sameSelection(state.selection, next) ? state.selection : next;
+  return { ...state, selection, stroke: { ...stroke, from, cells: [from, cell] } };
+}
+
+/** What a move of the Selection would take: the beads of the last move while nothing changed, else every selected one. */
+function liftOf(state: EditorState): Lift | null {
+  const { selection, lift } = state;
+  const { grid, mask } = state.doc;
+  if (!selection) return null;
+  const last = lift && lift.selection === selection && lift.grid === grid ? lift.beads : selection;
+  const beads = movableBeads(grid, last, mask);
+  return beads && { selection, beads };
+}
+
+/**
+ * Whether the arrow keys move the Selection: it holds a bead a move would take, and the choice is New selection. With Add
+ * or Subtract on they stay the cursor's, which is how the keyboard builds a Selection.
+ */
+export function canMove(state: EditorState): boolean {
+  return state.selectOp === "replace" && liftOf(state) !== null;
+}
+
+/** One arrow key: one allowed step, one undo entry; nothing at an edge, at the Fringe or before a Locked cell. */
+function moveSelection(state: EditorState, direction: Shift): EditorState {
+  const from = !state.stroke && canMove(state) ? liftOf(state) : null;
+  if (!from) return state;
+  const { grid, mask } = state.doc;
+  const input = rulesInput(state);
+  const shift = allowedShift(input, from, stepShift(input, from.beads, direction));
+  const moved = (shift.rows || shift.cols) && moveLift(grid, from, mask, shift);
+  if (!moved) return state;
+  const next = commitCells(state, moved.patch, { before: { ...from, block: blockOf(state, from.selection) }, after: moved.lift });
+  return { ...next, selection: moved.lift.selection, lift: { ...moved.lift, grid: next.doc.grid } };
+}
+
+/**
+ * Drag of the Selection to `cell`: the beads move from where the stroke found them, by the distance dragged. A place
+ * where a bead would land on a Locked cell is passed over: the Selection stays where it was until the drag leaves it.
+ */
+function dragSelection(state: EditorState, cell: number): EditorState {
+  const stroke = state.stroke!;
+  const move = stroke.move!;
+  const { from } = stroke;
+  const { mask } = state.doc;
+  const { cols } = stroke.base;
+  const asked = { rows: Math.floor(cell / cols) - Math.floor(from / cols), cols: (cell % cols) - (from % cols) };
+  const shift = allowedShift(rulesInput(state), move.from, asked);
+  const stay = { ...state, stroke: { ...stroke, cells: [from, cell], move: { ...move, dragged: true } } };
+  const home = !shift.rows && !shift.cols;
+  const moved = home ? { patch: EMPTY_PATCH, lift: move.from } : moveLift(stroke.base, move.from, mask, shift);
+  if (!moved || sameSelection(moved.lift.selection, move.to.selection)) return stay;
+  return {
+    ...stay,
+    // Back where it started, the grid is the same object as before: the last move still counts (`liftOf`).
+    doc: { ...state.doc, grid: home ? stroke.base : applyPatch(stroke.base, moved.patch, "forward") },
+    selection: moved.lift.selection,
+    stroke: { ...stay.stroke, patch: moved.patch, move: { ...move, to: moved.lift, dragged: true } },
+    version: state.version + 1,
+  };
 }
 
 function endStroke(state: EditorState): EditorState {
   const stroke = state.stroke;
   if (!stroke) return state;
-  const { patch } = stroke;
+  const { patch, move } = stroke;
   const done = { ...state, stroke: null };
+  // A press on the Selection that never left its cell is not a move: it selects there, as any press does.
+  if (move && !move.dragged) return { ...selectCells(state, stroke.from), stroke: null };
   if (patch.index.length === 0) return done;
+  if (move) {
+    const next = pushHistory(done, {
+      kind: "cells",
+      patch,
+      moved: { before: { ...move.from, block: blockOf(state, move.from.selection) }, after: move.to },
+    });
+    return { ...next, lift: { ...move.to, grid: next.doc.grid } };
+  }
   if (state.tool === "mask") {
     return pushHistory(done, {
       kind: "mask",
@@ -441,13 +621,17 @@ function endStroke(state: EditorState): EditorState {
   return pushHistory(done, { kind: "cells", patch });
 }
 
-/** Puts back every cell (or mask cell) the running stroke changed. No undo entry; `version` goes up. */
+/**
+ * Puts back every cell (or mask cell) the running stroke changed, and the Selection a select stroke started from.
+ * No undo entry; `version` goes up when the document changed.
+ */
 function cancelStroke(state: EditorState): EditorState {
   const stroke = state.stroke;
   if (!stroke) return state;
-  const done = { ...state, stroke: null };
+  const done = { ...state, stroke: null, selection: state.tool === "select" ? stroke.selection : state.selection };
   if (stroke.patch.index.length === 0) return done;
   const { grid, mask } = state.doc;
+  if (stroke.move) return { ...done, doc: { ...state.doc, grid: stroke.base }, version: state.version + 1 };
   const doc =
     state.tool === "mask"
       ? { ...state.doc, mask: applyMaskValues(mask, grid.cells.length, stroke.patch.index, stroke.patch.before) }
@@ -605,7 +789,18 @@ export function patternRefusal(state: Pick<EditorState, "doc">, mode: PatternMod
 }
 
 function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward" | "back"): EditorState {
-  if (entry.kind === "cells") return { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
+  if (entry.kind === "cells") {
+    const grid = applyPatch(state.doc.grid, entry.patch, direction);
+    const next = { ...state, doc: { ...state.doc, grid } };
+    const { moved } = entry;
+    if (!moved) return next;
+    const [left, back] = direction === "forward" ? [moved.before, moved.after] : [moved.after, moved.before];
+    // Only the Selection the move or flip left, or an equal one, goes back with the beads: a later choice stays.
+    if (!state.selection || !sameSelection(state.selection, left.selection)) return next;
+    const lift = back.beads ? { selection: back.selection, beads: back.beads, grid } : next.lift;
+    const lastFlip = back.block ? { selection: back.selection, block: back.block } : next.lastFlip;
+    return { ...next, selection: back.selection, lift, lastFlip };
+  }
   if (entry.kind === "mask") {
     const values = direction === "forward" ? entry.after : entry.before;
     return { ...state, doc: { ...state.doc, mask: applyMaskValues(state.doc.mask, state.doc.grid.cells.length, entry.index, values) } };
@@ -628,7 +823,7 @@ function zoomStep(z: number, dir: "in" | "out"): number {
   return [...ZOOM_STEPS].reverse().find((s) => s < z - eps) ?? MIN_ZOOM;
 }
 
-function startStroke(state: EditorState, cell: number): EditorState {
+function startStroke(state: EditorState, cell: number, op?: SelectOp): EditorState {
   const base = endStroke(state);
   const { tool, doc } = base;
   const inGrid = isCellOf(doc.grid, cell);
@@ -660,11 +855,18 @@ function startStroke(state: EditorState, cell: number): EditorState {
   if (tool === "pencil" && base.color < 0) return base; // empty palette: nothing to paint with
   if (SHAPE_TOOLS.has(tool) && !shapeOp(base, 0, 0)) return base;
 
-  const started: EditorState = { ...base, stroke: { cells: [], patch: EMPTY_PATCH, base: doc.grid, from: inGrid ? cell : -1 } };
+  const started: EditorState = {
+    ...base,
+    stroke: { cells: [], patch: EMPTY_PATCH, base: doc.grid, from: inGrid ? cell : -1, selection: base.selection, op: op ?? base.selectOp },
+  };
   // A press outside the grid (the frame's padding) still starts the stroke: it paints from the first
   // cell the pointer enters. Ended without entering one, it leaves no undo entry (endStroke).
   if (!inGrid) return started;
-  if (tool === "select") return selectRows(started, cell);
+  if (tool === "select") {
+    // Shift, Alt, Add and Subtract change the Selection; only a plain press on it takes it along.
+    const from = started.stroke!.op === "replace" && base.selection?.[cell] ? liftOf(base) : null;
+    return from ? { ...started, stroke: { ...started.stroke!, move: { from, to: from, dragged: false } } } : selectCells(started, cell);
+  }
   if (tool === "mask") return maskStroke(started, [cell]);
   if (SHAPE_TOOLS.has(tool)) return previewShape(started, cell);
   return paintStroke(started, [cell]);
@@ -676,7 +878,11 @@ function moveStroke(state: EditorState, cell: number): EditorState {
   const last = stroke.cells[stroke.cells.length - 1];
   if (last === cell) return state;
   const { tool } = state;
-  if (tool === "select") return selectRows(state, cell);
+  // A stroke that moves the Selection is dragged; in Colour mode the first cell decides what is picked.
+  if (tool === "select") {
+    if (stroke.move) return dragSelection(state, cell);
+    return state.selectMode === "color" && stroke.from >= 0 ? state : selectCells(state, cell);
+  }
   if (SHAPE_TOOLS.has(tool)) return previewShape(state, cell);
   // Fill the gap of a fast drag (the first cell of the line is already painted).
   const path = last == null ? [cell] : cellsBetween(state.doc.grid.cols, last, cell).slice(1);
@@ -684,9 +890,21 @@ function moveStroke(state: EditorState, cell: number): EditorState {
 }
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const next = reduce(state, action);
+  // Once a Selection is gone, or a select stroke ends with none, add and subtract end too: subtracting from nothing
+  // would make every press select nothing, with no selection bar to say why. Not mid-stroke: a drag may come back.
+  // A cancelled stroke (a pinch or pan) puts the Selection back, so only one it started with can be lost.
+  const had =
+    action.type === "strokeCancel"
+      ? state.stroke?.selection
+      : (state.selection ?? state.stroke?.selection ?? (state.tool === "select" && state.stroke));
+  return had && !next.selection && !next.stroke && next.selectOp !== "replace" ? { ...next, selectOp: "replace" } : next;
+}
+
+function reduce(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "strokeStart":
-      return startStroke(state, action.cell);
+      return startStroke(state, action.cell, action.op);
     case "strokeMove":
       return moveStroke(state, action.cell);
     case "strokeEnd":
@@ -819,39 +1037,77 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const kept = colorways.filter((c) => c !== next);
       return commitColorways(state, makeCurrent(state.doc, next, kept));
     }
+    case "setSelectMode":
+      return state.selectMode === action.mode ? state : { ...endStroke(state), selectMode: action.mode };
+    case "setSelectOp":
+      return state.selectOp === action.op ? state : { ...endStroke(state), selectOp: action.op };
+    case "invertSelection":
+      if (state.stroke) return state;
+      return { ...state, selection: invertSelection(state.selection, state.doc.grid.cells.length) };
     case "select": {
       const r = action.rows;
-      if (r === null) return state.selection === null ? state : { ...state, selection: null };
-      const { rows } = state.doc.grid;
+      if (r === null)
+        return state.selection === null && state.selectOp === "replace" ? state : { ...state, selection: null, selectOp: "replace" };
+      const { cols, rows } = state.doc.grid;
       const ok = (v: number) => Number.isInteger(v) && v >= 0 && v < rows;
       if (!ok(r.top) || !ok(r.bottom)) return state;
-      return { ...state, selection: { top: Math.min(r.top, r.bottom), bottom: Math.max(r.top, r.bottom) } };
+      return { ...state, selection: rowsSelection(cols, rows, r.top, r.bottom) };
     }
     case "copy": {
-      const sel = state.selection;
-      if (!sel) return state;
-      const { cols, cells } = state.doc.grid;
-      const rows = sel.bottom - sel.top + 1;
-      return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols), fromRow: sel.top } };
+      const clipboard = state.selection && copyCells(state.doc.grid, state.selection);
+      return clipboard ? { ...state, clipboard } : state;
+    }
+    case "cut": {
+      const { grid, mask } = state.doc;
+      const cut = !state.stroke && state.selection ? cutCells(grid, state.selection, mask) : null;
+      return cut ? commitCells({ ...state, clipboard: cut.clipboard }, cut.patch) : state;
+    }
+    case "flip": {
+      if (state.stroke || !state.selection) return state;
+      const result = flipSelection(state, state.selection, action.axis);
+      // No bead moves: nothing happens, so the Selection stays as it is too.
+      if ("refusal" in result || !result.patch.index.length) return state;
+      const selection = sameSelection(state.selection, result.selection) ? state.selection : result.selection;
+      const { block } = result;
+      const done = commitCells({ ...state, selection }, result.patch, {
+        before: { selection: state.selection, block },
+        after: { selection, block },
+      });
+      const flipped = { ...done, lastFlip: { selection, block } };
+      return result.halfBeadOff ? { ...flipped, offFlip: { selection, version: done.version } } : flipped;
     }
     case "paste": {
       const { clipboard } = state;
       const { grid, mask } = state.doc;
-      if (state.stroke || !clipboard || !(Number.isInteger(action.atRow) && action.atRow >= 0 && action.atRow < grid.rows)) return state;
-      // Brick: rows moved by an odd distance would flip their stagger, and body rows may not move into the Fringe or back.
-      const moved = { top: clipboard.fromRow, bottom: clipboard.fromRow + clipboard.rows - 1 };
-      if (!rulesFor(state).rowShiftAllowed(action.atRow - clipboard.fromRow, moved)) return state;
-      const until = copyLimit(state, action.atRow);
-      return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
+      const at = { row: action.atRow, col: action.atCol ?? 0 };
+      const inGrid = (v: number, n: number) => Number.isInteger(v) && v >= 0 && v < n;
+      if (state.stroke || !clipboard || !inGrid(at.row, grid.rows) || !inGrid(at.col, grid.cols)) return state;
+      return commitCells(state, pastePatch(rulesInput(state), grid, clipboard, at, mask));
     }
+    case "move":
+      return moveSelection(state, action);
     case "repeat": {
-      const sel = state.selection;
+      const sel = describeSelection(state.selection, state.doc.grid.cols)?.rows;
       if (state.stroke || !sel) return state;
       // Every copy is shifted by a multiple of the selection height h, so h decides; the copies stop where the selection's side ends.
       if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1, sel)) return state;
       const { grid, mask } = state.doc;
       const until = copyLimit(state, sel.top);
       return commitCells(state, applyTool(grid, { tool: "repeat", block: sel, times: action.times, until }, { mask }));
+    }
+    case "placeStamp": {
+      if (state.stroke) return state;
+      const plan = planStamp(state, action.stamp, action.at);
+      if (plan.refusal !== undefined) return state;
+      const { patch, added } = plan;
+      if (!added.length) return commitCells(state, patch);
+      // New entries go on the end of every Colourway's Palette: one doc change with the beads that use them.
+      return commitDoc(state, {
+        ...state.doc,
+        grid: applyPatch(state.doc.grid, patch, "forward"),
+        palette: [...state.doc.palette, ...added],
+        colorways: inEveryColorway(state.doc, (other) => [...other, ...added]),
+      });
     }
     case "resize": {
       if (state.stroke) return state;

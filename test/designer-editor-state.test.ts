@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { resolveGeometry } from "~/lib/beading/geometry";
 import { decodeGrid, GRID_ALPHABET } from "~/lib/beading/grid";
 import { NO_COLOR_HEX, SYMBOLS } from "~/lib/beading/palette";
+import { describeSelection } from "~/lib/beading/selection";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { MAX_ZOOM, MIN_ZOOM } from "~/lib/designer/canvas-view";
 import {
@@ -314,13 +315,12 @@ describe("zoom", () => {
 // reached through the loose helpers below, so this file typechecks both before and after 2b.4.
 // =============================================================================================
 
-type Rows = { top: number; bottom: number };
 /** The 2b fields of EditorState (§3.15.3). */
 type State2b = EditorState & {
   symmetry: { h: boolean; v: boolean };
   shapeFilled: boolean;
   color2: number;
-  selection: Rows | null;
+  selection: Uint8Array | null;
   clipboard: { cols: number; rows: number; cells: Int8Array } | null;
 };
 const x = (s: EditorState) => s as unknown as State2b;
@@ -333,6 +333,8 @@ const locked = (s: EditorState) => {
 };
 const kinds = (s: EditorState) => s.undo.map((e) => (e as { kind: string }).kind);
 const EMPTY20 = new Array(20).fill(-1);
+/** The whole rows the Selection holds (issue #248: it is a cell mask). */
+const rowsOf = (s: EditorState) => s.selection && describeSelection(s.selection, s.doc.grid.cols)!.rows;
 
 /** 5 × 4 loom, colours 0 (A) and 1 (B), with cells 0–4 (row 0) painted 0 and cell 10 painted 1. */
 function painted() {
@@ -534,10 +536,10 @@ describe("2b: mask tool (B4)", () => {
 describe("2b: rows, clipboard, paste and repeat (B5)", () => {
   it("select sets the rows; the select tool sets the rows between the start and the current row", () => {
     const s = run(painted(), A({ type: "select", rows: { top: 1, bottom: 2 } }));
-    expect(x(s).selection).toEqual({ top: 1, bottom: 2 });
+    expect(rowsOf(s)).toEqual({ top: 1, bottom: 2 });
     expect(s.version).toBe(painted().version);
     const t = run(painted(), tool("select"), { type: "strokeStart", cell: 17 }, { type: "strokeMove", cell: 6 });
-    expect(x(t).selection).toEqual({ top: 1, bottom: 3 });
+    expect(rowsOf(t)).toEqual({ top: 1, bottom: 3 });
     expect(cells(t)).toEqual(cells(painted()));
   });
 
@@ -843,7 +845,7 @@ describe("2b: implementer choices where the plan is silent", () => {
     // Near miss: undo of a symbol change (same size) keeps the selection.
     let t = run(painted(), A({ type: "setSymbol", index: 0, symbol: "C" }), A({ type: "select", rows: { top: 1, bottom: 2 } }));
     t = run(t, { type: "undo" });
-    expect(x(t).selection).toEqual({ top: 1, bottom: 2 });
+    expect(rowsOf(t)).toEqual({ top: 1, bottom: 2 });
   });
 
   it("the eyedropper returns to lastPaintTool; select and hand do not change it", () => {

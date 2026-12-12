@@ -24,6 +24,7 @@ import {
   RulerIcon,
   ScalingIcon,
   SettingsIcon,
+  StampIcon,
   SwatchBookIcon,
   Trash2Icon,
   TypeIcon,
@@ -65,30 +66,40 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
-import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
+import { describeSelection } from "~/lib/beading/selection";
+import { fringeGapStrands, mirrorHalfBeadOff, placementSteps, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
 import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
 import { replaceJoinsEntries } from "~/lib/designer/colorways";
 import {
+  canMove,
   editorReducer,
   gradientColor2,
   initEditor,
   INITIAL_ZOOM,
+  pasteRefusal,
   pasteRow,
   rulesFor,
   type EditorAction,
   type EditorState,
+  type SelectMode,
+  flippedOff,
+  flipRefusal,
+  type SelectOp,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
+import { selectionStamp } from "~/lib/designer/stamp-cut";
+import type { PlacingStamp } from "~/lib/designer/stamp-place";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
 import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
-import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import { GridCanvas, type CursorReason, type GridCanvasProps, type StrokePhase } from "./grid-canvas";
+import type { CursorDir } from "~/lib/designer/canvas-view";
 import type { PaletteMenuAction } from "./palette-menu";
 import { useMatchToBeads } from "./match-to-beads";
 import { useRemoveUnused } from "./remove-unused";
@@ -108,6 +119,8 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { Design3dDialog } from "./design-3d-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
+import { StampPlacementBar, useStampPlacement } from "./stamp-placement";
+import { type StampChoice, StampDialogs } from "./stamps";
 import { StatsPanel } from "./stats-panel";
 import { sizeLabel } from "./size-label";
 import { stitchLabel } from "./stitch-label";
@@ -168,8 +181,10 @@ type ShortcutContext = {
   state: EditorState;
   dispatch: (action: EditorAction) => void;
   colorCount: number;
-  /** The row ⌘V pastes at: the cursor's row, else the selection's top row; -1 for none. */
-  pasteRow: number;
+  /** Where ⌘V pastes: the cursor's cell, else the selection's top-left cell; row -1 for none. */
+  pasteAt: { row: number; col: number };
+  /** Why ⌘V may not paste there, to say so; null when it may. */
+  pasteHint: string | null;
   openShortcuts: () => void;
   /** Ruler and Grid keys (issue #151); null where the stitch has no grid to show them on. */
   viewToggles: { ruler: () => void; grid: () => void } | null;
@@ -187,7 +202,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.defaultPrevented || e.altKey || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(KEY_OWNERS)) return;
-      const { state, dispatch, colorCount, pasteRow, openShortcuts, viewToggles } = ref.current;
+      const { state, dispatch, colorCount, pasteAt, pasteHint, openShortcuts, viewToggles } = ref.current;
       const key = e.key.toLowerCase();
       const act = (action: EditorAction) => {
         e.preventDefault();
@@ -197,9 +212,15 @@ function useEditorShortcuts(ctx: ShortcutContext) {
       if (e.metaKey || e.ctrlKey) {
         if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
         if (key === "y" && e.ctrlKey) return act({ type: "redo" });
-        // Without a selection (or nothing copied) the browser keeps its own copy and paste.
+        // Without a selection (or nothing copied) the browser keeps its own cut, copy and paste.
+        if (key === "x" && !e.shiftKey && state.selection) return act({ type: "cut" });
         if (key === "c" && !e.shiftKey && state.selection) return act({ type: "copy" });
-        if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
+        if (key === "v" && !e.shiftKey && state.clipboard && pasteAt.row >= 0) {
+          if (!pasteHint) return act({ type: "paste", atRow: pasteAt.row, atCol: pasteAt.col });
+          e.preventDefault();
+          toast.error(pasteHint);
+          return;
+        }
         return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
       }
 
@@ -209,7 +230,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         return;
       }
       if (key === "escape") {
-        if (state.selection) act({ type: "select", rows: null });
+        if (state.selection || state.selectOp !== "replace") act({ type: "select", rows: null });
         return;
       }
       if (key === "[" || key === "]") {
@@ -264,6 +285,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const [shareOpen, setShareOpen] = useState(false);
   const [view3dOpen, setView3dOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [stampsOpen, setStampsOpen] = useState(false);
+  // The cut being named in "Save as stamp", taken when the dialog opens.
+  const [savingStamp, setSavingStamp] = useState<StampChoice | null>(null);
   // Where focus goes when the word chart closes: the bar button, or the More trigger when opened from its menu.
   const wordChartOpenerRef = useRef<HTMLElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -303,6 +327,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const mirrorOffset =
     (state.symmetry.h && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "h" })) ||
     (state.symmetry.v && mirrorHalfBeadOff({ stitch, cols, rows, drop, fringeRows, axis: "v" }));
+  // The same words say that a flip of the Selection landed half a bead off (#252).
+  const offsetHint = mirrorOffset || flippedOff(state);
 
   // Word chart start corner, kept for the session (plan 3a §3.5): the first valid corner until the user picks
   // one; back to that default when a resize makes the picked one invalid (peyote column parity).
@@ -342,13 +368,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   );
 
   const onStroke = useCallback(
-    (phase: StrokePhase, cell: number) => {
+    (phase: StrokePhase, cell: number, op?: SelectOp) => {
       const action: EditorAction =
         phase === "end"
           ? { type: "strokeEnd" }
           : phase === "cancel"
             ? { type: "strokeCancel" }
-            : { type: phase === "start" ? "strokeStart" : "strokeMove", cell };
+            : phase === "start"
+              ? { type: "strokeStart", cell, op }
+              : { type: "strokeMove", cell };
       // Probe mode commits each move synchronously, so the handler time includes React's render and commit.
       if (probe.enabled) flushSync(() => dispatch(action));
       else dispatch(action);
@@ -380,6 +408,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     (cell: number, _reason: CursorReason) => setCursorState((prev) => ({ cell, cols, rows, n: (prev?.n ?? 0) + 1 })),
     [cols, rows],
   );
+  // --- Placing a Stamp (#255): while one is in hand, the grid's presses place it instead of using the tool -----
+  const placing = useStampPlacement(state, dispatch);
+  const { start: startPlacing, stop: stopPlacing, onCursor: placingCursor } = placing;
+  const onGridCursor = useCallback(
+    (cell: number, reason: CursorReason) => {
+      onCursor(cell, reason);
+      placingCursor(cell, reason);
+    },
+    [onCursor, placingCursor],
+  );
+  const onPlaceStamp = useCallback(
+    (stamp: PlacingStamp) => {
+      setMovingImage(false);
+      startPlacing(stamp);
+    },
+    [setMovingImage, startPlacing],
+  );
   // Read only when the cursor moves or Space paints (a new `cursorState`), not when a mouse stroke elsewhere
   // changes the cell. Space dispatches the paint and the cursor update in one event, so the text has the new colour.
   const cursorText = useMemo(() => {
@@ -392,22 +437,64 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     // eslint-disable-next-line react-hooks/exhaustive-deps -- announce per cursor event only
   }, [cursorState, cursor, t]);
 
-  // --- Rows: selection, clipboard ------------------------------------------------------------------------
-  const selection = state.selection;
-  const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
-  const buttonPasteRow = pasteRow("button", null, selection);
-  // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
-  // and the Fringe (the reducer refuses both too). `fringeBlocked` says the Fringe is the reason, for the hint.
-  const clip = state.clipboard;
-  const pasteShift = clip ? buttonPasteRow - clip.fromRow : 0;
-  const pasteRows = clip ? { top: clip.fromRow, bottom: clip.fromRow + clip.rows - 1 } : undefined;
-  const pasteBlocked = !!clip && buttonPasteRow >= 0 && !rules.rowShiftAllowed(pasteShift, pasteRows);
-  const repeatShift = selection ? selection.bottom - selection.top + 1 : 0;
-  const repeatBlocked = !!selection && !rules.rowShiftAllowed(repeatShift, selection);
-  const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
+  // --- Selection, clipboard ------------------------------------------------------------------------------
+  // With the select tool and New selection the arrow keys move a Selection that holds beads (`canMove`); else they stay
+  // the keyboard cursor's. A strand has one column, so left and right go along it, like up and down.
+  const movableRef = useRef(false);
+  movableRef.current = state.tool === "select" && canMove(state);
+  const moveByArrow = useCallback(
+    (dir: CursorDir) => {
+      if (!movableRef.current) return false;
+      const step = dir === "up" || dir === "left" ? -1 : 1;
+      const alongRows = !isGrid || dir === "up" || dir === "down";
+      dispatch({ type: "move", rows: alongRows ? step : 0, cols: alongRows ? 0 : step });
+      return true;
+    },
+    [isGrid],
+  );
+  const selection = useMemo(() => describeSelection(state.selection, cols), [state.selection, cols]);
+  // "Save as stamp" (#254): the selected beads of the Current colourway.
+  const stampCut = useMemo(
+    () => (state.selection ? selectionStamp({ stitch, drop, grid: state.doc.grid, fringeRows, palette }, state.selection) : null),
+    [state.selection, stitch, drop, state.doc.grid, fringeRows, palette],
+  );
+  // Paste lands with the clipboard's top-left on one cell. The button always takes the selection's; ⌘V the cursor's first.
+  const shortcutPaste = {
+    row: pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null),
+    col: cursor != null ? cursor % cols : (selection?.bounds.left ?? 0),
+  };
+  const buttonPaste = { row: pasteRow("button", null, selection?.bounds ?? null), col: selection?.bounds.left ?? 0 };
+  // Why Paste may not go there (the reducer refuses it too): it would break the stagger, or cross into or out of the Fringe.
+  const pasteHintAt = (at: { row: number; col: number }) => {
+    const reason = at.row >= 0 ? pasteRefusal(state, at) : null;
+    if (!reason) return null;
+    // Copied rows keep the row rules, and their words.
+    if (!state.clipboard!.transparent)
+      return t(reason === "fringe" ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs");
+    if (reason === "fringe") return t("designs.selection.pasteFringe");
+    const { cols: step } = placementSteps({ stitch, cols, rows, drop });
+    if (stitch === "peyote") return t("designs.selection.pastePeyote", { cols: step });
+    return step > 1 ? t("designs.selection.pasteBrickColumns", { cols: step }) : t("designs.selection.pasteBrick");
+  };
+  // Brick: Repeat moves whole rows; an odd distance would flip the stagger, and rows may not move between the body and the
+  // Fringe.
+  const repeatRows = selection?.rows;
+  const repeatShift = repeatRows ? repeatRows.bottom - repeatRows.top + 1 : 0;
+  const repeatHint =
+    !repeatRows || rules.rowShiftAllowed(repeatShift, repeatRows)
+      ? null
+      : t(rules.rowShiftAllowed(repeatShift) ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs");
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const viewToggles = useMemo(() => (isGrid ? { ruler: toggleRuler, grid: toggleGrid } : null), [isGrid, toggleRuler, toggleGrid]);
-  useEditorShortcuts({ state, dispatch, colorCount: palette.length, pasteRow: shortcutPasteRow, openShortcuts, viewToggles });
+  useEditorShortcuts({
+    state,
+    dispatch,
+    colorCount: palette.length,
+    pasteAt: shortcutPaste,
+    pasteHint: pasteHintAt(shortcutPaste),
+    openShortcuts,
+    viewToggles,
+  });
 
   // --- Leaving: useAutosave saves before an in-app navigation and opens `leave` if that save failed ---
   useEffect(() => () => probe.r7("unmount", window.location.pathname), []);
@@ -754,6 +841,10 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   <Rotate3dIcon />
                   {t("designs.view3d.menu")}
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setStampsOpen(true)}>
+                  <StampIcon />
+                  {t("designs.stamps.menu")}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               {/* The photo actions together: both are for grid stitches only (a strand shows no picture). */}
               {isGrid && (
@@ -861,15 +952,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   const onTool = useCallback(
     (tool: EditorTool) => {
-      // Picking the tool already in use is also the way back from "Move image".
+      // Picking the tool already in use is also the way back from "Move image", and from a Stamp in hand.
       setMovingImage(false);
+      stopPlacing();
       dispatch({ type: "setTool", tool });
     },
-    [dispatch, setMovingImage],
+    [dispatch, setMovingImage, stopPlacing],
   );
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
+  const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), []);
+  const onSelectOp = useCallback((op: SelectOp) => dispatch({ type: "setSelectOp", op }), []);
   const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
   // The 2b options, the same for both placements.
   const options = {
@@ -878,6 +972,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     mirrorH: isGrid,
     shapeFilled: state.shapeFilled,
     onShapeFilled,
+    selectMode: state.selectMode,
+    onSelectMode,
+    selectOp: state.selectOp,
+    onSelectOp,
+    // A strand has one column, where a rectangle is the same beads as rows.
+    strand: !isGrid,
     palette,
     color2: gradientColor2(state),
     onColor2,
@@ -903,12 +1003,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onZoom,
       state.symmetry,
       state.shapeFilled,
+      state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
       stitch,
       onSymmetry,
       onShapeFilled,
+      onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -935,12 +1039,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       openPanel,
       state.symmetry,
       state.shapeFilled,
+      state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
       stitch,
       onSymmetry,
       onShapeFilled,
+      onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -1144,6 +1252,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     [view3dOpen, meta.name, design.beadSize, design.beadShape, stitch, cols, rows, drop, fringeRows, view3dCells, palette],
   );
 
+  // What the grid does with input. A Stamp in hand is placed by it: the tool, the hand and the Selection's arrows stand
+  // aside (the arrows move the Stamp's preview).
+  const gridInput: Pick<GridCanvasProps, "disabled" | "onStroke" | "onArrow" | "mode" | "onAim"> = placing.stamp
+    ? { disabled: false, onStroke: placing.onStroke, onArrow: undefined, mode: "paint", onAim: placing.onAim }
+    : {
+        disabled: needsMoreColors(state.tool, palette.length),
+        onStroke,
+        onArrow: state.tool === "select" ? moveByArrow : undefined,
+        mode: state.tool === "hand" ? "pan" : "paint",
+        onAim: undefined,
+      };
+
   return (
     <div className="-m-4 flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col md:-m-6">
       {topBar}
@@ -1190,17 +1310,16 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             guideEvery={isGrid ? 10 : 0}
             ruler={isGrid && ruler}
             grid={isGrid && gridOn}
-            disabled={needsMoreColors(state.tool, palette.length)}
-            onStroke={onStroke}
+            {...gridInput}
             label={canvasLabel}
             summary={gridSummary}
             cursor={cursor}
-            onCursor={onCursor}
-            mode={state.tool === "hand" ? "pan" : "paint"}
+            onCursor={onGridCursor}
+            preview={placing.preview}
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
             symbols={symbols}
-            selection={selection}
+            selection={state.selection}
             reference={placement.image}
             onReferenceAdjust={placement.moving && !referenceBusy ? placement.adjust : undefined}
           />
@@ -1215,10 +1334,21 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
+          {placing.stamp && (
+            <StampPlacementBar
+              name={placing.stamp.name}
+              hint={placing.hint}
+              showKeys={placing.showKeys}
+              onStop={() => {
+                stopPlacing();
+                frameRef.current?.focus();
+              }}
+            />
+          )}
+          {!placing.stamp && (selection || paletteEmpty || offsetHint || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
-              {mirrorOffset && (
+            <div className="pointer-events-none @container absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
+              {offsetHint && (
                 <p
                   role="status"
                   className="max-w-md rounded-md bg-background/90 px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
@@ -1240,13 +1370,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   className="pointer-events-auto"
                   selection={selection}
                   stitch={stitch}
-                  canPaste={!!state.clipboard && buttonPasteRow >= 0}
-                  pasteBlocked={pasteBlocked}
-                  repeatBlocked={repeatBlocked}
-                  fringeBlocked={fringeBlocked}
+                  canPaste={!!state.clipboard && buttonPaste.row >= 0}
+                  pasteHint={pasteHintAt(buttonPaste)}
+                  repeatHint={repeatHint}
+                  onCut={() => dispatch({ type: "cut" })}
+                  stampBlocked={stampCut?.blocked}
+                  onSaveStamp={() => stampCut?.cut && setSavingStamp(stampCut)}
                   onCopy={() => dispatch({ type: "copy" })}
-                  onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
+                  onPaste={() => dispatch({ type: "paste", atRow: buttonPaste.row, atCol: buttonPaste.col })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
+                  flipHint={flipRefusal(state, "v") ? t("designs.selection.flipFringe") : null}
+                  onFlip={(axis) => dispatch({ type: "flip", axis })}
+                  onInvert={() => dispatch({ type: "invertSelection" })}
                   onClear={() => dispatch({ type: "select", rows: null })}
                 />
               )}
@@ -1287,6 +1422,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       {wordChartDialog}
       {shareImageDialog}
       {design3dDialog}
+      <StampDialogs
+        stitch={stitch}
+        drop={drop}
+        geometry={geometry}
+        saving={savingStamp}
+        onSavingChange={setSavingStamp}
+        libraryOpen={stampsOpen}
+        onLibraryOpenChange={setStampsOpen}
+        returnFocusRef={moreTriggerRef}
+        onPlace={onPlaceStamp}
+        gridRef={frameRef}
+      />
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
       {photoOpen && stitch !== "stringing" && (
         <PhotoPatternDialog

@@ -134,7 +134,7 @@ async (page) => {
     const r = await visible(p.getByRole('radio', { name, exact: true }));
     if (r) { await r.click(); await wait(120, p); return 'bar'; }
     await p.getByRole('button', { name: /^More tools/ }).click();
-    await p.getByRole('menuitemradio', { name: new RegExp('^' + name) }).click();
+    await p.getByRole('menuitemradio', { name: new RegExp('^' + name + '(?! (rows|rectangle))') }).click();
     await wait(150, p);
     return 'menu';
   };
@@ -432,7 +432,7 @@ async (page) => {
       const hint = tb.parentElement.textContent.includes('In brick stitch, paste an even number');
       return { paste: b('Paste')?.disabled ?? 'absent', repeat: b('Repeat')?.disabled ?? 'absent', hint };
     });
-    const selRows = async (st, k0, k1) => { await setTool('Select rows'); if (k0 === k1) await clickCell(st, 1, k0); else await dragCells(st, 1, k0, 1, k1); };
+    const selRows = async (st, k0, k1) => { await setTool('Select'); if (k0 === k1) await clickCell(st, 1, k0); else await dragCells(st, 1, k0, 1, k1); };
     const copyBtn = async () => { await page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Copy' }).click(); await wait(150); };
     for (const st of ['brick', 'peyote', 'loom']) {
       const id = await mk({ name: `E2E r7 ${st}`, stitch: st, bead: st === 'loom' ? 'round-11' : 'cyl-11', cols: 6, rows: 6, grid: Array.from({ length: 36 }, (_, i) => String(Math.floor(i / 6) % 3)).join(''), palette: PAL3 });

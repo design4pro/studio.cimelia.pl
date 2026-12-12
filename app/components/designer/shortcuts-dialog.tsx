@@ -100,8 +100,12 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
         ["Ctrl", "Y"],
       ],
     },
+    { action: k("cut"), combos: [[MOD, "X"]] },
     { action: k("copy"), combos: [[MOD, "C"]] },
     { action: k("paste"), combos: [[MOD, "V"]] },
+    { action: k("addToSelection"), combos: [["Shift", k("keys.click")]] },
+    { action: k("subtractFromSelection"), combos: [["Alt / ⌥", k("keys.click")]] },
+    { action: k("moveSelection"), combos: [[t("designs.editor.shortcuts.keys.arrows")]] },
     { action: k("clearSelection"), combos: [[t("designs.editor.shortcuts.keys.esc")]] },
     { action: k("help"), combos: [["?"]] },
   ];
@@ -114,7 +118,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(44rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-xl">
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle>{t("designs.editor.shortcuts.title")}</DialogTitle>
           <DialogDescription>{k("description")}</DialogDescription>
         </DialogHeader>

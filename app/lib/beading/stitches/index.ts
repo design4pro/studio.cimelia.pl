@@ -203,6 +203,39 @@ export function mirrorHalfBeadOff(input: StitchInput & { axis: "h" | "v" }): boo
   }
 }
 
+/**
+ * True when a flip within `bounds`, the block around the selected cells, is half a bead (brick N-drop: half a Stitch
+ * group) away from the true reflection: `mirrorHalfBeadOff`, for cells anywhere in the grid. Only the selected cells
+ * count. Peyote staggers Stitch groups of columns, brick staggers body rows (its Fringe hangs straight under the bottom
+ * one).
+ */
+export function staggeredHalfBeadOff(
+  input: StitchInput,
+  selection: Uint8Array,
+  bounds: { top: number; bottom: number; left: number; right: number },
+  axis: "h" | "v",
+): boolean {
+  if (input.stitch !== "peyote" && input.stitch !== "brick") return false;
+  const peyote = input.stitch === "peyote";
+  const drop = dropOf(input.stitch, input.drop);
+  const body = input.rows - fringeRowsOf(input);
+  // A lane is what the stagger shifts: a column in peyote, a row in brick.
+  const shifted = (lane: number) => (peyote ? Math.floor(lane / drop) : Math.min(lane, body - 1)) % 2;
+  const lanes = new Set<number>();
+  selection.forEach((v, i) => {
+    if (v) lanes.add(peyote ? i % input.cols : Math.floor(i / input.cols));
+  });
+  const selected = [...lanes];
+  // A flip that moves the lanes themselves: each must land on one shifted as far as its own.
+  if (axis === (peyote ? "h" : "v")) {
+    const span = peyote ? bounds.left + bounds.right : bounds.top + bounds.bottom;
+    return selected.some((lane) => shifted(lane) !== shifted(span - lane));
+  }
+  // A flip along the lanes swaps which of two differently shifted ones sits high (peyote) or right (brick).
+  return selected.some((lane) => shifted(lane) !== shifted(selected[0]));
+}
+
 export { colsProblems, dropOf, hasDropCount, MAX_DROP, minCols } from "./columns";
 export { fringeAfterResize, fringeGapStrands, fringeProblem, fringeRowsOf, readCells } from "./fringe";
 export { stitchGroup } from "./group";
+export { moveRefusal, placementRefusal, placementSteps, type PlacementRefusal } from "./placement";

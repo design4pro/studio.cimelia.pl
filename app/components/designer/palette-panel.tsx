@@ -1,4 +1,15 @@
-import { EllipsisIcon, EllipsisVerticalIcon, PaletteIcon, PlusIcon, SwatchBookIcon, XIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  DiameterIcon,
+  EllipsisIcon,
+  EllipsisVerticalIcon,
+  type LucideIcon,
+  PaletteIcon,
+  PlusIcon,
+  SwatchBookIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,18 +22,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import type { Bead3dDesign } from "~/lib/beading/bead-3d";
-import { countParams, formatNumber, formatQuantity } from "~/lib/format";
+import { countParams, formatNumber } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { MAX_COLORS } from "~/lib/beading/grid";
-import { normalizeSizeLabel } from "~/lib/beading/geometry";
 import { BeadPreviewButton, BeadPreviewRow } from "./bead-preview";
 import { PALETTE_TOOLS_MENU, PaletteMenu, type PaletteMenuAction } from "./palette-menu";
 import { usePaletteReorder, type RowDrag } from "./palette-reorder";
 import { PaletteSwatch } from "./palette-swatch";
+import {
+  type PaletteState,
+  type PaletteStateIcon,
+  paletteStateLabel,
+  paletteStates,
+  paletteStatus,
+  rowStatusState,
+} from "./palette-status";
 import { SymbolPicker } from "./symbol-picker";
 import type { ColorStat, PaletteView } from "./types";
 
@@ -231,17 +248,10 @@ function PaletteRow({
   drag: RowDrag;
 }) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.language;
   const count = stat?.count ?? 0;
-  const archived = entry.bead?.archived ?? false;
-  const beadSize = entry.bead?.sizeLabel ? (normalizeSizeLabel(entry.bead.sizeLabel) ?? entry.bead.sizeLabel) : null;
-  const otherSize = beadSize && beadSize !== design.beadSize ? beadSize : null;
-  const meta = [
-    entry.kind === "bead" ? entry.code : t("designs.palette.custom"),
-    stat?.grams != null && count > 0 ? `≈ ${formatNumber(stat.grams, lang, 1)} g` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const states = paletteStates(paletteStatus(entry, stat, design.beadSize));
+  // Every state, in words, for the radio's accessible name and the icon's tooltip; the popover spells them out too.
+  const words = states.map((state) => paletteStateLabel(state, t));
 
   return (
     <BeadPreviewRow
@@ -249,8 +259,9 @@ function PaletteRow({
       stat={stat}
       design={design}
       className={cn(
-        // On touch the 44 px controls touch each other (their icons still sit 28 px apart), leaving the name more room.
-        "group/row relative flex items-center gap-1 rounded-lg px-1 transition-colors pointer-coarse:gap-0",
+        // The controls touch each other (28 px with a mouse, 44 px on touch), leaving the name more room; the radio keeps
+        // `pr-2` before the symbol picker.
+        "group/row relative flex items-center rounded-lg px-1 transition-colors",
         active ? "bg-accent ring-1 ring-foreground/15" : "hover:bg-muted/60",
         drag.dragged && "bg-muted",
       )}
@@ -268,31 +279,25 @@ function PaletteRow({
         role="radio"
         aria-checked={active}
         onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-2 pl-1 text-left pointer-coarse:gap-2 pointer-coarse:pr-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-2 pr-2 pl-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-14"
       >
         <PaletteSwatch
           hex={entry.hex}
           symbol={entry.symbol}
           className={cn(active && "ring-2 ring-foreground ring-offset-2 ring-offset-accent")}
         />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-medium">{entry.label}</span>
-          <span className="truncate text-xs text-muted-foreground tabular-nums">{meta}</span>
-          {archived || otherSize ? (
-            <span className="flex flex-wrap gap-1 pt-0.5">
-              {archived && <Badge variant="outline">{t("designs.palette.archived")}</Badge>}
-              {otherSize && (
-                <Badge variant="outline" title={t("designs.palette.otherSizeHint", { size: otherSize, design: design.beadSize })}>
-                  {t("designs.palette.otherSize")} · {otherSize}
-                </Badge>
-              )}
-            </span>
-          ) : null}
+        {/* Two lines before it is cut: the side column leaves the name little width beside five controls. */}
+        <span data-palette-name className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium break-words">
+          {entry.label}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span className="text-sm font-medium tabular-nums">{formatNumber(count, lang, 0)}</span>
-          <StockLine stat={stat} />
+        {/* The count, with the one status icon under it: no wider than the count, so it never takes the name's room. */}
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span data-palette-count className="text-sm font-medium tabular-nums">
+            {formatNumber(count, i18n.language, 0)}
+          </span>
+          <StatusIcon state={rowStatusState(states)} title={words.join("\n")} />
         </span>
+        {words.length > 0 && <span className="sr-only">{words.join(", ")}</span>}
       </button>
       {symbolPicker}
       <BeadPreviewButton />
@@ -310,30 +315,27 @@ function PaletteRow({
   );
 }
 
-/** Need against stock in one short line: the stock amount, "Short", or a dash when it can't be compared. */
-function StockLine({ stat }: { stat: ColorStat | undefined }) {
-  const { t, i18n } = useTranslation();
-  if (!stat || stat.count === 0) return null;
-  if (stat.stockState === "short") {
-    return (
-      <Badge variant="warning" className="tabular-nums">
-        {t("designs.stats.short")}
-      </Badge>
-    );
-  }
-  if (stat.stockState === "ok" && stat.stock) {
-    const q = formatQuantity(stat.stock.quantity, stat.stock.unit, t(`enums.unit.${stat.stock.unit}`), i18n.language);
-    return (
-      <span className="text-xs text-muted-foreground tabular-nums">
-        <span className="sr-only">{t("designs.stats.inStock")}: </span>
-        {q}
-      </span>
-    );
-  }
+const STATE_ICONS: Record<PaletteStateIcon, LucideIcon> = {
+  alert: TriangleAlertIcon,
+  diameter: DiameterIcon,
+  archive: ArchiveIcon,
+};
+
+/**
+ * The row's one status mark: the state `rowStatusState` picks (short of stock first, then another size, then archived).
+ * Decorative to a screen reader (the radio says the states in words); the preview popover spells them out.
+ */
+function StatusIcon({ state, title }: { state: PaletteState | null; title: string }) {
+  if (!state?.icon) return null;
+  const Icon = STATE_ICONS[state.icon];
   return (
-    <span className="text-xs text-muted-foreground" title={stat.stock ? t("designs.stats.unknownHint") : t("designs.stats.noStock")}>
-      <span className="sr-only">{stat.stock ? t("designs.stats.unknown") : t("designs.stats.noStock")}</span>
-      <span aria-hidden>–</span>
+    <span
+      aria-hidden
+      title={title}
+      data-palette-status
+      className={cn("flex", state.tone === "warning" ? "text-warning" : "text-muted-foreground")}
+    >
+      <Icon className="size-3.5" />
     </span>
   );
 }

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { moveReference, scaleReference, type ReferenceImageView, type ReferencePlacement } from "~/lib/beading/reference-image";
+import type { Selection, SelectOp } from "~/lib/beading/selection";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
 import {
@@ -12,9 +13,12 @@ import {
   drawingSize,
   FRAME_PAD,
   pointToCell,
+  snap,
   visibleCells,
+  type CursorDir,
   type View,
 } from "~/lib/designer/canvas-view";
+import { outlineLoops } from "~/lib/designer/selection-outline";
 import { gridLines, RULER_LEFT_PX, RULER_TOP_PX, rulerMarks, underRulerBand } from "~/lib/designer/canvas-guides";
 import { cn } from "~/lib/utils";
 import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
@@ -55,7 +59,8 @@ export type GridCanvasProps = {
   grid?: boolean;
   /** No painting (empty palette): pointer input is ignored. */
   disabled?: boolean;
-  onStroke: (phase: StrokePhase, cell: number) => void;
+  /** `op`, on "start": Shift adds to the Selection and Alt / Option subtracts from it; only the select tool reads it. */
+  onStroke: (phase: StrokePhase, cell: number, op?: SelectOp) => void;
   /** Accessible name of the canvas, e.g. "Bead grid, 13 columns by 128 rows". */
   label: string;
   /** Accessible summary, e.g. "1204 beads in 5 colours, 460 empty cells". From the deferred stats. */
@@ -73,6 +78,11 @@ export type GridCanvasProps = {
    * frame as in 2a. Page Up/Down, Home and End always scroll.
    */
   onCursor?: (cell: number, reason: CursorReason) => void;
+  /**
+   * Offered each arrow key of the frame first; true when it used the key, so the cursor stays. While set, a press on the
+   * drawing also gives the frame focus, so the arrow keys follow a drag made with the mouse.
+   */
+  onArrow?: (dir: CursorDir) => boolean;
   /** "pan" = hand tool: a drag scrolls the frame and paints nothing. Default "paint". */
   mode?: "paint" | "pan";
   /**
@@ -92,8 +102,20 @@ export type GridCanvasProps = {
    * lightness. Only beads at least 10 CSS px tall show it. null (the default) = colour view.
    */
   symbols?: string[] | null;
-  /** Selected grid rows, both included (stringing: beads), outlined on the overlay. */
-  selection?: { top: number; bottom: number } | null;
+  /**
+   * The Selection (ADR 0016), one byte per cell (1 = selected), outlined on the overlay; null for none. Any set of cells.
+   * Ignored when its length is not `cells.length`.
+   */
+  selection?: Selection | null;
+  /** Beads about to be placed (a Stamp, #255), drawn over the grid on the overlay with a dashed outline; null for none. */
+  preview?: { cell: number; hex: string }[] | null;
+  /**
+   * Turns on aiming, where a press places rather than paints. Called with the cell under a mouse or pen with no button
+   * down, -1 when it leaves the grid. A stroke then reports -1 off the grid too: in a "move", and in the "end", which
+   * carries the cell of the release itself. A pointer the browser takes away sends "cancel" rather than "end". As with
+   * `onArrow`, a press on the drawing gives the frame focus, so the arrow keys follow a click elsewhere (e.g. Undo).
+   */
+  onAim?: (cell: number) => void;
   /**
    * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
    * is an outline, so the picture shows through.
@@ -244,6 +266,8 @@ type Stroke = {
   stale: boolean;
   /** Page position of the frame's corner while the Ruler is on, read once at the press; null when it is off. */
   ruler: { left: number; top: number } | null;
+  /** The frame's box on the page, read once at a press that aims (`onAim`); null when the press paints. */
+  clip: { left: number; top: number; right: number; bottom: number } | null;
 };
 /** Hand tool drag: where the pointer and the frame's scroll were when it went down. */
 type Pan = { pointerId: number; x: number; y: number; left: number; top: number };
@@ -298,11 +322,14 @@ export const GridCanvas = memo(function GridCanvas({
   summary,
   cursor = null,
   onCursor,
+  onArrow,
   mode = "paint",
   onZoomGesture,
   mask = null,
   symbols = null,
   selection = null,
+  preview = null,
+  onAim,
   reference = null,
   onReferenceAdjust,
   ref,
@@ -339,7 +366,7 @@ export const GridCanvas = memo(function GridCanvas({
   const cur = cursor != null && cursor >= 0 && cursor < cells.length ? cursor : null;
   // A mask from before a resize (other length) is ignored until the new one arrives.
   const locks = mask && mask.length === cells.length ? mask : null;
-  const sel = selection && selection.bottom >= selection.top ? selection : null;
+  const sel = selection && selection.length === cells.length ? selection : null;
   const seeThrough = reference != null;
   const live = useRef({
     layout,
@@ -358,6 +385,7 @@ export const GridCanvas = memo(function GridCanvas({
     offY,
     cur,
     sel,
+    preview,
     onZoomGesture,
     onReferenceAdjust,
   });
@@ -378,6 +406,7 @@ export const GridCanvas = memo(function GridCanvas({
     offY,
     cur,
     sel,
+    preview,
     onZoomGesture,
     onReferenceAdjust,
   };
@@ -408,6 +437,8 @@ export const GridCanvas = memo(function GridCanvas({
     },
     cells: null as Int8Array | null,
     mask: null as Uint8Array | null,
+    /** The last Selection outline built (`selectionLoops`), and what it was built from. */
+    outline: null as { sel: Selection; layout: StitchLayout; loops: number[][] } | null,
     /** Which of Ruler (1) and Grid (2) the overlay was last drawn with, to redraw it alone when one changes. */
     overlayKey: -1,
     scrollRaf: 0,
@@ -568,6 +599,7 @@ export const GridCanvas = memo(function GridCanvas({
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     drawGuides(g, v);
     drawGrid(g, v);
+    drawPreview(g, v);
     drawSelection(g, v);
     drawCursor(g, v);
     drawRuler(g, v);
@@ -659,119 +691,103 @@ export const GridCanvas = memo(function GridCanvas({
   };
 
   /**
-   * The selected rows in device px. Loom: one rectangle across the full width. Stringing (one column, drawn in
-   * lines like text): one rectangle per drawn line, from the visible cells only, so a long selection costs no
-   * more than the view. Peyote and brick: one outline that follows the selected beads' boxes, so it zig-zags
-   * where the stagger does (peyote: top and bottom edges, one step per column; brick: the sides, one step per
-   * row). Every edge of the outline is horizontal or vertical.
+   * The outline loops of the Selection in layout mm (`outlineLoops`). Built once per Selection and layout, so a scroll or
+   * a cursor move only moves its points.
    */
-  const selectionShape = (v: View): { rects: Rect[]; polygon: number[] | null } => {
-    const { layout, cells, sel } = live.current;
-    if (!sel) return { rects: [], polygon: null };
-    const cols = Math.max(1, layout.kind === "strand" ? 1 : layout.cols);
-    const first = sel.top * cols;
-    const last = Math.min(cells.length - 1, sel.bottom * cols + cols - 1);
-    if (first > last || first < 0) return { rects: [], polygon: null };
-    const bottom = Math.floor(last / cols);
-    if (layout.stitch === "peyote" && cols > 1) {
-      const pts: number[] = [];
-      for (let c = 0; c < cols; c++) {
-        const r = cellRect(layout, v, sel.top * cols + c);
-        pts.push(r.x, r.y, r.x + r.w, r.y);
-      }
-      for (let c = cols - 1; c >= 0; c--) {
-        const r = cellRect(layout, v, bottom * cols + c);
-        pts.push(r.x + r.w, r.y + r.h, r.x, r.y + r.h);
-      }
-      return { rects: [], polygon: pts };
+  const selectionLoops = (): number[][] => {
+    const { layout, sel } = live.current;
+    if (!sel) return [];
+    if (paint.outline?.sel !== sel || paint.outline.layout !== layout) {
+      const boxes: Rect[] = [];
+      for (let i = 0; i < sel.length; i++) if (sel[i]) boxes.push(layout.box(i));
+      paint.outline = { sel, layout, loops: outlineLoops(boxes) };
     }
-    if (layout.stitch === "brick" && cols > 1) {
-      const pts: number[] = [];
-      for (let k = sel.top; k <= bottom; k++) {
-        const r = cellRect(layout, v, k * cols);
-        pts.push(r.x, r.y, r.x, r.y + r.h);
-      }
-      for (let k = bottom; k >= sel.top; k--) {
-        const r = cellRect(layout, v, k * cols + cols - 1);
-        pts.push(r.x + r.w, r.y + r.h, r.x + r.w, r.y);
-      }
-      return { rects: [], polygon: pts };
-    }
-    if (cols > 1) {
-      const a = cellRect(layout, v, first);
-      const b = cellRect(layout, v, last);
-      return { rects: [{ x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y }], polygon: null };
-    }
-    const out: Rect[] = [];
-    const list = visibleCells(layout, v);
-    for (let k = 0; k < list.length; k++) {
-      const i = list[k];
-      if (i < first || i > last) continue;
-      const r = cellRect(layout, v, i);
-      const span = out[out.length - 1];
-      if (span && span.y === r.y && span.h === r.h) span.w = r.x + r.w - span.x;
-      else if (span && span.x === r.x && span.w === r.w && r.y <= span.y + span.h + 1) span.h = r.y + r.h - span.y;
-      else out.push({ x: r.x, y: r.y, w: r.w, h: r.h });
-    }
-    return { rects: out, polygon: null };
+    return paint.outline.loops;
   };
 
   /**
-   * The selection: a light wash in the text colour over the selected beads, a solid outline in the background
-   * colour, and a dashed outline in the text colour on top of it. The dashes tell it apart from the cursor's
-   * solid ring; the two colours keep it visible on any bead, in both themes.
+   * The Selection: a light wash in the text colour over the selected beads, a solid outline in the background colour, and
+   * a dashed outline in the text colour on top of it. The dashes tell it apart from the cursor's solid ring; the two
+   * colours keep it visible on any bead, in both themes.
    *
-   * A peyote or brick outline is a polygon. It is stroked outside the beads only (clipped to the outside of the
-   * polygon, at twice the width), in three passes, so it has the same bands as the loom rectangle: a thin
-   * background line on the beads' edge, the dashed text-colour line, then a background line outside it.
+   * The outline follows the selected beads' boxes, so it zig-zags where the stagger does (peyote: top and bottom edges,
+   * brick: the sides). It is stroked outside the beads only (clipped to the outside of the outline, at twice the width),
+   * in three passes: a thin background line on the beads' edge, the dashed text-colour line, then a background line
+   * outside it.
    */
   const drawSelection = (g: CanvasRenderingContext2D, v: View) => {
-    const { rects, polygon } = selectionShape(v);
-    if (!rects.length && !polygon) return;
+    const loops = selectionLoops();
+    if (!loops.length) return;
+    const path = loopPath(v, loops);
+    g.save();
+    g.globalAlpha = 0.14;
+    g.fillStyle = paint.ink.fg;
+    g.fill(path, "evenodd");
+    g.globalAlpha = 1;
+    strokeOutline(g, v, path);
+    g.restore();
+  };
+
+  /** Outline loops in layout mm as one path in the view's device pixels. */
+  const loopPath = (v: View, loops: number[][]): Path2D => {
+    const path = new Path2D();
+    for (const loop of loops) {
+      for (let p = 0; p < loop.length; p += 2) {
+        const x = snap(loop[p], v.pxPerMm, v.scrollLeft, v.dpr);
+        const y = snap(loop[p + 1], v.pxPerMm, v.scrollTop, v.dpr);
+        if (p === 0) path.moveTo(x, y);
+        else path.lineTo(x, y);
+      }
+      path.closePath();
+    }
+    return path;
+  };
+
+  /** The Selection's and the preview's outline round `path`. Clips `g`, so the caller saves and restores it. */
+  const strokeOutline = (g: CanvasRenderingContext2D, v: View, path: Path2D) => {
     const t = Math.max(2, Math.round(1.5 * v.dpr));
     const o = Math.max(1, Math.round(v.dpr));
     const dash = Math.round(6 * v.dpr);
-    g.save();
-    if (polygon) {
-      const path = new Path2D();
-      path.moveTo(polygon[0], polygon[1]);
-      for (let p = 2; p < polygon.length; p += 2) path.lineTo(polygon[p], polygon[p + 1]);
-      path.closePath();
-      g.globalAlpha = 0.14;
-      g.fillStyle = paint.ink.fg;
-      g.fill(path);
-      g.globalAlpha = 1;
-      const outside = new Path2D();
-      outside.rect(0, 0, g.canvas.width, g.canvas.height);
-      outside.addPath(path);
-      g.clip(outside, "evenodd");
-      g.lineJoin = "miter";
-      for (const [color, band, dashed] of [
-        [paint.ink.bg, t + 2 * o, false],
-        [paint.ink.fg, t + o, true],
-        [paint.ink.bg, o, false],
-      ] as const) {
-        g.strokeStyle = color;
-        g.lineWidth = 2 * band;
-        g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
-        g.stroke(path);
-      }
-      g.restore();
-      return;
-    }
-    g.globalAlpha = 0.14;
-    g.fillStyle = paint.ink.fg;
-    for (const r of rects) g.fillRect(r.x, r.y, r.w, r.h);
-    g.globalAlpha = 1;
-    for (const [color, width, dashed] of [
+    const outside = new Path2D();
+    outside.rect(0, 0, g.canvas.width, g.canvas.height);
+    outside.addPath(path);
+    g.clip(outside, "evenodd");
+    g.lineJoin = "miter";
+    for (const [color, band, dashed] of [
       [paint.ink.bg, t + 2 * o, false],
-      [paint.ink.fg, t, true],
+      [paint.ink.fg, t + o, true],
+      [paint.ink.bg, o, false],
     ] as const) {
       g.strokeStyle = color;
-      g.lineWidth = width;
+      g.lineWidth = 2 * band;
       g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
-      for (const r of rects) g.strokeRect(r.x - t / 2, r.y - t / 2, r.w + t, r.h + t);
+      g.stroke(path);
     }
+  };
+
+  /** The beads about to be placed, as they would look, in the Selection's dashed outline without its wash. */
+  const drawPreview = (g: CanvasRenderingContext2D, v: View) => {
+    const { layout, preview, shape, cells } = live.current;
+    // Every layout, the strand too: unlike the guides, the preview needs only each cell's box.
+    if (!preview || layout.cols * layout.rows !== cells.length) return;
+    const sprites = new Map<string, Sprite>();
+    const boxes: Rect[] = [];
+    for (const { cell, hex } of preview) {
+      if (cell >= cells.length) continue; // a preview from before a resize
+      boxes.push(layout.box(cell));
+      const r = cellRect(layout, v, cell);
+      if (r.x + r.w <= 0 || r.y + r.h <= 0 || r.x >= g.canvas.width || r.y >= g.canvas.height) continue;
+      const key = `${hex} ${r.w} ${r.h}`;
+      let s = sprites.get(key);
+      if (!s) {
+        const fill = toCanvasColor(hex, CANVAS_TOKEN_FALLBACKS.beadEmpty);
+        s = drawSprite(r.w, r.h, fill, paint.tokens.edge, shape, { hatch: null, symbol: null, ink: fill });
+        sprites.set(key, s);
+      }
+      g.drawImage(s, r.x, r.y);
+    }
+    g.save();
+    strokeOutline(g, v, loopPath(v, outlineLoops(boxes)));
     g.restore();
   };
 
@@ -1254,6 +1270,7 @@ export const GridCanvas = memo(function GridCanvas({
     const dir = cursorKeyDir(e);
     if (dir) {
       e.preventDefault();
+      if (onArrow?.(dir)) return;
       const next = cur == null ? firstVisibleCell() : cursorStep(layout, cur, dir);
       if (next >= 0) onCursor(next, "move");
       return;
@@ -1300,13 +1317,11 @@ export const GridCanvas = memo(function GridCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur]);
 
-  // A new selection only redraws the overlay; it never scrolls.
-  const selTop = sel?.top ?? -1;
-  const selBottom = sel?.bottom ?? -1;
+  // A new selection or preview only redraws the overlay; it never scrolls.
   useLayoutEffect(() => {
     if (paint.view) drawOverlay(paint.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selTop, selBottom, layout.cols]);
+  }, [sel, layout, preview]);
 
   // --- Scrolling ----------------------------------------------------------------------------------------
   const onScroll = () => {
@@ -1328,7 +1343,11 @@ export const GridCanvas = memo(function GridCanvas({
 
   // --- Pointer input -----------------------------------------------------------------------------------
   // All in CSS pixels from the drawing element's corner, so the pixel ratio plays no part.
+  /** The cell a stroke points at; -1 off the grid, under a Ruler band, or (aiming) past the frame's edge. */
   const cellAt = (s: Stroke, e: { clientX: number; clientY: number }) => {
+    if (s.ruler && underRulerBand(e.clientX, e.clientY, s.ruler)) return -1;
+    const c = s.clip;
+    if (c && !(e.clientX >= c.left && e.clientX < c.right && e.clientY >= c.top && e.clientY < c.bottom)) return -1;
     if (s.stale && drawingRef.current) {
       const rect = drawingRef.current.getBoundingClientRect();
       s.left = rect.left;
@@ -1435,6 +1454,36 @@ export const GridCanvas = memo(function GridCanvas({
     if (paint.touches.size === 0) paint.pinchLock = false;
   };
 
+  /** Page position of the frame's corner, inside its border. */
+  const frameCorner = (f: HTMLElement) => {
+    const box = f.getBoundingClientRect();
+    return { left: box.left + f.clientLeft, top: box.top + f.clientTop };
+  };
+
+  /** Page position of the frame's corner while the Ruler is on, to tell what its bands hide; null when it is off. */
+  const readRulerOrigin = (): Stroke["ruler"] => {
+    const f = frameRef.current;
+    return ruler && f ? frameCorner(f) : null;
+  };
+
+  /** The frame's visible box on the page, without its scrollbars: what of the drawing a pointer can see. */
+  const readClip = (): Stroke["clip"] => {
+    const f = frameRef.current;
+    if (!f) return null;
+    const { left, top } = frameCorner(f);
+    return { left, top, right: left + f.clientWidth, bottom: top + f.clientHeight };
+  };
+
+  /** A mouse or pen over the grid with no button down (`onAim`). */
+  const aim = (e: React.PointerEvent<HTMLDivElement>, to: (cell: number) => void) => {
+    const v = paint.view;
+    if (!v) return;
+    const origin = readRulerOrigin();
+    if (origin && underRulerBand(e.clientX, e.clientY, origin)) return to(-1);
+    const rect = e.currentTarget.getBoundingClientRect();
+    to(pointToCell(live.current.layout, v, e.clientX - rect.left, e.clientY - rect.top));
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     // A second finger (pinch started by the frame), a third finger, or a finger left down after a pinch.
     if (paint.pinch || paint.pinchLock) return;
@@ -1450,23 +1499,20 @@ export const GridCanvas = memo(function GridCanvas({
     if (disabled || paint.stroke) return;
     // Under a Ruler band the bead is hidden, so a press there paints nothing (and neither does a move over one, below).
     // The frame's corner is read once here, with the rest, so a move costs no forced layout.
-    let rulerOrigin: Stroke["ruler"] = null;
-    if (ruler && frameRef.current) {
-      const f = frameRef.current;
-      const box = f.getBoundingClientRect();
-      rulerOrigin = { left: box.left + f.clientLeft, top: box.top + f.clientTop };
-      if (underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
-    }
+    const rulerOrigin = readRulerOrigin();
+    if (rulerOrigin && underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
     e.preventDefault();
+    if (onArrow || onAim) frameRef.current?.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
     const rect = e.currentTarget.getBoundingClientRect();
-    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false, ruler: rulerOrigin };
+    const clip = onAim ? readClip() : null;
+    const s: Stroke = { pointerId: e.pointerId, left: rect.left, top: rect.top, last: -1, stale: false, ruler: rulerOrigin, clip };
     paint.stroke = s;
     probe.stroke(true);
     const cell = cellAt(s, e);
     s.last = cell;
-    onStroke("start", cell);
+    onStroke("start", cell, e.altKey ? "subtract" : e.shiftKey ? "add" : undefined);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1480,15 +1526,16 @@ export const GridCanvas = memo(function GridCanvas({
       return;
     }
     const s = paint.stroke;
+    if (!s && onAim && e.pointerType !== "touch") return aim(e, onAim);
     if (!s || s.pointerId !== e.pointerId) return;
     const t0 = performance.now();
     // Coalesced events keep fast drags smooth; Safari before 18 lacks them (feature-detect).
     const events = typeof e.nativeEvent.getCoalescedEvents === "function" ? e.nativeEvent.getCoalescedEvents() : [];
     const points = events.length ? events : [e.nativeEvent];
     for (const p of points) {
-      if (s.ruler && underRulerBand(p.clientX, p.clientY, s.ruler)) continue; // the bead there is hidden by the Ruler
+      // A move to no cell does nothing to painting. Aiming is told of it, so the preview goes.
       const cell = cellAt(s, p);
-      if (cell !== s.last && cell >= 0) {
+      if (cell !== s.last && (onAim || cell >= 0)) {
         s.last = cell;
         onStroke("move", cell);
       }
@@ -1503,7 +1550,20 @@ export const GridCanvas = memo(function GridCanvas({
     if (!s || s.pointerId !== e.pointerId) return;
     paint.stroke = null;
     probe.stroke(false);
-    onStroke("end", s.last);
+    // Aiming places where it is released, so the release is read itself: no move need come before it.
+    onStroke("end", onAim ? cellAt(s, e) : s.last);
+  };
+
+  const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = paint.stroke;
+    if (!onAim || s?.pointerId !== e.pointerId) return endPointer(e);
+    paint.stroke = null;
+    probe.stroke(false);
+    onStroke("cancel", -1);
+  };
+
+  const onPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch" && !paint.stroke) onAim?.(-1);
   };
 
   // --- "Move image" -------------------------------------------------------------------------------------
@@ -1610,7 +1670,8 @@ export const GridCanvas = memo(function GridCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endPointer}
-            onPointerCancel={endPointer}
+            onPointerCancel={onPointerCancel}
+            onPointerLeave={onPointerLeave}
             onLostPointerCapture={endPointer}
           />
           {/* "Move image": over the drawing, so no pointer reaches the beads. */}
