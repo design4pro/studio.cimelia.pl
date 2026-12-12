@@ -1454,25 +1454,28 @@ export const GridCanvas = memo(function GridCanvas({
     if (paint.touches.size === 0) paint.pinchLock = false;
   };
 
+  /** Page position of the frame's corner, inside its border. */
+  const frameCorner = (f: HTMLElement) => {
+    const box = f.getBoundingClientRect();
+    return { left: box.left + f.clientLeft, top: box.top + f.clientTop };
+  };
+
   /** Page position of the frame's corner while the Ruler is on, to tell what its bands hide; null when it is off. */
   const readRulerOrigin = (): Stroke["ruler"] => {
     const f = frameRef.current;
-    if (!ruler || !f) return null;
-    const box = f.getBoundingClientRect();
-    return { left: box.left + f.clientLeft, top: box.top + f.clientTop };
+    return ruler && f ? frameCorner(f) : null;
   };
 
   /** The frame's visible box on the page, without its scrollbars: what of the drawing a pointer can see. */
   const readClip = (): Stroke["clip"] => {
     const f = frameRef.current;
     if (!f) return null;
-    const box = f.getBoundingClientRect();
-    const [left, top] = [box.left + f.clientLeft, box.top + f.clientTop];
+    const { left, top } = frameCorner(f);
     return { left, top, right: left + f.clientWidth, bottom: top + f.clientHeight };
   };
 
   /** A mouse or pen over the grid with no button down (`onAim`). */
-  const hover = (e: React.PointerEvent<HTMLDivElement>, to: (cell: number) => void) => {
+  const aim = (e: React.PointerEvent<HTMLDivElement>, to: (cell: number) => void) => {
     const v = paint.view;
     if (!v) return;
     const origin = readRulerOrigin();
@@ -1523,7 +1526,7 @@ export const GridCanvas = memo(function GridCanvas({
       return;
     }
     const s = paint.stroke;
-    if (!s && onAim && e.pointerType !== "touch") return hover(e, onAim);
+    if (!s && onAim && e.pointerType !== "touch") return aim(e, onAim);
     if (!s || s.pointerId !== e.pointerId) return;
     const t0 = performance.now();
     // Coalesced events keep fast drags smooth; Safari before 18 lacks them (feature-detect).

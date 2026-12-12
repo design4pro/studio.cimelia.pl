@@ -85,7 +85,10 @@ async function beadAt(page: Page, [row, col]: [number, number], stitch: "loom" |
   };
 }
 
-/** A point on bead `i` of the strand: lines of 40 like text, with 0.6 of a bead's height between them. */
+/**
+ * A point on bead `i` of the strand: lines of 40 like text, with 0.6 of a bead's height between them. Both numbers are
+ * only read off the layout code: `DEFAULT_WRAP` and `1 + STRINGING_LINE_GAP` in `app/lib/beading/stitches/stringing.ts`.
+ */
 async function strandBeadAt(page: Page, i: number) {
   const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
   const beadH = (box.height - 2 * PAD) / (1 + (Math.ceil(STRAND / WRAP) - 1) * 1.6);
