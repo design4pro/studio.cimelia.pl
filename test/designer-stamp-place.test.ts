@@ -60,7 +60,7 @@ describe("placing a Stamp", () => {
     expect(picture(place(start, stamp(["0.", ".0"]), 1, 1))).toEqual(["....", ".0..", "1101"]);
   });
 
-  it("adds a colour the Palette does not have, the same in every Colourway, as one undo step", () => {
+  it("decision 6: adds a colour the Palette does not have, the same in every Colourway, as one undo step", () => {
     const winter = [customColor("A", "#ffffff", "snow"), beadColor("ice", "B")];
     const start = design(BLANK(3, 1), { colorways: [{ name: "Winter", palette: winter }] });
     const placed = place(start, stamp(["012"], [gold, moss, red]), 0, 0);
@@ -81,7 +81,7 @@ describe("placing a Stamp", () => {
     expect(undone.doc.colorways[0].palette).toHaveLength(2);
   });
 
-  it("is refused whole when the Palette would pass 62, and lands when it reaches 62", () => {
+  it("decision 6: is refused whole when the Palette would pass 62, and lands when it reaches 62", () => {
     const palette = (n: number) => Array.from({ length: n }, (_, i) => customColor(SYMBOLS[i], "#123456", `colour ${i}`));
     const two = stamp(["01"], [gold, moss]);
 
