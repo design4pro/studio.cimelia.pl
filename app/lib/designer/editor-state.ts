@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { flip, type FlipAxis } from "~/lib/beading/flip";
+import { flip, type FlipAxis, type FlipBlock } from "~/lib/beading/flip";
 import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
 import { allowedShift, movableBeads, moveLift, stepShift, type Lift, type Shift } from "~/lib/beading/move";
 import {
@@ -162,6 +162,11 @@ export type EditorState = {
   /** The last flip that landed half a bead off (`flippedOff`): the Selection it left, and the version it made. */
   offFlip: { selection: Selection; version: number } | null;
   /**
+   * The block the last flip reflected within, so that flipping the Selection it left flips back, even where that
+   * Selection is narrower (a bead stayed). It counts only while the Selection is that one.
+   */
+  lastFlip: { selection: Selection; block: FlipBlock } | null;
+  /**
    * The last move: the Selection it left and the beads it took there, so the next move takes the same beads and not
    * one that now lies under an empty cell of the Selection. It counts only while the Selection and `grid` are still the
    * ones it left.
@@ -286,6 +291,7 @@ export function initEditor(design: DesignDoc): EditorState {
     selection: null,
     clipboard: null,
     offFlip: null,
+    lastFlip: null,
     lift: null,
     stroke: null,
     undo: [],
@@ -368,10 +374,20 @@ function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">):
 const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
 const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
 
+/** The flip of the Selection along `axis`, within the block of the flip that left it, if one did. */
+function flipSelection(
+  state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection" | "lastFlip">,
+  selection: Selection,
+  axis: FlipAxis,
+) {
+  const block = state.lastFlip?.selection === selection ? state.lastFlip.block : undefined;
+  return flip(rulesInput(state), state.doc.grid, selection, state.doc.mask, axis, block);
+}
+
 /** Why the Selection may not be flipped along `axis`, or null; null too with no Selection. */
-export function flipRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection">, axis: FlipAxis) {
+export function flipRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection" | "lastFlip">, axis: FlipAxis) {
   if (!state.selection) return null;
-  const result = flip(rulesInput(state), state.doc.grid, state.selection, state.doc.mask, axis);
+  const result = flipSelection(state, state.selection, axis);
   return "refusal" in result ? result.refusal : null;
 }
 
@@ -1032,14 +1048,14 @@ function reduce(state: EditorState, action: EditorAction): EditorState {
       return cut ? commitCells({ ...state, clipboard: cut.clipboard }, cut.patch) : state;
     }
     case "flip": {
-      const { grid, mask } = state.doc;
       if (state.stroke || !state.selection) return state;
-      const result = flip(rulesInput(state), grid, state.selection, mask, action.axis);
+      const result = flipSelection(state, state.selection, action.axis);
       // No bead moves: nothing happens, so the Selection stays as it is too.
       if ("refusal" in result || !result.patch.index.length) return state;
       const selection = sameSelection(state.selection, result.selection) ? state.selection : result.selection;
       const done = commitCells({ ...state, selection }, result.patch, { before: { selection: state.selection }, after: { selection } });
-      return result.halfBeadOff ? { ...done, offFlip: { selection, version: done.version } } : done;
+      const flipped = { ...done, lastFlip: { selection, block: result.block } };
+      return result.halfBeadOff ? { ...flipped, offFlip: { selection, version: done.version } } : flipped;
     }
     case "paste": {
       const { clipboard } = state;

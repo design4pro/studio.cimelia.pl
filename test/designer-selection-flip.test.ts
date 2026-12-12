@@ -79,7 +79,8 @@ describe("an unselected bead", () => {
   it("is never erased: the bead that would land on it stays put", () => {
     // Colour select takes the "0" beads at cells 0, 1 and 3, not the "1" between them.
     const s = selectColor(design(["0010"]), [0, 0]);
-    expect(picture(flip(s, "h"))).toEqual(["0010"]);
+    // The other two swap with each other, so nothing changes, the Selection included.
+    expect(flip(s, "h")).toBe(s);
   });
 
   it("an unselected empty cell is filled", () => {
@@ -91,6 +92,77 @@ describe("an unselected bead", () => {
       { type: "strokeEnd" },
     );
     expect(picture(flip(s, "h"))).toEqual(["..0."]);
+  });
+});
+
+describe("a bead that stays keeps its own cell selected", () => {
+  /** Selects exactly the cells given by index. */
+  function pick(s: EditorState, ...cells: number[]): EditorState {
+    const one = (state: EditorState, cell: number) => run(state, { type: "strokeStart", cell }, { type: "strokeEnd" });
+    return cells.slice(1).reduce((state, cell) => one(run(state, { type: "setSelectOp", op: "add" }), cell), one(s, cells[0]));
+  }
+  /** The selected cells by index. */
+  const picked = (s: EditorState) => Array.from(s.selection!).flatMap((v, i) => (v ? [i] : []));
+
+  it("and leaves the unselected bead it would have landed on out", () => {
+    // Cells 0 and 3 swap; the bead in cell 1 stays, since cell 2 holds an unselected bead.
+    const flipped = flip(pick(design(["2010"]), 0, 1, 3), "h");
+    expect(picture(flipped)).toEqual(["0012"]);
+    expect(picked(flipped)).toEqual([0, 1, 3]);
+  });
+
+  it("when a Locked cell it would have landed on is outside the Selection", () => {
+    const flipped = flip(pick(design(["20.1"], {}, ["..L."]), 0, 1, 3), "h");
+    expect(picture(flipped)).toEqual(["10.2"]);
+    expect(picked(flipped)).toEqual([0, 1, 3]);
+  });
+
+  it("when its own cell is Locked", () => {
+    const flipped = flip(pick(design(["20.1."], {}, [".L..."]), 0, 1, 3), "h");
+    expect(picture(flipped)).toEqual(["10.2."]);
+    expect(picked(flipped)).toEqual([0, 1, 3]);
+  });
+
+  it("an empty selected cell does not take in an unselected bead either", () => {
+    // Cell 1 is empty and selected, cell 2 holds an unselected bead.
+    const flipped = flip(pick(design(["2.10"]), 0, 1, 3), "h");
+    expect(picture(flipped)).toEqual(["0.12"]);
+    expect(picked(flipped)).toEqual([0, 1, 3]);
+  });
+
+  // The bead in cell 0 stays (cell 2 holds an unselected bead), the one in cell 5 moves to cell 3: the Selection is
+  // then one column wide, narrower than the block that was flipped.
+  const narrowing = () => pick(design(["0.1", "..2"]), 0, 5);
+
+  it("a second flip restores the beads and the Selection, though the Selection got narrower", () => {
+    const before = narrowing();
+    const once = flip(before, "h");
+    expect(picture(once)).toEqual(["0.1", "2.."]);
+    expect(picked(once)).toEqual([0, 3]);
+    const twice = flip(once, "h");
+    expect(picture(twice)).toEqual(picture(before));
+    expect(picked(twice)).toEqual([0, 5]);
+  });
+
+  it("so does a flip after Undo and Redo", () => {
+    const before = narrowing();
+    const once = flip(before, "h");
+    const undone = run(once, { type: "undo" });
+    expect(picture(undone)).toEqual(picture(before));
+    expect(picked(undone)).toEqual([0, 5]);
+    expect(picture(flip(undone, "h"))).toEqual(picture(once));
+    const redone = run(undone, { type: "redo" });
+    expect(picked(redone)).toEqual([0, 3]);
+    const back = flip(redone, "h");
+    expect(picture(back)).toEqual(picture(before));
+    expect(picked(back)).toEqual([0, 5]);
+  });
+
+  it("a Selection picked afresh flips within its own block", () => {
+    const once = flip(narrowing(), "h");
+    // The same two cells, selected again: one column, so nothing moves left to right.
+    const again = pick(run(once, { type: "select", rows: null }), 0, 3);
+    expect(flip(again, "h")).toBe(again);
   });
 });
 
