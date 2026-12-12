@@ -721,6 +721,7 @@ const pl = {
         repeatHint:
           "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
         clear: "Odznacz",
+        saveStamp: "Zapisz jako stempel",
       },
       resize: {
         title: "Zmień rozmiar siatki",
@@ -1232,6 +1233,36 @@ const pl = {
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów i o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
       pastePeyote:
         "W ściegu peyote wklejaj o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
+      stampEmpty: "Stempel musi mieć choć jeden koralik. Zaznacz koraliki do zapisania.",
+      stampRegion: "Stempel nie może łączyć koralików z korpusu i z frędzli. Zaznacz koraliki tylko z jednej z tych części.",
+    },
+    /** Stemple w edytorze (zgłoszenie #254): zapis zaznaczenia i biblioteka. */
+    stamps: {
+      menu: "Stemple",
+      title: "Stemple",
+      description: "Twoje stemple o tym samym ściegu i tej samej liczbie koralików w ściegu.",
+      empty:
+        "Nie masz jeszcze stempli o tym samym ściegu i tej samej liczbie koralików w ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
+      loading: "Wczytywanie stempli",
+      retry: "Spróbuj ponownie",
+      size: "{{cols}} × {{rows}}",
+      fringe: "Frędzle",
+      rename: "Zmień nazwę: {{name}}",
+      delete: "Usuń stempel: {{name}}",
+      deleteDescription: "Stempel zniknie z Twojej biblioteki. Projekty pozostaną bez zmian.",
+      name: "Nazwa stempla",
+      saveName: "Zapisz nazwę",
+      saveTitle: "Zapisz jako stempel",
+      saveDescription: "Zapisuje zaznaczone koraliki razem z kolorami. Puste pola pozostają przezroczyste.",
+      save: "Zapisz stempel",
+      saved: "Zapisano stempel „{{name}}”.",
+      errors: {
+        load: "Nie udało się wczytać stempli.",
+        save: "Nie udało się zapisać stempla. Spróbuj ponownie.",
+        rename: "Nie udało się zmienić nazwy stempla. Spróbuj ponownie.",
+        delete: "Nie udało się usunąć stempla. Spróbuj ponownie.",
+        gone: "Tego stempla już nie ma.",
+      },
     },
   },
   /** Tryb nawlekania (spec #26, zgłoszenie #30). */
