@@ -1,13 +1,25 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, ScissorsIcon, XIcon } from "lucide-react";
+import {
+  ClipboardPasteIcon,
+  CopyIcon,
+  FlipHorizontal2Icon,
+  FlipVertical2Icon,
+  MinusIcon,
+  PlusIcon,
+  Repeat2Icon,
+  ScissorsIcon,
+  XIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "~/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
+import type { FlipAxis } from "~/lib/beading/flip";
 import type { Bounds, RowRange } from "~/lib/beading/selection";
 import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
@@ -33,6 +45,9 @@ export type SelectionBarProps = {
   /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
+  /** Why "Flip top and bottom" is blocked (the Fringe), shown with the other hints; null when it is not. */
+  flipHint?: string | null;
+  onFlip: (axis: FlipAxis) => void;
   onClear: () => void;
   className?: string;
 };
@@ -40,7 +55,7 @@ export type SelectionBarProps = {
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
  * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times); any other Selection is titled by its
- * size ("Area 4 × 3"). Both have Cut, Copy, Paste and Clear. Below sm the buttons are icons with tooltips; every button
+ * size ("Area 4 × 3"). Both have Cut, Copy, Paste, Flip (a menu of the two directions; a strand has only top to bottom) and Clear. Below sm the buttons are icons with tooltips; every button
  * is 44 × 44 px on touch.
  * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
  * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
@@ -56,6 +71,8 @@ export function SelectionBar({
   onCopy,
   onPaste,
   onRepeat,
+  flipHint = null,
+  onFlip,
   onClear,
   className,
 }: SelectionBarProps) {
@@ -73,11 +90,13 @@ export function SelectionBar({
       });
   const pasteHintId = useId();
   const repeatHintId = useId();
+  const flipHintId = useId();
   // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
   const describedByRepeat = repeatHint && repeatHint === pasteHint ? pasteHintId : repeatHintId;
   const hints = [
     { id: pasteHintId, text: canPaste ? pasteHint : null },
     { id: describedByRepeat, text: repeatHint },
+    { id: flipHintId, text: flipHint },
   ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
 
   return (
@@ -92,19 +111,19 @@ export function SelectionBar({
           {h.text}
         </p>
       ))}
-      {/* Below 360 px the five buttons leave no room for the title, so it takes its own line. */}
+      {/* Below 480 px the six buttons leave no room for the title, so it takes its own line and the separators go. */}
       <div
         role="toolbar"
         aria-label={t("designs.editor.selection.label")}
-        className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3 max-[359px]:flex-wrap max-[359px]:justify-center max-[359px]:pl-1"
+        className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3 max-[479px]:flex-wrap max-[479px]:justify-center max-[479px]:gap-0.5 max-[479px]:pl-1"
       >
         <span
-          className="min-w-0 truncate text-sm font-medium tabular-nums max-[359px]:basis-full max-[359px]:pt-1 max-[359px]:text-center"
+          className="min-w-0 truncate text-sm font-medium tabular-nums max-[479px]:basis-full max-[479px]:pt-1 max-[479px]:text-center"
           aria-live="polite"
         >
           {title}
         </span>
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[359px]:hidden" />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <BarAction label={t("designs.editor.selection.cut")} onClick={onCut}>
           <ScissorsIcon />
         </BarAction>
@@ -120,7 +139,13 @@ export function SelectionBar({
           <ClipboardPasteIcon />
         </BarAction>
         {rows && <RepeatAction onRepeat={onRepeat} disabled={!!repeatHint} describedBy={repeatHint ? describedByRepeat : undefined} />}
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <FlipAction
+          strand={stitch === "stringing"}
+          onFlip={onFlip}
+          verticalBlocked={!!flipHint}
+          describedBy={flipHint ? flipHintId : undefined}
+        />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -158,6 +183,54 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
         {label}
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/** "Flip": a menu of the two directions, named as the direction the beads move, like the mirror options. */
+function FlipAction({
+  strand,
+  onFlip,
+  verticalBlocked,
+  describedBy,
+}: {
+  strand: boolean;
+  onFlip: (axis: FlipAxis) => void;
+  verticalBlocked: boolean;
+  describedBy?: string;
+}) {
+  const { t } = useTranslation();
+  const label = t("designs.editor.selection.flip");
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label}>
+                <FlipHorizontal2Icon />
+                <span className="hidden sm:inline">{label}</span>
+              </Button>
+            </DropdownMenuTrigger>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="sm:hidden">
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="top" className="w-auto">
+        {/* A strand is one column: it has nothing to flip sideways. */}
+        {!strand && (
+          <DropdownMenuItem onSelect={() => onFlip("h")}>
+            <FlipHorizontal2Icon />
+            {t("designs.editor.selection.flipH")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => onFlip("v")} disabled={verticalBlocked} aria-describedby={describedBy}>
+          <FlipVertical2Icon />
+          {t("designs.editor.selection.flipV")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

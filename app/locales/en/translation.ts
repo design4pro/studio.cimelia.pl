@@ -665,6 +665,9 @@ export default {
         copy: "Copy",
         paste: "Paste",
         repeat: "Repeat",
+        flip: "Flip",
+        flipH: "Flip left and right",
+        flipV: "Flip top and bottom",
         repeatTimes: "How many times",
         repeatHint: "Paints copies of the selected rows below them, over what's there. Anything past the last row is cut off.",
         clear: "Clear selection",
@@ -1153,6 +1156,7 @@ export default {
         "Paste and repeat do not move rows from the body into the Fringe or from the Fringe into the body, and the selection must not hold both.",
       pasteFringe:
         "Paste does not move beads from the body into the Fringe or from the Fringe into the body. Beads taken from both only move sideways.",
+      flipFringe: "Flip top and bottom does not move beads from the body into the Fringe or from the Fringe into the body.",
       pasteBrick:
         "In brick stitch, paste an even number of rows away from where the beads came from. Otherwise the pattern shifts by half a bead.",
       pasteBrickColumns:

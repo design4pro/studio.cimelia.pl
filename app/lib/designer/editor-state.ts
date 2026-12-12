@@ -33,6 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
+import { flipCells, flipOffset, flipRefusal as blockedFlip, type FlipAxis } from "~/lib/beading/flip";
 import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
 import { rectSelection, rowsSelection, sameSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
@@ -138,6 +139,8 @@ export type EditorState = {
   selection: Selection | null;
   /** What `copy` or `cut` took. The editor's own, never the system clipboard. */
   clipboard: Clipboard | null;
+  /** The last flip that landed half a bead off (`flippedOff`): the Selection it left, and the version it made. */
+  offFlip: { selection: Selection; version: number } | null;
   /**
    * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
    * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
@@ -196,6 +199,8 @@ export type EditorAction =
   | { type: "copy" }
   /** Copy that also takes the beads off the grid, as one undo step. Locked beads stay and are not taken. */
   | { type: "cut" }
+  /** Flips the Selection's beads, and the Selection, within its bounds, as one undo step. */
+  | { type: "flip"; axis: FlipAxis }
   /** `atCol` (default 0) is ignored for copied whole rows, which paste from the first column. */
   | { type: "paste"; atRow: number; atCol?: number }
   | { type: "repeat"; times: number }
@@ -242,6 +247,7 @@ export function initEditor(design: DesignDoc): EditorState {
     selectMode: "rows",
     selection: null,
     clipboard: null,
+    offFlip: null,
     stroke: null,
     undo: [],
     redo: [],
@@ -322,6 +328,21 @@ function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">):
 
 const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
 const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
+
+/** Why the Selection may not be flipped along `axis`, or null; null too with no Selection. */
+export function flipRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection">, axis: FlipAxis) {
+  return state.selection && blockedFlip(rulesInput(state), state.doc.grid, state.selection, axis);
+}
+
+/** Whether flipping the Selection along `axis` lands half a bead off the true reflection. */
+export function flipHalfBeadOff(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection">, axis: FlipAxis): boolean {
+  return !!state.selection && flipOffset(rulesInput(state), state.selection, axis);
+}
+
+/** True right after a flip that landed half a bead off, until the grid or the Selection changes. */
+export function flippedOff(state: Pick<EditorState, "offFlip" | "selection" | "version">): boolean {
+  return state.offFlip?.version === state.version && state.offFlip.selection === state.selection;
+}
 
 /** A mask with nothing locked is null, so undo gives back exactly what was there. */
 function normMask(mask: Uint8Array | null): Uint8Array | null {
@@ -861,6 +882,16 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const { grid, mask } = state.doc;
       const cut = !state.stroke && state.selection ? cutCells(grid, state.selection, mask) : null;
       return cut ? commitCells({ ...state, clipboard: cut.clipboard }, cut.patch) : state;
+    }
+    case "flip": {
+      const { grid, mask } = state.doc;
+      if (state.stroke || !state.selection) return state;
+      if (flipRefusal(state, action.axis)) return state;
+      const flipped = flipCells(grid, state.selection, mask, action.axis);
+      const selection = sameSelection(state.selection, flipped.selection) ? state.selection : flipped.selection;
+      const done = commitCells(selection === state.selection ? state : { ...state, selection }, flipped.patch);
+      if (done === state || !flipHalfBeadOff(state, action.axis)) return done;
+      return { ...done, offFlip: { selection, version: done.version } };
     }
     case "paste": {
       const { clipboard } = state;
