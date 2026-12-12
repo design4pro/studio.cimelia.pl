@@ -231,6 +231,43 @@ describe("invert and clear", () => {
   });
 });
 
+describe("add and subtract end with the Selection", () => {
+  const subtract = { type: "setSelectOp", op: "subtract" } as const;
+  const selected = () => run(rect(ready()), ...drag(6, 7), subtract);
+  const brick = () => run(ready({ stitch: "brick" }), { type: "select", rows: { top: 0, bottom: 1 } }, subtract);
+
+  it.each<[string, () => EditorState]>([
+    ["subtracting everything", () => run(selected(), ...drag(0, 19))],
+    ["inverting a full Selection", () => run(ready(), { type: "invertSelection" }, subtract, { type: "invertSelection" })],
+    ["a resize", () => run(selected(), { type: "resize", edges: { top: 0, bottom: 1, left: 0, right: 0 } })],
+    ["a Fringe change", () => run(brick(), { type: "setFringe", rows: 2 })],
+  ])("%s goes back to a new Selection", (_, after) => {
+    const s = after();
+    expect(s.selection).toBeNull();
+    expect(s.selectOp).toBe("replace");
+  });
+
+  it("subtract picked with nothing selected gives way after one press", () => {
+    const s = run(rect(ready()), subtract, ...drag(0));
+    expect(s.selectOp).toBe("replace");
+    expect(picture(run(s, ...drag(0)))).toEqual(["x....", ".....", ".....", "....."]);
+  });
+
+  it("a drag that empties the Selection and comes back keeps subtract", () => {
+    const s = run(
+      rect(ready()),
+      ...drag(1),
+      subtract,
+      { type: "strokeStart", cell: 0 },
+      { type: "strokeMove", cell: 1 },
+      { type: "strokeMove", cell: 0 },
+      { type: "strokeEnd" },
+    );
+    expect(s.selection).not.toBeNull();
+    expect(s.selectOp).toBe("subtract");
+  });
+});
+
 describe("describeSelection", () => {
   const of = (s: EditorState) => describeSelection(s.selection!, s.doc.grid.cols);
 

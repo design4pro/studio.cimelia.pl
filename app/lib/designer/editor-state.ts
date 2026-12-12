@@ -733,6 +733,14 @@ function moveStroke(state: EditorState, cell: number): EditorState {
 }
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const next = reduce(state, action);
+  // Once a Selection is gone, or a select stroke ends with none, add and subtract end too: subtracting from nothing
+  // would make every press select nothing, with no selection bar to say why. Not mid-stroke: a drag may come back.
+  const had = state.selection ?? state.stroke?.selection ?? (state.tool === "select" && state.stroke);
+  return had && !next.selection && !next.stroke && next.selectOp !== "replace" ? { ...next, selectOp: "replace" } : next;
+}
+
+function reduce(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "strokeStart":
       return startStroke(state, action.cell, action.op);

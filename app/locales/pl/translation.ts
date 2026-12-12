@@ -612,7 +612,7 @@ const pl = {
     editor: {
       back: "Wszystkie projekty",
       selectMode: {
-        label: "Kształt zaznaczenia",
+        label: "Tryb zaznaczania",
         rows: "Zaznaczaj rzędy",
         rect: "Zaznaczaj prostokąt",
         color: "Zaznaczaj według koloru",

@@ -94,13 +94,21 @@ export function SelectionBar({
           {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
         </p>
       )}
-      <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
-        <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
+      <div
+        role="toolbar"
+        aria-label={t("designs.editor.selection.label")}
+        className="flex max-w-full flex-wrap items-center justify-center gap-1 p-1 sm:flex-nowrap sm:justify-start sm:pl-3"
+      >
+        {/* Below sm the title takes its own line: beside five 44 px buttons it has no room on a phone. */}
+        <span
+          className="w-full min-w-0 truncate px-2 pt-0.5 text-center text-sm font-medium tabular-nums sm:w-auto sm:p-0"
+          aria-live="polite"
+        >
           {title}
         </span>
         {(rows || canPaste) && (
           <>
-            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+            <Separator orientation="vertical" className="mx-1 hidden data-[orientation=vertical]:h-5 sm:block" />
             {rows && (
               <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
                 <CopyIcon />
@@ -118,7 +126,11 @@ export function SelectionBar({
             {rows && <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />}
           </>
         )}
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        {/* With nothing between the title and Invert, a phone has no use for a rule at the start of the buttons' line. */}
+        <Separator
+          orientation="vertical"
+          className={cn("mx-1 data-[orientation=vertical]:h-5", !(rows || canPaste) && "hidden sm:block")}
+        />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>

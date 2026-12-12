@@ -13,15 +13,17 @@ const TWO_ROWS = "0".repeat(COLS * 2) + ".".repeat(COLS * (ROWS - 2));
 /** Red at [0, 0], [0, 1] and [3, 4], blue at [2, 2]. */
 const SCATTERED = Array.from({ length: COLS * ROWS }, (_, i) => ([0, 1, 28].includes(i) ? "0" : i === 18 ? "1" : ".")).join("");
 
-/** An 8 × 6 loom with two colours, made through the app's own routes with the signed-in session, and opened. */
-async function openDesign(page: Page, grid = TWO_ROWS) {
+const LOOM = { stitch: "loom", cols: COLS, rows: ROWS };
+
+/** A design (an 8 × 6 loom unless told) with two colours, made through the app's own routes and opened. */
+async function openDesign(page: Page, grid = TWO_ROWS, { stitch, cols, rows } = LOOM) {
   const id = await createdId(page, "/designs/new", {
     intent: "create",
     name: `Select ${uid()}`,
-    stitch: "loom",
+    stitch,
     bead: "round-11",
-    cols: String(COLS),
-    rows: String(ROWS),
+    cols: String(cols),
+    rows: String(rows),
     wristCm: "16,5",
   });
   const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
@@ -29,7 +31,7 @@ async function openDesign(page: Page, grid = TWO_ROWS) {
     { kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" },
     { kind: "custom", hex: "#2b5cc0", label: "Blue", symbol: "B" },
   ];
-  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: COLS, rows: ROWS, grid, mask: null, palette } });
+  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols, rows, grid, mask: null, palette } });
   expect(saved.status(), "save grid").toBe(200);
   // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
   await expect(async () => {
@@ -39,12 +41,12 @@ async function openDesign(page: Page, grid = TWO_ROWS) {
 }
 
 /** Where the bead at [row, column] (from 0) is on the screen. */
-async function beadAt(page: Page, [row, col]: [number, number]) {
+async function beadAt(page: Page, [row, col]: [number, number], cols = COLS, rows = ROWS) {
   const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
   const pad = 24;
   return {
-    x: box.x + pad + ((col + 0.5) * (box.width - 2 * pad)) / COLS,
-    y: box.y + pad + ((row + 0.5) * (box.height - 2 * pad)) / ROWS,
+    x: box.x + pad + ((col + 0.5) * (box.width - 2 * pad)) / cols,
+    y: box.y + pad + ((row + 0.5) * (box.height - 2 * pad)) / rows,
   };
 }
 
@@ -138,6 +140,27 @@ test("Colour selects a colour's beads; keys and controls add and subtract; inver
   await expect(bar(page)).toContainText("3 cells");
 });
 
+test("Escape ends subtract when nothing is selected", async ({ page }) => {
+  await openDesign(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Subtract from selection" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("radio", { name: "New selection" })).toBeChecked();
+});
+
+test("a strand selects beads: no rectangle, and they are counted as beads", async ({ page }) => {
+  const strand = { stitch: "stringing", cols: 1, rows: 6 };
+  await openDesign(page, "0.0...", strand);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Select beads" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Select rectangle" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Select by colour" }).click();
+  // A short strand is drawn as one line, left to right: its six beads are six columns of the drawing.
+  const { x, y } = await beadAt(page, [0, 0], strand.rows, strand.cols);
+  await page.mouse.click(x, y);
+  await expect(bar(page)).toContainText("2 beads");
+});
+
 test.describe("by finger on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -151,6 +174,24 @@ test.describe("by finger on a phone", () => {
     const { x, y } = await beadAt(page, bead);
     await page.touchscreen.tap(x, y);
   };
+
+  test("the selection bar's title is whole on the narrowest phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openDesign(page);
+    await choose(page, /^Select\b.*V$/);
+    await tapBead(page, [1, 1]);
+    const title = bar(page).getByText("Rows 2–2");
+    await expect(title).toBeVisible();
+    const cut = await title.evaluate((el: { scrollWidth: number; clientWidth: number }) => el.scrollWidth > el.clientWidth);
+    expect(cut).toBe(false);
+    // All five buttons stay on screen beside it.
+    await expect(bar(page).getByRole("button")).toHaveCount(5);
+    for (const button of await bar(page).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+  });
 
   test("colour, add, subtract, invert and a dragged rectangle", async ({ page }) => {
     await openDesign(page, SCATTERED);
@@ -171,6 +212,7 @@ test.describe("by finger on a phone", () => {
       const box = (await button.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(390);
       expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
 
     await bar(page).getByRole("button", { name: "Clear selection" }).tap();

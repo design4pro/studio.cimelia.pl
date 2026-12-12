@@ -565,7 +565,7 @@ export default {
     editor: {
       back: "All designs",
       selectMode: {
-        label: "Selection shape",
+        label: "Selection mode",
         rows: "Select rows",
         rect: "Select rectangle",
         color: "Select by colour",

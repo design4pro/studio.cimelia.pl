@@ -93,7 +93,7 @@ const SELECT_MODES: readonly { id: SelectMode; icon: LucideIcon }[] = [
 const SELECT_OPS: readonly { id: SelectOp; icon: LucideIcon; key: string | null }[] = [
   { id: "replace", icon: SquareDashedMousePointerIcon, key: null },
   { id: "add", icon: SquaresUniteIcon, key: "Shift" },
-  { id: "subtract", icon: SquaresSubtractIcon, key: "Alt" },
+  { id: "subtract", icon: SquaresSubtractIcon, key: "Alt / ⌥" },
 ];
 
 /** One of the select tool's two choices, the same in the rail and in "More tools". */

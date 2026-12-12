@@ -212,7 +212,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         return;
       }
       if (key === "escape") {
-        if (state.selection) act({ type: "select", rows: null });
+        if (state.selection || state.selectOp !== "replace") act({ type: "select", rows: null });
         return;
       }
       if (key === "[" || key === "]") {
