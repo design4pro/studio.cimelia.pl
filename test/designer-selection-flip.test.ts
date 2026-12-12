@@ -158,6 +158,49 @@ describe("a bead that stays keeps its own cell selected", () => {
     expect(picked(back)).toEqual([0, 5]);
   });
 
+  // Cells 0 and 7: the bead in 0 stays (cell 2 is unselected), the one in 7 goes to 5.
+  const stayed = () => pick(design(["0.1..", "..2..", "....."]), 0, 7);
+  /** A flip left to right puts the beads of `flip(stayed(), "h")`, and its Selection, back where they started. */
+  const expectStart = (s: EditorState) => {
+    const back = flip(s, "h");
+    expect(picture(back)).toEqual(picture(stayed()));
+    expect(picked(back)).toEqual([0, 7]);
+  };
+
+  it("Undo of the flip back leaves the flip back possible", () => {
+    const once = flip(stayed(), "h");
+    const undone = run(flip(once, "h"), { type: "undo" });
+    expect(picked(undone)).toEqual([0, 5]);
+    expectStart(undone);
+  });
+
+  it("so does Undo of a flip the other way", () => {
+    const before = pick(design(["0.1..", "..2..", ".....", "..0.."]), 0, 7, 17);
+    const once = flip(before, "h");
+    const both = flip(once, "v");
+    expect(picked(both)).not.toEqual(picked(once));
+    const back = flip(run(both, { type: "undo" }), "h");
+    expect(picture(back)).toEqual(picture(before));
+    expect(picked(back)).toEqual([0, 7, 17]);
+  });
+
+  // Both ways of moving: the arrow key and the drag, one column to the right. Picking the cells left Add, and only
+  // New selection moves.
+  const MOVES: [string, EditorAction[]][] = [
+    ["an arrow key", [{ type: "move", rows: 0, cols: 1 }]],
+    ["a drag", [{ type: "strokeStart", cell: 0 }, { type: "strokeMove", cell: 1 }, { type: "strokeEnd" }]],
+  ];
+  it.each(MOVES)("so does Undo back past a move by %s and a later flip", (_, move) => {
+    const once = flip(stayed(), "h");
+    const moved = run(once, { type: "setSelectOp", op: "replace" }, ...move);
+    expect(picture(moved)).not.toEqual(picture(once));
+    const again = flip(moved, "v");
+    expect(picture(again)).not.toEqual(picture(moved));
+    const undone = run(again, { type: "undo" }, { type: "undo" });
+    expect(picture(undone)).toEqual(picture(once));
+    expectStart(undone);
+  });
+
   it("a Selection picked afresh flips within its own block", () => {
     const once = flip(narrowing(), "h");
     // The same two cells, selected again: one column, so nothing moves left to right.

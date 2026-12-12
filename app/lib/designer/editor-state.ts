@@ -122,8 +122,11 @@ type DocSnapshot = {
   colorwayName: string | null;
   colorways: ColorwayView[];
 };
-/** The Selection a move or a flip left; a move also says which beads its next step takes. */
-type Landing = Pick<Lift, "selection"> & Partial<Lift>;
+/**
+ * The Selection a move or a flip left or started from; a move also says which beads its next step takes, and `block` is
+ * that Selection's `lastFlip` block, if it has one.
+ */
+type Landing = Pick<Lift, "selection"> & Partial<Lift> & { block?: FlipBlock };
 export type HistoryEntry =
   /** `moved` is set for a move and a flip: Undo and Redo take the Selection back and forth with the beads. */
   | { kind: "cells"; patch: Patch; moved?: { before: Landing; after: Landing } }
@@ -163,7 +166,8 @@ export type EditorState = {
   offFlip: { selection: Selection; version: number } | null;
   /**
    * The block the last flip reflected within, so that flipping the Selection it left flips back, even where that
-   * Selection is narrower (a bead stayed). It counts only while the Selection is that one.
+   * Selection is narrower (a bead stayed). It counts only while the Selection is that one. Undo and Redo bring it back
+   * with the Selection (`Landing.block`).
    */
   lastFlip: { selection: Selection; block: FlipBlock } | null;
   /**
@@ -374,14 +378,17 @@ function neighbourTableFor(state: Pick<EditorState, "stitch" | "drop" | "doc">):
 const isCellOf = (grid: Grid, cell: number) => Number.isInteger(cell) && cell >= 0 && cell < grid.cells.length;
 const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
 
+/** The block a flip of this Selection reflects within, when the last flip left it. */
+const blockOf = (state: Pick<EditorState, "lastFlip">, selection: Selection) =>
+  state.lastFlip?.selection === selection ? state.lastFlip.block : undefined;
+
 /** The flip of the Selection along `axis`, within the block of the flip that left it, if one did. */
 function flipSelection(
   state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection" | "lastFlip">,
   selection: Selection,
   axis: FlipAxis,
 ) {
-  const block = state.lastFlip?.selection === selection ? state.lastFlip.block : undefined;
-  return flip(rulesInput(state), state.doc.grid, selection, state.doc.mask, axis, block);
+  return flip(rulesInput(state), state.doc.grid, selection, state.doc.mask, axis, blockOf(state, selection));
 }
 
 /** Why the Selection may not be flipped along `axis`, or null; null too with no Selection. */
@@ -554,7 +561,7 @@ function moveSelection(state: EditorState, direction: Shift): EditorState {
   const shift = allowedShift(input, from, stepShift(input, from.beads, direction));
   const moved = (shift.rows || shift.cols) && moveLift(grid, from, mask, shift);
   if (!moved) return state;
-  const next = commitCells(state, moved.patch, { before: from, after: moved.lift });
+  const next = commitCells(state, moved.patch, { before: { ...from, block: blockOf(state, from.selection) }, after: moved.lift });
   return { ...next, selection: moved.lift.selection, lift: { ...moved.lift, grid: next.doc.grid } };
 }
 
@@ -593,7 +600,11 @@ function endStroke(state: EditorState): EditorState {
   if (move && !move.dragged) return { ...selectCells(state, stroke.from), stroke: null };
   if (patch.index.length === 0) return done;
   if (move) {
-    const next = pushHistory(done, { kind: "cells", patch, moved: { before: move.from, after: move.to } });
+    const next = pushHistory(done, {
+      kind: "cells",
+      patch,
+      moved: { before: { ...move.from, block: blockOf(state, move.from.selection) }, after: move.to },
+    });
     return { ...next, lift: { ...move.to, grid: next.doc.grid } };
   }
   if (state.tool === "mask") {
@@ -784,7 +795,8 @@ function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward
     // Only the Selection the move or flip left, or an equal one, goes back with the beads: a later choice stays.
     if (!state.selection || !sameSelection(state.selection, left.selection)) return next;
     const lift = back.beads ? { selection: back.selection, beads: back.beads, grid } : next.lift;
-    return { ...next, selection: back.selection, lift };
+    const lastFlip = back.block ? { selection: back.selection, block: back.block } : next.lastFlip;
+    return { ...next, selection: back.selection, lift, lastFlip };
   }
   if (entry.kind === "mask") {
     const values = direction === "forward" ? entry.after : entry.before;
@@ -1053,8 +1065,12 @@ function reduce(state: EditorState, action: EditorAction): EditorState {
       // No bead moves: nothing happens, so the Selection stays as it is too.
       if ("refusal" in result || !result.patch.index.length) return state;
       const selection = sameSelection(state.selection, result.selection) ? state.selection : result.selection;
-      const done = commitCells({ ...state, selection }, result.patch, { before: { selection: state.selection }, after: { selection } });
-      const flipped = { ...done, lastFlip: { selection, block: result.block } };
+      const { block } = result;
+      const done = commitCells({ ...state, selection }, result.patch, {
+        before: { selection: state.selection, block },
+        after: { selection, block },
+      });
+      const flipped = { ...done, lastFlip: { selection, block } };
       return result.halfBeadOff ? { ...flipped, offFlip: { selection, version: done.version } } : flipped;
     }
     case "paste": {
