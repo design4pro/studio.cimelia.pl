@@ -1260,7 +1260,7 @@ const pl = {
     stamps: {
       menu: "Stemple",
       title: "Stemple",
-      description: "Twoje stemple o tym samym ściegu i tej samej liczbie koralików w ściegu.",
+      description: "Twoje stemple o tym samym ściegu i tej samej liczbie koralików w ściegu. Wybierz stempel, aby go wstawić.",
       empty:
         "Nie masz jeszcze stempli o tym samym ściegu i tej samej liczbie koralików w ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
       loading: "Wczytywanie stempli",
@@ -1276,7 +1276,25 @@ const pl = {
       saveDescription: "Zapisuje zaznaczone koraliki razem z kolorami. Puste pola pozostają przezroczyste.",
       save: "Zapisz stempel",
       saved: "Zapisano stempel „{{name}}”.",
+      place: {
+        action: "Wstaw stempel: {{name}}",
+        label: "Wstawianie stempla",
+        title: "Wstawiasz: {{name}}",
+        stop: "Zakończ",
+        hint: "Kliknij lub dotknij, aby wstawić, albo przeciągnij, aby najpierw wycelować.",
+        hintFringe: "Trafia do frędzli. Kliknij lub dotknij, aby wstawić.",
+        keys: "Z klawiatury: strzałki, potem spacja.",
+        noFringe: "Ten stempel pochodzi z frędzli, a ten projekt nie ma frędzli.",
+        refused: {
+          stamp: "Ten stempel jest do innego ściegu lub innej liczby koralików w ściegu.",
+          body: "Ten stempel pochodzi z korpusu. Wstaw go w rzędach korpusu.",
+          fringe: "Ten stempel pochodzi z frędzli. Wstaw go w rzędach frędzli.",
+          empty: "Tu nic by się nie wstawiło: pola są zablokowane albo wypadają poza wzór.",
+          palette: "Paleta przekroczyłaby limit {{max}} kolorów. Najpierw usuń nieużywane kolory.",
+        },
+      },
       errors: {
+        place: "Nie udało się wczytać stempla. Spróbuj ponownie.",
         load: "Nie udało się wczytać stempli.",
         save: "Nie udało się zapisać stempla. Spróbuj ponownie.",
         rename: "Nie udało się zmienić nazwy stempla. Spróbuj ponownie.",

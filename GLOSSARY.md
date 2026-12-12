@@ -218,7 +218,7 @@ _Avoid_: batch edit, mass edit, bulk edit
 ## Stamps
 
 **Stamp**:
-A named motif a user saves from a **Design**, at most 100 per user, usable only on a **Design** with the same stitch and **Drop count**. It holds its cells, starting on a stagger boundary, and their colours, and is cut from body rows or from **Fringe** rows, never both; a colour keeps its **Bead**'s brand, code and hex, so deleting a **Bead** is never blocked by a Stamp. Table `stamp`, module `stamps.ts`.
+A named motif a user saves from a **Design**, at most 100 per user, usable only on a **Design** with the same stitch and **Drop count**. It holds its cells, starting on a stagger boundary, and their colours, and is cut from body rows or from **Fringe** rows, never both; a colour keeps its **Bead**'s brand, code and hex, so deleting a **Bead** is never blocked by a Stamp. Placing it puts its beads on a **Design** in the stitch's stagger steps, only in the rows it was cut from (body or **Fringe**), and adds the colours the **Palette** does not have. Table `stamp`, module `stamps.ts`.
 _Polish_: stempel
 _Avoid_: motif (as a user word), template, brush
 

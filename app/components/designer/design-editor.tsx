@@ -88,6 +88,7 @@ import {
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { selectionStamp } from "~/lib/designer/stamp-cut";
+import type { PlacingStamp } from "~/lib/designer/stamp-place";
 import { useAutosave } from "~/lib/designer/use-autosave";
 import { GRID_KEY, RULER_KEY } from "~/lib/designer/view-prefs";
 import { toDesignStitch } from "~/lib/domain";
@@ -114,6 +115,7 @@ import { ShareImageDialog } from "./share-image-dialog";
 import { Design3dDialog } from "./design-3d-dialog";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { SortPaletteDialog } from "./sort-palette-dialog";
+import { StampPlacementBar, useStampPlacement } from "./stamp-placement";
 import { type StampChoice, StampDialogs } from "./stamps";
 import { StatsPanel } from "./stats-panel";
 import { sizeLabel } from "./size-label";
@@ -399,6 +401,23 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onCursor = useCallback(
     (cell: number, _reason: CursorReason) => setCursorState((prev) => ({ cell, cols, rows, n: (prev?.n ?? 0) + 1 })),
     [cols, rows],
+  );
+  // --- Placing a Stamp (#255): while one is in hand, the grid's presses place it instead of using the tool -----
+  const placing = useStampPlacement(state, dispatch);
+  const { start: startPlacing, stop: stopPlacing, onCursor: placingCursor } = placing;
+  const onGridCursor = useCallback(
+    (cell: number, reason: CursorReason) => {
+      onCursor(cell, reason);
+      placingCursor(cell, reason);
+    },
+    [onCursor, placingCursor],
+  );
+  const onPlaceStamp = useCallback(
+    (stamp: PlacingStamp) => {
+      setMovingImage(false);
+      startPlacing(stamp);
+    },
+    [setMovingImage, startPlacing],
   );
   // Read only when the cursor moves or Space paints (a new `cursorState`), not when a mouse stroke elsewhere
   // changes the cell. Space dispatches the paint and the cursor update in one event, so the text has the new colour.
@@ -913,11 +932,12 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
 
   const onTool = useCallback(
     (tool: EditorTool) => {
-      // Picking the tool already in use is also the way back from "Move image".
+      // Picking the tool already in use is also the way back from "Move image", and from a Stamp in hand.
       setMovingImage(false);
+      stopPlacing();
       dispatch({ type: "setTool", tool });
     },
-    [dispatch, setMovingImage],
+    [dispatch, setMovingImage, stopPlacing],
   );
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
@@ -1258,13 +1278,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             guideEvery={isGrid ? 10 : 0}
             ruler={isGrid && ruler}
             grid={isGrid && gridOn}
-            disabled={needsMoreColors(state.tool, palette.length)}
-            onStroke={onStroke}
+            disabled={!placing.stamp && needsMoreColors(state.tool, palette.length)}
+            onStroke={placing.stamp ? placing.onStroke : onStroke}
             label={canvasLabel}
             summary={gridSummary}
             cursor={cursor}
-            onCursor={onCursor}
-            mode={state.tool === "hand" ? "pan" : "paint"}
+            onCursor={onGridCursor}
+            mode={state.tool === "hand" && !placing.stamp ? "pan" : "paint"}
+            preview={placing.preview}
+            onHover={placing.stamp ? placing.onHover : undefined}
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
             symbols={symbols}
@@ -1283,7 +1305,18 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
           <div aria-live="polite" className="sr-only">
             {cursorState && cursorText && <span key={cursorState.n}>{cursorText}</span>}
           </div>
-          {(selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
+          {placing.stamp && (
+            <StampPlacementBar
+              name={placing.stamp.name}
+              hint={placing.hint}
+              keys={placing.keys}
+              onStop={() => {
+                stopPlacing();
+                frameRef.current?.focus();
+              }}
+            />
+          )}
+          {!placing.stamp && (selection || paletteEmpty || mirrorOffset || fringeGaps > 0) && (
             // Centred over the bottom of the canvas frame; below lg the frame ends above the bottom bar.
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
               {mirrorOffset && (
@@ -1367,6 +1400,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
         libraryOpen={stampsOpen}
         onLibraryOpenChange={setStampsOpen}
         returnFocusRef={moreTriggerRef}
+        onPlace={onPlaceStamp}
+        gridRef={frameRef}
       />
       {/* Photo to pattern (#66): mounted only while open, so each opening starts empty. */}
       {photoOpen && stitch !== "stringing" && (
