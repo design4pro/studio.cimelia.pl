@@ -69,4 +69,10 @@ describe("outlineLoops", () => {
     // Loom is a plain rectangle; peyote steps along the top and bottom, brick down the sides.
     expect(got[0].length / 2).toBe(stitch === "loom" ? 4 : 12);
   });
+
+  it("a strand range over a line end is one loop per drawn line, as the lines have a gap between them", () => {
+    const layout = stitchLayout({ stitch: "stringing", cols: 1, rows: 12, beadW: 1, beadH: 1, wrap: 4 });
+    // Beads 3 to 6: the last two of the first line and the first two of the second, a gap of 0.6 below the first.
+    expect(loops([2, 3, 4, 5].map((i) => layout.box(i)))).toEqual(["0,1.6 2,1.6 2,2.6 0,2.6", "2,0 4,0 4,1 2,1"]);
+  });
 });

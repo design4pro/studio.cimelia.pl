@@ -195,14 +195,7 @@ function ToolItems({ specs, colorCount, side }: { specs: readonly ToolSpec[]; co
         <TooltipTrigger asChild>
           {/* The span keeps the tooltip working on a disabled tool, which explains why it's disabled. */}
           <span className="inline-flex">
-            {/* `size="lg"` sets min-w-9, which beats tap-target's min-width; the variant restores 44 px on touch. */}
-            <ToggleGroupItem
-              value={spec.id}
-              disabled={disabled}
-              aria-label={label(spec.id)}
-              aria-keyshortcuts={spec.key ?? undefined}
-              className="pointer-coarse:min-w-11"
-            >
+            <ToggleGroupItem value={spec.id} disabled={disabled} aria-label={label(spec.id)} aria-keyshortcuts={spec.key ?? undefined}>
               <Icon />
             </ToggleGroupItem>
           </span>
@@ -274,7 +267,7 @@ function ToolRail({
               <Tooltip key={id}>
                 <TooltipTrigger asChild>
                   <span className="inline-flex">
-                    <ToggleGroupItem value={id} aria-label={t(`designs.editor.selectMode.${id}`)} className="pointer-coarse:min-w-11">
+                    <ToggleGroupItem value={id} aria-label={t(`designs.editor.selectMode.${id}`)}>
                       <Icon />
                     </ToggleGroupItem>
                   </span>

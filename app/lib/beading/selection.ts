@@ -3,6 +3,9 @@
 
 export type Selection = Uint8Array;
 
+/** Whole grid rows, both included. */
+export type RowRange = { top: number; bottom: number };
+
 /** The smallest block of rows and columns holding a Selection, all four included. */
 export type Bounds = { top: number; bottom: number; left: number; right: number };
 
@@ -19,6 +22,7 @@ export function rowsSelection(cols: number, rows: number, top: number, bottom: n
   return rectSelection(cols, rows, top * cols, bottom * cols + cols - 1);
 }
 
+/** Of an empty mask, which no Selection is: `top` and `bottom` -1, `left` `cols`, `right` -1. */
 export function selectionBounds(selection: Selection, cols: number): Bounds {
   let top = -1;
   let bottom = -1;
@@ -36,8 +40,9 @@ export function selectionBounds(selection: Selection, cols: number): Bounds {
   return { top, bottom, left, right };
 }
 
-/** The rows of a Selection made of whole rows with no gap, which is what row copy, paste and Repeat work on; else null. */
-export function selectedRows(selection: Selection, cols: number): { top: number; bottom: number } | null {
+/** The rows of a Selection made of whole rows with no gap, which is what row copy and Repeat work on; else (or for none, or an empty mask) null. */
+export function selectedRows(selection: Selection | null, cols: number): RowRange | null {
+  if (!selection) return null;
   const { top, bottom } = selectionBounds(selection, cols);
   if (top < 0) return null;
   for (let i = top * cols; i < (bottom + 1) * cols; i++) if (!selection[i]) return null;

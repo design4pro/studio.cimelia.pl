@@ -125,7 +125,7 @@ async (page) => {
     const r = await visible(p.getByRole('radio', { name, exact: true }));
     if (r) { await r.click(); await p.waitForTimeout(120); return 'bar'; }
     await p.getByRole('button', { name: /^More tools/ }).click();
-    await p.getByRole('menuitemradio', { name: new RegExp('^' + name) }).click();
+    await p.getByRole('menuitemradio', { name: new RegExp('^' + name + '(?! (rows|rectangle))') }).click();
     await p.waitForTimeout(150);
     return 'menu';
   };
@@ -176,7 +176,7 @@ async (page) => {
     await p.waitForTimeout(300);
   };
   const selectRows = async (r0, r1, p = page) => {
-    await setTool('Select rows', p);
+    await setTool('Select', p);
     if (r0 === r1) await click(5, r0, p); else await drag(5, r0, 5, r1, p);
     await p.waitForTimeout(150);
   };

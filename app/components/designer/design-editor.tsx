@@ -200,8 +200,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
         if (key === "y" && e.ctrlKey) return act({ type: "redo" });
         // Without a selection (or nothing copied) the browser keeps its own copy and paste.
-        if (key === "c" && !e.shiftKey && state.selection && selectedRows(state.selection, state.doc.grid.cols))
-          return act({ type: "copy" });
+        if (key === "c" && !e.shiftKey && selectedRows(state.selection, state.doc.grid.cols)) return act({ type: "copy" });
         if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
         return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
       }
@@ -399,7 +398,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const selection = useMemo(() => {
     if (!state.selection) return null;
     const bounds = selectionBounds(state.selection, cols);
-    // `rows` is null unless the Selection is whole rows: row copy, Paste and Repeat are for those only.
+    // `rows` is null unless the Selection is whole rows: row copy and Repeat are for those only.
     return { bounds, rows: selectedRows(state.selection, cols) };
   }, [state.selection, cols]);
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null);
@@ -1259,7 +1258,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   bounds={selection.bounds}
                   stitch={stitch}
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
-                  pasteBlocked={!!selection.rows && pasteBlocked}
+                  pasteBlocked={pasteBlocked}
                   repeatBlocked={repeatBlocked}
                   fringeBlocked={fringeBlocked}
                   onCopy={() => dispatch({ type: "copy" })}

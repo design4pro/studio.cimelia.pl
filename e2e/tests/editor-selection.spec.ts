@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   await signUp(page);
 });
 
-test("Rows selects whole rows with their actions; Rectangle selects an area with only Clear", async ({ page }) => {
+test("Rows selects whole rows with their actions; Rectangle selects an area without row actions", async ({ page }) => {
   await openDesign(page);
   await page.getByRole("radio", { name: "Select", exact: true }).click();
   await expect(page.getByRole("radio", { name: "Select rows", exact: true })).toBeChecked();
@@ -66,6 +66,8 @@ test("Rows selects whole rows with their actions; Rectangle selects an area with
   await expect(bar(page)).toContainText("Area 4 × 3");
   await expect(bar(page).getByRole("button", { name: "Copy" })).toHaveCount(0);
   await expect(bar(page).getByRole("button", { name: "Repeat" })).toHaveCount(0);
+  // Nothing is copied, so Ctrl+V would paste nothing either.
+  await expect(bar(page).getByRole("button", { name: "Paste" })).toHaveCount(0);
 
   // A rectangle across the full width is a row Selection again.
   await drag(page, [4, 0], [4, COLS - 1]);
@@ -73,6 +75,32 @@ test("Rows selects whole rows with their actions; Rectangle selects an area with
 
   await page.keyboard.press("Escape");
   await expect(bar(page)).toHaveCount(0);
+});
+
+test("rows copied can be pasted from the bar with a rectangle selected, as with Ctrl+V", async ({ page }) => {
+  await openDesign(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await drag(page, [1, 1], [1, 2]);
+  await bar(page).getByRole("button", { name: "Copy" }).click();
+  await page.getByRole("radio", { name: "Select rectangle" }).click();
+  await drag(page, [3, 1], [4, 3]);
+  await bar(page).getByRole("button", { name: "Paste" }).click();
+  // The copied row lands at the rectangle's top row: 8 more red beads on the 16 there were.
+  await expect(page.getByText("24", { exact: true })).toBeVisible();
+});
+
+test.describe("on a touch screen with the rail", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("the tools and the select modes take a finger", async ({ page }) => {
+    await openDesign(page);
+    await page.getByRole("radio", { name: "Select", exact: true }).tap();
+    for (const name of ["Select", "Select rows", "Select rectangle"]) {
+      const box = (await page.getByRole("radio", { name, exact: true }).boundingBox())!;
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+    }
+  });
 });
 
 test("on a phone the mode is in More tools", async ({ page }) => {

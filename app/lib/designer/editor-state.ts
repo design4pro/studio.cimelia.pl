@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { rectSelection, rowsSelection, selectedRows, type Selection } from "~/lib/beading/selection";
+import { rectSelection, rowsSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
   dropOf,
   fringeAfterResize,
@@ -85,8 +85,7 @@ export type PatternRefusal = "palette-full" | "size";
 /** What a drag with the select tool picks: whole rows, or the rectangle between its ends. */
 export type SelectMode = "rows" | "rect";
 
-/** Rows, both included. */
-export type RowRange = { top: number; bottom: number };
+export type { RowRange };
 
 /** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
 export type RowClipboard = Grid & { fromRow: number };
@@ -843,7 +842,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case "copy": {
       const { cols, cells } = state.doc.grid;
-      const sel = state.selection && selectedRows(state.selection, cols);
+      const sel = selectedRows(state.selection, cols);
       if (!sel) return state;
       const rows = sel.bottom - sel.top + 1;
       return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols), fromRow: sel.top } };
@@ -859,7 +858,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
     }
     case "repeat": {
-      const sel = state.selection && selectedRows(state.selection, state.doc.grid.cols);
+      const sel = selectedRows(state.selection, state.doc.grid.cols);
       if (state.stroke || !sel) return state;
       // Every copy is shifted by a multiple of the selection height h, so h decides; the copies stop where the selection's side ends.
       if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1, sel)) return state;
