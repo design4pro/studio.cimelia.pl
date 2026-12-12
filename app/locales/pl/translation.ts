@@ -726,6 +726,7 @@ const pl = {
         paste: "Wklej",
         repeat: "Powtórz",
         repeatTimes: "Ile razy",
+        pasteEmpty: "Nie ma jeszcze czego wkleić. Najpierw skopiuj lub wytnij.",
         repeatHint:
           "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
         cellCount_one: "{{number}} pole",
@@ -800,6 +801,7 @@ const pl = {
         paste: "Wklej",
         addToSelection: "Dodaj do zaznaczenia (narzędzie Zaznaczanie)",
         subtractFromSelection: "Odejmij od zaznaczenia (narzędzie Zaznaczanie)",
+        moveSelection: "Przesuń zaznaczenie (narzędzie Zaznaczanie)",
         clearSelection: "Odznacz",
         help: "Pokaż tę listę",
         moveCursor: "Przesuń kursor",

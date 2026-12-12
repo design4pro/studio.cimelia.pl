@@ -74,6 +74,7 @@ import { beadPaletteEntry } from "~/lib/designer/bead-entry";
 import { FIT_BEAD_PX, FIT_BEAD_PX_TOUCH, fitZoom } from "~/lib/designer/canvas-view";
 import { replaceJoinsEntries } from "~/lib/designer/colorways";
 import {
+  canMove,
   editorReducer,
   gradientColor2,
   initEditor,
@@ -95,6 +96,7 @@ import { countParams } from "~/lib/format";
 import { BeadPickerDialog, CustomColorDialog, type PickerQuery } from "./add-color-dialogs";
 import { DeleteDesignDescription } from "./delete-design-description";
 import { GridCanvas, type CursorReason, type StrokePhase } from "./grid-canvas";
+import type { CursorDir } from "~/lib/designer/canvas-view";
 import type { PaletteMenuAction } from "./palette-menu";
 import { useMatchToBeads } from "./match-to-beads";
 import { useRemoveUnused } from "./remove-unused";
@@ -413,6 +415,20 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, [cursorState, cursor, t]);
 
   // --- Selection, clipboard ------------------------------------------------------------------------------
+  // With the select tool and New selection the arrow keys move a Selection that holds beads (`canMove`); else they stay
+  // the keyboard cursor's. A strand has one column, so left and right go along it, like up and down.
+  const movableRef = useRef(false);
+  movableRef.current = state.tool === "select" && canMove(state);
+  const moveByArrow = useCallback(
+    (dir: CursorDir) => {
+      if (!movableRef.current) return false;
+      const step = dir === "up" || dir === "left" ? -1 : 1;
+      const alongRows = !isGrid || dir === "up" || dir === "down";
+      dispatch({ type: "move", rows: alongRows ? step : 0, cols: alongRows ? 0 : step });
+      return true;
+    },
+    [isGrid],
+  );
   const selection = useMemo(() => describeSelection(state.selection, cols), [state.selection, cols]);
   // "Save as stamp" (#254): the selected beads of the Current colourway.
   const stampCut = useMemo(
@@ -1264,6 +1280,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             summary={gridSummary}
             cursor={cursor}
             onCursor={onCursor}
+            onArrow={state.tool === "select" ? moveByArrow : undefined}
             mode={state.tool === "hand" ? "pan" : "paint"}
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
