@@ -1,6 +1,6 @@
 // What "Save as stamp" sends for the editor's Selection (issue #254). Pure.
 import { GRID_ALPHABET, type Grid } from "~/lib/beading/grid";
-import { selectionBounds, type Selection } from "~/lib/beading/selection";
+import { describeSelection, type Selection } from "~/lib/beading/selection";
 import { customLabel, cutRegion } from "~/lib/beading/stamp";
 import type { DesignStitch } from "~/lib/domain";
 import type { StampCreateInput } from "~/lib/schemas";
@@ -38,8 +38,9 @@ export function selectionStamp(source: StampSource, selection: Selection | null)
   if (!selection || selection.length !== grid.cells.length) return { blocked: "empty" };
   const beads = new Uint8Array(grid.cells.length);
   for (let i = 0; i < beads.length; i++) beads[i] = selection[i] && grid.cells[i] >= 0 ? 1 : 0;
-  const { top, bottom, left, right } = selectionBounds(beads, grid.cols);
-  if (top < 0) return { blocked: "empty" };
+  const bounds = describeSelection(beads, grid.cols)?.bounds;
+  if (!bounds) return { blocked: "empty" };
+  const { top, bottom, left, right } = bounds;
 
   const box = { col: left, row: top, cols: right - left + 1, rows: bottom - top + 1, designRows: grid.rows, fringeRows };
   const region = cutRegion(box);

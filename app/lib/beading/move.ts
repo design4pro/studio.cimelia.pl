@@ -5,7 +5,7 @@
 // cell, so a move never loses a bead of its own.
 import { EMPTY, type Grid } from "./grid";
 import type { Patch } from "./pattern";
-import { selectionBounds, type Selection } from "./selection";
+import { describeSelection, type Selection } from "./selection";
 import { placementRefusal, type StitchInput } from "./stitches";
 
 export type Shift = { rows: number; cols: number };
@@ -19,11 +19,12 @@ export function movableBeads(grid: Grid, within: Uint8Array, mask: Uint8Array | 
   return beads.includes(1) ? beads : null;
 }
 
-const beadRows = (beads: Uint8Array, cols: number) => selectionBounds(beads, cols);
+/** The block of rows and columns holding a mask that is not all zero. */
+const boundsOf = (mask: Uint8Array, cols: number) => describeSelection(mask, cols)!.bounds;
 
 /** One allowed step in a direction (`rows` and `cols` each -1, 0 or 1): the shortest the stitch allows, or none. */
 export function stepShift(input: StitchInput, beads: Uint8Array, direction: Shift): Shift {
-  const rows = beadRows(beads, input.cols);
+  const rows = boundsOf(beads, input.cols);
   const along = (axis: keyof Shift, size: number) => {
     for (let n = 1; direction[axis] !== 0 && n < size; n++) {
       const shift = { rows: 0, cols: 0, [axis]: n * direction[axis] };
@@ -39,8 +40,8 @@ export function stepShift(input: StitchInput, beads: Uint8Array, direction: Shif
  * the whole Selection inside the grid.
  */
 export function allowedShift(input: StitchInput, lift: Lift, asked: Shift): Shift {
-  const { top, bottom, left, right } = selectionBounds(lift.selection, input.cols);
-  const rows = beadRows(lift.beads, input.cols);
+  const { top, bottom, left, right } = boundsOf(lift.selection, input.cols);
+  const rows = boundsOf(lift.beads, input.cols);
   const along = (axis: keyof Shift, min: number, max: number) => {
     let n = Math.min(Math.max(asked[axis], min), max);
     while (n !== 0 && placementRefusal(input, rows, { rows: 0, cols: 0, [axis]: n })) n -= Math.sign(n);

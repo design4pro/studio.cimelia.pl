@@ -188,7 +188,8 @@ test.describe("on a narrow phone", () => {
     await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await drag(page, [0, 3], [1, 3]);
-    // Six buttons with a title: the title stays whole and the buttons stay on one line, down to the narrowest phone.
+    // Seven buttons with a title: the title stays whole and nothing leaves the screen. They stay on one line at 360 px;
+    // at 320 px seven 44 px targets do not fit, so they wrap.
     for (const width of [320, 360]) {
       await page.setViewportSize({ width, height: 740 });
       const box = (await bar(page).boundingBox())!;
@@ -203,7 +204,7 @@ test.describe("on a narrow phone", () => {
       const tops = await bar(page)
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
-      expect(new Set(tops).size).toBe(1);
+      expect(new Set(tops).size).toBe(width < 360 ? 2 : 1);
     }
     await saveAs(page, "A rather long stamp name that has to be cut short in the list");
 

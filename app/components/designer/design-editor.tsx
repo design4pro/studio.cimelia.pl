@@ -66,7 +66,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
-import { selectedRows, selectionBounds } from "~/lib/beading/selection";
+import { describeSelection } from "~/lib/beading/selection";
 import { fringeGapStrands, mirrorHalfBeadOff, placementSteps, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -85,6 +85,7 @@ import {
   type EditorAction,
   type EditorState,
   type SelectMode,
+  type SelectOp,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { selectionStamp } from "~/lib/designer/stamp-cut";
@@ -225,7 +226,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         return;
       }
       if (key === "escape") {
-        if (state.selection) act({ type: "select", rows: null });
+        if (state.selection || state.selectOp !== "replace") act({ type: "select", rows: null });
         return;
       }
       if (key === "[" || key === "]") {
@@ -361,13 +362,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   );
 
   const onStroke = useCallback(
-    (phase: StrokePhase, cell: number) => {
+    (phase: StrokePhase, cell: number, op?: SelectOp) => {
       const action: EditorAction =
         phase === "end"
           ? { type: "strokeEnd" }
           : phase === "cancel"
             ? { type: "strokeCancel" }
-            : { type: phase === "start" ? "strokeStart" : "strokeMove", cell };
+            : phase === "start"
+              ? { type: "strokeStart", cell, op }
+              : { type: "strokeMove", cell };
       // Probe mode commits each move synchronously, so the handler time includes React's render and commit.
       if (probe.enabled) flushSync(() => dispatch(action));
       else dispatch(action);
@@ -426,12 +429,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     },
     [isGrid],
   );
-  const selection = useMemo(() => {
-    if (!state.selection) return null;
-    const bounds = selectionBounds(state.selection, cols);
-    // `rows` is null unless the Selection is whole rows: Repeat is for those only.
-    return { bounds, rows: selectedRows(state.selection, cols) };
-  }, [state.selection, cols]);
+  const selection = useMemo(() => describeSelection(state.selection, cols), [state.selection, cols]);
   // "Save as stamp" (#254): the selected beads of the Current colourway.
   const stampCut = useMemo(
     () => (state.selection ? selectionStamp({ stitch, drop, grid: state.doc.grid, fringeRows, palette }, state.selection) : null),
@@ -941,6 +939,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
   const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), []);
+  const onSelectOp = useCallback((op: SelectOp) => dispatch({ type: "setSelectOp", op }), []);
   const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
   // The 2b options, the same for both placements.
   const options = {
@@ -950,8 +949,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     shapeFilled: state.shapeFilled,
     onShapeFilled,
     selectMode: state.selectMode,
+    onSelectMode,
+    selectOp: state.selectOp,
+    onSelectOp,
     // A strand has one column, where a rectangle is the same beads as rows.
-    onSelectMode: isGrid ? onSelectMode : undefined,
+    strand: !isGrid,
     palette,
     color2: gradientColor2(state),
     onColor2,
@@ -978,6 +980,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       state.symmetry,
       state.shapeFilled,
       state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
@@ -985,6 +988,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onSymmetry,
       onShapeFilled,
       onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -1012,6 +1016,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       state.symmetry,
       state.shapeFilled,
       state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
@@ -1019,6 +1024,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onSymmetry,
       onShapeFilled,
       onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -1317,8 +1323,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               {selection && (
                 <SelectionBar
                   className="pointer-events-auto"
-                  rows={selection.rows}
-                  bounds={selection.bounds}
+                  selection={selection}
                   stitch={stitch}
                   canPaste={!!state.clipboard && buttonPaste.row >= 0}
                   pasteHint={pasteHintAt(buttonPaste)}
@@ -1329,6 +1334,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => dispatch({ type: "paste", atRow: buttonPaste.row, atCol: buttonPaste.col })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
+                  onInvert={() => dispatch({ type: "invertSelection" })}
                   onClear={() => dispatch({ type: "select", rows: null })}
                 />
               )}

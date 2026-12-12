@@ -1,4 +1,14 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, ScissorsIcon, StampIcon, XIcon } from "lucide-react";
+import {
+  ClipboardPasteIcon,
+  CopyIcon,
+  MinusIcon,
+  PlusIcon,
+  Repeat2Icon,
+  ScissorsIcon,
+  SquaresExcludeIcon,
+  StampIcon,
+  XIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -8,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
-import type { Bounds, RowRange } from "~/lib/beading/selection";
+import type { SelectionDescription } from "~/lib/beading/selection";
 import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 
@@ -16,10 +26,8 @@ import { cn } from "~/lib/utils";
 const MAX_TIMES = 999;
 
 export type SelectionBarProps = {
-  /** The Selection's whole rows, both included, 0-based and shown 1-based; null when it is not whole rows. */
-  rows: RowRange | null;
-  /** The smallest rows and columns holding the Selection; its size names a Selection that is not whole rows. */
-  bounds: Bounds;
+  /** The Selection. Whole rows are named by their numbers (shown 1-based), a rectangle by its size, any other by its count. */
+  selection: SelectionDescription;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** Something has been cut or copied (`state.clipboard` is set) and there is a place to paste it. */
@@ -39,21 +47,21 @@ export type SelectionBarProps = {
   /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
+  onInvert: () => void;
   onClear: () => void;
   className?: string;
 };
 
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
- * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times); any other Selection is titled by its
- * size ("Area 4 × 3"). Both have Cut, Copy, Paste, "Save as stamp" and Clear. Below sm the buttons are icons with tooltips; every button
- * is 44 × 44 px on touch.
+ * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times). Any other Selection is titled by its
+ * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, "Save as stamp",
+ * Invert and Clear. Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
  * A disabled Paste or Repeat (nothing copied yet, the stagger or the Fringe) has its reason as a line of text above the
  * buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
-  rows,
-  bounds,
+  selection: { rows, bounds, rectangle, count },
   stitch,
   canPaste,
   pasteHint = null,
@@ -64,6 +72,7 @@ export function SelectionBar({
   onCopy,
   onPaste,
   onRepeat,
+  onInvert,
   onClear,
   className,
 }: SelectionBarProps) {
@@ -75,10 +84,15 @@ export function SelectionBar({
         from: format(rows.top + 1),
         to: format(rows.bottom + 1),
       })
-    : t("designs.editor.selection.area", {
-        cols: format(bounds.right - bounds.left + 1),
-        rows: format(bounds.bottom - bounds.top + 1),
-      });
+    : rectangle
+      ? t("designs.editor.selection.area", {
+          cols: format(bounds.right - bounds.left + 1),
+          rows: format(bounds.bottom - bounds.top + 1),
+        })
+      : t(stitch === "stringing" ? "designs.editor.selection.beadCount" : "designs.editor.selection.cellCount", {
+          count,
+          number: format(count),
+        });
   const pasteHintId = useId();
   const repeatHintId = useId();
   const pasteReason = canPaste ? pasteHint : t("designs.editor.selection.pasteEmpty");
@@ -108,11 +122,11 @@ export function SelectionBar({
           {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
         </p>
       )}
-      {/* Below 480 px the six buttons leave no room for the title, so it takes its own line and the separators go. */}
+      {/* Below 480 px the buttons leave no room for the title, so it takes its own line and the separators go. Buttons that still do not fit wrap. */}
       <div
         role="toolbar"
         aria-label={t("designs.editor.selection.label")}
-        className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3 max-[479px]:flex-wrap max-[479px]:justify-center max-[479px]:gap-0.5 max-[479px]:pl-1"
+        className="flex max-w-full flex-wrap items-center justify-center gap-1 py-1 pr-1 pl-3 max-[479px]:gap-0.5 max-[479px]:pl-1"
       >
         <span
           className="min-w-0 truncate text-sm font-medium tabular-nums max-[479px]:basis-full max-[479px]:pt-1 max-[479px]:text-center"
@@ -145,6 +159,14 @@ export function SelectionBar({
           <StampIcon />
         </BarAction>
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>
+              <SquaresExcludeIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("designs.editor.selection.invert")}</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

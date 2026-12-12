@@ -4,7 +4,7 @@
 // transparent: a cell that was not selected, or held no bead, or was Locked in a cut, leaves what it is pasted over.
 import { EMPTY, type Grid } from "./grid";
 import { applyTool, EMPTY_PATCH, type Patch } from "./pattern";
-import { selectedRows, selectionBounds, type Selection } from "./selection";
+import { describeSelection, type Selection } from "./selection";
 import { fringeRowsOf, placementRefusal, stitchRules, type PlacementRefusal, type StitchInput } from "./stitches";
 
 export type Clipboard = Grid & {
@@ -21,7 +21,8 @@ export type Cell = { row: number; col: number };
 
 /** The block around the Selection, holding only selected beads and, for a cut, none that is Locked. */
 function take(grid: Grid, selection: Selection, locked: Uint8Array | null): Clipboard {
-  const { top, bottom, left, right } = selectionBounds(selection, grid.cols);
+  const { bounds, rows: wholeRowRange } = describeSelection(selection, grid.cols)!;
+  const { top, bottom, left, right } = bounds;
   const cols = right - left + 1;
   const rows = bottom - top + 1;
   const cells = new Int8Array(cols * rows).fill(EMPTY);
@@ -30,8 +31,7 @@ function take(grid: Grid, selection: Selection, locked: Uint8Array | null): Clip
       const i = (top + r) * grid.cols + left + c;
       if (selection[i] && !locked?.[i]) cells[r * cols + c] = grid.cells[i];
     }
-  const wholeRows = selectedRows(selection, grid.cols) !== null;
-  return { cols, rows, cells, fromRow: top, fromCol: left, wholeRows, transparent: true };
+  return { cols, rows, cells, fromRow: top, fromCol: left, wholeRows: wholeRowRange !== null, transparent: true };
 }
 
 const holdsBead = (clip: Clipboard) => clip.cells.some((v) => v !== EMPTY);

@@ -259,3 +259,28 @@ describe("the beads of the last move", () => {
     expect(picture(carried())).toEqual(["...1.", ".0..."]);
   });
 });
+
+describe("a drag with the other select choices", () => {
+  const two = () => select(design(["01...", ".....", "....."]), [0, 0], [0, 1]);
+
+  it.each(["add", "subtract"] as const)("changes the Selection instead of moving it: %s", (op) => {
+    const before = two();
+    const s = drag(run(before, { type: "setSelectOp", op }), [0, 1], [1, 1]);
+    expect(picture(s)).toEqual(picture(before));
+    expect(s.undo).toHaveLength(0);
+  });
+
+  it("changes the Selection with a modifier key held too", () => {
+    const before = two();
+    const s = run(before, { type: "strokeStart", cell: 1, op: "add" }, { type: "strokeMove", cell: 6 }, { type: "strokeEnd" });
+    expect(picture(s)).toEqual(picture(before));
+    expect(outline(s)).toEqual(["##...", ".#...", "....."]);
+  });
+
+  it("moves a colour Selection, and a press with no drag selects the colour", () => {
+    const colour = run(design(["0.0..", "1....", "....."]), { type: "setSelectMode", mode: "color" });
+    const picked = drag(colour, [0, 0]);
+    expect(picture(drag(picked, [0, 2], [1, 3]))).toEqual([".....", "10.0.", "....."]);
+    expect(outline(drag(picked, [0, 2]))).toEqual(["#.#..", ".....", "....."]);
+  });
+});

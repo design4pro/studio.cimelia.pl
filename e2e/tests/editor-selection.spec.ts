@@ -1,27 +1,37 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createdId, signUp, uid } from "./helpers";
 
-// The select tool's two modes (issue #248): Rows, as before, and Rectangle. The Selection itself is checked by the unit
-// tests; here the mode choice, the selection bar and a real drag on the canvas, on a desktop and on a phone.
+// The select tool's modes (issues #248 and #249): Rows, Rectangle and Colour, with add, subtract and invert. The Selection
+// itself is checked by the unit tests; here the choices, the selection bar and real clicks, taps and drags on the canvas,
+// on a desktop and on a phone.
 
 const COLS = 8;
 const ROWS = 6;
 
-/** An 8 × 6 loom with one colour, made through the app's own routes with the signed-in session, and opened. */
-async function openDesign(page: Page, stitch: "loom" | "peyote" = "loom") {
+/** Two whole rows of red. */
+const TWO_ROWS = "0".repeat(COLS * 2) + ".".repeat(COLS * (ROWS - 2));
+/** Red at [0, 0], [0, 1] and [3, 4], blue at [2, 2]. */
+const SCATTERED = Array.from({ length: COLS * ROWS }, (_, i) => ([0, 1, 28].includes(i) ? "0" : i === 18 ? "1" : ".")).join("");
+
+const LOOM = { stitch: "loom", cols: COLS, rows: ROWS };
+
+/** A design (an 8 × 6 loom unless told) with two colours, made through the app's own routes and opened. */
+async function openDesign(page: Page, grid = TWO_ROWS, { stitch, cols, rows } = LOOM) {
   const id = await createdId(page, "/designs/new", {
     intent: "create",
     name: `Select ${uid()}`,
     stitch,
     bead: "round-11",
-    cols: String(COLS),
-    rows: String(ROWS),
+    cols: String(cols),
+    rows: String(rows),
     wristCm: "16,5",
   });
   const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
-  const palette = [{ kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" }];
-  const grid = "0".repeat(COLS * 2) + ".".repeat(COLS * (ROWS - 2));
-  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: COLS, rows: ROWS, grid, mask: null, palette } });
+  const palette = [
+    { kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" },
+    { kind: "custom", hex: "#2b5cc0", label: "Blue", symbol: "B" },
+  ];
+  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols, rows, grid, mask: null, palette } });
   expect(saved.status(), "save grid").toBe(200);
   // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
   await expect(async () => {
@@ -30,20 +40,32 @@ async function openDesign(page: Page, stitch: "loom" | "peyote" = "loom") {
   }).toPass({ timeout: 30_000 });
 }
 
-/** A drag from one bead to another, both as [row, column] from 0. */
-async function drag(page: Page, from: [number, number], to: [number, number]) {
+/** Where the bead at [row, column] (from 0) is on the screen. */
+async function beadAt(page: Page, [row, col]: [number, number], cols = COLS, rows = ROWS) {
   const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
   const pad = 24;
-  const at = ([row, col]: [number, number]) => ({
-    x: box.x + pad + ((col + 0.5) * (box.width - 2 * pad)) / COLS,
-    y: box.y + pad + ((row + 0.5) * (box.height - 2 * pad)) / ROWS,
-  });
-  const a = at(from);
-  const b = at(to);
+  return {
+    x: box.x + pad + ((col + 0.5) * (box.width - 2 * pad)) / cols,
+    y: box.y + pad + ((row + 0.5) * (box.height - 2 * pad)) / rows,
+  };
+}
+
+/** A drag from one bead to another. */
+async function drag(page: Page, from: [number, number], to: [number, number]) {
+  const a = await beadAt(page, from);
+  const b = await beadAt(page, to);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 6 });
   await page.mouse.up();
+}
+
+/** A click with a key held. */
+async function click(page: Page, bead: [number, number], key?: "Shift" | "Alt") {
+  const { x, y } = await beadAt(page, bead);
+  if (key) await page.keyboard.down(key);
+  await page.mouse.click(x, y);
+  if (key) await page.keyboard.up(key);
 }
 
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
@@ -92,6 +114,126 @@ test("rows copied can be pasted from the bar with a rectangle selected, as with 
   await expect(page.getByText("24", { exact: true })).toBeVisible();
 });
 
+test("Colour selects a colour's beads; keys and controls add and subtract; invert and clear", async ({ page }) => {
+  await openDesign(page, SCATTERED);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select by colour" }).click();
+
+  await click(page, [0, 0]);
+  await expect(bar(page)).toContainText("3 cells");
+  await click(page, [2, 2], "Shift");
+  await expect(bar(page)).toContainText("4 cells");
+  await click(page, [0, 1], "Alt");
+  await expect(bar(page)).toContainText("Area 1 × 1");
+
+  await page.getByRole("radio", { name: "Add to selection" }).click();
+  await click(page, [3, 4]);
+  await expect(bar(page)).toContainText("4 cells");
+  await page.getByRole("radio", { name: "Subtract from selection" }).click();
+  await click(page, [2, 2]);
+  await expect(bar(page)).toContainText("3 cells");
+
+  await bar(page).getByRole("button", { name: "Invert selection" }).click();
+  await expect(bar(page)).toContainText("45 cells");
+  await bar(page).getByRole("button", { name: "Clear selection" }).click();
+  await expect(bar(page)).toHaveCount(0);
+  // Clear also ends subtract, so the next click selects again.
+  await expect(page.getByRole("radio", { name: "New selection" })).toBeChecked();
+  await click(page, [0, 0]);
+  await expect(bar(page)).toContainText("3 cells");
+});
+
+test("Escape ends subtract when nothing is selected", async ({ page }) => {
+  await openDesign(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Subtract from selection" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("radio", { name: "New selection" })).toBeChecked();
+});
+
+test("a strand selects beads: no rectangle, and they are counted as beads", async ({ page }) => {
+  const strand = { stitch: "stringing", cols: 1, rows: 6 };
+  await openDesign(page, "0.0...", strand);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Select beads" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Select rectangle" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Select by colour" }).click();
+  // A short strand is drawn as one line, left to right: its six beads are six columns of the drawing.
+  const { x, y } = await beadAt(page, [0, 0], strand.rows, strand.cols);
+  await page.mouse.click(x, y);
+  await expect(bar(page)).toContainText("2 beads");
+});
+
+test.describe("by finger on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  /** A choice in "More tools", by tapping. */
+  async function choose(page: Page, name: string | RegExp) {
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.getByRole("button", { name: /^More tools/ }).tap();
+    await page.getByRole("menuitemradio", { name }).tap();
+  }
+  const tapBead = async (page: Page, bead: [number, number]) => {
+    const { x, y } = await beadAt(page, bead);
+    await page.touchscreen.tap(x, y);
+  };
+
+  test("the selection bar's title is whole on the narrowest phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openDesign(page);
+    await choose(page, /^Select\b.*V$/);
+    await tapBead(page, [1, 1]);
+    const title = bar(page).getByText("Rows 2–2");
+    await expect(title).toBeVisible();
+    const cut = await title.evaluate((el: { scrollWidth: number; clientWidth: number }) => el.scrollWidth > el.clientWidth);
+    expect(cut).toBe(false);
+    // All seven buttons stay inside the bar, and the bar inside 320 px. Measured against the bar, not the screen: the
+    // editor's bottom bar is wider than this phone, so the view may be panned sideways.
+    await expect(bar(page).getByRole("button")).toHaveCount(7);
+    const frame = (await bar(page).boundingBox())!;
+    expect(frame.width).toBeLessThanOrEqual(320);
+    for (const button of await bar(page).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(frame.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+  });
+
+  test("colour, add, subtract, invert and a dragged rectangle", async ({ page }) => {
+    await openDesign(page, SCATTERED);
+    await choose(page, /^Select\b.*V$/);
+    await choose(page, "Select by colour");
+    await tapBead(page, [0, 0]);
+    await expect(bar(page)).toContainText("3 cells");
+    await choose(page, "Add to selection");
+    await tapBead(page, [2, 2]);
+    await expect(bar(page)).toContainText("4 cells");
+    await choose(page, "Subtract from selection");
+    await tapBead(page, [2, 2]);
+    await expect(bar(page)).toContainText("3 cells");
+    await bar(page).getByRole("button", { name: "Invert selection" }).tap();
+    await expect(bar(page)).toContainText("45 cells");
+    // The bar fits the screen, with every button a finger wide.
+    for (const button of await bar(page).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await bar(page).getByRole("button", { name: "Clear selection" }).tap();
+    await choose(page, "Select rectangle");
+    // A finger drag, sent as touch events: Playwright's touchscreen only taps.
+    const cdp = await page.context().newCDPSession(page);
+    const from = await beadAt(page, [1, 1]);
+    const to = await beadAt(page, [3, 4]);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(bar(page)).toContainText("Area 4 × 3");
+  });
+});
+
 /** The beads in the grid, as the Materials panel counts them. */
 const beadCount = (page: Page, n: number) => expect(page.getByText(String(n), { exact: true })).toBeVisible();
 
@@ -120,7 +262,7 @@ test("cut and paste a rectangle with the keyboard and the bar, each one undo ste
 });
 
 test("a paste that would break the stagger says why, in the bar and on Ctrl+V", async ({ page }) => {
-  await openDesign(page, "peyote");
+  await openDesign(page, TWO_ROWS, { ...LOOM, stitch: "peyote" });
   await page.getByRole("radio", { name: "Select", exact: true }).click();
   await page.getByRole("radio", { name: "Select rectangle" }).click();
   await drag(page, [0, 0], [0, 1]);
@@ -140,7 +282,16 @@ test.describe("on a touch screen with the rail", () => {
   test("the tools and the select modes take a finger", async ({ page }) => {
     await openDesign(page);
     await page.getByRole("radio", { name: "Select", exact: true }).tap();
-    for (const name of ["Select", "Select rows", "Select rectangle"]) {
+    const names = [
+      "Select",
+      "Select rows",
+      "Select rectangle",
+      "Select by colour",
+      "New selection",
+      "Add to selection",
+      "Subtract from selection",
+    ];
+    for (const name of names) {
       const box = (await page.getByRole("radio", { name, exact: true }).boundingBox())!;
       expect(box.width, name).toBeGreaterThanOrEqual(44);
       expect(box.height, name).toBeGreaterThanOrEqual(44);

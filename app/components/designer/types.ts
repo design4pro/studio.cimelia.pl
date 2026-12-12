@@ -15,7 +15,7 @@ export type { BeadBox, StitchLayout } from "~/lib/beading/stitches";
 export type { ThreadEstimate } from "~/lib/beading/thread";
 export type { ColorStat, DesignStats } from "~/lib/beading/stats";
 export type { DesignDoc, PaletteView } from "~/server/inventory/designs";
-export type { EditorTool, SelectMode } from "~/lib/designer/editor-state";
+export type { EditorTool, SelectMode, SelectOp } from "~/lib/designer/editor-state";
 export type { AutosaveStatus as SaveStatus } from "~/lib/designer/use-autosave";
 
 /** One card on `/designs`: a `designs.list` summary. */
