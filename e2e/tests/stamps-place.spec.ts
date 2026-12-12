@@ -231,16 +231,12 @@ test.describe("with a Selection (#251)", () => {
     const id = await selectTopRowAndPick(page);
     // The first arrow puts the cursor on the top-left bead.
     for (const key of ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", " "]) await page.keyboard.press(key);
-    await expect
-      .poll(async () => (await saved(page, id)).rows)
-      .toEqual([BEADS, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
+    await expect.poll(async () => (await saved(page, id)).rows).toEqual([BEADS, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
 
     await page.keyboard.press("Escape");
     await expect(placeBar(page)).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
-    await expect
-      .poll(async () => (await saved(page, id)).rows)
-      .toEqual([EMPTY_ROW, BEADS, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
+    await expect.poll(async () => (await saved(page, id)).rows).toEqual([EMPTY_ROW, BEADS, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
   });
 
   test("a drag that starts in the Selection places the Stamp and moves no bead", async ({ page }) => {
@@ -251,8 +247,6 @@ test.describe("with a Selection (#251)", () => {
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 4 });
     await page.mouse.up();
-    await expect
-      .poll(async () => (await saved(page, id)).rows)
-      .toEqual([BEADS, EMPTY_ROW, "....0...", ".....1..", EMPTY_ROW, EMPTY_ROW]);
+    await expect.poll(async () => (await saved(page, id)).rows).toEqual([BEADS, EMPTY_ROW, "....0...", ".....1..", EMPTY_ROW, EMPTY_ROW]);
   });
 });
