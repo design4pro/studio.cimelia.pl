@@ -103,6 +103,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
     { action: k("cut"), combos: [[MOD, "X"]] },
     { action: k("copy"), combos: [[MOD, "C"]] },
     { action: k("paste"), combos: [[MOD, "V"]] },
+    { action: k("moveSelection"), combos: [[t("designs.editor.shortcuts.keys.arrows")]] },
     { action: k("clearSelection"), combos: [[t("designs.editor.shortcuts.keys.esc")]] },
     { action: k("help"), combos: [["?"]] },
   ];

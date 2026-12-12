@@ -62,6 +62,8 @@ test("Rows selects whole rows with their actions; Rectangle selects an area with
   await expect(bar(page).getByRole("button", { name: "Copy" })).toBeVisible();
 
   await page.getByRole("radio", { name: "Select rectangle" }).click();
+  // A drag from inside a Selection with beads moves it, so clear it first.
+  await page.keyboard.press("Escape");
   await drag(page, [1, 1], [3, 4]);
   await expect(bar(page)).toContainText("Area 4 × 3");
   await expect(bar(page).getByRole("button", { name: "Cut" })).toBeVisible();
@@ -157,4 +159,64 @@ test("on a phone the mode is in More tools", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: "Select rectangle" }).click();
   await drag(page, [0, 0], [2, 2]);
   await expect(bar(page)).toContainText("Area 3 × 3");
+});
+
+/** Follows the autosave: `expectSaved` waits until the last grid sent is these rows. */
+function watchSaves(page: Page) {
+  let last = "";
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/save")) last = request.postDataJSON().grid;
+  });
+  return (rows: string[]) => expect.poll(() => last, { timeout: 15_000 }).toBe(rows.join(""));
+}
+
+const red = "00......";
+const blank = "........";
+
+test("a Selection moves with the arrow keys and by a drag, stops at the edge, and each move is one undo step", async ({ page }) => {
+  await openDesign(page);
+  const expectSaved = watchSaves(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select rectangle" }).click();
+  await drag(page, [0, 0], [1, 1]);
+
+  // The keys follow the drag, with no click back on the grid; the second press is at the left edge.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await expectSaved(["..000000", "00000000", red, blank, blank, blank]);
+  await expect(page.getByRole("radio", { name: "Select rectangle" })).toBeChecked();
+
+  // A drag from a selected bead takes the beads along, as far as the edge.
+  await drag(page, [2, 1], [5, 7]);
+  await expectSaved(["..000000", "..000000", blank, blank, "......00", "......00"]);
+  await expect(bar(page)).toContainText("Area 2 × 2");
+
+  await page.keyboard.press("Control+z");
+  await expectSaved(["..000000", "00000000", "00......", blank, blank, blank]);
+  await page.keyboard.press("Control+z");
+  await expectSaved(["00000000", "00000000", blank, blank, blank, blank]);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a disabled Paste says why, with no hover", async ({ page }) => {
+    await openDesign(page);
+    await page.getByRole("button", { name: "More tools" }).tap();
+    await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).tap();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+
+    const paste = bar(page).getByRole("button", { name: "Paste" });
+    const why = "Nothing to paste yet. Copy or cut first.";
+    await expect(paste).toBeDisabled();
+    await expect(page.getByText(why)).toBeVisible();
+    await expect(paste).toHaveAccessibleDescription(why);
+
+    await bar(page).getByRole("button", { name: "Copy" }).tap();
+    // An empty row copies too, so there is something to paste now.
+    await expect(paste).toBeEnabled();
+    await expect(page.getByText(why)).toHaveCount(0);
+  });
 });

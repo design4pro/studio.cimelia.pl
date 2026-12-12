@@ -5,6 +5,7 @@
 import { dropOf, minCols } from "./columns";
 import { fringeAfterResize, fringeProblem, fringeRowsOf } from "./fringe";
 import type { ChartRow, Corner, RowDir, StartMethod, StitchInput, StitchLayout, StitchLayoutInput, StitchRules } from "./index";
+import { rowBlockRefusal } from "./placement";
 import { checkCorner, checkMethod, firstDir, flip, isTop, overlapRange, rangeLength, rowCells } from "./shared";
 
 /** D3: any corner; [0] (bottom-left) is the default. */
@@ -196,17 +197,8 @@ export function brickRules(input: StitchInput): StitchRules {
         fringeProblem("brick", nextRows, fringeAfterResize(input, edges)) === null
       );
     },
-    // Moving whole rows by an odd number of rows would flip their stagger. With Fringe, body rows are staggered and Fringe
-    // rows are straight (D14), so rows stay on their side: a move that starts on the other side, or rows of both sides, is
-    // refused, and inside the Fringe every shift keeps them straight.
-    rowShiftAllowed: (shift, moved) => {
-      if (!moved || fringe === 0) return shift % 2 === 0;
-      const inFringe = (k: number) => k >= body;
-      if (inFringe(moved.top) !== inFringe(moved.bottom)) return false;
-      const target = moved.top + shift;
-      if (inFringe(moved.top)) return target >= body;
-      return target < body && shift % 2 === 0;
-    },
+    // Row paste and Repeat move whole rows: the rules of `placement.ts`.
+    rowShiftAllowed: (shift, moved) => rowBlockRefusal(input, shift, moved) === null,
   };
 }
 

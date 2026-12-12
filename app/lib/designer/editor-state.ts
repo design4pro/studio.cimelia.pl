@@ -34,6 +34,7 @@ import {
   type ToolOp,
 } from "~/lib/beading/pattern";
 import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
+import { allowedShift, movableBeads, moveLift, stepShift, type Lift, type Shift } from "~/lib/beading/move";
 import { rectSelection, rowsSelection, sameSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
   dropOf,
@@ -107,7 +108,8 @@ type DocSnapshot = {
   colorways: ColorwayView[];
 };
 export type HistoryEntry =
-  | { kind: "cells"; patch: Patch }
+  /** `moved` is set for a move: Undo and Redo take the Selection back and forth with the beads. */
+  | { kind: "cells"; patch: Patch; moved?: { before: Lift; after: Lift } }
   | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
   /**
    * Palette, symbol and resize changes. `order` is set when entries moved or went (see `remapPalette`): Undo and Redo
@@ -139,11 +141,17 @@ export type EditorState = {
   /** What `copy` or `cut` took. The editor's own, never the system clipboard. */
   clipboard: Clipboard | null;
   /**
+   * The last move: the Selection it left and the beads it took there, so the next move takes the same beads and not
+   * one that now lies under an empty cell of the Selection. It counts only while the Selection and `grid` are still the
+   * ones it left.
+   */
+  lift: (Lift & { grid: Grid }) | null;
+  /**
    * The stroke being drawn: every cell along the drag so far, and what it changed. `base` is the grid when the
    * stroke started (shape previews are painted from it); `from` is the first cell inside the grid, -1 for none yet.
    * For the mask tool `patch` holds mask values (0 free, 1 locked).
    */
-  stroke: { cells: number[]; patch: Patch; base: Grid; from: number } | null;
+  stroke: { cells: number[]; patch: Patch; base: Grid; from: number; move?: MoveStroke } | null;
   /** At most HISTORY_LIMIT entries; the oldest are dropped. */
   undo: HistoryEntry[];
   redo: HistoryEntry[];
@@ -156,6 +164,9 @@ export type EditorState = {
   /** CSS px per mm, clamped to MIN_ZOOM–MAX_ZOOM. Never saved. */
   zoom: number;
 };
+
+/** A select stroke that started on the Selection: what it moves, where that is now, and whether the drag left its cell. */
+type MoveStroke = { from: Lift; to: Lift; dragged: boolean };
 
 export type EditorAction =
   | { type: "strokeStart" | "strokeMove"; cell: number }
@@ -198,6 +209,8 @@ export type EditorAction =
   | { type: "cut" }
   /** `atCol` (default 0) is ignored for copied whole rows, which paste from the first column. */
   | { type: "paste"; atRow: number; atCol?: number }
+  /** One allowed step of the Selection's beads (an arrow key): `rows` and `cols` give the direction. */
+  | { type: "move"; rows: -1 | 0 | 1; cols: -1 | 0 | 1 }
   | { type: "repeat"; times: number }
   | { type: "resize"; edges: Edges }
   /**
@@ -242,6 +255,7 @@ export function initEditor(design: DesignDoc): EditorState {
     selectMode: "rows",
     selection: null,
     clipboard: null,
+    lift: null,
     stroke: null,
     undo: [],
     redo: [],
@@ -335,10 +349,10 @@ function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
 }
 
 /** A one-shot change to the cells (fill, cut, paste, repeat): one undo entry, nothing when the patch is empty. */
-function commitCells(state: EditorState, patch: Patch): EditorState {
+function commitCells(state: EditorState, patch: Patch, moved?: { before: Lift; after: Lift }): EditorState {
   if (patch.index.length === 0) return state;
   const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, patch, "forward") }, version: state.version + 1 };
-  return pushHistory(next, { kind: "cells", patch });
+  return pushHistory(next, { kind: "cells", patch, moved });
 }
 
 /** A new mask with the patch's mask values applied forward or back. */
@@ -448,12 +462,72 @@ function selectCells(state: EditorState, cell: number): EditorState {
   return { ...state, selection, stroke: { ...stroke, from, cells: [from, cell] } };
 }
 
+/** What a move of the Selection would take: the beads of the last move while nothing changed, else every selected one. */
+function liftOf(state: EditorState): Lift | null {
+  const { selection, lift } = state;
+  const { grid, mask } = state.doc;
+  if (!selection) return null;
+  const last = lift && lift.selection === selection && lift.grid === grid ? lift.beads : selection;
+  const beads = movableBeads(grid, last, mask);
+  return beads && { selection, beads };
+}
+
+/** Whether the Selection holds a bead a move would take. */
+export function canMove(state: EditorState): boolean {
+  return liftOf(state) !== null;
+}
+
+/** One arrow key: one allowed step, one undo entry; nothing at an edge, at the Fringe or before a Locked cell. */
+function moveSelection(state: EditorState, direction: Shift): EditorState {
+  const from = state.stroke ? null : liftOf(state);
+  if (!from) return state;
+  const { grid, mask } = state.doc;
+  const input = rulesInput(state);
+  const shift = allowedShift(input, from, stepShift(input, from.beads, direction));
+  const moved = (shift.rows || shift.cols) && moveLift(grid, from, mask, shift);
+  if (!moved) return state;
+  const next = commitCells(state, moved.patch, { before: from, after: moved.lift });
+  return { ...next, selection: moved.lift.selection, lift: { ...moved.lift, grid: next.doc.grid } };
+}
+
+/**
+ * Drag of the Selection to `cell`: the beads move from where the stroke found them, by the distance dragged. A place
+ * where a bead would land on a Locked cell is passed over: the Selection stays where it was until the drag leaves it.
+ */
+function dragSelection(state: EditorState, cell: number): EditorState {
+  const stroke = state.stroke!;
+  const move = stroke.move!;
+  const { from } = stroke;
+  const { mask } = state.doc;
+  const { cols } = stroke.base;
+  const asked = { rows: Math.floor(cell / cols) - Math.floor(from / cols), cols: (cell % cols) - (from % cols) };
+  const shift = allowedShift(rulesInput(state), move.from, asked);
+  const stay = { ...state, stroke: { ...stroke, cells: [from, cell], move: { ...move, dragged: true } } };
+  const home = !shift.rows && !shift.cols;
+  const moved = home ? { patch: EMPTY_PATCH, lift: move.from } : moveLift(stroke.base, move.from, mask, shift);
+  if (!moved || sameSelection(moved.lift.selection, move.to.selection)) return stay;
+  return {
+    ...stay,
+    // Back where it started, the grid is the same object as before: the last move still counts (`liftOf`).
+    doc: { ...state.doc, grid: home ? stroke.base : applyPatch(stroke.base, moved.patch, "forward") },
+    selection: moved.lift.selection,
+    stroke: { ...stay.stroke, patch: moved.patch, move: { ...move, to: moved.lift, dragged: true } },
+    version: state.version + 1,
+  };
+}
+
 function endStroke(state: EditorState): EditorState {
   const stroke = state.stroke;
   if (!stroke) return state;
-  const { patch } = stroke;
+  const { patch, move } = stroke;
   const done = { ...state, stroke: null };
+  // A press on the Selection that never left its cell is not a move: it selects there, as any press does.
+  if (move && !move.dragged) return { ...selectCells(state, stroke.from), stroke: null };
   if (patch.index.length === 0) return done;
+  if (move) {
+    const next = pushHistory(done, { kind: "cells", patch, moved: { before: move.from, after: move.to } });
+    return { ...next, lift: { ...move.to, grid: next.doc.grid } };
+  }
   if (state.tool === "mask") {
     return pushHistory(done, {
       kind: "mask",
@@ -469,9 +543,10 @@ function endStroke(state: EditorState): EditorState {
 function cancelStroke(state: EditorState): EditorState {
   const stroke = state.stroke;
   if (!stroke) return state;
-  const done = { ...state, stroke: null };
+  const done = { ...state, stroke: null, selection: stroke.move ? stroke.move.from.selection : state.selection };
   if (stroke.patch.index.length === 0) return done;
   const { grid, mask } = state.doc;
+  if (stroke.move) return { ...done, doc: { ...state.doc, grid: stroke.base }, version: state.version + 1 };
   const doc =
     state.tool === "mask"
       ? { ...state.doc, mask: applyMaskValues(mask, grid.cells.length, stroke.patch.index, stroke.patch.before) }
@@ -629,7 +704,16 @@ export function patternRefusal(state: Pick<EditorState, "doc">, mode: PatternMod
 }
 
 function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward" | "back"): EditorState {
-  if (entry.kind === "cells") return { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
+  if (entry.kind === "cells") {
+    const grid = applyPatch(state.doc.grid, entry.patch, direction);
+    const next = { ...state, doc: { ...state.doc, grid } };
+    const { moved } = entry;
+    if (!moved) return next;
+    const [left, back] = direction === "forward" ? [moved.before, moved.after] : [moved.after, moved.before];
+    // Only the Selection the move left, or an equal one, goes back with the beads: a later choice stays.
+    if (!state.selection || !sameSelection(state.selection, left.selection)) return next;
+    return { ...next, selection: back.selection, lift: { ...back, grid } };
+  }
   if (entry.kind === "mask") {
     const values = direction === "forward" ? entry.after : entry.before;
     return { ...state, doc: { ...state.doc, mask: applyMaskValues(state.doc.mask, state.doc.grid.cells.length, entry.index, values) } };
@@ -688,7 +772,10 @@ function startStroke(state: EditorState, cell: number): EditorState {
   // A press outside the grid (the frame's padding) still starts the stroke: it paints from the first
   // cell the pointer enters. Ended without entering one, it leaves no undo entry (endStroke).
   if (!inGrid) return started;
-  if (tool === "select") return selectCells(started, cell);
+  if (tool === "select") {
+    const from = base.selection?.[cell] ? liftOf(base) : null;
+    return from ? { ...started, stroke: { ...started.stroke!, move: { from, to: from, dragged: false } } } : selectCells(started, cell);
+  }
   if (tool === "mask") return maskStroke(started, [cell]);
   if (SHAPE_TOOLS.has(tool)) return previewShape(started, cell);
   return paintStroke(started, [cell]);
@@ -700,7 +787,7 @@ function moveStroke(state: EditorState, cell: number): EditorState {
   const last = stroke.cells[stroke.cells.length - 1];
   if (last === cell) return state;
   const { tool } = state;
-  if (tool === "select") return selectCells(state, cell);
+  if (tool === "select") return stroke.move ? dragSelection(state, cell) : selectCells(state, cell);
   if (SHAPE_TOOLS.has(tool)) return previewShape(state, cell);
   // Fill the gap of a fast drag (the first cell of the line is already painted).
   const path = last == null ? [cell] : cellsBetween(state.doc.grid.cols, last, cell).slice(1);
@@ -870,6 +957,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (state.stroke || !clipboard || !inGrid(at.row, grid.rows) || !inGrid(at.col, grid.cols)) return state;
       return commitCells(state, pastePatch(rulesInput(state), grid, clipboard, at, mask));
     }
+    case "move":
+      return moveSelection(state, action);
     case "repeat": {
       const sel = selectedRows(state.selection, state.doc.grid.cols);
       if (state.stroke || !sel) return state;

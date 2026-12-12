@@ -718,6 +718,7 @@ const pl = {
         paste: "Wklej",
         repeat: "Powtórz",
         repeatTimes: "Ile razy",
+        pasteEmpty: "Nie ma jeszcze czego wkleić. Najpierw skopiuj lub wytnij.",
         repeatHint:
           "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
         clear: "Odznacz",
@@ -780,6 +781,7 @@ const pl = {
         cut: "Wytnij",
         copy: "Kopiuj",
         paste: "Wklej",
+        moveSelection: "Przesuń zaznaczenie (narzędzie zaznaczania)",
         clearSelection: "Odznacz",
         help: "Pokaż tę listę",
         moveCursor: "Przesuń kursor",

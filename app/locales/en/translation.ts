@@ -667,6 +667,7 @@ export default {
         repeat: "Repeat",
         repeatTimes: "How many times",
         repeatHint: "Paints copies of the selected rows below them, over what's there. Anything past the last row is cut off.",
+        pasteEmpty: "Nothing to paste yet. Copy or cut first.",
         clear: "Clear selection",
       },
       resize: {
@@ -728,6 +729,7 @@ export default {
         cut: "Cut",
         copy: "Copy",
         paste: "Paste",
+        moveSelection: "Move the selection (select tool)",
         clearSelection: "Clear the selection",
         help: "Show this list",
         moveCursor: "Move the cursor",

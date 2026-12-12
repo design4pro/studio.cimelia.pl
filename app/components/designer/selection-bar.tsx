@@ -42,8 +42,8 @@ export type SelectionBarProps = {
  * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times); any other Selection is titled by its
  * size ("Area 4 × 3"). Both have Cut, Copy, Paste and Clear. Below sm the buttons are icons with tooltips; every button
  * is 44 × 44 px on touch.
- * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
- * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
+ * A disabled Paste or Repeat (nothing copied yet, the stagger or the Fringe) has its reason as a line of text above the
+ * buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
   rows,
@@ -73,10 +73,11 @@ export function SelectionBar({
       });
   const pasteHintId = useId();
   const repeatHintId = useId();
+  const pasteReason = canPaste ? pasteHint : t("designs.editor.selection.pasteEmpty");
   // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
-  const describedByRepeat = repeatHint && repeatHint === pasteHint ? pasteHintId : repeatHintId;
+  const describedByRepeat = repeatHint && repeatHint === pasteReason ? pasteHintId : repeatHintId;
   const hints = [
-    { id: pasteHintId, text: canPaste ? pasteHint : null },
+    { id: pasteHintId, text: pasteReason },
     { id: describedByRepeat, text: repeatHint },
   ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
 
@@ -114,8 +115,8 @@ export function SelectionBar({
         <BarAction
           label={t("designs.editor.selection.paste")}
           onClick={onPaste}
-          disabled={!canPaste || !!pasteHint}
-          aria-describedby={canPaste && pasteHint ? pasteHintId : undefined}
+          disabled={!!pasteReason}
+          aria-describedby={pasteReason ? pasteHintId : undefined}
         >
           <ClipboardPasteIcon />
         </BarAction>
