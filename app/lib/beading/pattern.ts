@@ -49,7 +49,7 @@ const isCell = (grid: Grid, i: number) => Number.isInteger(i) && i >= 0 && i < g
  * Collects a patch: each cell once (the first value given wins), locked cells and cells already at the value
  * left out. `bulk` tracks seen cells in a typed array (one-shot tools over many cells) instead of a Set.
  */
-function patchBuilder(grid: Grid, mask: Uint8Array | null, bulk: boolean) {
+export function patchBuilder(grid: Grid, mask: Uint8Array | null, bulk: boolean) {
   const { cells } = grid;
   const seenArr = bulk ? new Uint8Array(cells.length) : null;
   const seenSet = bulk ? null : new Set<number>();

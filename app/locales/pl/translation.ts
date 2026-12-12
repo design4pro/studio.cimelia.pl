@@ -725,6 +725,9 @@ const pl = {
         copy: "Kopiuj",
         paste: "Wklej",
         repeat: "Powtórz",
+        flip: "Odbij",
+        flipH: "Odbij lewo–prawo",
+        flipV: "Odbij góra–dół",
         repeatTimes: "Ile razy",
         pasteEmpty: "Nie ma jeszcze czego wkleić. Najpierw skopiuj lub wytnij.",
         repeatHint:
@@ -1249,6 +1252,7 @@ const pl = {
         "Wklejanie i powtarzanie nie przenosi rzędów z korpusu do frędzli ani z frędzli do korpusu, a zaznaczenie nie może obejmować jednych i drugich.",
       pasteFringe:
         "Wklejanie nie przenosi koralików z korpusu do frędzli ani z frędzli do korpusu. Koraliki zabrane z obu części można przesunąć tylko w bok.",
+      flipFringe: "Odbicie góra–dół nie przenosi koralików z korpusu do frędzli ani z frędzli do korpusu.",
       pasteBrick:
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od miejsca, z którego pochodzą koraliki. Inaczej wzór przesunie się o pół koralika.",
       pasteBrickColumns:
