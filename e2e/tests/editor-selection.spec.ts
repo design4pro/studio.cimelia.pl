@@ -185,9 +185,9 @@ test.describe("by finger on a phone", () => {
     await expect(title).toBeVisible();
     const cut = await title.evaluate((el: { scrollWidth: number; clientWidth: number }) => el.scrollWidth > el.clientWidth);
     expect(cut).toBe(false);
-    // All six buttons stay inside the bar, and the bar inside 320 px. Measured against the bar, not the screen: the
+    // All seven buttons stay inside the bar, and the bar inside 320 px. Measured against the bar, not the screen: the
     // editor's bottom bar is wider than this phone, so the view may be panned sideways.
-    await expect(bar(page).getByRole("button")).toHaveCount(6);
+    await expect(bar(page).getByRole("button")).toHaveCount(7);
     const frame = (await bar(page).boundingBox())!;
     expect(frame.width).toBeLessThanOrEqual(320);
     for (const button of await bar(page).getByRole("button").all()) {

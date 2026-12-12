@@ -1,4 +1,14 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, ScissorsIcon, SquaresExcludeIcon, XIcon } from "lucide-react";
+import {
+  ClipboardPasteIcon,
+  CopyIcon,
+  MinusIcon,
+  PlusIcon,
+  Repeat2Icon,
+  ScissorsIcon,
+  SquaresExcludeIcon,
+  StampIcon,
+  XIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -27,6 +37,12 @@ export type SelectionBarProps = {
   /** The same for Repeat. */
   repeatHint?: string | null;
   onCut: () => void;
+  /**
+   * Why the Selection cannot be saved as a Stamp: no bead in it, or beads from both body rows and Fringe rows. Disables
+   * "Save as stamp" and shows `designs.selection.stampEmpty` or `stampRegion` above the buttons.
+   */
+  stampBlocked?: "empty" | "region" | null;
+  onSaveStamp: () => void;
   onCopy: () => void;
   /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
@@ -39,8 +55,8 @@ export type SelectionBarProps = {
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
  * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times). Any other Selection is titled by its
- * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, Invert and Clear.
- * Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
+ * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, "Save as stamp",
+ * Invert and Clear. Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
  * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
  * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
@@ -51,6 +67,8 @@ export function SelectionBar({
   pasteHint = null,
   repeatHint = null,
   onCut,
+  stampBlocked = null,
+  onSaveStamp,
   onCopy,
   onPaste,
   onRepeat,
@@ -83,6 +101,7 @@ export function SelectionBar({
     { id: pasteHintId, text: canPaste ? pasteHint : null },
     { id: describedByRepeat, text: repeatHint },
   ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
+  const stampHintId = useId();
 
   return (
     <div
@@ -96,19 +115,25 @@ export function SelectionBar({
           {h.text}
         </p>
       ))}
+      {stampBlocked && (
+        // `w-0 min-w-full`: the hint wraps to the bar's width instead of widening it.
+        <p id={stampHintId} className="w-0 min-w-full px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
+        </p>
+      )}
+      {/* Below 480 px the buttons leave no room for the title, so it takes its own line and the separators go. Buttons that still do not fit wrap. */}
       <div
         role="toolbar"
         aria-label={t("designs.editor.selection.label")}
-        className="flex max-w-full flex-wrap items-center justify-center gap-0.5 p-1 sm:flex-nowrap sm:justify-start sm:gap-1 sm:pl-3"
+        className="flex max-w-full flex-wrap items-center justify-center gap-1 py-1 pr-1 pl-3 max-[479px]:gap-0.5 max-[479px]:pl-1"
       >
-        {/* Below sm the title takes its own line: beside six 44 px buttons it has no room on a phone. */}
         <span
-          className="w-full min-w-0 truncate px-2 pt-0.5 text-center text-sm font-medium tabular-nums sm:w-auto sm:p-0"
+          className="min-w-0 truncate text-sm font-medium tabular-nums max-[479px]:basis-full max-[479px]:pt-1 max-[479px]:text-center"
           aria-live="polite"
         >
           {title}
         </span>
-        <Separator orientation="vertical" className="mx-1 hidden data-[orientation=vertical]:h-5 sm:block" />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <BarAction label={t("designs.editor.selection.cut")} onClick={onCut}>
           <ScissorsIcon />
         </BarAction>
@@ -124,7 +149,15 @@ export function SelectionBar({
           <ClipboardPasteIcon />
         </BarAction>
         {rows && <RepeatAction onRepeat={onRepeat} disabled={!!repeatHint} describedBy={repeatHint ? describedByRepeat : undefined} />}
-        <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-5 sm:mx-1" />
+        <BarAction
+          label={t("designs.editor.selection.saveStamp")}
+          onClick={onSaveStamp}
+          disabled={!!stampBlocked}
+          aria-describedby={stampBlocked ? stampHintId : undefined}
+        >
+          <StampIcon />
+        </BarAction>
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>
