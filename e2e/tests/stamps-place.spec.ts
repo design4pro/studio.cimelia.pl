@@ -12,8 +12,8 @@ const EMPTY_ROW = ".".repeat(COLS);
 const RED = { kind: "custom", hex: "#c0392b", label: "Red" };
 const GREEN = { kind: "custom", hex: "#16a34a", label: "Green" };
 
-/** An empty 8 × 6 design with one colour, made through the app's own routes, and opened. */
-async function openDesign(page: Page, stitch: "loom" | "brick", fringeRows = 0) {
+/** An 8 × 6 design with one colour (empty unless told), made through the app's own routes, and opened. */
+async function openDesign(page: Page, stitch: "loom" | "brick", fringeRows = 0, grid = EMPTY_ROW.repeat(ROWS)) {
   const id = await createdId(page, "/designs/new", {
     intent: "create",
     name: `Place ${uid()}`,
@@ -29,7 +29,7 @@ async function openDesign(page: Page, stitch: "loom" | "brick", fringeRows = 0) 
       revision,
       cols: COLS,
       rows: ROWS,
-      grid: EMPTY_ROW.repeat(ROWS),
+      grid,
       mask: null,
       palette: [{ ...RED, symbol: "A" }],
       ...(stitch === "brick" ? { fringeRows } : {}),
@@ -209,5 +209,50 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "More tools" }).click();
     await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).click();
     await expect(placeBar(page)).toHaveCount(0);
+  });
+});
+
+test.describe("with a Selection (#251)", () => {
+  const BEADS = "00......";
+
+  /** Two red beads in the top row, that row selected, and a Stamp in hand. */
+  async function selectTopRowAndPick(page: Page) {
+    const id = await openDesign(page, "loom", 0, BEADS + EMPTY_ROW.repeat(ROWS - 1));
+    await makeStamp(page, "Leaf");
+    await page.getByRole("radio", { name: "Select", exact: true }).click();
+    const inRow = await beadAt(page, [0, 4]);
+    await page.mouse.click(inRow.x, inRow.y);
+    await expect(page.getByRole("toolbar", { name: "Selection" })).toContainText("Rows 1–1");
+    await pickStamp(page, "Leaf");
+    return id;
+  }
+
+  test("the arrow keys move the Stamp, not the Selection, until it is put away", async ({ page }) => {
+    const id = await selectTopRowAndPick(page);
+    // The first arrow puts the cursor on the top-left bead.
+    for (const key of ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", " "]) await page.keyboard.press(key);
+    await expect
+      .poll(async () => (await saved(page, id)).rows)
+      .toEqual([BEADS, EMPTY_ROW, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
+
+    await page.keyboard.press("Escape");
+    await expect(placeBar(page)).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(async () => (await saved(page, id)).rows)
+      .toEqual([EMPTY_ROW, BEADS, "..0.....", "...1....", EMPTY_ROW, EMPTY_ROW]);
+  });
+
+  test("a drag that starts in the Selection places the Stamp and moves no bead", async ({ page }) => {
+    const id = await selectTopRowAndPick(page);
+    const from = await beadAt(page, [0, 4]);
+    const to = await beadAt(page, [2, 4]);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await saved(page, id)).rows)
+      .toEqual([BEADS, EMPTY_ROW, "....0...", ".....1..", EMPTY_ROW, EMPTY_ROW]);
   });
 });

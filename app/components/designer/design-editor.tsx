@@ -1300,7 +1300,8 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             summary={gridSummary}
             cursor={cursor}
             onCursor={onGridCursor}
-            onArrow={state.tool === "select" ? moveByArrow : undefined}
+            // While a Stamp is in hand the arrows move its preview, not the Selection.
+            onArrow={state.tool === "select" && !placing.stamp ? moveByArrow : undefined}
             mode={state.tool === "hand" && !placing.stamp ? "pan" : "paint"}
             preview={placing.preview}
             onHover={placing.stamp ? placing.onHover : undefined}
