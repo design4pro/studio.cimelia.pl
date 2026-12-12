@@ -158,7 +158,7 @@ test("places a Fringe Stamp in Fringe rows only", async ({ page }) => {
 
   const body = await beadAt(page, [1, 3], "brick");
   await page.mouse.click(body.x, body.y);
-  await expect(page.getByText("This stamp was cut from the Fringe. Place it in Fringe rows.").first()).toBeVisible();
+  await expect(page.getByText("This stamp was saved from the Fringe. Place it in Fringe rows.").first()).toBeVisible();
 
   const fringe = await beadAt(page, [4, 3], "brick");
   await page.mouse.click(fringe.x, fringe.y);
