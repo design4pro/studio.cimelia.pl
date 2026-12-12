@@ -180,9 +180,23 @@ test.describe("on a narrow phone", () => {
     await page.getByRole("menuitemradio", { name: /^Select\b.*V$/ }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await drag(page, [0, 3], [1, 3]);
-    const box = (await bar(page).boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    // Six buttons with a title: the title stays whole and the buttons stay on one line, down to the narrowest phone.
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      const box = (await bar(page).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(
+        await bar(page)
+          .locator("span")
+          .first()
+          .evaluate((e) => e.scrollWidth <= e.clientWidth),
+      ).toBe(true);
+      const tops = await bar(page)
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
+      expect(new Set(tops).size).toBe(1);
+    }
     await saveAs(page, "A rather long stamp name that has to be cut short in the list");
 
     const library = await openLibrary(page);

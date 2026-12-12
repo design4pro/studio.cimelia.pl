@@ -713,6 +713,7 @@ const pl = {
         area: "Obszar {{cols}} × {{rows}}",
         rows: "Rzędy {{from}}–{{to}}",
         beads: "Koraliki {{from}}–{{to}}",
+        cut: "Wytnij",
         copy: "Kopiuj",
         paste: "Wklej",
         repeat: "Powtórz",
@@ -777,8 +778,9 @@ const pl = {
         toggleGrid: "Pokaż lub ukryj siatkę i linie środkowe",
         undo: "Cofnij",
         redo: "Ponów",
-        copy: "Kopiuj zaznaczone rzędy",
-        paste: "Wklej skopiowane rzędy",
+        cut: "Wytnij",
+        copy: "Kopiuj",
+        paste: "Wklej",
         clearSelection: "Odznacz",
         help: "Pokaż tę listę",
         moveCursor: "Przesuń kursor",
@@ -1223,6 +1225,14 @@ const pl = {
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
       brickFringeRows:
         "Wklejanie i powtarzanie nie przenosi rzędów z korpusu do frędzli ani z frędzli do korpusu, a zaznaczenie nie może obejmować jednych i drugich.",
+      pasteFringe:
+        "Wklejanie nie przenosi koralików z korpusu do frędzli ani z frędzli do korpusu. Koraliki zabrane z obu części można przesunąć tylko w bok.",
+      pasteBrick:
+        "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od miejsca, z którego pochodzą koraliki. Inaczej wzór przesunie się o pół koralika.",
+      pasteBrickColumns:
+        "W ściegu ceglanym wklejaj o parzystą liczbę rzędów i o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
+      pastePeyote:
+        "W ściegu peyote wklejaj o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
       stampEmpty: "Stempel musi mieć choć jeden koralik. Zaznacz koraliki do zapisania.",
       stampRegion: "Stempel nie może łączyć koralików z korpusu i z frędzli. Zaznacz koraliki tylko z jednej z tych części.",
     },
@@ -1231,7 +1241,8 @@ const pl = {
       menu: "Stemple",
       title: "Stemple",
       description: "Twoje stemple o tym samym ściegu i tej samej liczbie koralików w ściegu.",
-      empty: "Nie masz jeszcze stempli o tym samym ściegu i tej samej liczbie koralików w ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
+      empty:
+        "Nie masz jeszcze stempli o tym samym ściegu i tej samej liczbie koralików w ściegu. Zaznacz koraliki i wybierz „Zapisz jako stempel”.",
       loading: "Wczytywanie stempli",
       retry: "Spróbuj ponownie",
       size: "{{cols}} × {{rows}}",

@@ -1,4 +1,4 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, StampIcon, XIcon } from "lucide-react";
+import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, ScissorsIcon, StampIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -22,17 +22,13 @@ export type SelectionBarProps = {
   bounds: Bounds;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
-  /** Something has been copied (`state.clipboard` is set). */
+  /** Something has been cut or copied (`state.clipboard` is set) and there is a place to paste it. */
   canPaste: boolean;
-  /**
-   * Brick only: Paste would move rows by an odd number (`!rules.rowShiftAllowed(pasteRow − clipboard.fromRow)`),
-   * which flips the stagger. Disables Paste and shows `designs.selection.brickRowPairs` above the buttons.
-   */
-  pasteBlocked?: boolean;
-  /** Brick only: the selection is an odd number of rows high (`!rules.rowShiftAllowed(height)`). Same effect on Repeat. */
-  repeatBlocked?: boolean;
-  /** Brick with Fringe: a blocked Paste or Repeat is blocked because it would move rows between the body and the Fringe; the hint says so (`designs.selection.brickFringeRows`). */
-  fringeBlocked?: boolean;
+  /** Why Paste is blocked here (the stagger or the Fringe), shown above the buttons; null when it is not. */
+  pasteHint?: string | null;
+  /** The same for Repeat. */
+  repeatHint?: string | null;
+  onCut: () => void;
   /**
    * Why the Selection cannot be saved as a Stamp: no bead in it, or beads from both body rows and Fringe rows. Disables
    * "Save as stamp" and shows `designs.selection.stampEmpty` or `stampRegion` above the buttons.
@@ -40,7 +36,7 @@ export type SelectionBarProps = {
   stampBlocked?: "empty" | "region" | null;
   onSaveStamp: () => void;
   onCopy: () => void;
-  /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
+  /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
   onClear: () => void;
@@ -49,21 +45,20 @@ export type SelectionBarProps = {
 
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
- * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Any other Selection: its size
- * ("Area 4 × 3"), Paste when something is copied, and Clear; copy and Repeat work on whole rows. Below sm the buttons are icons with
- * tooltips; every button is 44 × 44 px on touch.
- * "Save as stamp" shows for every Selection, whole rows or not.
- * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
- * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
+ * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times); any other Selection is titled by its
+ * size ("Area 4 × 3"). Both have Cut, Copy, Paste, "Save as stamp" and Clear. Below sm the buttons are icons with tooltips; every button
+ * is 44 × 44 px on touch.
+ * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
+ * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
   rows,
   bounds,
   stitch,
   canPaste,
-  pasteBlocked = false,
-  repeatBlocked = false,
-  fringeBlocked = false,
+  pasteHint = null,
+  repeatHint = null,
+  onCut,
   stampBlocked = null,
   onSaveStamp,
   onCopy,
@@ -84,8 +79,14 @@ export function SelectionBar({
         cols: format(bounds.right - bounds.left + 1),
         rows: format(bounds.bottom - bounds.top + 1),
       });
-  const hintId = useId();
-  const blocked = pasteBlocked || repeatBlocked;
+  const pasteHintId = useId();
+  const repeatHintId = useId();
+  // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
+  const describedByRepeat = repeatHint && repeatHint === pasteHint ? pasteHintId : repeatHintId;
+  const hints = [
+    { id: pasteHintId, text: canPaste ? pasteHint : null },
+    { id: describedByRepeat, text: repeatHint },
+  ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
   const stampHintId = useId();
 
   return (
@@ -95,42 +96,45 @@ export function SelectionBar({
         className,
       )}
     >
-      {blocked && (
-        <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
-          {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
+      {hints.map((h) => (
+        <p key={h.id} id={h.id} className="max-w-md px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {h.text}
         </p>
-      )}
+      ))}
       {stampBlocked && (
         // `w-0 min-w-full`: the hint wraps to the bar's width instead of widening it.
         <p id={stampHintId} className="w-0 min-w-full px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
           {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
         </p>
       )}
-      <div role="toolbar" aria-label={t("designs.editor.selection.label")} className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3">
-        <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
+      {/* Below 480 px the six buttons leave no room for the title, so it takes its own line and the separators go. */}
+      <div
+        role="toolbar"
+        aria-label={t("designs.editor.selection.label")}
+        className="flex max-w-full items-center gap-1 py-1 pr-1 pl-3 max-[479px]:flex-wrap max-[479px]:justify-center max-[479px]:gap-0.5 max-[479px]:pl-1"
+      >
+        <span
+          className="min-w-0 truncate text-sm font-medium tabular-nums max-[479px]:basis-full max-[479px]:pt-1 max-[479px]:text-center"
+          aria-live="polite"
+        >
           {title}
         </span>
-        {(rows || canPaste) && (
-          <>
-            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-            {rows && (
-              <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
-                <CopyIcon />
-              </BarAction>
-            )}
-            {/* Paste follows ⌘V: rows paste at any Selection's top row, so copied rows offer it here too. */}
-            <BarAction
-              label={t("designs.editor.selection.paste")}
-              onClick={onPaste}
-              disabled={!canPaste || pasteBlocked}
-              aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
-            >
-              <ClipboardPasteIcon />
-            </BarAction>
-            {rows && <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />}
-          </>
-        )}
-        {!rows && !canPaste && <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />}
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
+        <BarAction label={t("designs.editor.selection.cut")} onClick={onCut}>
+          <ScissorsIcon />
+        </BarAction>
+        <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
+          <CopyIcon />
+        </BarAction>
+        <BarAction
+          label={t("designs.editor.selection.paste")}
+          onClick={onPaste}
+          disabled={!canPaste || !!pasteHint}
+          aria-describedby={canPaste && pasteHint ? pasteHintId : undefined}
+        >
+          <ClipboardPasteIcon />
+        </BarAction>
+        {rows && <RepeatAction onRepeat={onRepeat} disabled={!!repeatHint} describedBy={repeatHint ? describedByRepeat : undefined} />}
         <BarAction
           label={t("designs.editor.selection.saveStamp")}
           onClick={onSaveStamp}
@@ -139,7 +143,7 @@ export function SelectionBar({
         >
           <StampIcon />
         </BarAction>
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -180,7 +184,7 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
   );
 }
 
-/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row-pair rule. */
+/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row rule. */
 function RepeatAction({
   onRepeat,
   disabled = false,
