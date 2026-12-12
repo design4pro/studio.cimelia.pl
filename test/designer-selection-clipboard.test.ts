@@ -70,12 +70,17 @@ describe("copy and paste of a Selection", () => {
     expect(picture(paste(run(select(s, [0, 0], [0, 1]), { type: "copy" }), 1, 0))).toEqual(["01...", "01..."]);
   });
 
-  it("a Selection with no bead keeps what was copied before", () => {
+  it("a Selection with no bead keeps what was copied before: a copy of one empty cell, a cut of an empty row", () => {
     const copied = run(select(loom(), [0, 0]), { type: "copy" });
-    const again = run(select(copied, [2, 0], [2, 4]), { type: "setSelectMode", mode: "rect" }, { type: "copy" });
-    expect(again.clipboard).not.toBeNull();
-    const empty = run(select(copied, [2, 2]), { type: "copy" });
-    expect(empty.clipboard).toBe(copied.clipboard);
+    expect(run(select(copied, [2, 2]), { type: "copy" }).clipboard).toBe(copied.clipboard);
+    expect(run(select(copied, [2, 0], [2, 4]), { type: "cut" }).clipboard).toBe(copied.clipboard);
+  });
+
+  it("a copy of an empty whole row replaces what was copied before, and pasting it empties a row", () => {
+    const copied = run(select(loom(), [0, 0]), { type: "copy" });
+    const again = run(select(copied, [2, 0], [2, 4]), { type: "copy" });
+    expect(again.clipboard).toMatchObject({ cols: 5, rows: 1, fromRow: 2, wholeRows: true, transparent: false });
+    expect(picture(paste(again, 0, 0))).toEqual([".....", ".1...", ".....", "11111"]);
   });
 });
 
