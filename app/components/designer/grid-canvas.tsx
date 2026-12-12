@@ -111,7 +111,8 @@ export type GridCanvasProps = {
   preview?: { cell: number; hex: string }[] | null;
   /**
    * Turns on previewing: the cell under a mouse or pen with no button down, -1 when it leaves the grid. With it, a
-   * pointer the browser takes away sends "cancel" rather than "end", so it places nothing.
+   * pointer the browser takes away sends "cancel" rather than "end", so it places nothing. As with `onArrow`, a press on
+   * the drawing then gives the frame focus, so the arrow keys move the preview after a click elsewhere (e.g. Undo).
    */
   onHover?: (cell: number) => void;
   /**
@@ -1481,7 +1482,7 @@ export const GridCanvas = memo(function GridCanvas({
     const rulerOrigin = readRulerOrigin();
     if (rulerOrigin && underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
     e.preventDefault();
-    if (onArrow) frameRef.current?.focus({ preventScroll: true });
+    if (onArrow || onHover) frameRef.current?.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
     const rect = e.currentTarget.getBoundingClientRect();

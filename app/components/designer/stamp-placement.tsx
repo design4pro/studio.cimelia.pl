@@ -130,7 +130,9 @@ export function StampPlacementBar({
       className={cn("flex items-center gap-3 border-t bg-background py-1.5 pr-2 pl-3", className)}
     >
       <StampIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Room for the name and two lines of hint (three on a phone), so the bar keeps its height as the hint changes under
+          a moving pointer, and the grid above it does not move. */}
+      <div className="flex min-h-13 min-w-0 flex-1 flex-col justify-center max-sm:min-h-17">
         <p className="truncate text-sm font-medium">{t("designs.stamps.place.title", { name })}</p>
         <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
           {hint}

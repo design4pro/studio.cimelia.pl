@@ -131,6 +131,9 @@ test("previews under the mouse, places with a click, and undoes in one step", as
   await expect(placeBar(page)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => saved(page, id)).toEqual({ rows: Array(ROWS).fill(EMPTY_ROW), palette: ["Red"] });
+  // A press on the grid takes focus back from Undo, so the arrow keys reach the Stamp again.
+  await page.mouse.click(corner.x, corner.y);
+  await expect(page.getByRole("region", { name: "Bead grid" })).toBeFocused();
 
   await placeBar(page).getByRole("button", { name: "Stop" }).click();
   await expect(placeBar(page)).toHaveCount(0);
