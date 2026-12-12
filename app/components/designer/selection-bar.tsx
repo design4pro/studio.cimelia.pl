@@ -65,8 +65,8 @@ export type SelectionBarProps = {
  * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, Flip (a menu of the
  * two directions; a strand has only top to bottom), "Save as stamp", Invert and Clear. In a frame narrower than 48rem
  * the buttons are icons with tooltips; every button is 44 × 44 px on touch.
- * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
- * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
+ * A disabled Paste or Repeat (nothing copied yet, the stagger or the Fringe) has its reason as a line of text above the
+ * buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
   selection: { rows, bounds, rectangle, count },
@@ -106,10 +106,11 @@ export function SelectionBar({
   const pasteHintId = useId();
   const repeatHintId = useId();
   const flipHintId = useId();
+  const pasteReason = canPaste ? pasteHint : t("designs.editor.selection.pasteEmpty");
   // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
-  const describedByRepeat = repeatHint && repeatHint === pasteHint ? pasteHintId : repeatHintId;
+  const describedByRepeat = repeatHint && repeatHint === pasteReason ? pasteHintId : repeatHintId;
   const hints = [
-    { id: pasteHintId, text: canPaste ? pasteHint : null },
+    { id: pasteHintId, text: pasteReason },
     { id: describedByRepeat, text: repeatHint },
     { id: flipHintId, text: flipHint },
   ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
@@ -155,8 +156,8 @@ export function SelectionBar({
         <BarAction
           label={t("designs.editor.selection.paste")}
           onClick={onPaste}
-          disabled={!canPaste || !!pasteHint}
-          aria-describedby={canPaste && pasteHint ? pasteHintId : undefined}
+          disabled={!!pasteReason}
+          aria-describedby={pasteReason ? pasteHintId : undefined}
         >
           <ClipboardPasteIcon />
         </BarAction>

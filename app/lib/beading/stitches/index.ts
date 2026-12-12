@@ -238,4 +238,4 @@ export function staggeredHalfBeadOff(
 export { colsProblems, dropOf, hasDropCount, MAX_DROP, minCols } from "./columns";
 export { fringeAfterResize, fringeGapStrands, fringeProblem, fringeRowsOf, readCells } from "./fringe";
 export { stitchGroup } from "./group";
-export { placementRefusal, placementSteps, type PlacementRefusal } from "./placement";
+export { moveRefusal, placementRefusal, placementSteps, type PlacementRefusal } from "./placement";
