@@ -15,7 +15,7 @@ export type ToolOp =
   | { tool: "line" | "rect" | "ellipse"; from: number; to: number; color: number; filled?: boolean }
   | { tool: "gradient"; from: number; to: number; colors: [number, number] }
   // `until`: the row where the copy stops (exclusive), default the grid's last row; a brick design's body ends before its Fringe
-  | { tool: "paste"; at: number; block: Grid; until?: number } // at = the block's top-left cell
+  | { tool: "paste"; at: number; block: Grid; until?: number; transparent?: boolean } // at = the block's top-left cell; transparent: empty block cells are skipped
   | { tool: "repeat"; block: { top: number; bottom: number }; times: number; until?: number };
 
 export type PaintOptions = {
@@ -234,7 +234,7 @@ function gradient(grid: Grid, from: number, to: number, a: number, b: number, ma
 }
 
 /** The block with its top-left corner at `at`; parts past the right or bottom edge are cut off. */
-function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null, until: number): Patch {
+function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null, until: number, transparent: boolean): Patch {
   const { cols } = grid;
   const ac = at % cols;
   const ar = Math.floor(at / cols);
@@ -244,7 +244,7 @@ function paste(grid: Grid, at: number, block: Grid, mask: Uint8Array | null, unt
   for (let r = 0; r < h; r++)
     for (let c = 0; c < w; c++) {
       const v = block.cells[r * block.cols + c];
-      if (v === EMPTY || isPaletteIndex(v)) patch.add((ar + r) * cols + ac + c, v);
+      if ((v === EMPTY && !transparent) || isPaletteIndex(v)) patch.add((ar + r) * cols + ac + c, v);
     }
   return patch.done();
 }
@@ -302,7 +302,7 @@ export function applyTool(grid: Grid, op: ToolOp, options: PaintOptions = {}): P
     }
     case "paste":
       if (!isCell(grid, op.at) || !op.block || op.block.cells.length !== op.block.cols * op.block.rows) return EMPTY_PATCH;
-      return paste(grid, op.at, op.block, mask, stopRow(grid, op.until));
+      return paste(grid, op.at, op.block, mask, stopRow(grid, op.until), !!op.transparent);
     case "repeat": {
       const { top, bottom } = op.block;
       if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || bottom < top || bottom >= grid.rows) return EMPTY_PATCH;

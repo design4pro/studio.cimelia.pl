@@ -100,6 +100,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
         ["Ctrl", "Y"],
       ],
     },
+    { action: k("cut"), combos: [[MOD, "X"]] },
     { action: k("copy"), combos: [[MOD, "C"]] },
     { action: k("paste"), combos: [[MOD, "V"]] },
     { action: k("addToSelection"), combos: [["Shift", k("keys.click")]] },

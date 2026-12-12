@@ -669,6 +669,7 @@ export default {
         area: "Area {{cols}} × {{rows}}",
         rows: "Rows {{from}}–{{to}}",
         beads: "Beads {{from}}–{{to}}",
+        cut: "Cut",
         copy: "Copy",
         paste: "Paste",
         repeat: "Repeat",
@@ -737,8 +738,9 @@ export default {
         toggleGrid: "Show or hide the grid and centre lines",
         undo: "Undo",
         redo: "Redo",
-        copy: "Copy the selected rows",
-        paste: "Paste the copied rows",
+        cut: "Cut",
+        copy: "Copy",
+        paste: "Paste",
         addToSelection: "Add to the selection (select tool)",
         subtractFromSelection: "Subtract from the selection (select tool)",
         clearSelection: "Clear the selection",
@@ -1165,6 +1167,14 @@ export default {
         "In brick stitch, paste an even number of rows away from the original and repeat an even number of rows. Otherwise the pattern shifts by half a bead.",
       brickFringeRows:
         "Paste and repeat do not move rows from the body into the Fringe or from the Fringe into the body, and the selection must not hold both.",
+      pasteFringe:
+        "Paste does not move beads from the body into the Fringe or from the Fringe into the body. Beads taken from both only move sideways.",
+      pasteBrick:
+        "In brick stitch, paste an even number of rows away from where the beads came from. Otherwise the pattern shifts by half a bead.",
+      pasteBrickColumns:
+        "In brick stitch, paste an even number of rows and a multiple of {{cols}} columns away from where the beads came from. Otherwise the pattern shifts.",
+      pastePeyote:
+        "In peyote stitch, paste a multiple of {{cols}} columns away from where the beads came from. Otherwise the pattern shifts.",
     },
   },
   /** Bead Mode (spec #26, ticket #30): the full-screen view for following a design bead by bead. */

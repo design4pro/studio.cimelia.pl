@@ -721,6 +721,7 @@ const pl = {
         area: "Obszar {{cols}} × {{rows}}",
         rows: "Rzędy {{from}}–{{to}}",
         beads: "Koraliki {{from}}–{{to}}",
+        cut: "Wytnij",
         copy: "Kopiuj",
         paste: "Wklej",
         repeat: "Powtórz",
@@ -793,8 +794,9 @@ const pl = {
         toggleGrid: "Pokaż lub ukryj siatkę i linie środkowe",
         undo: "Cofnij",
         redo: "Ponów",
-        copy: "Kopiuj zaznaczone rzędy",
-        paste: "Wklej skopiowane rzędy",
+        cut: "Wytnij",
+        copy: "Kopiuj",
+        paste: "Wklej",
         addToSelection: "Dodaj do zaznaczenia (narzędzie Zaznaczanie)",
         subtractFromSelection: "Odejmij od zaznaczenia (narzędzie Zaznaczanie)",
         clearSelection: "Odznacz",
@@ -1242,6 +1244,14 @@ const pl = {
         "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od oryginału i powtarzaj zaznaczenie o parzystej liczbie rzędów. Inaczej wzór przesunie się o pół koralika.",
       brickFringeRows:
         "Wklejanie i powtarzanie nie przenosi rzędów z korpusu do frędzli ani z frędzli do korpusu, a zaznaczenie nie może obejmować jednych i drugich.",
+      pasteFringe:
+        "Wklejanie nie przenosi koralików z korpusu do frędzli ani z frędzli do korpusu. Koraliki zabrane z obu części można przesunąć tylko w bok.",
+      pasteBrick:
+        "W ściegu ceglanym wklejaj o parzystą liczbę rzędów od miejsca, z którego pochodzą koraliki. Inaczej wzór przesunie się o pół koralika.",
+      pasteBrickColumns:
+        "W ściegu ceglanym wklejaj o parzystą liczbę rzędów i o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
+      pastePeyote:
+        "W ściegu peyote wklejaj o wielokrotność {{cols}} kolumn od miejsca, z którego pochodzą koraliki. Inaczej wzór się przesunie.",
     },
   },
   /** Tryb nawlekania (spec #26, zgłoszenie #30). */

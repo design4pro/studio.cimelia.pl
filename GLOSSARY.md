@@ -155,7 +155,7 @@ One photo shown under a **Design**'s grid in the editor to trace or compare agai
 _Avoid_: background, overlay, underlay, photo layer, tracing image
 
 **Selection**:
-The set of cells of a **Design**'s grid that the editor's select tool has picked, empty cells included (ADR 0016); the tool picks whole rows, a rectangle or every cell of one **Palette entry**, and a pick can be added to the Selection, subtracted from it, or the whole Selection inverted. Row copy and Repeat work on a Selection of whole rows; copied rows paste at the top row of any Selection. It is not saved. Selecting changes no bead, unlike **Locked cells**.
+The set of cells of a **Design**'s grid that the editor's select tool has picked, empty cells included (ADR 0016); the tool picks whole rows, a rectangle or every cell of one **Palette entry**, and a pick can be added to the Selection, subtracted from it, or the whole Selection inverted. Any Selection can be cut, copied and pasted; only its beads are placed, so its empty cells are transparent. Copied whole rows are the exception: they paste as rows, empty cells included, and Repeat works on whole rows only. It is not saved. Selecting changes no bead, unlike **Locked cells**.
 _Polish_: zaznaczenie
 _Avoid_: marquee, region, highlight
 

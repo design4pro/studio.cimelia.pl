@@ -74,7 +74,7 @@ test.beforeEach(async ({ page }) => {
   await signUp(page);
 });
 
-test("Rows selects whole rows with their actions; Rectangle selects an area without row actions", async ({ page }) => {
+test("Rows selects whole rows with their actions; Rectangle selects an area without Repeat", async ({ page }) => {
   await openDesign(page);
   await page.getByRole("radio", { name: "Select", exact: true }).click();
   await expect(page.getByRole("radio", { name: "Select rows", exact: true })).toBeChecked();
@@ -86,10 +86,11 @@ test("Rows selects whole rows with their actions; Rectangle selects an area with
   await page.getByRole("radio", { name: "Select rectangle" }).click();
   await drag(page, [1, 1], [3, 4]);
   await expect(bar(page)).toContainText("Area 4 × 3");
-  await expect(bar(page).getByRole("button", { name: "Copy" })).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: "Cut" })).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Copy" })).toBeVisible();
   await expect(bar(page).getByRole("button", { name: "Repeat" })).toHaveCount(0);
-  // Nothing is copied, so Ctrl+V would paste nothing either.
-  await expect(bar(page).getByRole("button", { name: "Paste" })).toHaveCount(0);
+  // Nothing is copied, so there is nothing to paste yet.
+  await expect(bar(page).getByRole("button", { name: "Paste" })).toBeDisabled();
 
   // A rectangle across the full width is a row Selection again.
   await drag(page, [4, 0], [4, COLS - 1]);
@@ -184,12 +185,15 @@ test.describe("by finger on a phone", () => {
     await expect(title).toBeVisible();
     const cut = await title.evaluate((el: { scrollWidth: number; clientWidth: number }) => el.scrollWidth > el.clientWidth);
     expect(cut).toBe(false);
-    // All five buttons stay on screen beside it.
-    await expect(bar(page).getByRole("button")).toHaveCount(5);
+    // All six buttons stay inside the bar, and the bar inside 320 px. Measured against the bar, not the screen: the
+    // editor's bottom bar is wider than this phone, so the view may be panned sideways.
+    await expect(bar(page).getByRole("button")).toHaveCount(6);
+    const frame = (await bar(page).boundingBox())!;
+    expect(frame.width).toBeLessThanOrEqual(320);
     for (const button of await bar(page).getByRole("button").all()) {
       const box = (await button.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(320);
+      expect(box.x).toBeGreaterThanOrEqual(frame.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
     }
   });
 
@@ -226,6 +230,48 @@ test.describe("by finger on a phone", () => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(bar(page)).toContainText("Area 4 × 3");
   });
+});
+
+/** The beads in the grid, as the Materials panel counts them. */
+const beadCount = (page: Page, n: number) => expect(page.getByText(String(n), { exact: true })).toBeVisible();
+
+test("cut and paste a rectangle with the keyboard and the bar, each one undo step", async ({ page }) => {
+  await openDesign(page);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select rectangle" }).click();
+  await drag(page, [0, 0], [1, 2]);
+  await page.keyboard.press("Control+x");
+  await beadCount(page, 10);
+  // The paste lands with its top-left on the selected cell.
+  await drag(page, [3, 3], [3, 3]);
+  await bar(page).getByRole("button", { name: "Paste" }).click();
+  await beadCount(page, 16);
+  await page.keyboard.press("Control+z");
+  await beadCount(page, 10);
+  await page.keyboard.press("Control+z");
+  await beadCount(page, 16);
+
+  // Copied beads paste over beads and empty cells alike; here six land on empty cells.
+  await drag(page, [0, 0], [1, 2]);
+  await bar(page).getByRole("button", { name: "Copy" }).click();
+  await drag(page, [4, 4], [4, 4]);
+  await page.keyboard.press("Control+v");
+  await beadCount(page, 22);
+});
+
+test("a paste that would break the stagger says why, in the bar and on Ctrl+V", async ({ page }) => {
+  await openDesign(page, TWO_ROWS, { ...LOOM, stitch: "peyote" });
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await page.getByRole("radio", { name: "Select rectangle" }).click();
+  await drag(page, [0, 0], [0, 1]);
+  await page.keyboard.press("Control+c");
+  await drag(page, [3, 1], [3, 1]);
+  const why = "In peyote stitch, paste a multiple of 2 columns away from where the beads came from. Otherwise the pattern shifts.";
+  await expect(page.getByText(why)).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Paste" })).toBeDisabled();
+  await page.keyboard.press("Control+v");
+  await expect(page.locator("[data-sonner-toast]")).toContainText(why);
+  await beadCount(page, 16);
 });
 
 test.describe("on a touch screen with the rail", () => {

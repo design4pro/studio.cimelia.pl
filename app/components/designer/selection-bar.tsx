@@ -1,4 +1,4 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, SquaresExcludeIcon, XIcon } from "lucide-react";
+import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, ScissorsIcon, SquaresExcludeIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -20,19 +20,15 @@ export type SelectionBarProps = {
   selection: SelectionDescription;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
-  /** Something has been copied (`state.clipboard` is set). */
+  /** Something has been cut or copied (`state.clipboard` is set) and there is a place to paste it. */
   canPaste: boolean;
-  /**
-   * Brick only: Paste would move rows by an odd number (`!rules.rowShiftAllowed(pasteRow − clipboard.fromRow)`),
-   * which flips the stagger. Disables Paste and shows `designs.selection.brickRowPairs` above the buttons.
-   */
-  pasteBlocked?: boolean;
-  /** Brick only: the selection is an odd number of rows high (`!rules.rowShiftAllowed(height)`). Same effect on Repeat. */
-  repeatBlocked?: boolean;
-  /** Brick with Fringe: a blocked Paste or Repeat is blocked because it would move rows between the body and the Fringe; the hint says so (`designs.selection.brickFringeRows`). */
-  fringeBlocked?: boolean;
+  /** Why Paste is blocked here (the stagger or the Fringe), shown above the buttons; null when it is not. */
+  pasteHint?: string | null;
+  /** The same for Repeat. */
+  repeatHint?: string | null;
+  onCut: () => void;
   onCopy: () => void;
-  /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
+  /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
   onInvert: () => void;
@@ -42,19 +38,19 @@ export type SelectionBarProps = {
 
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
- * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times), Invert and Clear. Any other Selection: its
- * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"), Paste when something is copied, Invert and Clear;
- * copy and Repeat work on whole rows. Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
- * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
- * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
+ * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times). Any other Selection is titled by its
+ * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"). Both have Cut, Copy, Paste, Invert and Clear.
+ * Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
+ * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
+ * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
 export function SelectionBar({
   selection: { rows, bounds, rectangle, count },
   stitch,
   canPaste,
-  pasteBlocked = false,
-  repeatBlocked = false,
-  fringeBlocked = false,
+  pasteHint = null,
+  repeatHint = null,
+  onCut,
   onCopy,
   onPaste,
   onRepeat,
@@ -79,8 +75,14 @@ export function SelectionBar({
           count,
           number: format(count),
         });
-  const hintId = useId();
-  const blocked = pasteBlocked || repeatBlocked;
+  const pasteHintId = useId();
+  const repeatHintId = useId();
+  // Row paste and Repeat often give the same reason; it is then said once, and both buttons point at it.
+  const describedByRepeat = repeatHint && repeatHint === pasteHint ? pasteHintId : repeatHintId;
+  const hints = [
+    { id: pasteHintId, text: canPaste ? pasteHint : null },
+    { id: describedByRepeat, text: repeatHint },
+  ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
 
   return (
     <div
@@ -89,48 +91,40 @@ export function SelectionBar({
         className,
       )}
     >
-      {blocked && (
-        <p id={hintId} className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
-          {t(fringeBlocked ? "designs.selection.brickFringeRows" : "designs.selection.brickRowPairs")}
+      {hints.map((h) => (
+        <p key={h.id} id={h.id} className="max-w-md px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {h.text}
         </p>
-      )}
+      ))}
       <div
         role="toolbar"
         aria-label={t("designs.editor.selection.label")}
-        className="flex max-w-full flex-wrap items-center justify-center gap-1 p-1 sm:flex-nowrap sm:justify-start sm:pl-3"
+        className="flex max-w-full flex-wrap items-center justify-center gap-0.5 p-1 sm:flex-nowrap sm:justify-start sm:gap-1 sm:pl-3"
       >
-        {/* Below sm the title takes its own line: beside five 44 px buttons it has no room on a phone. */}
+        {/* Below sm the title takes its own line: beside six 44 px buttons it has no room on a phone. */}
         <span
           className="w-full min-w-0 truncate px-2 pt-0.5 text-center text-sm font-medium tabular-nums sm:w-auto sm:p-0"
           aria-live="polite"
         >
           {title}
         </span>
-        {(rows || canPaste) && (
-          <>
-            <Separator orientation="vertical" className="mx-1 hidden data-[orientation=vertical]:h-5 sm:block" />
-            {rows && (
-              <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
-                <CopyIcon />
-              </BarAction>
-            )}
-            {/* Paste follows ⌘V: rows paste at any Selection's top row, so copied rows offer it here too. */}
-            <BarAction
-              label={t("designs.editor.selection.paste")}
-              onClick={onPaste}
-              disabled={!canPaste || pasteBlocked}
-              aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
-            >
-              <ClipboardPasteIcon />
-            </BarAction>
-            {rows && <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />}
-          </>
-        )}
-        {/* With nothing between the title and Invert, a phone has no use for a rule at the start of the buttons' line. */}
-        <Separator
-          orientation="vertical"
-          className={cn("mx-1 data-[orientation=vertical]:h-5", !(rows || canPaste) && "hidden sm:block")}
-        />
+        <Separator orientation="vertical" className="mx-1 hidden data-[orientation=vertical]:h-5 sm:block" />
+        <BarAction label={t("designs.editor.selection.cut")} onClick={onCut}>
+          <ScissorsIcon />
+        </BarAction>
+        <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
+          <CopyIcon />
+        </BarAction>
+        <BarAction
+          label={t("designs.editor.selection.paste")}
+          onClick={onPaste}
+          disabled={!canPaste || !!pasteHint}
+          aria-describedby={canPaste && pasteHint ? pasteHintId : undefined}
+        >
+          <ClipboardPasteIcon />
+        </BarAction>
+        {rows && <RepeatAction onRepeat={onRepeat} disabled={!!repeatHint} describedBy={repeatHint ? describedByRepeat : undefined} />}
+        <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-5 sm:mx-1" />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>
@@ -179,7 +173,7 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
   );
 }
 
-/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row-pair rule. */
+/** "Repeat": a small popover asking how many times, with − and + steppers. Disabled by the brick row rule. */
 function RepeatAction({
   onRepeat,
   disabled = false,
