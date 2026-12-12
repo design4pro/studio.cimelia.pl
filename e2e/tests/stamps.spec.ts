@@ -53,8 +53,15 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
 
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
 
+/** A drag from inside a Selection with beads moves it, so a new one is started after clearing it. */
+async function startOver(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toHaveCount(0);
+}
+
 async function selectRows(page: Page, from: number, to: number) {
   await page.getByRole("radio", { name: "Select", exact: true }).click();
+  await startOver(page);
   await drag(page, [from, 3], [to, 3]);
   await expect(bar(page)).toContainText(`Rows ${from + 1}–${to + 1}`);
 }
@@ -138,6 +145,7 @@ test("sends designRows and fringeRows, and refuses body and Fringe beads togethe
   await expect(bar(page).getByRole("button", { name: "Save as stamp" })).toBeDisabled();
   await expect(page.getByText("A stamp can't hold beads from both the body and the Fringe.")).toBeVisible();
 
+  await startOver(page);
   await drag(page, [2, 3], [3, 3]);
   await expect(page.getByText("A stamp needs at least one bead.")).toBeVisible();
 

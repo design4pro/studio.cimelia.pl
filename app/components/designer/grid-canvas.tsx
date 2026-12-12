@@ -15,6 +15,7 @@ import {
   pointToCell,
   snap,
   visibleCells,
+  type CursorDir,
   type View,
 } from "~/lib/designer/canvas-view";
 import { outlineLoops } from "~/lib/designer/selection-outline";
@@ -77,6 +78,11 @@ export type GridCanvasProps = {
    * frame as in 2a. Page Up/Down, Home and End always scroll.
    */
   onCursor?: (cell: number, reason: CursorReason) => void;
+  /**
+   * Offered each arrow key of the frame first; true when it used the key, so the cursor stays. While set, a press on the
+   * drawing also gives the frame focus, so the arrow keys follow a drag made with the mouse.
+   */
+  onArrow?: (dir: CursorDir) => boolean;
   /** "pan" = hand tool: a drag scrolls the frame and paints nothing. Default "paint". */
   mode?: "paint" | "pan";
   /**
@@ -312,6 +318,7 @@ export const GridCanvas = memo(function GridCanvas({
   summary,
   cursor = null,
   onCursor,
+  onArrow,
   mode = "paint",
   onZoomGesture,
   mask = null,
@@ -1258,6 +1265,7 @@ export const GridCanvas = memo(function GridCanvas({
     const dir = cursorKeyDir(e);
     if (dir) {
       e.preventDefault();
+      if (onArrow?.(dir)) return;
       const next = cur == null ? firstVisibleCell() : cursorStep(layout, cur, dir);
       if (next >= 0) onCursor(next, "move");
       return;
@@ -1473,6 +1481,7 @@ export const GridCanvas = memo(function GridCanvas({
     const rulerOrigin = readRulerOrigin();
     if (rulerOrigin && underRulerBand(e.clientX, e.clientY, rulerOrigin)) return;
     e.preventDefault();
+    if (onArrow) frameRef.current?.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     // Read once; read again only if the frame scrolls during the stroke (no forced layout per move).
     const rect = e.currentTarget.getBoundingClientRect();
