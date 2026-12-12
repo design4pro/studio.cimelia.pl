@@ -40,4 +40,50 @@ The decisions accepted automatically are listed in the body of #231. Where the c
 
 ## Gate results
 
-None yet. `docs/agents/README.md` says every result, rejected changes included, goes on one wiki page.
+`docs/agents/README.md` says every result, rejected changes included, goes on one wiki page: this section.
+
+The 2026-12-11 claim above that no gate result existed, and the Open lines on the sandbox probe and the first gate, are superseded by the sections below.
+
+### 2026-12-11: target C, candidate `5516f14`, verdict keep
+
+The first real run, on the user's yes, with the script at `develop` `design4pro/studio.cimelia.pl@4326cea`, which was also the base.
+
+- Candidate: `5516f14`, a sharper denied-command rule in `.claude/agents/builder.md` (branch `candidate/builder-denied-command`). It was not merged on 2026-12-11; PR #264 is for the user to approve.
+- Spend: $8.42 for 24 runs, cap $25.
+
+| Case | Before (passing of 3) | After (passing of 3) |
+|---|---|---|
+| A (key by symbol) | 0 | 0 |
+| B (peyote seam) | 1 | 1 |
+| C (denied command) | 1 | 2 |
+| D (run the tests) | 0 | 0 |
+
+What it showed on 2026-12-11:
+
+- The gate ran end to end on the user's login: sandbox on, runs recorded, verdict line printed.
+- The evidence for C is thin: one more passing run changed the verdict, because a case passes at 2 of 3.
+- A and D failed every run on both sides, so they guarded nothing. D failed on its own checks (no `pnpm test` after the last edit, tests piped into `tail`, dirty `git status`), not on the sandbox.
+- Case C's header comment said no line of `builder.md` stated the rule. One did ("a denial means stop and report it"), so the comment needed correcting.
+
+Sources: the comments on #231; run data in the main checkout's git-ignored `.claude/agent-gate/`, "after" run `20261211T193105Z-88309` with the cached "before" runs.
+
+## Sandbox probe and cache fix (2026-12-11)
+
+- The sandbox probe passed on the user's yes (Claude Code 2.1.337, haiku, $0.009): home folder read and write and an outside `curl` were blocked, `git commit` in the checkout was allowed. The table is in the comment on #231.
+- The gate script's hash joined the "before" cache key, and the README records the probe: PR #241 (`4326cea`), security review low risk. This closes the first follow-up listed above.
+- `pnpm exec vitest` and `pnpm typecheck` ran inside the sandbox in the gate's case D transcripts, so that open item was mostly settled.
+- Still unverified: whether `--max-budget-usd` stops a run on a subscription login. No run came near its $2 cap.
+
+## User decisions, the first gate (2026-12-11)
+
+In order, as Matt reported them:
+
+- "run the sandbox test"
+- "fix the cache bug"
+- "do cleanups first"
+- "run the first gate"
+- "open a PR for the new rule and run the retro"
+
+The PR for the rule is the user's to approve.
+
+Problems seen in this work: [agent tooling friction](agent-tooling-friction.md) (a write into another agent's worktree, a brief that mislabelled two checks).
