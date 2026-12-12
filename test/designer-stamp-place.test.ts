@@ -2,9 +2,11 @@
  * Placing a Stamp (issue #255, spec #247, ADR 0016): the reducer and what it would place. Pure modules.
  */
 import { describe, expect, it } from "vitest";
+import type { PickerBead } from "~/components/designer/types";
+import { resolveGeometry } from "~/lib/beading/geometry";
 import { SYMBOLS } from "~/lib/beading/palette";
 import { editorReducer, initEditor, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
-import { planStamp, type PlacingStamp } from "~/lib/designer/stamp-place";
+import { placingStamp, planStamp, type PlacingStamp } from "~/lib/designer/stamp-place";
 import { beadColor, customColor, makeDoc } from "./designer-fixtures";
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
@@ -18,9 +20,7 @@ function picture(s: EditorState): string[] {
 /** A design with the given picture, `locked` marking Locked cells with "L". */
 function design(rows: string[], over: Parameters<typeof makeDoc>[0] = {}, locked?: string[]): EditorState {
   const cols = rows[0].length;
-  const s = initEditor(
-    makeDoc({ cols, rows: rows.length, palette: [customColor("A"), beadColor("moss", "B", "#00aa00")], ...over }),
-  );
+  const s = initEditor(makeDoc({ cols, rows: rows.length, palette: [customColor("A"), beadColor("moss", "B", "#00aa00")], ...over }));
   const cells = Int8Array.from(rows.join(""), (ch) => (ch === "." ? -1 : Number(ch)));
   const mask = locked ? Uint8Array.from(locked.join(""), (ch) => (ch === "L" ? 1 : 0)) : null;
   return { ...s, doc: { ...s.doc, grid: { cols, rows: rows.length, cells }, mask } };
@@ -37,7 +37,17 @@ const gold = entry(beadColor("gold", "x", "#ccaa00"));
 /** A loom Stamp drawn as one string per row: "." empty, else the index of its colour. */
 function stamp(picture: string[], colors: PlacingStamp["colors"] = [red], over: Partial<PlacingStamp> = {}): PlacingStamp {
   const cells = picture.join("");
-  return { name: "Leaf", stitch: "loom", drop: 1, cols: picture[0].length, rows: picture.length, cells, fromFringe: false, colors, ...over };
+  return {
+    name: "Leaf",
+    stitch: "loom",
+    drop: 1,
+    cols: picture[0].length,
+    rows: picture.length,
+    cells,
+    fromFringe: false,
+    colors,
+    ...over,
+  };
 }
 
 /** Places `s` with the pointer on [row, col]. */
@@ -151,8 +161,7 @@ describe("placing a Stamp", () => {
 
   it("decision 6: reuses an entry only for the same Bead, or a Custom colour of the same colour and label", () => {
     const custom = (hex: string, label: string) => entry(customColor("x", hex, label));
-    const added = (c: PlacingStamp["colors"][number]) =>
-      place(design(BLANK(1, 1)), stamp(["0"], [c]), 0, 0).doc.palette.length - 2;
+    const added = (c: PlacingStamp["colors"][number]) => place(design(BLANK(1, 1)), stamp(["0"], [c]), 0, 0).doc.palette.length - 2;
 
     // The design has the Custom colour "red" (#ff0000) and the Bead "moss" (#00aa00).
     expect(added(custom("#ff0000", "red"))).toBe(0);
@@ -177,6 +186,35 @@ describe("placing a Stamp", () => {
       { cell: 3, hex: "#ffffff" },
       { cell: 4, hex: "#ccaa00" },
       { cell: 5, hex: "#00aa00" },
+    ]);
+  });
+
+  it("decision 5: takes each Bead as it is now, and a colour whose Bead is gone as a Custom colour", () => {
+    const saved = { brand: "TOHO", code: "TR-11-8" };
+    const fern = { id: "fern", name: "Fern", code: "8", colorHex: "#114411", sizeLabel: "11/0", archived: false };
+    const got = placingStamp(
+      {
+        id: "s1",
+        name: "Leaf",
+        stitch: "loom",
+        drop: 1,
+        cols: 3,
+        rows: 1,
+        cells: "012",
+        fromFringe: false,
+        colors: [
+          { kind: "bead", beadId: "fern", hex: "#000000", label: "old name", ...saved },
+          { kind: "bead", beadId: "gone", hex: "#445566", label: "Gone", ...saved },
+          { kind: "custom", hex: "#ff0000", label: "red" },
+        ],
+      },
+      [{ ...fern, geometry: resolveGeometry({ sizeLabel: "11/0", shape: "round" }), stock: null } as unknown as PickerBead],
+    );
+    expect(got).toMatchObject({ name: "Leaf", stitch: "loom", cells: "012", fromFringe: false });
+    expect(got.colors).toMatchObject([
+      { kind: "bead", beadId: "fern", hex: "#114411", label: "Fern", bead: { id: "fern" } },
+      { kind: "custom", hex: "#445566", label: "Gone", bead: null },
+      { kind: "custom", hex: "#ff0000", label: "red", bead: null },
     ]);
   });
 });

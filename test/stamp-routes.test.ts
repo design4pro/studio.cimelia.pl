@@ -217,8 +217,7 @@ describe("POST /stamps/:id", () => {
 
 // Issue #255: the editor reads one Stamp to place it.
 describe("GET /stamps/:id", () => {
-  const read = async (u: U | null, id: string) =>
-    call((await oneRoute()).loader, u, new Request(`http://localhost/stamps/${id}`), { id });
+  const read = async (u: U | null, id: string) => call((await oneRoute()).loader, u, new Request(`http://localhost/stamps/${id}`), { id });
 
   it("answers with the Stamp and its colours' Beads as the bead picker shows them", async () => {
     const alice = await makeUser("stamp-routes");

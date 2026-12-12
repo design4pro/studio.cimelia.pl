@@ -1,4 +1,5 @@
 // The editor's calls to the Stamp routes (/stamps). Plain `fetch`, like autosave, so no page loader runs again.
+import type { PickerBead } from "~/components/designer/types";
 import type { StampView } from "~/server/inventory/stamps";
 import type { StampDraft } from "./stamp-cut";
 
@@ -35,6 +36,9 @@ const stampUrl = (id: string) => `/stamps/${encodeURIComponent(id)}`;
 
 export const listStamps = async ({ stitch, drop }: { stitch: string; drop: number }) =>
   (await send<{ stamps: LibraryStamp[] }>(`/stamps?${new URLSearchParams({ stitch, drop: String(drop) })}`)).stamps;
+
+/** One Stamp to place, with the Beads of its colours that are still there. */
+export const readStamp = (id: string) => send<{ stamp: LibraryStamp; beads: PickerBead[] }>(stampUrl(id));
 
 export const createStamp = async (name: string, draft: StampDraft) =>
   (await send<{ stamp: LibraryStamp }>("/stamps", { name, ...draft })).stamp;

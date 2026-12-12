@@ -1,10 +1,14 @@
 // Placing a Stamp on a Design (issue #255, spec #247, ADR 0016). Pure.
+import type { PickerBead } from "~/components/designer/types";
 import { GRID_ALPHABET, MAX_COLORS } from "~/lib/beading/grid";
 import { nextSymbol } from "~/lib/beading/palette";
 import type { Patch } from "~/lib/beading/pattern";
+import { customLabel } from "~/lib/beading/stamp";
 import { fringeRowsOf, placementSteps } from "~/lib/beading/stitches";
 import type { DesignStitch } from "~/lib/domain";
+import { beadPaletteEntry } from "./bead-entry";
 import type { EditorState, NewPaletteView, PaletteView } from "./editor-state";
+import type { LibraryStamp } from "./stamp-api";
 
 /** A Stamp ready to be placed: its cells, and each of its colours as a Palette entry without a symbol. */
 export type PlacingStamp = {
@@ -27,6 +31,27 @@ export type StampPlan =
   | { refusal?: undefined; beads: { cell: number; hex: string }[]; patch: Patch; added: PaletteView[] };
 
 type Design = Pick<EditorState, "stitch" | "drop" | "doc">;
+
+/** A Stamp of the library, ready to be placed. A colour whose Bead is not among `beads` is a Custom colour. */
+export function placingStamp(
+  { name, stitch, drop, cols, rows, cells, fromFringe, colors }: LibraryStamp,
+  beads: PickerBead[],
+): PlacingStamp {
+  return {
+    name,
+    stitch,
+    drop,
+    cols,
+    rows,
+    cells,
+    fromFringe,
+    colors: colors.map((c): NewPaletteView => {
+      if (c.kind === "custom") return { kind: "custom", hex: c.hex, label: c.label, bead: null };
+      const bead = beads.find((b) => b.id === c.beadId);
+      return bead ? beadPaletteEntry(bead) : { kind: "custom", hex: c.hex, label: customLabel(c.label, c.hex), bead: null };
+    }),
+  };
+}
 
 /** Whether a Palette entry is the Stamp's colour: the same Bead, or a Custom colour of the same colour and label. */
 function sameColor(p: NewPaletteView, c: NewPaletteView): boolean {
