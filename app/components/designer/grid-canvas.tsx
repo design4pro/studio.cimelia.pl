@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { moveReference, scaleReference, type ReferenceImageView, type ReferencePlacement } from "~/lib/beading/reference-image";
+import type { Selection, SelectOp } from "~/lib/beading/selection";
 import type { StitchLayout } from "~/lib/beading/stitches";
 import { CANVAS_TOKEN_FALLBACKS, readCanvasTokens, toCanvasColor, type CanvasTokens } from "~/lib/designer/canvas-colors";
 import {
@@ -57,7 +58,8 @@ export type GridCanvasProps = {
   grid?: boolean;
   /** No painting (empty palette): pointer input is ignored. */
   disabled?: boolean;
-  onStroke: (phase: StrokePhase, cell: number) => void;
+  /** `op`, on "start": Shift adds to the Selection and Alt / Option subtracts from it; only the select tool reads it. */
+  onStroke: (phase: StrokePhase, cell: number, op?: SelectOp) => void;
   /** Accessible name of the canvas, e.g. "Bead grid, 13 columns by 128 rows". */
   label: string;
   /** Accessible summary, e.g. "1204 beads in 5 colours, 460 empty cells". From the deferred stats. */
@@ -98,7 +100,7 @@ export type GridCanvasProps = {
    * The Selection (ADR 0016), one byte per cell (1 = selected), outlined on the overlay; null for none. Any set of cells.
    * Ignored when its length is not `cells.length`.
    */
-  selection?: Uint8Array | null;
+  selection?: Selection | null;
   /**
    * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
    * is an outline, so the picture shows through.
@@ -414,7 +416,7 @@ export const GridCanvas = memo(function GridCanvas({
     cells: null as Int8Array | null,
     mask: null as Uint8Array | null,
     /** The last Selection outline built (`selectionLoops`), and what it was built from. */
-    outline: null as { sel: Uint8Array; layout: StitchLayout; loops: number[][] } | null,
+    outline: null as { sel: Selection; layout: StitchLayout; loops: number[][] } | null,
     /** Which of Ruler (1) and Grid (2) the overlay was last drawn with, to redraw it alone when one changes. */
     overlayKey: -1,
     scrollRaf: 0,
@@ -1418,7 +1420,7 @@ export const GridCanvas = memo(function GridCanvas({
     probe.stroke(true);
     const cell = cellAt(s, e);
     s.last = cell;
-    onStroke("start", cell);
+    onStroke("start", cell, e.altKey ? "subtract" : e.shiftKey ? "add" : undefined);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {

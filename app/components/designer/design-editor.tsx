@@ -65,7 +65,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
-import { selectedRows, selectionBounds } from "~/lib/beading/selection";
+import { describeSelection } from "~/lib/beading/selection";
 import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -82,6 +82,7 @@ import {
   type EditorAction,
   type EditorState,
   type SelectMode,
+  type SelectOp,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
@@ -200,7 +201,7 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
         if (key === "y" && e.ctrlKey) return act({ type: "redo" });
         // Without a selection (or nothing copied) the browser keeps its own copy and paste.
-        if (key === "c" && !e.shiftKey && selectedRows(state.selection, state.doc.grid.cols)) return act({ type: "copy" });
+        if (key === "c" && !e.shiftKey && describeSelection(state.selection, state.doc.grid.cols)?.rows) return act({ type: "copy" });
         if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
         return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
       }
@@ -344,13 +345,15 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   );
 
   const onStroke = useCallback(
-    (phase: StrokePhase, cell: number) => {
+    (phase: StrokePhase, cell: number, op?: SelectOp) => {
       const action: EditorAction =
         phase === "end"
           ? { type: "strokeEnd" }
           : phase === "cancel"
             ? { type: "strokeCancel" }
-            : { type: phase === "start" ? "strokeStart" : "strokeMove", cell };
+            : phase === "start"
+              ? { type: "strokeStart", cell, op }
+              : { type: "strokeMove", cell };
       // Probe mode commits each move synchronously, so the handler time includes React's render and commit.
       if (probe.enabled) flushSync(() => dispatch(action));
       else dispatch(action);
@@ -395,12 +398,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   }, [cursorState, cursor, t]);
 
   // --- Selection, clipboard ------------------------------------------------------------------------------
-  const selection = useMemo(() => {
-    if (!state.selection) return null;
-    const bounds = selectionBounds(state.selection, cols);
-    // `rows` is null unless the Selection is whole rows: row copy and Repeat are for those only.
-    return { bounds, rows: selectedRows(state.selection, cols) };
-  }, [state.selection, cols]);
+  const selection = useMemo(() => describeSelection(state.selection, cols), [state.selection, cols]);
   const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null);
   const buttonPasteRow = pasteRow("button", null, selection?.bounds ?? null);
   // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
@@ -879,6 +877,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
   const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), []);
+  const onSelectOp = useCallback((op: SelectOp) => dispatch({ type: "setSelectOp", op }), []);
   const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
   // The 2b options, the same for both placements.
   const options = {
@@ -888,8 +887,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     shapeFilled: state.shapeFilled,
     onShapeFilled,
     selectMode: state.selectMode,
+    onSelectMode,
+    selectOp: state.selectOp,
+    onSelectOp,
     // A strand has one column, where a rectangle is the same beads as rows.
-    onSelectMode: isGrid ? onSelectMode : undefined,
+    strand: !isGrid,
     palette,
     color2: gradientColor2(state),
     onColor2,
@@ -916,6 +918,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       state.symmetry,
       state.shapeFilled,
       state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
@@ -923,6 +926,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onSymmetry,
       onShapeFilled,
       onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -950,6 +954,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       state.symmetry,
       state.shapeFilled,
       state.selectMode,
+      state.selectOp,
       state.color,
       state.color2,
       palette,
@@ -957,6 +962,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onSymmetry,
       onShapeFilled,
       onSelectMode,
+      onSelectOp,
       onColor2,
     ],
   );
@@ -1254,8 +1260,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               {selection && (
                 <SelectionBar
                   className="pointer-events-auto"
-                  rows={selection.rows}
-                  bounds={selection.bounds}
+                  selection={selection}
                   stitch={stitch}
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
                   pasteBlocked={pasteBlocked}
@@ -1264,6 +1269,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
                   onCopy={() => dispatch({ type: "copy" })}
                   onPaste={() => buttonPasteRow >= 0 && dispatch({ type: "paste", atRow: buttonPasteRow })}
                   onRepeat={(times) => dispatch({ type: "repeat", times })}
+                  onInvert={() => dispatch({ type: "invertSelection" })}
                   onClear={() => dispatch({ type: "select", rows: null })}
                 />
               )}

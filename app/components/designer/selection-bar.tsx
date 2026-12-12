@@ -1,4 +1,4 @@
-import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, XIcon } from "lucide-react";
+import { ClipboardPasteIcon, CopyIcon, MinusIcon, PlusIcon, Repeat2Icon, SquaresExcludeIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/button";
@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
-import type { Bounds, RowRange } from "~/lib/beading/selection";
+import type { SelectionDescription } from "~/lib/beading/selection";
 import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 
@@ -16,10 +16,8 @@ import { cn } from "~/lib/utils";
 const MAX_TIMES = 999;
 
 export type SelectionBarProps = {
-  /** The Selection's whole rows, both included, 0-based and shown 1-based; null when it is not whole rows. */
-  rows: RowRange | null;
-  /** The smallest rows and columns holding the Selection; its size names a Selection that is not whole rows. */
-  bounds: Bounds;
+  /** The Selection. Whole rows are named by their numbers (shown 1-based), a rectangle by its size, any other by its count. */
+  selection: SelectionDescription;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** Something has been copied (`state.clipboard` is set). */
@@ -37,21 +35,21 @@ export type SelectionBarProps = {
   /** Paste at the selection's top row (⌘V uses the cursor's row instead; plan §3.15.6). */
   onPaste: () => void;
   onRepeat: (times: number) => void;
+  onInvert: () => void;
   onClear: () => void;
   className?: string;
 };
 
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
- * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Any other Selection: its size
- * ("Area 4 × 3"), Paste when something is copied, and Clear; copy and Repeat work on whole rows. Below sm the buttons are icons with
- * tooltips; every button is 44 × 44 px on touch.
+ * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times), Invert and Clear. Any other Selection: its
+ * size ("Area 4 × 3") or, when not a rectangle, its count ("7 cells"), Paste when something is copied, Invert and Clear;
+ * copy and Repeat work on whole rows. Below sm the buttons are icons with tooltips; every button is 44 × 44 px on touch.
  * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
  * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
  */
 export function SelectionBar({
-  rows,
-  bounds,
+  selection: { rows, bounds, rectangle, count },
   stitch,
   canPaste,
   pasteBlocked = false,
@@ -60,6 +58,7 @@ export function SelectionBar({
   onCopy,
   onPaste,
   onRepeat,
+  onInvert,
   onClear,
   className,
 }: SelectionBarProps) {
@@ -71,10 +70,15 @@ export function SelectionBar({
         from: format(rows.top + 1),
         to: format(rows.bottom + 1),
       })
-    : t("designs.editor.selection.area", {
-        cols: format(bounds.right - bounds.left + 1),
-        rows: format(bounds.bottom - bounds.top + 1),
-      });
+    : rectangle
+      ? t("designs.editor.selection.area", {
+          cols: format(bounds.right - bounds.left + 1),
+          rows: format(bounds.bottom - bounds.top + 1),
+        })
+      : t(stitch === "stringing" ? "designs.editor.selection.beadCount" : "designs.editor.selection.cellCount", {
+          count,
+          number: format(count),
+        });
   const hintId = useId();
   const blocked = pasteBlocked || repeatBlocked;
 
@@ -115,6 +119,14 @@ export function SelectionBar({
           </>
         )}
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("designs.editor.selection.invert")} onClick={onInvert}>
+              <SquaresExcludeIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("designs.editor.selection.invert")}</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
