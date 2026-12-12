@@ -154,6 +154,11 @@ _Avoid_: mask, frozen cells, protected cells
 One photo shown under a **Design**'s grid in the editor to trace or compare against, with its own opacity, place, scale and lock; at most one per **Design**. It is not part of the pattern: no **Design file**, **Print page**, **Share image** or **Bead Mode** shows it.
 _Avoid_: background, overlay, underlay, photo layer, tracing image
 
+**Selection**:
+The set of cells of a **Design**'s grid that the editor's select tool has picked, empty cells included (ADR 0016); the tool picks whole rows or a rectangle. Row copy and Repeat work on a Selection of whole rows; copied rows paste at the top row of any Selection. It is not saved. Selecting changes no bead, unlike **Locked cells**.
+_Polish_: zaznaczenie
+_Avoid_: marquee, region, highlight
+
 ## Palette tools
 
 **Palette**:

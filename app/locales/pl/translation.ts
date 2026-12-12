@@ -610,6 +610,11 @@ const pl = {
     },
     editor: {
       back: "Wszystkie projekty",
+      selectMode: {
+        label: "Kształt zaznaczenia",
+        rows: "Zaznaczaj rzędy",
+        rect: "Zaznaczaj prostokąt",
+      },
       tools: {
         label: "Narzędzia",
         pencil: "Ołówek",
@@ -704,6 +709,7 @@ const pl = {
       cursorEmpty: "bez koloru",
       selection: {
         label: "Zaznaczenie",
+        area: "Obszar {{cols}} × {{rows}}",
         rows: "Rzędy {{from}}–{{to}}",
         beads: "Koraliki {{from}}–{{to}}",
         copy: "Kopiuj",

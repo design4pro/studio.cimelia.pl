@@ -106,7 +106,7 @@ async (page) => {
     await p.mouse.up();
   };
   const selectRows = async (p, r0, r1) => {
-    await setTool(p, 'Select rows');
+    await setTool(p, 'Select');
     const g = await geom(p);
     const a = cellXY(g, 5, r0), b = cellXY(g, 5, r1);
     await p.mouse.move(a[0], a[1]); await p.mouse.down();

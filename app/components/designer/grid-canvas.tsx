@@ -12,9 +12,11 @@ import {
   drawingSize,
   FRAME_PAD,
   pointToCell,
+  snap,
   visibleCells,
   type View,
 } from "~/lib/designer/canvas-view";
+import { outlineLoops } from "~/lib/designer/selection-outline";
 import { gridLines, RULER_LEFT_PX, RULER_TOP_PX, rulerMarks, underRulerBand } from "~/lib/designer/canvas-guides";
 import { cn } from "~/lib/utils";
 import { blockRuns, COLUMN_ATLAS_MIN, columnRuns, isBlock, PLAIN_BLOCK_PX } from "./block-runs";
@@ -92,8 +94,11 @@ export type GridCanvasProps = {
    * lightness. Only beads at least 10 CSS px tall show it. null (the default) = colour view.
    */
   symbols?: string[] | null;
-  /** Selected grid rows, both included (stringing: beads), outlined on the overlay. */
-  selection?: { top: number; bottom: number } | null;
+  /**
+   * The Selection (ADR 0016), one byte per cell (1 = selected), outlined on the overlay; null for none. Any set of cells.
+   * Ignored when its length is not `cells.length`.
+   */
+  selection?: Uint8Array | null;
   /**
    * The Reference image, drawn under the beads and scrolled and zoomed with them. While there is one, an empty cell
    * is an outline, so the picture shows through.
@@ -339,7 +344,7 @@ export const GridCanvas = memo(function GridCanvas({
   const cur = cursor != null && cursor >= 0 && cursor < cells.length ? cursor : null;
   // A mask from before a resize (other length) is ignored until the new one arrives.
   const locks = mask && mask.length === cells.length ? mask : null;
-  const sel = selection && selection.bottom >= selection.top ? selection : null;
+  const sel = selection && selection.length === cells.length ? selection : null;
   const seeThrough = reference != null;
   const live = useRef({
     layout,
@@ -408,6 +413,8 @@ export const GridCanvas = memo(function GridCanvas({
     },
     cells: null as Int8Array | null,
     mask: null as Uint8Array | null,
+    /** The last Selection outline built (`selectionLoops`), and what it was built from. */
+    outline: null as { sel: Uint8Array; layout: StitchLayout; loops: number[][] } | null,
     /** Which of Ruler (1) and Grid (2) the overlay was last drawn with, to redraw it alone when one changes. */
     overlayKey: -1,
     scrollRaf: 0,
@@ -659,118 +666,65 @@ export const GridCanvas = memo(function GridCanvas({
   };
 
   /**
-   * The selected rows in device px. Loom: one rectangle across the full width. Stringing (one column, drawn in
-   * lines like text): one rectangle per drawn line, from the visible cells only, so a long selection costs no
-   * more than the view. Peyote and brick: one outline that follows the selected beads' boxes, so it zig-zags
-   * where the stagger does (peyote: top and bottom edges, one step per column; brick: the sides, one step per
-   * row). Every edge of the outline is horizontal or vertical.
+   * The outline loops of the Selection in layout mm (`outlineLoops`). Built once per Selection and layout, so a scroll or
+   * a cursor move only moves its points.
    */
-  const selectionShape = (v: View): { rects: Rect[]; polygon: number[] | null } => {
-    const { layout, cells, sel } = live.current;
-    if (!sel) return { rects: [], polygon: null };
-    const cols = Math.max(1, layout.kind === "strand" ? 1 : layout.cols);
-    const first = sel.top * cols;
-    const last = Math.min(cells.length - 1, sel.bottom * cols + cols - 1);
-    if (first > last || first < 0) return { rects: [], polygon: null };
-    const bottom = Math.floor(last / cols);
-    if (layout.stitch === "peyote" && cols > 1) {
-      const pts: number[] = [];
-      for (let c = 0; c < cols; c++) {
-        const r = cellRect(layout, v, sel.top * cols + c);
-        pts.push(r.x, r.y, r.x + r.w, r.y);
-      }
-      for (let c = cols - 1; c >= 0; c--) {
-        const r = cellRect(layout, v, bottom * cols + c);
-        pts.push(r.x + r.w, r.y + r.h, r.x, r.y + r.h);
-      }
-      return { rects: [], polygon: pts };
+  const selectionLoops = (): number[][] => {
+    const { layout, sel } = live.current;
+    if (!sel) return [];
+    if (paint.outline?.sel !== sel || paint.outline.layout !== layout) {
+      const boxes: Rect[] = [];
+      for (let i = 0; i < sel.length; i++) if (sel[i]) boxes.push(layout.box(i));
+      paint.outline = { sel, layout, loops: outlineLoops(boxes) };
     }
-    if (layout.stitch === "brick" && cols > 1) {
-      const pts: number[] = [];
-      for (let k = sel.top; k <= bottom; k++) {
-        const r = cellRect(layout, v, k * cols);
-        pts.push(r.x, r.y, r.x, r.y + r.h);
-      }
-      for (let k = bottom; k >= sel.top; k--) {
-        const r = cellRect(layout, v, k * cols + cols - 1);
-        pts.push(r.x + r.w, r.y + r.h, r.x + r.w, r.y);
-      }
-      return { rects: [], polygon: pts };
-    }
-    if (cols > 1) {
-      const a = cellRect(layout, v, first);
-      const b = cellRect(layout, v, last);
-      return { rects: [{ x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y }], polygon: null };
-    }
-    const out: Rect[] = [];
-    const list = visibleCells(layout, v);
-    for (let k = 0; k < list.length; k++) {
-      const i = list[k];
-      if (i < first || i > last) continue;
-      const r = cellRect(layout, v, i);
-      const span = out[out.length - 1];
-      if (span && span.y === r.y && span.h === r.h) span.w = r.x + r.w - span.x;
-      else if (span && span.x === r.x && span.w === r.w && r.y <= span.y + span.h + 1) span.h = r.y + r.h - span.y;
-      else out.push({ x: r.x, y: r.y, w: r.w, h: r.h });
-    }
-    return { rects: out, polygon: null };
+    return paint.outline.loops;
   };
 
   /**
-   * The selection: a light wash in the text colour over the selected beads, a solid outline in the background
-   * colour, and a dashed outline in the text colour on top of it. The dashes tell it apart from the cursor's
-   * solid ring; the two colours keep it visible on any bead, in both themes.
+   * The Selection: a light wash in the text colour over the selected beads, a solid outline in the background colour, and
+   * a dashed outline in the text colour on top of it. The dashes tell it apart from the cursor's solid ring; the two
+   * colours keep it visible on any bead, in both themes.
    *
-   * A peyote or brick outline is a polygon. It is stroked outside the beads only (clipped to the outside of the
-   * polygon, at twice the width), in three passes, so it has the same bands as the loom rectangle: a thin
-   * background line on the beads' edge, the dashed text-colour line, then a background line outside it.
+   * The outline follows the selected beads' boxes, so it zig-zags where the stagger does (peyote: top and bottom edges,
+   * brick: the sides). It is stroked outside the beads only (clipped to the outside of the outline, at twice the width),
+   * in three passes: a thin background line on the beads' edge, the dashed text-colour line, then a background line
+   * outside it.
    */
   const drawSelection = (g: CanvasRenderingContext2D, v: View) => {
-    const { rects, polygon } = selectionShape(v);
-    if (!rects.length && !polygon) return;
+    const loops = selectionLoops();
+    if (!loops.length) return;
     const t = Math.max(2, Math.round(1.5 * v.dpr));
     const o = Math.max(1, Math.round(v.dpr));
     const dash = Math.round(6 * v.dpr);
-    g.save();
-    if (polygon) {
-      const path = new Path2D();
-      path.moveTo(polygon[0], polygon[1]);
-      for (let p = 2; p < polygon.length; p += 2) path.lineTo(polygon[p], polygon[p + 1]);
-      path.closePath();
-      g.globalAlpha = 0.14;
-      g.fillStyle = paint.ink.fg;
-      g.fill(path);
-      g.globalAlpha = 1;
-      const outside = new Path2D();
-      outside.rect(0, 0, g.canvas.width, g.canvas.height);
-      outside.addPath(path);
-      g.clip(outside, "evenodd");
-      g.lineJoin = "miter";
-      for (const [color, band, dashed] of [
-        [paint.ink.bg, t + 2 * o, false],
-        [paint.ink.fg, t + o, true],
-        [paint.ink.bg, o, false],
-      ] as const) {
-        g.strokeStyle = color;
-        g.lineWidth = 2 * band;
-        g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
-        g.stroke(path);
+    const path = new Path2D();
+    for (const loop of loops) {
+      for (let p = 0; p < loop.length; p += 2) {
+        const x = snap(loop[p], v.pxPerMm, v.scrollLeft, v.dpr);
+        const y = snap(loop[p + 1], v.pxPerMm, v.scrollTop, v.dpr);
+        if (p === 0) path.moveTo(x, y);
+        else path.lineTo(x, y);
       }
-      g.restore();
-      return;
+      path.closePath();
     }
+    g.save();
     g.globalAlpha = 0.14;
     g.fillStyle = paint.ink.fg;
-    for (const r of rects) g.fillRect(r.x, r.y, r.w, r.h);
+    g.fill(path, "evenodd");
     g.globalAlpha = 1;
-    for (const [color, width, dashed] of [
+    const outside = new Path2D();
+    outside.rect(0, 0, g.canvas.width, g.canvas.height);
+    outside.addPath(path);
+    g.clip(outside, "evenodd");
+    g.lineJoin = "miter";
+    for (const [color, band, dashed] of [
       [paint.ink.bg, t + 2 * o, false],
-      [paint.ink.fg, t, true],
+      [paint.ink.fg, t + o, true],
+      [paint.ink.bg, o, false],
     ] as const) {
       g.strokeStyle = color;
-      g.lineWidth = width;
+      g.lineWidth = 2 * band;
       g.setLineDash(dashed ? [dash, Math.round(dash * 0.66)] : []);
-      for (const r of rects) g.strokeRect(r.x - t / 2, r.y - t / 2, r.w + t, r.h + t);
+      g.stroke(path);
     }
     g.restore();
   };
@@ -1301,12 +1255,10 @@ export const GridCanvas = memo(function GridCanvas({
   }, [cur]);
 
   // A new selection only redraws the overlay; it never scrolls.
-  const selTop = sel?.top ?? -1;
-  const selBottom = sel?.bottom ?? -1;
   useLayoutEffect(() => {
     if (paint.view) drawOverlay(paint.view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selTop, selBottom, layout.cols]);
+  }, [sel, layout]);
 
   // --- Scrolling ----------------------------------------------------------------------------------------
   const onScroll = () => {

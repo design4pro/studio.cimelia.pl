@@ -33,6 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
+import { rectSelection, rowsSelection, sameSelection, selectedRows, type RowRange, type Selection } from "~/lib/beading/selection";
 import {
   dropOf,
   fringeAfterResize,
@@ -48,7 +49,7 @@ import { cleanColourwayName, colourwayNameError, orderColourways, replaceJoinsEn
 import type { ColorwayView, DesignDoc, PaletteView } from "~/server/inventory/designs";
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from "./canvas-view";
 
-export type { ColorwayView, DesignDoc, Edges, PaletteView };
+export type { ColorwayView, DesignDoc, Edges, PaletteView, Selection };
 
 export type EditorTool =
   | "pencil"
@@ -81,8 +82,10 @@ export type PatternResult = { grid: Grid; palette: Extract<NewPaletteView, { kin
 export type PatternMode = "replace" | "fill";
 export type PatternRefusal = "palette-full" | "size";
 
-/** Rows, both included. */
-export type RowRange = { top: number; bottom: number };
+/** What a drag with the select tool picks: whole rows, or the rectangle between its ends. */
+export type SelectMode = "rows" | "rect";
+
+export type { RowRange };
 
 /** Full-width rows copied with `copy`, and the grid row they were copied from (paste checks the row shift). */
 export type RowClipboard = Grid & { fromRow: number };
@@ -131,8 +134,10 @@ export type EditorState = {
   symmetry: { h: boolean; v: boolean };
   /** View setting: rect and ellipse are filled. Not saved. */
   shapeFilled: boolean;
-  /** Selected rows. Not saved. */
-  selection: RowRange | null;
+  /** View setting of the select tool. Not saved. */
+  selectMode: SelectMode;
+  /** The selected cells (ADR 0016), the size of the grid; null for none. Not saved. */
+  selection: Selection | null;
   /** Full-width rows copied with `copy`. The editor's own, never the system clipboard. */
   clipboard: RowClipboard | null;
   /**
@@ -187,6 +192,8 @@ export type EditorAction =
   | { type: "renameColorway"; name: string }
   /** Deletes the Current colourway; the first remaining one in list order becomes current. Never the last one. */
   | { type: "deleteColorway" }
+  | { type: "setSelectMode"; mode: SelectMode }
+  /** Selects the whole rows, or clears the Selection with null. */
   | { type: "select"; rows: RowRange | null }
   | { type: "copy" }
   | { type: "paste"; atRow: number }
@@ -231,6 +238,7 @@ export function initEditor(design: DesignDoc): EditorState {
     color2: -1,
     symmetry: { h: false, v: false },
     shapeFilled: false,
+    selectMode: "rows",
     selection: null,
     clipboard: null,
     stroke: null,
@@ -415,13 +423,18 @@ function previewShape(state: EditorState, cell: number): EditorState {
   };
 }
 
-/** Select: the rows between the stroke's first row and `cell`'s row. */
-function selectRows(state: EditorState, cell: number): EditorState {
+/** Select: the rows, or the rectangle, between the stroke's first cell and `cell`. */
+function selectCells(state: EditorState, cell: number): EditorState {
   const stroke = state.stroke!;
   const from = stroke.from >= 0 ? stroke.from : cell;
-  const a = rowOf(state.doc.grid, from);
-  const b = rowOf(state.doc.grid, cell);
-  return { ...state, selection: { top: Math.min(a, b), bottom: Math.max(a, b) }, stroke: { ...stroke, from, cells: [from, cell] } };
+  const { grid } = state.doc;
+  const next =
+    state.selectMode === "rect"
+      ? rectSelection(grid.cols, grid.rows, from, cell)
+      : rowsSelection(grid.cols, grid.rows, rowOf(grid, from), rowOf(grid, cell));
+  // The canvas caches the outline per mask: a drag within the picked rows must not build it again.
+  const selection = state.selection && sameSelection(state.selection, next) ? state.selection : next;
+  return { ...state, selection, stroke: { ...stroke, from, cells: [from, cell] } };
 }
 
 function endStroke(state: EditorState): EditorState {
@@ -664,7 +677,7 @@ function startStroke(state: EditorState, cell: number): EditorState {
   // A press outside the grid (the frame's padding) still starts the stroke: it paints from the first
   // cell the pointer enters. Ended without entering one, it leaves no undo entry (endStroke).
   if (!inGrid) return started;
-  if (tool === "select") return selectRows(started, cell);
+  if (tool === "select") return selectCells(started, cell);
   if (tool === "mask") return maskStroke(started, [cell]);
   if (SHAPE_TOOLS.has(tool)) return previewShape(started, cell);
   return paintStroke(started, [cell]);
@@ -676,7 +689,7 @@ function moveStroke(state: EditorState, cell: number): EditorState {
   const last = stroke.cells[stroke.cells.length - 1];
   if (last === cell) return state;
   const { tool } = state;
-  if (tool === "select") return selectRows(state, cell);
+  if (tool === "select") return selectCells(state, cell);
   if (SHAPE_TOOLS.has(tool)) return previewShape(state, cell);
   // Fill the gap of a fast drag (the first cell of the line is already painted).
   const path = last == null ? [cell] : cellsBetween(state.doc.grid.cols, last, cell).slice(1);
@@ -819,18 +832,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const kept = colorways.filter((c) => c !== next);
       return commitColorways(state, makeCurrent(state.doc, next, kept));
     }
+    case "setSelectMode":
+      return state.selectMode === action.mode ? state : { ...endStroke(state), selectMode: action.mode };
     case "select": {
       const r = action.rows;
       if (r === null) return state.selection === null ? state : { ...state, selection: null };
-      const { rows } = state.doc.grid;
+      const { cols, rows } = state.doc.grid;
       const ok = (v: number) => Number.isInteger(v) && v >= 0 && v < rows;
       if (!ok(r.top) || !ok(r.bottom)) return state;
-      return { ...state, selection: { top: Math.min(r.top, r.bottom), bottom: Math.max(r.top, r.bottom) } };
+      return { ...state, selection: rowsSelection(cols, rows, r.top, r.bottom) };
     }
     case "copy": {
-      const sel = state.selection;
-      if (!sel) return state;
       const { cols, cells } = state.doc.grid;
+      const sel = selectedRows(state.selection, cols);
+      if (!sel) return state;
       const rows = sel.bottom - sel.top + 1;
       return { ...state, clipboard: { cols, rows, cells: cells.slice(sel.top * cols, (sel.bottom + 1) * cols), fromRow: sel.top } };
     }
@@ -845,7 +860,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return commitCells(state, applyTool(grid, { tool: "paste", at: action.atRow * grid.cols, block: clipboard, until }, { mask }));
     }
     case "repeat": {
-      const sel = state.selection;
+      const sel = selectedRows(state.selection, state.doc.grid.cols);
       if (state.stroke || !sel) return state;
       // Every copy is shifted by a multiple of the selection height h, so h decides; the copies stop where the selection's side ends.
       if (!rulesFor(state).rowShiftAllowed(sel.bottom - sel.top + 1, sel)) return state;
