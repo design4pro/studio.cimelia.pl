@@ -65,6 +65,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { paletteBeadIds } from "~/lib/beading/palette";
+import { selectedRows, selectionBounds } from "~/lib/beading/selection";
 import { fringeGapStrands, mirrorHalfBeadOff, stitchLayout, type Corner } from "~/lib/beading/stitches";
 import { designBeadKey, type DesignBeadGeometry } from "~/lib/beading/sizing";
 import { designStats, type StatsPaletteEntry } from "~/lib/beading/stats";
@@ -80,6 +81,7 @@ import {
   rulesFor,
   type EditorAction,
   type EditorState,
+  type SelectMode,
 } from "~/lib/designer/editor-state";
 import { downloadFrom } from "~/lib/designer/download-file";
 import { useAutosave } from "~/lib/designer/use-autosave";
@@ -198,7 +200,8 @@ function useEditorShortcuts(ctx: ShortcutContext) {
         if (key === "z") return act({ type: e.shiftKey ? "redo" : "undo" });
         if (key === "y" && e.ctrlKey) return act({ type: "redo" });
         // Without a selection (or nothing copied) the browser keeps its own copy and paste.
-        if (key === "c" && !e.shiftKey && state.selection) return act({ type: "copy" });
+        if (key === "c" && !e.shiftKey && state.selection && selectedRows(state.selection, state.doc.grid.cols))
+          return act({ type: "copy" });
         if (key === "v" && !e.shiftKey && state.clipboard && pasteRow >= 0) return act({ type: "paste", atRow: pasteRow });
         return; // ⌘B (sidebar), ⌘R and the rest stay the browser's and the app's
       }
@@ -392,18 +395,24 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     // eslint-disable-next-line react-hooks/exhaustive-deps -- announce per cursor event only
   }, [cursorState, cursor, t]);
 
-  // --- Rows: selection, clipboard ------------------------------------------------------------------------
-  const selection = state.selection;
-  const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection);
-  const buttonPasteRow = pasteRow("button", null, selection);
+  // --- Selection, clipboard ------------------------------------------------------------------------------
+  const selection = useMemo(() => {
+    if (!state.selection) return null;
+    const bounds = selectionBounds(state.selection, cols);
+    // `rows` is null unless the Selection is whole rows: row copy, Paste and Repeat are for those only.
+    return { bounds, rows: selectedRows(state.selection, cols) };
+  }, [state.selection, cols]);
+  const shortcutPasteRow = pasteRow("shortcut", cursor != null ? Math.floor(cursor / cols) : null, selection?.bounds ?? null);
+  const buttonPasteRow = pasteRow("button", null, selection?.bounds ?? null);
   // Brick: Paste and Repeat move whole rows; an odd distance would flip the stagger, and rows may not move between the body
   // and the Fringe (the reducer refuses both too). `fringeBlocked` says the Fringe is the reason, for the hint.
   const clip = state.clipboard;
   const pasteShift = clip ? buttonPasteRow - clip.fromRow : 0;
   const pasteRows = clip ? { top: clip.fromRow, bottom: clip.fromRow + clip.rows - 1 } : undefined;
   const pasteBlocked = !!clip && buttonPasteRow >= 0 && !rules.rowShiftAllowed(pasteShift, pasteRows);
-  const repeatShift = selection ? selection.bottom - selection.top + 1 : 0;
-  const repeatBlocked = !!selection && !rules.rowShiftAllowed(repeatShift, selection);
+  const repeatRows = selection?.rows;
+  const repeatShift = repeatRows ? repeatRows.bottom - repeatRows.top + 1 : 0;
+  const repeatBlocked = !!repeatRows && !rules.rowShiftAllowed(repeatShift, repeatRows);
   const fringeBlocked = (pasteBlocked && rules.rowShiftAllowed(pasteShift)) || (repeatBlocked && rules.rowShiftAllowed(repeatShift));
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const viewToggles = useMemo(() => (isGrid ? { ruler: toggleRuler, grid: toggleGrid } : null), [isGrid, toggleRuler, toggleGrid]);
@@ -870,6 +879,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
   const onZoom = useCallback((to: "in" | "out") => dispatch({ type: "zoom", to }), [dispatch]);
   const onSymmetry = useCallback((next: { h?: boolean; v?: boolean }) => dispatch({ type: "setSymmetry", ...next }), [dispatch]);
   const onShapeFilled = useCallback((filled: boolean) => dispatch({ type: "setShapeFilled", filled }), [dispatch]);
+  const onSelectMode = useCallback((mode: SelectMode) => dispatch({ type: "setSelectMode", mode }), [dispatch]);
   const onColor2 = useCallback((index: number) => dispatch({ type: "setColor2", index }), [dispatch]);
   // The 2b options, the same for both placements.
   const options = {
@@ -878,6 +888,9 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
     mirrorH: isGrid,
     shapeFilled: state.shapeFilled,
     onShapeFilled,
+    selectMode: state.selectMode,
+    // A strand has one column, where a rectangle is the same beads as rows.
+    onSelectMode: isGrid ? onSelectMode : undefined,
     palette,
     color2: gradientColor2(state),
     onColor2,
@@ -903,12 +916,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       onZoom,
       state.symmetry,
       state.shapeFilled,
+      state.selectMode,
       state.color,
       state.color2,
       palette,
       stitch,
       onSymmetry,
       onShapeFilled,
+      onSelectMode,
       onColor2,
     ],
   );
@@ -935,12 +950,14 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
       openPanel,
       state.symmetry,
       state.shapeFilled,
+      state.selectMode,
       state.color,
       state.color2,
       palette,
       stitch,
       onSymmetry,
       onShapeFilled,
+      onSelectMode,
       onColor2,
     ],
   );
@@ -1200,7 +1217,7 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
             onZoomGesture={onZoomGesture}
             mask={state.doc.mask}
             symbols={symbols}
-            selection={selection}
+            selection={state.selection}
             reference={placement.image}
             onReferenceAdjust={placement.moving && !referenceBusy ? placement.adjust : undefined}
           />
@@ -1238,10 +1255,11 @@ export function DesignEditor({ design, geometry, picker, onSettings, onDuplicate
               {selection && (
                 <SelectionBar
                   className="pointer-events-auto"
-                  selection={selection}
+                  rows={selection.rows}
+                  bounds={selection.bounds}
                   stitch={stitch}
                   canPaste={!!state.clipboard && buttonPasteRow >= 0}
-                  pasteBlocked={pasteBlocked}
+                  pasteBlocked={!!selection.rows && pasteBlocked}
                   repeatBlocked={repeatBlocked}
                   fringeBlocked={fringeBlocked}
                   onCopy={() => dispatch({ type: "copy" })}

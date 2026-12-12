@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatNumber } from "~/lib/format";
+import type { Bounds } from "~/lib/beading/selection";
 import type { Stitch } from "~/lib/domain";
 import { cn } from "~/lib/utils";
 
@@ -15,8 +16,10 @@ import { cn } from "~/lib/utils";
 const MAX_TIMES = 999;
 
 export type SelectionBarProps = {
-  /** Selected rows, both included, 0-based (`state.selection`). Shown 1-based. */
-  selection: { top: number; bottom: number };
+  /** The Selection's whole rows, both included, 0-based and shown 1-based; null when it is not whole rows. */
+  rows: { top: number; bottom: number } | null;
+  /** The smallest rows and columns holding the Selection; its size names a Selection that is not whole rows. */
+  bounds: Bounds;
   /** The design's stitch: loom, peyote, brick or stringing. */
   stitch: Stitch;
   /** Something has been copied (`state.clipboard` is set). */
@@ -39,14 +42,16 @@ export type SelectionBarProps = {
 };
 
 /**
- * The selection bar (plan §3.15.7): shows while rows are selected, floating over the bottom of the canvas.
- * "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Below sm the buttons are icons with
+ * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
+ * Whole rows: "Rows 3–7", then Copy, Paste, Repeat (asks how many times) and Clear. Any other Selection: its size
+ * ("Area 4 × 3") and Clear; copy, paste and Repeat work on whole rows. Below sm the buttons are icons with
  * tooltips; every button is 44 × 44 px on touch.
  * When the brick row-pair rule blocks Paste or Repeat, the button is disabled and the reason shows as a line of
  * text above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled buttons.
  */
 export function SelectionBar({
-  selection,
+  rows,
+  bounds,
   stitch,
   canPaste,
   pasteBlocked = false,
@@ -60,11 +65,16 @@ export function SelectionBar({
 }: SelectionBarProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const range = {
-    from: formatNumber(selection.top + 1, lang, 0),
-    to: formatNumber(selection.bottom + 1, lang, 0),
-  };
-  const title = stitch === "stringing" ? t("designs.editor.selection.beads", range) : t("designs.editor.selection.rows", range);
+  const format = (n: number) => formatNumber(n, lang, 0);
+  const title = rows
+    ? t(stitch === "stringing" ? "designs.editor.selection.beads" : "designs.editor.selection.rows", {
+        from: format(rows.top + 1),
+        to: format(rows.bottom + 1),
+      })
+    : t("designs.editor.selection.area", {
+        cols: format(bounds.right - bounds.left + 1),
+        rows: format(bounds.bottom - bounds.top + 1),
+      });
   const hintId = useId();
   const blocked = pasteBlocked || repeatBlocked;
 
@@ -84,19 +94,23 @@ export function SelectionBar({
         <span className="min-w-0 truncate text-sm font-medium tabular-nums" aria-live="polite">
           {title}
         </span>
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-        <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
-          <CopyIcon />
-        </BarAction>
-        <BarAction
-          label={t("designs.editor.selection.paste")}
-          onClick={onPaste}
-          disabled={!canPaste || pasteBlocked}
-          aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
-        >
-          <ClipboardPasteIcon />
-        </BarAction>
-        <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
+        {rows && (
+          <>
+            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+            <BarAction label={t("designs.editor.selection.copy")} onClick={onCopy}>
+              <CopyIcon />
+            </BarAction>
+            <BarAction
+              label={t("designs.editor.selection.paste")}
+              onClick={onPaste}
+              disabled={!canPaste || pasteBlocked}
+              aria-describedby={canPaste && pasteBlocked ? hintId : undefined}
+            >
+              <ClipboardPasteIcon />
+            </BarAction>
+            <RepeatAction onRepeat={onRepeat} disabled={repeatBlocked} describedBy={repeatBlocked ? hintId : undefined} />
+          </>
+        )}
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
         <Tooltip>
           <TooltipTrigger asChild>

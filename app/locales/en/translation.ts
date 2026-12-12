@@ -563,6 +563,11 @@ export default {
     },
     editor: {
       back: "All designs",
+      selectMode: {
+        label: "Selection shape",
+        rows: "Select rows",
+        rect: "Select rectangle",
+      },
       tools: {
         label: "Tools",
         pencil: "Pencil",
@@ -573,7 +578,7 @@ export default {
         rect: "Rectangle",
         ellipse: "Ellipse",
         gradient: "Gradient",
-        select: "Select rows",
+        select: "Select",
         hand: "Hand",
         mask: "Lock beads",
       },
@@ -652,6 +657,7 @@ export default {
       cursorEmpty: "empty",
       selection: {
         label: "Selection",
+        area: "Area {{cols}} × {{rows}}",
         rows: "Rows {{from}}–{{to}}",
         beads: "Beads {{from}}–{{to}}",
         copy: "Copy",

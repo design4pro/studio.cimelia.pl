@@ -12,6 +12,7 @@ import {
   PaletteIcon,
   PencilIcon,
   PipetteIcon,
+  Rows3Icon,
   SlashIcon,
   SquareDashedIcon,
   SquareIcon,
@@ -44,7 +45,7 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { PaletteSwatch } from "./palette-swatch";
-import type { EditorTool, PaletteView } from "./types";
+import type { EditorTool, PaletteView, SelectMode } from "./types";
 
 /**
  * One tool: its icon, its shortcut key (plan §3.15.6; the gradient has none) and how many palette colours it needs
@@ -76,6 +77,12 @@ export const TOOL_GROUPS: readonly (readonly ToolSpec[])[] = [
   ],
 ];
 export const TOOLS: readonly ToolSpec[] = TOOL_GROUPS.flat();
+
+/** What a drag with the select tool picks. */
+const SELECT_MODES: readonly { id: SelectMode; icon: LucideIcon }[] = [
+  { id: "rows", icon: Rows3Icon },
+  { id: "rect", icon: SquareDashedIcon },
+];
 
 /** The palette has fewer colours than the tool needs: the tool is disabled and the canvas ignores it. */
 export function needsMoreColors(tool: EditorTool, colorCount: number): boolean {
@@ -124,6 +131,9 @@ export type ToolBarProps = {
   /** Rectangle and ellipse are filled. The toggle shows while one of them is the tool. */
   shapeFilled?: boolean;
   onShapeFilled?: (filled: boolean) => void;
+  /** What the select tool picks. The choice shows while it is the tool; leave out the handler where there is none. */
+  selectMode?: SelectMode;
+  onSelectMode?: (mode: SelectMode) => void;
   /**
    * The colour the gradient ends with (palette index, -1 for none): the picked one or the default (gradientColor2).
    * The picker shows while the gradient is the tool.
@@ -217,11 +227,14 @@ function ToolRail({
   mirrorH = true,
   shapeFilled,
   onShapeFilled,
+  selectMode,
+  onSelectMode,
   palette,
   color2 = -1,
   onColor2,
 }: ToolBarProps) {
   const { t } = useTranslation();
+  const showSelectMode = !!onSelectMode && tool === "select";
   const shapeTool = tool === "rect" || tool === "ellipse";
   const showMirror = !!onSymmetry && !!symmetry;
   const showFilled = !!onShapeFilled && shapeTool;
@@ -243,6 +256,34 @@ function ToolRail({
           </ToolGroupSlot>
         ))}
       </ToggleGroup>
+
+      {showSelectMode && (
+        <>
+          <Separator className="my-1 w-8" />
+          <ToggleGroup
+            type="single"
+            size="lg"
+            orientation="vertical"
+            spacing={1}
+            value={selectMode}
+            onValueChange={(v) => v && onSelectMode(v as SelectMode)}
+            aria-label={t("designs.editor.selectMode.label")}
+          >
+            {SELECT_MODES.map(({ id, icon: Icon }) => (
+              <Tooltip key={id}>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <ToggleGroupItem value={id} aria-label={t(`designs.editor.selectMode.${id}`)} className="pointer-coarse:min-w-11">
+                      <Icon />
+                    </ToggleGroupItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="right">{t(`designs.editor.selectMode.${id}`)}</TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
+        </>
+      )}
 
       {(showMirror || showFilled) && (
         <>
@@ -448,6 +489,8 @@ function BottomBar({
   mirrorH = true,
   shapeFilled,
   onShapeFilled,
+  selectMode,
+  onSelectMode,
   palette,
   color2 = -1,
   onColor2,
@@ -532,6 +575,25 @@ function BottomBar({
               );
             })}
           </DropdownMenuRadioGroup>
+
+          {/* The select tool's mode, while it is the tool. */}
+          {onSelectMode && tool === "select" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup
+                value={selectMode}
+                onValueChange={(v) => onSelectMode(v as SelectMode)}
+                aria-label={t("designs.editor.selectMode.label")}
+              >
+                {SELECT_MODES.map(({ id, icon: Icon }) => (
+                  <DropdownMenuRadioItem key={id} value={id}>
+                    <Icon />
+                    {t(`designs.editor.selectMode.${id}`)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>
+          )}
 
           {onSymmetry && symmetry && (
             <>
