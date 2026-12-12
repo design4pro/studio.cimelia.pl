@@ -86,3 +86,19 @@ test("on a phone the bar fits and Flip takes a finger", async ({ page }) => {
     expect(box.x + box.width, "inside the screen").toBeLessThanOrEqual(375);
   }
 });
+
+// The bar floats over the canvas, which is far narrower than the screen once the side panel shows.
+for (const width of [1024, 1280])
+  test(`at ${width} px the bar stays between the tool rail and the side panel`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openDesign(page, "loom");
+    await selectFirstRow(page);
+    const panel = (await page.getByRole("complementary", { name: "Palette and materials" }).boundingBox())!;
+    const rail = (await page.getByRole("radio", { name: "Select", exact: true }).boundingBox())!;
+    // Each button, not the toolbar: its box is held to the frame even when what is in it runs out.
+    for (const button of await page.getByRole("toolbar", { name: "Selection" }).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+      expect(box.x + box.width).toBeLessThanOrEqual(panel.x);
+    }
+  });

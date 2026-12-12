@@ -1,7 +1,7 @@
 /**
  * Writes from another origin to the Phase 4 POST routes (W1, spec #26): the Deduction, its Undo, "add Shortfalls to the
  * shopping list", Bead Mode Progress and the shopping list's own actions; and to the Reference image routes (spec #60,
- * tickets #61, #65): upload, remove and placement. A signed-in user's Lax cookie goes with a
+ * tickets #61, #65): upload, remove and placement; and to the Stamp routes (issue #254). A signed-in user's Lax cookie goes with a
  * POST from a same-site host (`https://www.cimelia.pl`), so the Worker entry must refuse it with a 403 before the route
  * runs (`app/server/origin-check.ts`, which these tests do not change), and nothing may change.
  *
@@ -31,6 +31,8 @@ vi.mock("virtual:react-router/server-build", async () => {
   const list = await import("~/routes/shopping-list");
   const reference = await import("~/routes/design-reference-image");
   const placement = await import("~/routes/design-reference-placement");
+  const stamps = await import("~/routes/stamps");
+  const stamp = await import("~/routes/stamp");
   const routes = {
     root: { id: "root", path: "", module: { middleware: root.middleware, loader: root.loader } },
     "routes/design-tracker": {
@@ -69,6 +71,18 @@ vi.mock("virtual:react-router/server-build", async () => {
       parentId: "routes/app-layout",
       path: "designs/:id/reference-image/placement",
       module: { action: placement.action },
+    },
+    "routes/stamps": {
+      id: "routes/stamps",
+      parentId: "routes/app-layout",
+      path: "stamps",
+      module: { loader: stamps.loader, action: stamps.action },
+    },
+    "routes/stamp": {
+      id: "routes/stamp",
+      parentId: "routes/app-layout",
+      path: "stamps/:id",
+      module: { action: stamp.action },
     },
     "routes/shopping-list": {
       id: "routes/shopping-list",
@@ -323,5 +337,54 @@ describe("a write from another origin to the Reference image routes: 403, and no
     const own = await callWorker(json(path, me, CANONICAL, body));
     expect(own.status).toBe(200);
     expect(await referenceOf(me, design.id)).toMatchObject({ x: 7, opacity: 0.4, locked: true });
+  });
+});
+
+describe("a write from another origin to the Stamp routes: 403, and nothing changes", () => {
+  const draft = {
+    name: "Leaf",
+    stitch: "loom" as const,
+    drop: 1,
+    col: 0,
+    row: 0,
+    cols: 1,
+    rows: 1,
+    designRows: 1,
+    fringeRows: 0,
+    cells: "0",
+    colors: [{ kind: "custom" as const, hex: "#ff0000", label: "Red" }],
+  };
+  const namesOf = async (me: Me) => (await me.inv.stamps.list({ stitch: "loom", drop: 1 })).map((s) => s.name);
+
+  it("POST /stamps", async () => {
+    const me = await signedIn();
+    const body = JSON.stringify(draft);
+
+    const refused = await callWorker(json("/stamps", me, SAME_SITE, body));
+
+    expect(refused.status).toBe(403);
+    expect(await namesOf(me)).toEqual([]);
+
+    const own = await callWorker(json("/stamps", me, CANONICAL, body));
+    expect(own.status).toBe(200);
+    expect(await namesOf(me)).toEqual(["Leaf"]);
+  });
+
+  it.each([
+    [{ intent: "rename", name: "Fern" }, ["Fern"]],
+    [{ intent: "delete" }, []],
+  ])("POST /stamps/:id %j", async (change, after) => {
+    const me = await signedIn();
+    const { id } = await me.inv.stamps.create(draft);
+    const body = JSON.stringify(change);
+
+    const refused = await callWorker(json(`/stamps/${id}`, me, SAME_SITE, body));
+
+    expect(refused.status).toBe(403);
+    expect(await namesOf(me)).toEqual(["Leaf"]);
+
+    const own = await callWorker(json(`/stamps/${id}`, me, CANONICAL, body));
+    expect(own.status).toBe(200);
+    expect(await namesOf(me)).toEqual(after);
   });
 });

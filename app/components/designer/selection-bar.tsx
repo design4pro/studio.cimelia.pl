@@ -7,6 +7,7 @@ import {
   PlusIcon,
   Repeat2Icon,
   ScissorsIcon,
+  StampIcon,
   XIcon,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -41,6 +42,12 @@ export type SelectionBarProps = {
   /** The same for Repeat. */
   repeatHint?: string | null;
   onCut: () => void;
+  /**
+   * Why the Selection cannot be saved as a Stamp: no bead in it, or beads from both body rows and Fringe rows. Disables
+   * "Save as stamp" and shows `designs.selection.stampEmpty` or `stampRegion` above the buttons.
+   */
+  stampBlocked?: "empty" | "region" | null;
+  onSaveStamp: () => void;
   onCopy: () => void;
   /** Paste at the selection's top-left cell (⌘V uses the cursor's cell instead; plan §3.15.6). */
   onPaste: () => void;
@@ -55,8 +62,9 @@ export type SelectionBarProps = {
 /**
  * The selection bar (plan §3.15.7): shows while something is selected, floating over the bottom of the canvas.
  * Whole rows are titled "Rows 3–7" and also offer Repeat (asks how many times); any other Selection is titled by its
- * size ("Area 4 × 3"). Both have Cut, Copy, Paste, Flip (a menu of the two directions; a strand has only top to bottom) and Clear. Below sm the buttons are icons with tooltips; every button
- * is 44 × 44 px on touch.
+ * size ("Area 4 × 3"). Both have Cut, Copy, Paste, Flip (a menu of the two directions; a strand has only top to
+ * bottom), "Save as stamp" and Clear. In a frame narrower than 48rem the
+ * buttons are icons with tooltips; every button is 44 × 44 px on touch.
  * When the stagger or the Fringe blocks Paste or Repeat, the button is disabled and the reason shows as a line of text
  * above the buttons (visible, not a tooltip, so it reads on touch too), linked to the disabled button.
  */
@@ -68,6 +76,8 @@ export function SelectionBar({
   pasteHint = null,
   repeatHint = null,
   onCut,
+  stampBlocked = null,
+  onSaveStamp,
   onCopy,
   onPaste,
   onRepeat,
@@ -98,6 +108,7 @@ export function SelectionBar({
     { id: describedByRepeat, text: repeatHint },
     { id: flipHintId, text: flipHint },
   ].filter((h, i, all) => h.text && all.findIndex((other) => other.id === h.id && other.text) === i);
+  const stampHintId = useId();
 
   return (
     <div
@@ -111,7 +122,13 @@ export function SelectionBar({
           {h.text}
         </p>
       ))}
-      {/* Below 480 px the six buttons leave no room for the title, so it takes its own line and the separators go. */}
+      {stampBlocked && (
+        // `w-0 min-w-full`: the hint wraps to the bar's width instead of widening it.
+        <p id={stampHintId} className="w-0 min-w-full px-3 pt-2 text-xs text-muted-foreground" aria-live="polite">
+          {t(stampBlocked === "empty" ? "designs.selection.stampEmpty" : "designs.selection.stampRegion")}
+        </p>
+      )}
+      {/* Below 480 px the seven buttons leave no room for the title, so it takes its own line and the separators go. */}
       <div
         role="toolbar"
         aria-label={t("designs.editor.selection.label")}
@@ -145,6 +162,14 @@ export function SelectionBar({
           verticalBlocked={!!flipHint}
           describedBy={flipHint ? flipHintId : undefined}
         />
+        <BarAction
+          label={t("designs.editor.selection.saveStamp")}
+          onClick={onSaveStamp}
+          disabled={!!stampBlocked}
+          aria-describedby={stampBlocked ? stampHintId : undefined}
+        >
+          <StampIcon />
+        </BarAction>
         <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5 max-[479px]:hidden" />
         <Tooltip>
           <TooltipTrigger asChild>
@@ -175,13 +200,11 @@ function BarAction({ label, children, ...props }: React.ComponentProps<typeof Bu
         <span className="inline-flex">
           <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label} {...props}>
             {children}
-            <span className="hidden sm:inline">{label}</span>
+            <span className="hidden @3xl:inline">{label}</span>
           </Button>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="sm:hidden">
-        {label}
-      </TooltipContent>
+      <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -208,14 +231,12 @@ function FlipAction({
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="shrink-0 gap-1.5 px-2" aria-label={label}>
                 <FlipHorizontal2Icon />
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden @3xl:inline">{label}</span>
               </Button>
             </DropdownMenuTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="sm:hidden">
-          {label}
-        </TooltipContent>
+        <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent side="top" className="w-auto">
         {/* A strand is one column: it has nothing to flip sideways. */}
@@ -275,14 +296,12 @@ function RepeatAction({
                 aria-describedby={describedBy}
               >
                 <Repeat2Icon />
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden @3xl:inline">{label}</span>
               </Button>
             </PopoverTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="sm:hidden">
-          {label}
-        </TooltipContent>
+        <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
       <PopoverContent side="top" className="w-64 p-3">
         <form
