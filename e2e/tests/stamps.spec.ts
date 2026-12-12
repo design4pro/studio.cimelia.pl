@@ -112,6 +112,8 @@ test("saves a Selection, lists it for the same stitch, renames and deletes it", 
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(library).toContainText("No stamps for this stitch and drop count yet.");
   await page.keyboard.press("Escape");
+  // While it is still closing, the dialog takes the next Escape, which `selectRows` presses.
+  await expect(library).toHaveCount(0);
 
   // A Stamp of another stitch is not offered.
   await selectRows(page, 0, 1);
