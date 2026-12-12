@@ -53,6 +53,22 @@ describe("flip a Selection", () => {
   });
 });
 
+describe("a Selection that is not a rectangle (#249)", () => {
+  it("flips its beads and its own shape within the block around it", () => {
+    const s = run(
+      design(["00.1.", "0...."]),
+      { type: "setSelectMode", mode: "color" },
+      { type: "strokeStart", cell: 0 },
+      { type: "strokeEnd" },
+    );
+    const flipped = flip(s, "h");
+    // Three "0" beads in an L two columns wide; the "1" is outside the Selection.
+    expect(picture(flipped)).toEqual(["00.1.", ".0..."]);
+    expect(Array.from(flipped.selection!)).toEqual([1, 1, 0, 0, 0, 0, 1, 0, 0, 0]);
+    expect(picture(flip(flipped, "h"))).toEqual(picture(s));
+  });
+});
+
 describe("Locked cells and undo", () => {
   it("a Locked bead stays, and so does the bead that would land on it", () => {
     const s = design(["012..", "....."], {}, ["..L..", "....."]);
@@ -93,6 +109,12 @@ describe("a brick Fringe (ADR 0010, ADR 0016)", () => {
     expect(flipRefusal(select(fringed(), [0, 0], [1, 1]), "v")).toBeNull();
     // Rows 2 to 3 span both, but the selected cells that would cross are empty.
     expect(flipRefusal(select(fringed(), [1, 2], [2, 3]), "v")).toBeNull();
+  });
+
+  it("a bead that stays because of a Locked cell does not count as crossing", () => {
+    const rows = ["....", "....", "2...", "1..."];
+    const s = design(rows, { stitch: "brick", fringeRows: 2 }, ["....", "....", "L...", "L..."]);
+    expect(flipRefusal(select(s, [0, 0], [3, 0]), "v")).toBeNull();
   });
 });
 

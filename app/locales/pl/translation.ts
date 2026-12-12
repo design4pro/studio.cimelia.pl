@@ -612,9 +612,17 @@ const pl = {
     editor: {
       back: "Wszystkie projekty",
       selectMode: {
-        label: "Kształt zaznaczenia",
+        label: "Tryb zaznaczania",
         rows: "Zaznaczaj rzędy",
         rect: "Zaznaczaj prostokąt",
+        color: "Zaznaczaj według koloru",
+        beads: "Zaznaczaj koraliki",
+      },
+      selectOp: {
+        label: "Łączenie zaznaczeń",
+        replace: "Nowe zaznaczenie",
+        add: "Dodaj do zaznaczenia",
+        subtract: "Odejmij od zaznaczenia",
       },
       tools: {
         label: "Narzędzia",
@@ -723,6 +731,15 @@ const pl = {
         repeatTimes: "Ile razy",
         repeatHint:
           "Maluje kopie zaznaczonych rzędów pod nimi, w miejsce tego, co tam jest. To, co wyjdzie poza ostatni rząd, zostanie ucięte.",
+        cellCount_one: "{{number}} pole",
+        cellCount_few: "{{number}} pola",
+        cellCount_many: "{{number}} pól",
+        cellCount_other: "{{number}} pola",
+        beadCount_one: "{{number}} koralik",
+        beadCount_few: "{{number}} koraliki",
+        beadCount_many: "{{number}} koralików",
+        beadCount_other: "{{number}} koralika",
+        invert: "Odwróć zaznaczenie",
         clear: "Odznacz",
         saveStamp: "Zapisz jako stempel",
       },
@@ -784,6 +801,8 @@ const pl = {
         cut: "Wytnij",
         copy: "Kopiuj",
         paste: "Wklej",
+        addToSelection: "Dodaj do zaznaczenia (narzędzie Zaznaczanie)",
+        subtractFromSelection: "Odejmij od zaznaczenia (narzędzie Zaznaczanie)",
         clearSelection: "Odznacz",
         help: "Pokaż tę listę",
         moveCursor: "Przesuń kursor",
@@ -794,6 +813,7 @@ const pl = {
           space: "Spacja",
           arrows: "Strzałki",
           esc: "Esc",
+          click: "Kliknięcie",
         },
         screenReaderHint:
           "Używasz czytnika ekranu? Na siatce włącz tryb formularza (focus mode), żeby docierały do niej strzałki i spacja.",
