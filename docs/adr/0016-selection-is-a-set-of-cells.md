@@ -10,7 +10,7 @@ A move, paste or stamp placement keeps the stagger of every bead. These are the 
 | Peyote | any | multiples of 2 × Drop count |
 | Loom, stringing | any | any |
 
-Brick Fringe rows and body rows never move into each other.
+Brick Fringe rows and body rows never move into each other. Inside the brick Fringe a move or paste may shift by any number of columns, because all Fringe rows are drawn at one offset.
 
 ## Considered options
 

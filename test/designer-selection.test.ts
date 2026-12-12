@@ -75,17 +75,11 @@ describe("row copy, paste and Repeat on a cell mask", () => {
     expect(cells(run(s, { type: "repeat", times: 1 })).slice(5, 10)).toEqual([0, 0, -1, -1, -1]);
   });
 
-  it("near miss: a rectangle one cell short of the width neither copies nor repeats", () => {
+  it("near miss: a rectangle one cell short of the width does not repeat, and is not copied as rows", () => {
     const before = run(rect(ready()), ...drag(0, 3));
     const s = run(before, { type: "copy" }, { type: "repeat", times: 1 });
-    expect(s.clipboard).toBeNull();
+    expect(s.clipboard).toMatchObject({ cols: 4, wholeRows: false });
     expect(cells(s)).toEqual(cells(before));
-  });
-
-  it("copying a rectangle keeps the rows copied before", () => {
-    const s = run(ready(), { type: "select", rows: { top: 0, bottom: 0 } }, { type: "copy" }, { type: "setSelectMode", mode: "rect" });
-    const t = run(s, ...drag(6, 7), { type: "copy" });
-    expect(t.clipboard).toBe(s.clipboard);
   });
 });
 
