@@ -259,7 +259,13 @@ function FlipAction({
             {t("designs.editor.selection.flipH")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => onFlip("v")} disabled={verticalBlocked} aria-describedby={describedBy}>
+        {/* `aria-disabled`, not `disabled`: the menu skips a disabled item, and then nothing reads why it is blocked. */}
+        <DropdownMenuItem
+          onSelect={(event) => (verticalBlocked ? event.preventDefault() : onFlip("v"))}
+          aria-disabled={verticalBlocked || undefined}
+          aria-describedby={describedBy}
+          className="aria-disabled:opacity-50"
+        >
           <FlipVertical2Icon />
           {t("designs.editor.selection.flipV")}
         </DropdownMenuItem>

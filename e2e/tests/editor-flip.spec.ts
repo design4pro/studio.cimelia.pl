@@ -8,7 +8,7 @@ const COLS = 8;
 const ROWS = 6;
 
 /** An 8 × 6 design with three beads at the left of the first row, opened. */
-async function openDesign(page: Page, stitch: "loom" | "peyote") {
+async function openDesign(page: Page, stitch: "loom" | "peyote" | "brick", fringeRows = 0) {
   const id = await createdId(page, "/designs/new", {
     intent: "create",
     name: `Flip ${uid()}`,
@@ -21,7 +21,9 @@ async function openDesign(page: Page, stitch: "loom" | "peyote") {
   const { revision } = (await (await page.request.get(`/designs/${id}/save`)).json()) as { revision: string };
   const palette = [{ kind: "custom", hex: "#c0392b", label: "Red", symbol: "A" }];
   const grid = `000${".".repeat(COLS * ROWS - 3)}`;
-  const saved = await page.request.post(`/designs/${id}/save`, { data: { revision, cols: COLS, rows: ROWS, grid, mask: null, palette } });
+  const saved = await page.request.post(`/designs/${id}/save`, {
+    data: { revision, cols: COLS, rows: ROWS, grid, mask: null, palette, ...(stitch === "brick" ? { fringeRows } : {}) },
+  });
   expect(saved.status(), "save grid").toBe(200);
   // The dev server may reload the page once while it optimises dependencies on a cold start (see `signUp`); load again.
   await expect(async () => {
@@ -68,6 +70,27 @@ test("says when the flipped beads sit half a bead off", async ({ page }) => {
   await selectFirstRow(page);
   await flip(page, "Flip left and right");
   await expect(page.getByText("Mirrored beads sit half a bead off on this grid.")).toBeVisible();
+});
+
+test("the keyboard reaches a blocked direction and hears why", async ({ page }) => {
+  await openDesign(page, "brick", 2);
+  await page.getByRole("radio", { name: "Select", exact: true }).click();
+  const box = (await page.locator("[data-grid-drawing]").boundingBox())!;
+  // Every row: the beads of the first would land in the Fringe.
+  await page.mouse.move(box.x + box.width / 2, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 30, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "Flip" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Flip left and right" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const blocked = page.getByRole("menuitem", { name: "Flip top and bottom" });
+  await expect(blocked).toBeFocused();
+  await expect(blocked).toBeDisabled();
+  await expect(blocked).toHaveAccessibleDescription(/Fringe/);
+  await page.keyboard.press("Enter");
+  await expect(blocked, "the menu stays open").toBeVisible();
 });
 
 test("on a phone the bar fits and Flip takes a finger", async ({ page }) => {

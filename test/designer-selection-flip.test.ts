@@ -2,15 +2,8 @@
  * Flip a Selection (issue #252, spec #247, ADR 0016): the reducer. Pure modules.
  */
 import { describe, expect, it } from "vitest";
-import {
-  editorReducer,
-  flipHalfBeadOff,
-  flipRefusal,
-  flippedOff,
-  initEditor,
-  type EditorAction,
-  type EditorState,
-} from "~/lib/designer/editor-state";
+import { editorReducer, flipRefusal, flippedOff, initEditor, type EditorAction, type EditorState } from "~/lib/designer/editor-state";
+import { flip as flipBlock } from "~/lib/beading/flip";
 import { customColor, makeDoc } from "./designer-fixtures";
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
@@ -40,6 +33,19 @@ function select(s: EditorState, a: [number, number], b: [number, number] = a): E
   return run(s, { type: "strokeStart", cell: at(a) }, { type: "strokeMove", cell: at(b) }, { type: "strokeEnd" });
 }
 const flip = (s: EditorState, axis: "h" | "v") => run(s, { type: "flip", axis });
+/** Whether flipping the Selection lands half a bead off the true reflection. */
+function halfBeadOff(s: EditorState, axis: "h" | "v"): boolean {
+  const { grid, mask, fringeRows } = s.doc;
+  const input = { stitch: s.stitch, drop: s.drop, cols: grid.cols, rows: grid.rows, fringeRows };
+  const result = flipBlock(input, grid, s.selection!, mask, axis);
+  if ("refusal" in result) throw new Error(result.refusal);
+  return result.halfBeadOff;
+}
+/** Selects, in Colour mode, every cell of the colour at [row, column] joined to it. */
+function selectColor(s: EditorState, [r, c]: [number, number]): EditorState {
+  return run(s, { type: "setSelectMode", mode: "color" }, { type: "strokeStart", cell: r * s.doc.grid.cols + c }, { type: "strokeEnd" });
+}
+const chosen = (s: EditorState) => s.selection && Array.from(s.selection).join("");
 
 const loom = () => design(["01...", "2....", ".....", "11111"]);
 
@@ -66,6 +72,62 @@ describe("a Selection that is not a rectangle (#249)", () => {
     expect(picture(flipped)).toEqual(["00.1.", ".0..."]);
     expect(Array.from(flipped.selection!)).toEqual([1, 1, 0, 0, 0, 0, 1, 0, 0, 0]);
     expect(picture(flip(flipped, "h"))).toEqual(picture(s));
+  });
+});
+
+describe("an unselected bead", () => {
+  it("is never erased: the bead that would land on it stays put", () => {
+    // Colour select takes the "0" beads at cells 0, 1 and 3, not the "1" between them.
+    const s = selectColor(design(["0010"]), [0, 0]);
+    expect(picture(flip(s, "h"))).toEqual(["0010"]);
+  });
+
+  it("an unselected empty cell is filled", () => {
+    // Cells 0, 1 and 3 selected: the bead in cell 1 lands on the empty, unselected cell 2.
+    const s = run(
+      select(design([".0.."]), [0, 0], [0, 1]),
+      { type: "setSelectOp", op: "add" },
+      { type: "strokeStart", cell: 3 },
+      { type: "strokeEnd" },
+    );
+    expect(picture(flip(s, "h"))).toEqual(["..0."]);
+  });
+});
+
+describe("Undo and Redo of a flip", () => {
+  // Colour select takes the L of "0" beads; flipped left to right, its shape changes.
+  const shape = () => selectColor(design(["00.1.", "0...."]), [0, 0]);
+
+  it("take the Selection back and forth with the beads", () => {
+    const before = shape();
+    const flipped = flip(before, "h");
+    const undone = run(flipped, { type: "undo" });
+    expect(picture(undone)).toEqual(picture(before));
+    expect(chosen(undone)).toBe(chosen(before));
+    const redone = run(undone, { type: "redo" });
+    expect(picture(redone)).toEqual(picture(flipped));
+    expect(chosen(redone)).toBe(chosen(flipped));
+  });
+
+  it("leave a Selection chosen after the flip", () => {
+    const later = select(flip(shape(), "h"), [1, 3], [1, 4]);
+    expect(chosen(run(later, { type: "undo" }))).toBe(chosen(later));
+  });
+
+  it("a flip that moves no bead changes nothing, the Selection included", () => {
+    const s = run(select(design(["....", "...."]), [0, 0]), { type: "setSelectOp", op: "add" });
+    const two = run(s, { type: "strokeStart", cell: 5 }, { type: "strokeEnd" });
+    expect(flip(two, "h")).toBe(two);
+  });
+});
+
+describe("a strand", () => {
+  it("flips top to bottom; left to right changes nothing", () => {
+    const s = select(design(["0", "1", ".", "2"], { stitch: "stringing" }), [0, 0], [3, 0]);
+    const flipped = flip(s, "v");
+    expect(picture(flipped)).toEqual(["2", ".", "1", "0"]);
+    expect(flippedOff(flipped)).toBe(false);
+    expect(flip(s, "h")).toBe(s);
   });
 });
 
@@ -124,7 +186,7 @@ describe("the half-bead hint", () => {
       Array.from({ length: 6 }, () => "0".repeat(8)),
       { stitch, drop },
     );
-    return flipHalfBeadOff(select(s, from, to), axis);
+    return halfBeadOff(select(s, from, to), axis);
   };
 
   it("loom is always exact", () => {
@@ -145,6 +207,25 @@ describe("the half-bead hint", () => {
     expect(off("peyote", [0, 2], [2, 3], "v", 2)).toBe(false);
   });
 
+  it("looks at the selected cells, not the block around them", () => {
+    const rows = ["0101", "0101"];
+    // Columns 0 and 2 both sit high: flipped top to bottom the reflection is exact.
+    const peyote = selectColor(design(rows, { stitch: "peyote" }), [0, 0]);
+    const columns = run(peyote, { type: "setSelectOp", op: "add" }, { type: "strokeStart", cell: 2 }, { type: "strokeEnd" });
+    expect(halfBeadOff(columns, "v")).toBe(false);
+    expect(halfBeadOff(columns, "h")).toBe(false);
+    // Rows 0 and 2 of brick both sit left: flipped left to right the reflection is exact.
+    const brick = select(design(["01", "..", "10", ".."], { stitch: "brick" }), [0, 0], [0, 1]);
+    const apart = run(
+      brick,
+      { type: "setSelectOp", op: "add" },
+      { type: "strokeStart", cell: 4 },
+      { type: "strokeMove", cell: 5 },
+      { type: "strokeEnd" },
+    );
+    expect(halfBeadOff(apart, "h")).toBe(false);
+  });
+
   it("brick: off left to right across two rows or more, top to bottom across an even number of rows", () => {
     expect(off("brick", [0, 0], [1, 3], "h")).toBe(true);
     expect(off("brick", [1, 0], [1, 3], "h")).toBe(false);
@@ -157,9 +238,9 @@ describe("the half-bead hint", () => {
       Array.from({ length: 5 }, () => "0000"),
       { stitch: "brick", fringeRows: 2 },
     );
-    expect(flipHalfBeadOff(select(s, [2, 0], [4, 3]), "h")).toBe(false);
-    expect(flipHalfBeadOff(select(s, [1, 0], [4, 3]), "h")).toBe(true);
-    expect(flipHalfBeadOff(select(s, [3, 0], [4, 3]), "v")).toBe(false);
+    expect(halfBeadOff(select(s, [2, 0], [4, 3]), "h")).toBe(false);
+    expect(halfBeadOff(select(s, [1, 0], [4, 3]), "h")).toBe(true);
+    expect(halfBeadOff(select(s, [3, 0], [4, 3]), "v")).toBe(false);
   });
 
   it("is said after a flip that lands half a bead off, until the next change", () => {

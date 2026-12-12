@@ -33,7 +33,7 @@ import {
   type Patch,
   type ToolOp,
 } from "~/lib/beading/pattern";
-import { flipCells, flipOffset, flipRefusal as blockedFlip, type FlipAxis } from "~/lib/beading/flip";
+import { flip, type FlipAxis } from "~/lib/beading/flip";
 import { clipboardRefusal, copyCells, cutCells, pastePatch, type Cell, type Clipboard } from "~/lib/beading/clipboard";
 import {
   colorSelection,
@@ -122,7 +122,8 @@ type DocSnapshot = {
   colorways: ColorwayView[];
 };
 export type HistoryEntry =
-  | { kind: "cells"; patch: Patch }
+  /** `reselected` is set for a flip: Undo and Redo take the Selection back and forth with the beads. */
+  | { kind: "cells"; patch: Patch; reselected?: { before: Selection; after: Selection } }
   | { kind: "mask"; index: Int32Array; before: Uint8Array; after: Uint8Array }
   /**
    * Palette, symbol and resize changes. `order` is set when entries moved or went (see `remapPalette`): Undo and Redo
@@ -221,7 +222,7 @@ export type EditorAction =
   | { type: "copy" }
   /** Copy that also takes the beads off the grid, as one undo step. Locked beads stay and are not taken. */
   | { type: "cut" }
-  /** Flips the Selection's beads, and the Selection, within its bounds, as one undo step. */
+  /** Flips the Selection's beads, and the Selection, within its bounds, as one undo step; nothing when no bead moves. */
   | { type: "flip"; axis: FlipAxis }
   /** `atCol` (default 0) is ignored for copied whole rows, which paste from the first column. */
   | { type: "paste"; atRow: number; atCol?: number }
@@ -354,12 +355,9 @@ const rowOf = (grid: Grid, cell: number) => Math.floor(cell / grid.cols);
 
 /** Why the Selection may not be flipped along `axis`, or null; null too with no Selection. */
 export function flipRefusal(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection">, axis: FlipAxis) {
-  return state.selection && blockedFlip(rulesInput(state), state.doc.grid, state.selection, state.doc.mask, axis);
-}
-
-/** Whether flipping the Selection along `axis` lands half a bead off the true reflection. */
-export function flipHalfBeadOff(state: Pick<EditorState, "stitch" | "drop" | "doc" | "selection">, axis: FlipAxis): boolean {
-  return !!state.selection && flipOffset(rulesInput(state), state.selection, axis);
+  if (!state.selection) return null;
+  const result = flip(rulesInput(state), state.doc.grid, state.selection, state.doc.mask, axis);
+  return "refusal" in result ? result.refusal : null;
 }
 
 /** True right after a flip that landed half a bead off, until the grid or the Selection changes. */
@@ -379,10 +377,10 @@ function pushHistory(state: EditorState, entry: HistoryEntry): EditorState {
 }
 
 /** A one-shot change to the cells (fill, cut, paste, repeat): one undo entry, nothing when the patch is empty. */
-function commitCells(state: EditorState, patch: Patch): EditorState {
+function commitCells(state: EditorState, patch: Patch, reselected?: { before: Selection; after: Selection }): EditorState {
   if (patch.index.length === 0) return state;
   const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, patch, "forward") }, version: state.version + 1 };
-  return pushHistory(next, { kind: "cells", patch });
+  return pushHistory(next, { kind: "cells", patch, reselected });
 }
 
 /** A new mask with the patch's mask values applied forward or back. */
@@ -682,7 +680,14 @@ export function patternRefusal(state: Pick<EditorState, "doc">, mode: PatternMod
 }
 
 function applyEntry(state: EditorState, entry: HistoryEntry, direction: "forward" | "back"): EditorState {
-  if (entry.kind === "cells") return { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
+  if (entry.kind === "cells") {
+    const next = { ...state, doc: { ...state.doc, grid: applyPatch(state.doc.grid, entry.patch, direction) } };
+    const { reselected } = entry;
+    if (!reselected) return next;
+    const [left, back] = direction === "forward" ? [reselected.before, reselected.after] : [reselected.after, reselected.before];
+    // Only the Selection the flip left, or an equal one, goes back with the beads: a later choice stays.
+    return state.selection && sameSelection(state.selection, left) ? { ...next, selection: back } : next;
+  }
   if (entry.kind === "mask") {
     const values = direction === "forward" ? entry.after : entry.before;
     return { ...state, doc: { ...state.doc, mask: applyMaskValues(state.doc.mask, state.doc.grid.cells.length, entry.index, values) } };
@@ -940,12 +945,12 @@ function reduce(state: EditorState, action: EditorAction): EditorState {
     case "flip": {
       const { grid, mask } = state.doc;
       if (state.stroke || !state.selection) return state;
-      if (flipRefusal(state, action.axis)) return state;
-      const flipped = flipCells(grid, state.selection, mask, action.axis);
-      const selection = sameSelection(state.selection, flipped.selection) ? state.selection : flipped.selection;
-      const done = commitCells(selection === state.selection ? state : { ...state, selection }, flipped.patch);
-      if (done === state || !flipHalfBeadOff(state, action.axis)) return done;
-      return { ...done, offFlip: { selection, version: done.version } };
+      const result = flip(rulesInput(state), grid, state.selection, mask, action.axis);
+      // No bead moves: nothing happens, so the Selection stays as it is too.
+      if ("refusal" in result || !result.patch.index.length) return state;
+      const selection = sameSelection(state.selection, result.selection) ? state.selection : result.selection;
+      const done = commitCells({ ...state, selection }, result.patch, { before: state.selection, after: selection });
+      return result.halfBeadOff ? { ...done, offFlip: { selection, version: done.version } } : done;
     }
     case "paste": {
       const { clipboard } = state;
