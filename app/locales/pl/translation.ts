@@ -55,6 +55,7 @@ const pl = {
     beads: "W katalogu może być najwyżej {{max}} koralików. Usuń któryś, żeby dodać nowy.",
     stockMovements: "Historia stanu wszystkich produktów może mieć łącznie najwyżej {{max}} zmian, więc tej zmiany nie da się zapisać.",
     images: "Możesz mieć najwyżej {{max}} zdjęć. Usuń któreś, żeby dodać nowe.",
+    stamps: "Możesz mieć najwyżej {{max}} stempli. Usuń któryś, żeby zapisać nowy.",
   },
   auth: {
     signIn: "Zaloguj się",

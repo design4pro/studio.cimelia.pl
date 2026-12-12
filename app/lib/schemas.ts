@@ -3,7 +3,7 @@ import { BEAD_VIEWS, FLIPS, ROTATIONS } from "./beading/bead-mode";
 import { emptyGridText, GRID_ALPHABET, isMaskText, maskLength, MAX_CELLS, MAX_COLORS, MAX_COLS, MAX_ROWS } from "./beading/grid";
 import { colorwayNameKey, isSymbol, stripControls } from "./beading/palette";
 import { DESIGN_BEAD_KEYS } from "./beading/sizing";
-import { colsProblems, fringeProblem, MAX_DROP } from "./beading/stitches";
+import { colsProblems, fringeProblem, hasDropCount, MAX_DROP } from "./beading/stitches";
 import { STOCK_IMPORT_MAX_BRAND, STOCK_IMPORT_MAX_CODE, STOCK_IMPORT_MAX_ROWS, STOCK_IMPORT_MODES } from "./stock-import";
 import {
   BEAD_UNITS,
@@ -746,3 +746,55 @@ export const connectedAppRevokeSchema = z.object({
   intent: z.literal("revoke"),
   id: z.string().min(1).max(200),
 });
+
+// ---------------------------------------------------------------------------------------------
+// Stamps (issue #253, spec #247).
+
+/** The longest name of a Stamp, after control characters are dropped. */
+export const MAX_STAMP_NAME = 60;
+/** Cleaned like a Bead's name (`cleanText`); two Stamps may have the same one. */
+const stampNameSchema = cleanText().min(1).max(MAX_STAMP_NAME);
+
+/** What a Stamp is usable on: a Design with the same Stitch and Drop count. */
+const stampMatchFields = { stitch: z.enum(DESIGN_STITCHES), drop: z.number().int().min(1).max(MAX_DROP) };
+
+/**
+ * What `stamps.create` takes: the cut of a Design's grid, with `col` and `row` of its top left cell there, and only the
+ * colours its cells use. A bead colour carries only its bead: the server copies the rest from the bead row.
+ */
+export const stampCreateSchema = z
+  .object({
+    name: stampNameSchema,
+    ...stampMatchFields,
+    col: z.number().int().min(0).max(MAX_COLS),
+    row: z.number().int().min(0).max(MAX_ROWS),
+    cols: z.number().int().min(1).max(MAX_COLS),
+    rows: z.number().int().min(1).max(MAX_ROWS),
+    cells: patternFields.grid,
+    colors: z.array(z.discriminatedUnion("kind", [saveBeadSchema, saveCustomSchema])).max(MAX_COLORS),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (v.drop > 1 && !hasDropCount(v.stitch)) issue("drop", "Only peyote and brick have a Drop count above 1");
+    // The cut lies within a Design there can be, which also bounds the padded Stamp.
+    const cols = v.col + v.cols;
+    const rows = v.row + v.rows;
+    if (v.stitch === "stringing" && cols > 1) issue("cols", "A stringing design has one column");
+    if (cols > MAX_COLS) issue("cols", `Columns must end by ${MAX_COLS}`);
+    if (rows > MAX_ROWS) issue("rows", `Rows must end by ${MAX_ROWS}`);
+    checkCellCap(cols, rows, ctx);
+    if (v.cells.length !== v.cols * v.rows) return issue("cells", "Cells length must be cols × rows");
+    // Every colour is used, so placing a Stamp never adds a Palette entry that no bead has.
+    const used = new Set(v.cells);
+    used.delete(".");
+    if (!used.size) issue("cells", "A Stamp needs at least one bead");
+    if (maxGridIndex(v.cells) >= v.colors.length) issue("cells", "Cells use a colour that is not there");
+    else if (used.size !== v.colors.length) issue("colors", "Every colour must be used by a cell");
+  });
+export type StampCreateInput = z.input<typeof stampCreateSchema>;
+
+export const stampRenameSchema = z.object({ name: stampNameSchema });
+export type StampRenameInput = z.input<typeof stampRenameSchema>;
+
+export const stampMatchSchema = z.object(stampMatchFields);
+export type StampMatchInput = z.input<typeof stampMatchSchema>;

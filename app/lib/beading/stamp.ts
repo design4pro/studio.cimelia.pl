@@ -1,0 +1,29 @@
+// Stamps (issue #253, spec #247): a named motif saved per user for one Stitch and Drop count. Pure.
+//
+// The cells are a grid string (./grid) of cols × rows whose indexes point at the Stamp's own colours. They start on a
+// stagger boundary, so placing the Stamp in the steps resize follows keeps the stagger of every bead.
+import { resizeStep } from "~/lib/designer/resize";
+import type { DesignStitch } from "~/lib/domain";
+
+/**
+ * One colour of a Stamp. A bead entry keeps brand, code, hex and name beside the bead id, so that deleting the Bead is
+ * never blocked by a Stamp and the colour is still there afterwards.
+ */
+export type StampColor =
+  | { kind: "bead"; beadId: string; hex: string; brand: string | null; code: string | null; label: string }
+  | { kind: "custom"; hex: string; label: string };
+
+/** A cut of a Design's grid: `col` and `row` of its top left cell there, and its own cols × rows cells. */
+export type StampCut = { stitch: DesignStitch; drop: number; col: number; row: number; cols: number; rows: number; cells: string };
+
+/**
+ * The cut widened to the left and top, with empty cells, to the stagger boundary at or before it: the steps of a resize
+ * at those edges (brick even rows and multiples of the Drop count in columns, peyote multiples of 2 × Drop count in
+ * columns, loom and stringing any).
+ */
+export function padToStagger({ stitch, drop, col, row, cols, rows, cells }: StampCut): { cols: number; rows: number; cells: string } {
+  const left = col % resizeStep(stitch, drop, "left");
+  const top = row % resizeStep(stitch, drop, "top");
+  const lines = Array.from({ length: rows }, (_, k) => ".".repeat(left) + cells.slice(k * cols, (k + 1) * cols));
+  return { cols: cols + left, rows: rows + top, cells: ".".repeat((cols + left) * top) + lines.join("") };
+}

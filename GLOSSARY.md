@@ -210,6 +210,13 @@ _Avoid_: sample, swatch, tested
 One change applied at once to the **Items** the user selects in the stock list.
 _Avoid_: batch edit, mass edit, bulk edit
 
+## Stamps
+
+**Stamp**:
+A named motif a user saves from a **Design**, at most 100 per user, usable only on a **Design** with the same stitch and **Drop count**. It holds its cells, starting on a stagger boundary, and their colours; a colour keeps its **Bead**'s brand, code and hex, so deleting a **Bead** is never blocked by a Stamp. Table `stamp`, module `stamps.ts`.
+_Polish_: stempel
+_Avoid_: motif (as a user word), template, brush
+
 ## Loom threads and endings
 
 **Design thumbnail**:

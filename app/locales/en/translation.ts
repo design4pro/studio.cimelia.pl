@@ -55,6 +55,7 @@ export default {
     beads: "Your catalog can hold at most {{max}} beads. Delete one to add another.",
     stockMovements: "Your stock history can hold at most {{max}} changes across all items, so this change can't be saved.",
     images: "You can have at most {{max}} photos. Remove one to add another.",
+    stamps: "You can have at most {{max}} stamps. Delete one to save another.",
   },
   auth: {
     signIn: "Sign in",

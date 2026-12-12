@@ -7,6 +7,7 @@ export const USER_CAPS = {
   beads: 5_000,
   stockMovements: 100_000,
   images: 1_000,
+  stamps: 100,
 } as const;
 
 export type UserCap = keyof typeof USER_CAPS;
